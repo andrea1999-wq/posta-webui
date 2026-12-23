@@ -1,4 +1,5 @@
 import type { ActionResult, MessageAction, MessageRef, MessageSummary, SwipeAction } from '../../shared/types.js';
+import { defaultCustomTime } from './snooze';
 
 /** Pure swipe-gesture logic, kept free of DOM access so it can be unit tested. */
 
@@ -65,6 +66,9 @@ export function swipeToAction(action: SwipeAction, m: Pick<MessageSummary, 'seen
       return { type: 'seen', value: !m.seen };
     case 'toggleFlag':
       return { type: 'flagged', value: !m.flagged };
+    // Posticipa: fino a domani mattina.
+    case 'snooze':
+      return { type: 'snooze', until: defaultCustomTime(new Date()).toISOString() };
     default:
       return null;
   }

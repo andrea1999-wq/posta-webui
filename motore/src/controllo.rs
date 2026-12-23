@@ -1,0 +1,390 @@
+//! Controllo di un messaggio, quando l'utente lo chiede: antivirus sugli allegati e segni di truffa. Tutto sul
+//! server, niente va a servizi esterni e nessun collegamento viene aperto. Trova ciò che è noto o sospetto: un
+//! messaggio "pulito" non è una garanzia, e l'interfaccia lo dice.
+use crate::{cifra, messaggio::{self as msg, Letto}, pulizia::Pulito};
+use regex::Regex;
+use serde::Serialize;
+use std::{collections::HashSet, path::Path, sync::LazyLock, time::Duration};
+use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::UnixStream};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Livello { #[serde(rename = "ok")] Bene, Info, Warning, Danger }
+use Livello::*;
+#[derive(Clone, Debug, Serialize)]
+pub struct Nota { pub level: Livello, pub text: String }
+fn n(level: Livello, text: impl Into<String>) -> Nota { Nota { level, text: text.into() } }
+
+// ---- antivirus ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Virus { Pulito, Trovato(String), Guasto }
+
+/// Parla con clamd sul suo socket: i dati passano in memoria, nessun file temporaneo nostro.
+async fn chiedi(via: &Path, comando: &[u8], dati: Option<&[u8]>) -> std::io::Result<String> {
+    let mut s = UnixStream::connect(via).await?;
+    s.write_all(comando).await?;
+    if let Some(d) = dati {
+        let mut manda = async || -> std::io::Result<()> {
+            for p in d.chunks(256 * 1024) { s.write_u32(p.len() as u32).await?; s.write_all(p).await?; }
+            s.write_u32(0).await
+        };
+        // Se smette di ascoltare (troppo grande) ha comunque scritto perché: si legge la risposta.
+        let _ = manda().await;
+    }
+    let mut r = vec![];
+    s.take(4096).read_to_end(&mut r).await?;
+    Ok(String::from_utf8_lossy(&r).trim_end_matches(['\0', '\n']).to_string())
+}
+fn risposta(r: &str) -> Virus {
+    let r = r.strip_prefix("stream: ").unwrap_or(r);
+    match r.strip_suffix(" FOUND") { Some(v) => Virus::Trovato(v.trim().into()), None if r == "OK" => Virus::Pulito, None => Virus::Guasto }
+}
+pub async fn antivirus(via: &Path, dati: &[u8]) -> Virus {
+    match tokio::time::timeout(Duration::from_secs(60), chiedi(via, b"zINSTREAM\0", Some(dati))).await {
+        Ok(Ok(r)) => { let v = risposta(&r); if v == Virus::Guasto { tracing::warn!(risposta = %r, "antivirus") } v }
+        Ok(Err(e)) => { tracing::warn!(errore = %e, "antivirus"); Virus::Guasto }
+        Err(_) => { tracing::warn!("antivirus: tempo scaduto"); Virus::Guasto }
+    }
+}
+/// Da quanti giorni sono ferme le firme dei virus ("ClamAV 1.4.6/27500/Tue Dec 22 10:21:03 2026").
+fn eta_firme(r: &str, ora: i64) -> Option<i64> {
+    let t = chrono::NaiveDateTime::parse_from_str(r.rsplit('/').next()?.trim(), "%a %b %e %H:%M:%S %Y").ok()?;
+    Some((ora - t.and_utc().timestamp_millis()) / 86_400_000)
+}
+/// Le segnalazioni che non sono virus noti ma cose che l'antivirus non può o non sa giudicare.
+fn nota_virus(v: &str, dove: &str) -> Nota {
+    if !v.starts_with("Heuristics.") { return n(Danger, format!("Virus trovato in {dove}: {v}. Non aprirlo.")) }
+    if v.contains("Encrypted") { return n(Warning, format!("{dove} è protetto da password: l'antivirus non può guardarci dentro.")) }
+    if v.contains("Macros") { return n(Warning, format!("{dove} contiene macro, cioè piccoli programmi: aprilo solo se lo aspettavi e non attivarle.")) }
+    if v.contains("Limits") { return n(Warning, format!("{dove} è troppo grande o troppo annidato: l'antivirus non lo ha guardato tutto.")) }
+    if v.contains("Phishing") { return n(Warning, format!("L'antivirus riconosce i tratti di una truffa in {dove}.")) }
+    n(Warning, format!("L'antivirus trova qualcosa di strano in {dove}: {v}."))
+}
+async fn virus(via: Option<&Path>, crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
+    let Some(via) = via else { return out.push(n(Info, "Su questo server non c'è un antivirus: ho fatto solo gli altri controlli.")) };
+    let (mut trovati, mut nomi, mut guasto) = (vec![], HashSet::new(), false);
+    // Prima gli allegati uno per uno, per dire quale; poi il messaggio intero, per ciò che non è un allegato.
+    // Un messaggio costruito apposta può averne migliaia: oltre i primi basta il controllo del messaggio intero.
+    for (i, a) in m.allegati.iter().enumerate().take(30) {
+        match antivirus(via, &a.dati).await {
+            Virus::Trovato(v) => { trovati.push(nota_virus(&v, &format!("«{}»", corto(&msg::nome_allegato(a.nome.as_deref(), &a.tipo, i))))); nomi.insert(v); }
+            Virus::Guasto => { guasto = true; break }
+            Virus::Pulito => {}
+        }
+    }
+    if !guasto { match antivirus(via, crudo).await { Virus::Trovato(v) if !nomi.contains(&v) => trovati.push(nota_virus(&v, "questo messaggio")), Virus::Guasto => guasto = true, _ => {} } }
+    if guasto { out.push(n(Warning, "L'antivirus non risponde: gli allegati non sono stati controllati del tutto.")) }
+    else {
+        if trovati.is_empty() { out.push(n(Bene, match m.allegati.len() { 0 => "Nessun virus noto nel messaggio.".into(), 1 => "Nessun virus noto nel messaggio e nell'allegato.".into(), k => format!("Nessun virus noto nel messaggio e nei {k} allegati.") })) }
+        let v = tokio::time::timeout(Duration::from_secs(5), chiedi(via, b"zVERSION\0", None)).await;
+        if let Ok(Ok(r)) = v && let Some(g) = eta_firme(&r, crate::tipi::adesso()) && g > 7 { out.push(n(Warning, format!("L'elenco dei virus noti è fermo da {g} giorni: il controllo vale meno."))) }
+    }
+    out.append(&mut trovati);
+}
+
+// ---- domini --------------------------------------------------------------------------------------------------
+
+/// Il pezzo che si compra: "a.b.example.co.uk" → "example.co.uk". Basta un'approssimazione.
+fn proprietario(d: &str) -> &str {
+    let l: Vec<&str> = d.split('.').collect();
+    let k = if l.len() > 2 && l[l.len() - 1].len() == 2 && ["co", "com", "org", "net", "gov", "gob", "edu", "ac", "or", "ne"].contains(&l[l.len() - 2]) { 3 } else { 2 };
+    if l.len() <= k { return d }
+    &d[l[..l.len() - k].iter().map(|x| x.len() + 1).sum::<usize>()..]
+}
+fn etichetta(d: &str) -> &str { proprietario(d).split('.').next().unwrap_or("") }
+fn leggibile(d: &str) -> String { idna::domain_to_unicode(d).0 }
+/// Lettere greche o cirilliche che sembrano latine.
+fn imitazione(d: &str) -> bool {
+    d.contains("xn--") && leggibile(d).split('.').any(|l| l.chars().any(|c| matches!(c, '\u{370}'..='\u{52f}' | '\u{250}'..='\u{2af}' | '\u{1d00}'..='\u{1dbf}')))
+}
+/// I nomi più imitati nelle truffe: (come si legge, parola nel dominio, domini veri).
+const MARCHI: &[(&str, &str, &[&str])] = &[
+    ("PayPal", "paypal", &["paypal", "paypal-communication", "paypalobjects"]), ("Amazon", "amazon", &["amazon", "amazonses", "amazonaws", "media-amazon", "amazonbusiness", "amazonpay"]),
+    ("Microsoft", "microsoft", &["microsoft", "microsoftonline", "microsoftemail", "outlook", "office", "live", "office365", "onmicrosoft", "sharepoint", "azure"]),
+    ("Google", "google", &["google", "googlemail", "googleapis", "googleusercontent", "youtube", "goo", "withgoogle", "googlegroups"]), ("Apple", "apple", &["apple", "icloud", "me"]),
+    ("Netflix", "netflix", &["netflix"]), ("Facebook", "facebook", &["facebook", "facebookmail", "meta", "fb"]), ("Instagram", "instagram", &["instagram", "facebookmail", "meta"]), ("WhatsApp", "whatsapp", &["whatsapp", "meta"]),
+    ("Poste Italiane", "posteitaliane", &["poste", "posteitaliane", "postepay"]), ("PostePay", "postepay", &["poste", "posteitaliane", "postepay"]), ("Intesa Sanpaolo", "intesasanpaolo", &["intesasanpaolo"]), ("UniCredit", "unicredit", &["unicredit", "unicreditgroup"]),
+    ("Agenzia delle Entrate", "agenziaentrate", &["agenziaentrate", "gov"]), ("Commerzbank", "commerzbank", &["commerzbank"]), ("Deutsche Bank", "deutschebank", &["deutsche-bank", "deutschebank", "db"]), ("Booking.com", "booking", &["booking"]), ("eBay", "ebay", &["ebay", "ebay-kleinanzeigen"]),
+];
+/// "paypal" vale come PayPal solo con una desinenza che i marchi usano: "paypal.support" lo compra chiunque.
+fn vero(d: &str, veri: &[&str]) -> bool {
+    let fine = d.rsplit('.').next().unwrap_or("");
+    let seria = ["com", "net", "org", "gov", "dev", "jobs", "news"].contains(&fine) || fine.len() == 2 && !["tk", "ml", "ga", "cf", "gq", "cc", "ws", "pw", "su", "to"].contains(&fine);
+    seria && veri.contains(&etichetta(d))
+}
+/// Un dominio che si traveste da un altro, spiegato.
+fn travestito(d: &str) -> Option<String> {
+    let (e, chi, r) = (etichetta(d), proprietario(d), leggibile(d));
+    if imitazione(d) { return Some(format!("{r} usa lettere di un altro alfabeto che sembrano uguali alle nostre")) }
+    for (nome, parola, veri) in MARCHI {
+        if vero(d, veri) { continue }
+        let simile: String = e.replace("rn", "m").replace("vv", "w").chars().filter(|c| *c != '-').map(|c| match c { '0' => 'o', '1' => 'l', '3' => 'e', '5' => 's', c => c }).collect();
+        // "apple" e "booking" con altre desinenze esistono davvero; gli altri nomi no.
+        if e == *parola && ["booking", "apple"].contains(parola) { continue }
+        if simile == *parola { return Some(format!("{r} imita il nome di {nome}")) }
+        let sotto = &d[..d.len() - chi.len()];
+        if ["com", "it", "de"].iter().any(|t| sotto.starts_with(&format!("{parola}.{t}.")) || sotto.contains(&format!(".{parola}.{t}."))) { return Some(format!("{r} finge di essere {nome}, ma appartiene a {chi}")) }
+        // "booking" e "apple" sono anche parole comuni.
+        if !["booking", "apple"].contains(parola) && e.split('-').any(|p| p == *parola) { return Some(format!("{r} contiene il nome di {nome}, ma non è un suo indirizzo")) }
+    }
+    None
+}
+
+// ---- mittente ---------------------------------------------------------------------------------------------------
+
+/// L'esito dei controlli l'ha scritto la casella? Se non ne fa, la riga può averla messa chi ha spedito: starebbe sotto
+/// il "Received" della casella e dovrebbe indovinarne il nome. Riduce l'inganno, non lo esclude: vedi il README.
+fn scritto_dalla_casella(intestazioni: &str) -> bool {
+    let mut campi: Vec<String> = vec![];
+    for r in intestazioni.lines() {
+        if r.starts_with([' ', '\t']) { if let Some(u) = campi.last_mut() { u.push(' '); u.push_str(r.trim()) } } else { campi.push(r.to_lowercase()) }
+    }
+    let Some(k) = campi.iter().position(|c| c.starts_with("authentication-results:")) else { return false };
+    let da: Vec<&str> = campi[..k].iter().filter(|c| c.starts_with("received:")).filter_map(|c| c.split_whitespace().skip_while(|p| *p != "by").nth(1)).map(|h| h.trim_end_matches([';', '.'])).collect();
+    // In cima a tutto può scrivere solo chi ha ricevuto per ultimo.
+    if !campi[..k].iter().any(|c| c.starts_with("received:")) { return true }
+    let chi = campi[k]["authentication-results:".len()..].split(';').next().unwrap_or("").split_whitespace().next().unwrap_or("").to_string();
+    // Microsoft non scrive il proprio nome e comincia subito dagli esiti.
+    if chi.is_empty() || chi.contains('=') { return da.iter().any(|h| proprietario(h) == "outlook.com") }
+    da.iter().any(|h| h.contains('.') && proprietario(h) == proprietario(&chi))
+}
+fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
+    let Some(d) = msg::dominio_mittente(m) else { return out.push(n(Warning, "Il mittente non ha un indirizzo valido.")) };
+    let (nome, chi) = (m.da[0].name.trim(), leggibile(&d));
+    if m.da.len() > 1 { out.push(n(Warning, "Il messaggio dichiara più di un mittente: è insolito, e serve anche a confondere i controlli.")) }
+    let intestazioni = &crudo[..crudo.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(crudo.len()).min(256 * 1024)];
+    // Chi passa da una lista di discussione fallisce spesso il controllo senza colpa.
+    let nostra = scritto_dalla_casella(&String::from_utf8_lossy(intestazioni));
+    let lista = intestazioni.to_ascii_lowercase().windows(10).any(|w| w == b"\r\nlist-id:");
+    match msg::esito_verifica(m, "dmarc", &d).as_deref() {
+        Some("pass") if !nostra => out.push(n(Info, format!("Il messaggio dice di essere verificato, ma non risulta che l'abbia scritto la tua casella: non è una prova che arrivi da {chi}."))),
+        Some("pass") => out.push(n(Bene, format!("Il mittente è verificato: secondo la tua casella arriva davvero da {chi}."))),
+        Some("fail") if lista => out.push(n(Warning, format!("Il controllo del mittente è fallito. Può capitare con le liste di discussione, ma non è sicuro che arrivi da {chi}."))),
+        Some("fail") => out.push(n(Danger, format!("Il controllo del mittente è fallito: probabilmente non arriva da {chi}."))),
+        _ if nostra && msg::esito_verifica(m, "dkim", &d).as_deref() == Some("pass") => out.push(n(Info, "Il messaggio è firmato, ma il dominio del mittente non dice come riconoscere i falsi.")),
+        _ => out.push(n(Info, format!("Non si può dire se arrivi davvero da {chi}: la casella non riporta il controllo del mittente."))),
+    }
+    if let Some(t) = travestito(&d) { out.push(n(Danger, format!("L'indirizzo del mittente è sospetto: {t}."))) }
+    static INDIRIZZO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})").unwrap());
+    if let Some(x) = INDIRIZZO.captures(nome).and_then(|c| msg::norma_dominio(&c[1])) && proprietario(&x) != proprietario(&d) {
+        out.push(n(Danger, format!("Il nome mostra un indirizzo di {}, ma il messaggio parte da {chi}.", leggibile(&x))));
+    } else if let Some((marchio, ..)) = MARCHI.iter().find(|(x, _, veri)| !vero(&d, veri) && parola_intera(nome, x)) {
+        out.push(n(Warning, format!("Si presenta come {marchio}, ma scrive da {chi}.")));
+    }
+    if let Some(r) = m.rispondi_a.first().and_then(|a| msg::norma_dominio(&a.address)) && proprietario(&r) != proprietario(&d) && LIBERE.contains(&etichetta(&r)) && !LIBERE.contains(&etichetta(&d)) {
+        out.push(n(Warning, format!("Le risposte non vanno a {chi} ma a una casella gratuita: {}.", corto(&m.rispondi_a[0].address))));
+    }
+}
+const LIBERE: &[&str] = &["gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "gmx", "web", "libero", "virgilio", "aol", "proton", "protonmail", "mail", "tutanota", "yandex"];
+fn parola_intera(testo: &str, parola: &str) -> bool {
+    let (t, p) = (testo.to_lowercase(), parola.to_lowercase());
+    t.match_indices(&p).any(|(i, _)| !t[..i].chars().next_back().is_some_and(char::is_alphanumeric) && !t[i + p.len()..].chars().next().is_some_and(char::is_alphanumeric))
+}
+
+// ---- collegamenti ---------------------------------------------------------------------------------------------------
+
+fn collegamenti(m: &Letto, p: Option<&Pulito>, out: &mut Vec<Nota>) {
+    static A: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<a\b[^>]*?\shref="(https?:[^"]*)"[^>]*>(.*?)</a>"#).unwrap());
+    static NUDO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)https?://[^\s<>"')\]]+"#).unwrap());
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").unwrap());
+    static VISTO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(https?://|www\.)?((?:[a-z0-9-]+\.)+([a-z]{2,}))(?::\d+)?([/?#]\S*)?$").unwrap());
+    let da = msg::dominio_mittente(m).unwrap_or_default();
+    let mut l: Vec<(String, String)> = p.iter().flat_map(|p| A.captures_iter(&p.html).take(3000)).map(|c| (c[1].replace("&amp;", "&"), TAG.replace_all(&c[2], "").replace("&nbsp;", " ").trim().to_string())).collect();
+    if l.is_empty() && let Some(t) = &m.testo { l = NUDO.find_iter(t).take(3000).map(|x| (x.as_str().into(), String::new())).collect() }
+    let (mut dette, mut quanti) = (HashSet::new(), HashSet::new());
+    let mut di = |livello, t: String| if dette.len() < 8 && dette.insert(t.clone()) { out.push(n(livello, t)) };
+    for (u, visto) in &l {
+        let Ok(x) = url::Url::parse(u) else { continue };
+        let Some(h) = x.host_str().map(|h| h.trim_end_matches('.').to_lowercase()) else { continue };
+        quanti.insert(h.clone());
+        if !x.username().is_empty() { di(Danger, format!("Un collegamento è scritto per ingannare: sembra portare a {}, ma porta a {}.", corto(x.username()), leggibile(&h))) }
+        if matches!(x.host(), Some(url::Host::Ipv4(_) | url::Host::Ipv6(_))) { di(Danger, format!("Un collegamento porta a un indirizzo numerico ({h}) invece che a un sito con un nome.")); continue }
+        if let Some(t) = travestito(&h) { di(Danger, format!("Un collegamento è sospetto: {t}.")) }
+        if let Some(c) = VISTO.captures(visto) && let Some(v) = msg::norma_dominio(&c[2])
+            && (c.get(1).is_some() || c.get(4).is_some() || ["com", "net", "org", "it", "de", "eu", "info", "fr", "es", "ch", "at", "uk"].contains(&c[3].to_lowercase().as_str()))
+            // Chi manda conta spesso i clic con un suo indirizzo: è comune e non è un inganno.
+            && proprietario(&v) != proprietario(&h) && proprietario(&h) != proprietario(&da) { di(Warning, format!("Un collegamento mostra {} ma porta a {}.", leggibile(&v), leggibile(&h))) }
+        if let Some(e) = estensione(x.path()) && PROGRAMMI.contains(&e.as_str()) { di(Warning, format!("Un collegamento scarica un programma (.{e}) da {}.", leggibile(&h))) }
+    }
+    let k = quanti.len();
+    if k > 0 && dette.is_empty() { out.push(n(Bene, if k == 1 { "Nessun inganno nei collegamenti: portano a un solo sito.".into() } else { format!("Nessun inganno nei collegamenti: portano a {k} siti.") })) }
+}
+
+// ---- allegati ------------------------------------------------------------------------------------------------------------
+
+const PROGRAMMI: &[&str] = &["exe", "scr", "com", "pif", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "msi", "msix", "appx", "jar", "lnk", "url", "reg", "cpl", "dll", "iso", "img", "vhd", "vhdx", "apk", "dmg", "pkg", "xll", "chm", "appinstaller", "library-ms", "search-ms"];
+const MACRO: &[&str] = &["docm", "dotm", "xlsm", "xltm", "xlam", "xlsb", "pptm", "potm", "ppam", "one"];
+fn estensione(nome: &str) -> Option<String> { nome.trim_end_matches(['.', ' ']).rsplit_once('.').map(|x| x.1.to_lowercase()).filter(|e| !e.is_empty() && e.len() <= 12) }
+fn corto(s: &str) -> String {
+    let t: String = s.chars().filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).take(80).collect();
+    if s.chars().count() > 80 { t + "…" } else { t }
+}
+/// Nomi dentro uno ZIP, dall'indice in fondo al file; vero se qualcosa è protetto da password.
+fn dentro_zip(b: &[u8]) -> Option<(Vec<String>, bool)> {
+    let due = |i: usize| b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]]) as usize);
+    let da = b.len().saturating_sub(66_000);
+    let fine = da + b[da..].windows(4).rposition(|w| w == b"PK\x05\x06")?;
+    let mut i = u32::from_le_bytes(b.get(fine + 16..fine + 20)?.try_into().ok()?) as usize;
+    let (mut nomi, mut chiuso) = (vec![], false);
+    while nomi.len() < 10_000 && b.get(i..i + 4) == Some(&b"PK\x01\x02"[..]) {
+        chiuso |= due(i + 8)? & 1 != 0;
+        let (k, e, c) = (due(i + 28)?, due(i + 30)?, due(i + 32)?);
+        nomi.push(String::from_utf8_lossy(b.get(i + 46..i + 46 + k)?).into_owned());
+        i += 46 + k + e + c;
+    }
+    Some((nomi, chiuso))
+}
+fn allegati(m: &Letto, out: &mut Vec<Nota>) {
+    let prima = out.len();
+    for (i, a) in m.allegati.iter().enumerate() {
+        // Il nome com'è scritto nel messaggio: quello ripulito per lo scaricamento nasconderebbe i trucchi.
+        let vero = a.nome.clone().unwrap_or_default();
+        let nome = corto(&msg::nome_allegato(a.nome.as_deref(), &a.tipo, i));
+        let e = estensione(&vero).unwrap_or_default();
+        if vero.contains(['\u{202e}', '\u{202d}', '\u{2066}', '\u{2067}', '\u{2068}']) { out.push(n(Danger, format!("Il nome di «{nome}» contiene caratteri che ne nascondono il vero tipo."))) }
+        if PROGRAMMI.contains(&e.as_str()) {
+            let doppia = estensione(vero.trim_end_matches(['.', ' ']).rsplit_once('.').map_or("", |x| x.0)).is_some_and(|x| ["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png", "txt", "zip"].contains(&x.as_str()));
+            out.push(n(Danger, if doppia { format!("«{nome}» è un programma travestito da documento.") } else { format!("«{nome}» è un programma o può avviarne uno: aprilo solo se sai per certo cos'è.") }));
+        } else if a.dati.starts_with(b"MZ") || a.dati.starts_with(b"\x7fELF") { out.push(n(Danger, format!("«{nome}» è un programma, anche se il nome non lo dice."))) }
+        else if MACRO.contains(&e.as_str()) { out.push(n(Warning, format!("«{nome}» può contenere macro, cioè piccoli programmi: non attivarle se non lo aspettavi."))) }
+        else if ["html", "htm", "shtml", "xhtml", "svg", "mht", "mhtml"].contains(&e.as_str()) { out.push(n(Warning, format!("«{nome}» è una pagina web: le truffe la usano per mostrare un accesso finto. Non scriverci password."))) }
+        if a.dati.starts_with(b"PK\x03\x04") && let Some((nomi, chiuso)) = dentro_zip(&a.dati) {
+            if let Some(x) = nomi.iter().find(|x| estensione(x).is_some_and(|e| PROGRAMMI.contains(&e.as_str()))) { out.push(n(Danger, format!("Dentro «{nome}» c'è un programma: {}.", corto(x)))) }
+            if chiuso { out.push(n(Warning, format!("«{nome}» è protetto da password: è un modo comune per nascondere un virus all'antivirus."))) }
+        }
+    }
+    if out.len() == prima && !m.allegati.is_empty() { out.push(n(Bene, if m.allegati.len() == 1 { "L'allegato non è di un tipo pericoloso." } else { "Gli allegati non sono di tipi pericolosi." })) }
+}
+
+// ---- insieme ------------------------------------------------------------------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct Referto { pub verdict: Livello, pub notes: Vec<Nota> }
+/// Le cose gravi per prime; l'esito è quello della peggiore.
+fn referto(mut l: Vec<Nota>) -> Referto {
+    let mut visti = HashSet::new();
+    l.retain(|x| visti.insert(x.text.clone()));
+    l.sort_by_key(|x| std::cmp::Reverse(x.level));
+    // Bastano le peggiori: mille allegati finti non devono diventare mille righe.
+    l.truncate(40);
+    // "Info" non è un problema: solo ciò che non si è potuto sapere.
+    Referto { verdict: l.first().map_or(Bene, |x| if x.level >= Warning { x.level } else { Bene }), notes: l }
+}
+pub async fn controlla(via: Option<&Path>, crudo: Vec<u8>) -> Referto {
+    let m = msg::leggi(&crudo);
+    let p = match &m.html { Some(h) => crate::pulizia::pulisci_a_parte(h, &msg::fonti(&m, None, false, Default::default())).await, None => None };
+    let mut l = vec![];
+    if m.html.is_some() && p.is_none() { l.push(n(Warning, "Il messaggio è costruito in modo anomalo: non ho potuto controllarne i collegamenti.")) }
+    mittente(&crudo, &m, &mut l);
+    collegamenti(&m, p.as_ref(), &mut l);
+    allegati(&m, &mut l);
+    virus(via, &crudo, &m, &mut l).await;
+    tracing::info!(impronta = &cifra::sha256_hex(&crudo)[..12], "messaggio controllato");
+    referto(l)
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    fn note(crudo: &str) -> Vec<Nota> {
+        let c = crudo.replace('\n', "\r\n");
+        let m = msg::leggi(c.as_bytes());
+        // La pulizia vera gira in un processo a parte: qui basta l'HTML com'è.
+        let p = m.html.as_ref().map(|h| Pulito { html: h.clone(), css: String::new(), bloccate: 0, elaborato: false, cid: Default::default(), remote: vec![] });
+        let mut l = vec![];
+        mittente(c.as_bytes(), &m, &mut l);
+        collegamenti(&m, p.as_ref(), &mut l);
+        allegati(&m, &mut l);
+        l
+    }
+    fn html(da: &str, verifica: &str, corpo: &str) -> Vec<Nota> { note(&format!("Authentication-Results: mx.x.it; {verifica}\nFrom: {da}\nSubject: x\nContent-Type: text/html; charset=utf-8\n\n{corpo}")) }
+    fn ha(l: &[Nota], livello: Livello, t: &str) -> bool { l.iter().any(|x| x.level == livello && x.text.contains(t)) }
+
+    #[test]
+    fn domini() {
+        for (d, p) in [("a.b.example.com", "example.com"), ("mail.bbc.co.uk", "bbc.co.uk"), ("example.de", "example.de"), ("co.uk", "co.uk"), ("x.y.it", "y.it")] { assert_eq!(proprietario(d), p) }
+        for d in ["paypa1.com", "paypal-sicurezza.com", "paypal.com.accesso.ru", "arnazon.de", "login.microsoft-365.net", "xn--pypal-4ve.com", "g00gle.it"] { assert!(travestito(d).is_some(), "{d}") }
+        for d in ["paypal.support", "secure.amazon.shop", "microsoft.tk"] { assert!(travestito(d).is_some_and(|t| t.contains("imita")), "{d}") }
+        for d in ["amazon.co.uk", "google.dev", "apple.example", "paypal.com", "mail.paypal.it", "email.amazon.de", "accounts.google.com", "pineapple.com", "müller.de", "xn--mller-kva.de", "sparkasse-berlin.de", "email.apple.com", "facebookmail.com", "example.org", "meta.stackexchange.com", "hotel-booking.com"] { assert!(travestito(d).is_none(), "{d}: {:?}", travestito(d)) }
+    }
+    #[test]
+    fn mittenti() {
+        let l = html("Google <no-reply@accounts.google.com>", "dmarc=pass header.from=accounts.google.com", "<a href=\"https://myaccount.google.com/x\">Controlla</a>");
+        assert!(l.iter().all(|x| x.level == Bene), "{l:?}");
+        assert!(ha(&html("Banca <a@banca.it>", "dmarc=fail header.from=banca.it", ""), Danger, "fallito"));
+        assert!(ha(&html("PayPal Servizio <x@offerte.example>", "dmarc=pass header.from=offerte.example", ""), Warning, "Si presenta come PayPal"));
+        assert!(ha(&html("\"info@banca.it\" <x@offerte.example>", "dmarc=none", ""), Danger, "Il nome mostra"));
+        assert!(!html("Mela Rossi <m@applicando.it>", "dmarc=pass", "").iter().any(|x| x.level > Info));
+        assert!(ha(&note("From: Ditta <a@ditta.it>\nReply-To: b@gmail.com\n\nx"), Warning, "casella gratuita"));
+        // Una firma vera di un altro dominio non garantisce questo mittente.
+        assert!(!ha(&html("A <a@banca.it>", "dmarc=pass header.from=altro.it", ""), Bene, "verificato"));
+    }
+    #[test]
+    fn verifica_inventata() {
+        let v = |sopra: &str| note(&format!("{sopra}\nFrom: Banca <a@banca.it>\n\nx"));
+        let buona = |l: Vec<Nota>| ha(&l, Bene, "è verificato");
+        let esiti = "dkim=pass header.d=banca.it; dmarc=pass header.from=banca.it";
+        assert!(buona(v(&format!("Received: from x (x [192.0.2.1])\n\tby mx.casella.it with ESMTPS id 1; Tue, 1 Dec 2026\nAuthentication-Results: mx.casella.it; {esiti}"))));
+        assert!(buona(v(&format!("Received: from x by AM1.eurprd01.prod.outlook.com; x\nAuthentication-Results: spf=pass smtp.mailfrom=banca.it; {esiti}"))));
+        assert!(buona(v(&format!("Authentication-Results: casella; {esiti}\nReceived: from x by mx.casella.it; x"))));
+        // La casella non fa controlli e la riga l'ha scritta chi ha spedito.
+        for falso in ["mx.ladro.example", "spf=pass", ""] {
+            let l = v(&format!("Received: from x by mx.casella.it; x\nAuthentication-Results: {falso}; {esiti}"));
+            assert!(!buona(l.clone()) && ha(&l, Info, "non è una prova"), "{falso}: {l:?}");
+        }
+    }
+    #[test]
+    fn messaggi_costruiti_per_bloccare() {
+        let t = std::time::Instant::now();
+        let mut corpo = "<a href=\"https://a.example/\">".repeat(60_000);
+        corpo += &"<a href=\"https://a.example/\">https://b.example</a>".repeat(20_000);
+        corpo += &format!("<a href=\"https://{}@x.example/\">{}</a>", "a".repeat(500_000), "<".repeat(500_000));
+        html("A <a@ditta.it>", &format!("dmarc=pass {}", "(".repeat(200_000)), &corpo);
+        let mut m = String::from("From: a@b.it\nContent-Type: multipart/mixed; boundary=B\n\n");
+        for i in 0..5000 { m += &format!("--B\nContent-Disposition: attachment; filename=\"{i}.exe\"\n\nMZ\n") }
+        let r = referto(note(&(m + "--B--\n")));
+        assert!(r.verdict == Danger && r.notes.len() <= 40);
+        let mut z = b"PK\x01\x02".repeat(2_000_000);
+        z.extend(b"PK\x05\x06"); z.extend([0; 18]);
+        dentro_zip(&z);
+        assert!(t.elapsed().as_secs() < 20, "{:?}", t.elapsed());
+    }
+    #[test]
+    fn collegamenti_ingannevoli() {
+        let c = |h: &str| html("A <a@ditta.it>", "dmarc=pass header.from=ditta.it", h);
+        assert!(ha(&c("<a href=\"https://evil.example/x\"><b>www.banca.it</b></a>"), Warning, "mostra banca.it ma porta a evil.example"));
+        assert!(ha(&c("<a href=\"http://192.0.2.7/login\">Entra</a>"), Danger, "numerico"));
+        assert!(ha(&c("<a href=\"https://banca.it@evil.example/\">Entra</a>"), Danger, "ingannare"));
+        assert!(ha(&c("<a href=\"https://x.example/fattura.exe?a=1\">Fattura</a>"), Warning, "scarica un programma"));
+        for buono in ["<a href=\"https://clic.ditta.it/1\">www.ditta.com</a>", "<a href=\"https://nodejs.org/x\">Node.js</a>", "<a href=\"https://shop.example.com/\">https://example.com/a</a>"] { assert!(!c(buono).iter().any(|x| x.level > Info), "{buono}") }
+    }
+    #[test]
+    fn allegati_pericolosi() {
+        let a = |nome: &str, dati: &[u8]| { use base64::Engine; note(&format!("From: a@b.it\nContent-Type: multipart/mixed; boundary=B\n\n--B\nContent-Type: text/plain\n\nx\n--B\nContent-Type: application/octet-stream\nContent-Disposition: attachment; filename*=utf-8''{}\nContent-Transfer-Encoding: base64\n\n{}\n--B--\n", percent_encoding::utf8_percent_encode(nome, percent_encoding::NON_ALPHANUMERIC), base64::engine::general_purpose::STANDARD.encode(dati))) };
+        assert!(ha(&a("fattura.pdf.exe", b"x"), Danger, "travestito"));
+        assert!(ha(&a("foto.jpg", b"MZ\x90"), Danger, "anche se il nome"));
+        assert!(ha(&a("fattura\u{202e}fdp.js", b"x"), Danger, "nascondono"));
+        assert!(ha(&a("ordine.html", b"<x>"), Warning, "pagina web"));
+        assert!(ha(&a("listino.xlsm", b"x"), Warning, "macro"));
+        assert!(ha(&a("contratto.pdf", b"%PDF-1.7"), Bene, "tipo pericoloso"));
+        let mut z = b"PK\x03\x04".to_vec();
+        let da = z.len() as u32;
+        z.extend(b"PK\x01\x02"); z.extend([0; 4]); z.extend([1, 0]); z.extend([0; 18]); z.extend([5, 0]); z.extend([0; 16]); z.extend(b"a.exe");
+        z.extend(b"PK\x05\x06"); z.extend([0; 12]); z.extend(da.to_le_bytes()); z.extend([0; 2]);
+        let l = a("foto.zip", &z);
+        assert!(ha(&l, Danger, "c'è un programma: a.exe") && ha(&l, Warning, "protetto da password"), "{l:?}");
+        for i in 0..z.len() { dentro_zip(&z[..i]); }
+    }
+    #[test]
+    fn risposte_di_clamd() {
+        assert_eq!(risposta("stream: OK"), Virus::Pulito);
+        assert_eq!(risposta("stream: Eicar-Signature FOUND"), Virus::Trovato("Eicar-Signature".into()));
+        for r in ["", "INSTREAM size limit exceeded. ERROR", "stream: x ERROR"] { assert_eq!(risposta(r), Virus::Guasto) }
+        assert_eq!(nota_virus("Heuristics.Encrypted.Zip", "x").level, Warning);
+        assert_eq!(nota_virus("Win.Trojan.A", "x").level, Danger);
+        let t = 1_798_000_000_000;
+        assert_eq!(eta_firme("ClamAV 1.4.6/27500/Tue Dec  1 10:21:03 2026", t).map(|g| g > 7), Some(true));
+        assert_eq!(eta_firme("ClamAV 1.4.6", t), None);
+    }
+}

@@ -1,6 +1,6 @@
-// Ratatoskr service worker: phone/desktop notifications only. It deliberately has no fetch handler
+// Posta service worker: phone/desktop notifications only. It deliberately has no fetch handler
 // and caches nothing, so the app stays a thin client that always talks to the server.
-// The payload formats are NotificationPayload and ClearPayload in server/src/push/notify.ts.
+// The payload formats are built in motore/src/centro.rs.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -37,7 +37,7 @@ self.addEventListener('push', (event) => {
     );
     return;
   }
-  const title = typeof data.title === 'string' && data.title ? data.title : 'New mail';
+  const title = typeof data.title === 'string' && data.title ? data.title : 'Nuova posta';
   event.waitUntil(
     (async () => {
       // Browsers require a visible notification for every push, so always show one.
@@ -84,7 +84,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
       await fetch('/api/push/subscriptions', {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'content-type': 'application/json', 'x-ratatoskr': '1' },
+        headers: { 'content-type': 'application/json', 'x-posta': '1' },
         body: JSON.stringify(sub.toJSON()),
       });
     })(),

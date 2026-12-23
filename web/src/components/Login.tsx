@@ -1,6 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { api } from '../api';
+import { Fingerprint, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { api, ApiError } from '../api';
+import { entraConPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
+
+export const MIN_PASSWORD = 12;
 
 export function Login() {
   const qc = useQueryClient();
@@ -9,21 +13,48 @@ export function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [code, setCode] = useState('');
+  /** Password giusta: manca il codice della verifica in due passaggi. */
+  const [second, setSecond] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Chi vede l'accesso non deve trovare in memoria la posta della sessione di prima.
+  useEffect(() => {
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'authMethods' });
+  }, [qc]);
 
   const m = methods.data;
   const registering = mode === 'register' && !!m?.registration;
 
   const submit = async () => {
-    if (registering && password !== confirm) return setError('Passwords do not match');
+    if (registering && password !== confirm) return setError('Le due password non coincidono');
     setBusy(true);
     setError(null);
     try {
-      await (registering ? api.register(username, password) : api.passwordLogin(username, password));
-      await qc.invalidateQueries({ queryKey: ['me'] });
+      await (registering ? api.register(username, password, code) : api.passwordLogin(username, password, second ? code : ''));
+      setPassword('');
+      setConfirm('');
+      setCode('');
+      await qc.resetQueries({ queryKey: ['me'] });
     } catch (err) {
-      setError((err as Error).message);
+      if (err instanceof ApiError && err.totpRequired) {
+        if (second) setError(err.message);
+        setSecond(true);
+        setCode('');
+      } else setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const conPasskey = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await entraConPasskey();
+      await qc.resetQueries({ queryKey: ['me'] });
+    } catch (err) {
+      setError(spiegaPasskey(err));
       setBusy(false);
     }
   };
@@ -32,16 +63,18 @@ export function Login() {
     setMode(next);
     setError(null);
     setConfirm('');
+    setCode('');
+    setSecond(false);
   };
 
   return (
     <div className="login">
       <div className="login-card">
         <img className="brand-mark" src="/favicon.svg" alt="" />
-        <h1>Ratatoskr</h1>
-        <div className="muted">Your mail, from any IMAP server.</div>
-        {methods.isLoading && <div className="muted">Loading…</div>}
-        {methods.error && <div className="error-text">Could not reach the server: {(methods.error as Error).message}</div>}
+        <h1>Posta</h1>
+        <div className="muted">{registering ? 'Crea il tuo accesso.' : 'La tua posta, sul tuo server.'}</div>
+        {methods.isLoading && <div className="muted">Carico…</div>}
+        {methods.error && <div className="error-text">Server non raggiungibile: {(methods.error as Error).message}</div>}
         {m?.password && (
           <form
             className="login-form"
@@ -50,71 +83,119 @@ export function Login() {
               void submit();
             }}
           >
-            <input
-              className="input"
-              name="username"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="Username"
-              aria-label="Username"
-              required
-              maxLength={100}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-            <input
-              className="input"
-              type="password"
-              name="password"
-              autoComplete={registering ? 'new-password' : 'current-password'}
-              placeholder="Password"
-              aria-label="Password"
-              required
-              minLength={registering ? 10 : undefined}
-              maxLength={256}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            {registering && (
-              <input
-                className="input"
-                type="password"
-                name="confirm"
-                autoComplete="new-password"
-                placeholder="Repeat password"
-                aria-label="Repeat password"
-                required
-                maxLength={256}
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-              />
+            {second ? (
+              <>
+                <div className="login-second">
+                  <ShieldCheck size={18} /> Scrivi il codice dell'app di verifica, oppure un codice di recupero.
+                </div>
+                <input
+                  className="input code"
+                  name="code"
+                  autoComplete="one-time-code"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="123456"
+                  aria-label="Codice di verifica"
+                  required
+                  autoFocus
+                  maxLength={40}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </>
+            ) : (
+              <>
+                <input
+                  className="input"
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="Nome utente"
+                  aria-label="Nome utente"
+                  required
+                  maxLength={100}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+                <input
+                  className="input"
+                  type="password"
+                  name="password"
+                  autoComplete={registering ? 'new-password' : 'current-password'}
+                  placeholder="Password"
+                  aria-label="Password"
+                  required
+                  minLength={registering ? MIN_PASSWORD : undefined}
+                  maxLength={256}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </>
             )}
-            {registering && <div className="hint">At least 10 characters.</div>}
+            {registering && (
+              <>
+                <input
+                  className="input"
+                  type="password"
+                  name="confirm"
+                  autoComplete="new-password"
+                  placeholder="Ripeti la password"
+                  aria-label="Ripeti la password"
+                  required
+                  maxLength={256}
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                />
+                <div className="hint">Almeno {MIN_PASSWORD} caratteri.</div>
+                {m.registrationCode && (
+                  <>
+                    <input
+                      className="input code"
+                      name="startcode"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="Codice di avvio"
+                      aria-label="Codice di avvio"
+                      required
+                      maxLength={100}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                    />
+                    <div className="hint">È scritto nel registro del server: così solo chi lo gestisce può creare il primo utente.</div>
+                  </>
+                )}
+              </>
+            )}
             {error && (
               <div className="error-text" role="alert">
                 {error}
               </div>
             )}
             <button className="btn primary" type="submit" disabled={busy}>
-              {registering ? 'Create account' : 'Sign in'}
+              {registering ? 'Crea utente' : second ? 'Verifica' : 'Entra'}
             </button>
-            {m.registration && (
+            {m.passkey && !second && !registering && passkeyPossibili() && (
+              <button type="button" className="btn" disabled={busy} onClick={() => void conPasskey()}>
+                <Fingerprint size={17} /> Entra con impronta, volto o PIN
+              </button>
+            )}
+            {second && (
+              <button type="button" className="btn ghost" onClick={() => switchMode('login')}>
+                Indietro
+              </button>
+            )}
+            {m.registration && !second && (
               <button type="button" className="btn ghost" onClick={() => switchMode(registering ? 'login' : 'register')}>
-                {registering ? 'I already have an account' : 'Create an account'}
+                {registering ? 'Ho già un utente' : 'Crea un utente'}
               </button>
             )}
           </form>
         )}
-        {m?.password && (m.oidc || m.dev) && <div className="login-divider">or</div>}
-        {m?.oidc && (
-          <a className={`btn${m.password ? '' : ' primary'}`} href="/auth/login">
-            Sign in with {m.oidc.label}
-          </a>
-        )}
-        {m?.dev && !m.oidc && (
+        {m?.dev && (
           <a className="btn" href="/auth/dev-login">
-            Dev login
+            Accesso di prova
           </a>
         )}
       </div>

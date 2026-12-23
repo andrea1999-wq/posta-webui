@@ -11,6 +11,8 @@ coverage/
 
 # Local data (SQLite database, never commit)
 data/
+/dati/
+/segreti/
 *.db
 *.db-journal
 *.sqlite
@@ -21,3 +23,10 @@ data/
 .idea/
 .vscode/
 *.log
+
+motore/target/
+
+# Chiavi di firma e pacchetti: mai nel repo
+android/firma/
+app/firma/
+uscita/

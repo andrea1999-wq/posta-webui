@@ -2,7 +2,7 @@ import type { ResolvedTheme } from './hooks';
 
 // The browser chrome colour per theme: the page background (--bg in styles.css), so Android's status and navigation
 // bars blend into the app.
-export const THEME_COLORS: Record<ResolvedTheme, string> = { light: '#f6f6f4', dark: '#141517' };
+export const THEME_COLORS: Record<ResolvedTheme, string> = { light: '#f2f3f7', dark: '#000000' };
 
 interface ThemeColorDoc {
   querySelectorAll(selector: string): Iterable<{ setAttribute(name: string, value: string): void }>;

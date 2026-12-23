@@ -22,12 +22,25 @@ export interface AccountView {
   imap: { host: string; port: number; tls: TlsMode; user: string };
   smtp: { host: string; port: number; tls: TlsMode; user: string };
   appendSent: boolean;
+  /** Si entra dal sito di Microsoft, senza password. */
+  microsoft: boolean;
 }
 
 /**
  * What the "Add account" form starts with for this user: the admin's defaults with tokens such as
  * {username} already filled in. Fields without a default are empty.
  */
+/** Server trovati dal solo indirizzo (motore/src/ricerca.rs). */
+export interface DiscoveredServers {
+  imap: { host: string; port: number; tls: TlsMode; user: string };
+  smtp: { host: string; port: number; tls: TlsMode; user: string };
+  source: 'domain' | 'thunderbird' | 'dns' | 'guess';
+  /** Il server è di un altro dominio e lo dice solo il DNS: va controllato da chi legge. */
+  check: boolean;
+  /** Il servizio non accetta più password dai programmi di posta. */
+  oauthOnly: boolean;
+}
+
 export interface AccountDefaults {
   name: string;
   displayName: string;
@@ -85,9 +98,14 @@ export interface MessageSummary {
   draft: boolean;
   hasAttachments: boolean;
   size: number;
+  /** Gruppo della posta smart. */
+  category: Category;
   /** ISO time the message returns to the inbox, while it waits in the Snoozed folder. */
   snoozedUntil?: string;
 }
+
+/** Gruppi della posta smart: persone, notifiche automatiche, newsletter. */
+export type Category = 'person' | 'notification' | 'newsletter';
 
 /** Per-account position in a mailbox stream. */
 export interface AccountCursor {
@@ -110,6 +128,8 @@ export interface ListResponse {
   errors: { accountId: string; error: string }[];
   /** True if the server noticed a UIDVALIDITY change and the client should reload. */
   reset: boolean;
+  /** Remembered from last time to have something to show at once: ask again for the real one. */
+  stale?: boolean;
 }
 
 export interface AttachmentView {
@@ -164,7 +184,7 @@ export interface MessageDetail {
   attachments: AttachmentView[];
   /**
    * The message is large, so only its headers and text were downloaded: attachments are fetched
-   * by part, and inline images in `html` are <img data-ratatoskr-part="…"> placeholders that the
+   * by part, and inline images in `html` are <img data-posta-part="…"> placeholders that the
    * browser fills in (from the attachment with that part) once they have loaded.
    */
   partial?: boolean;
@@ -206,7 +226,7 @@ export interface ActionResult {
   createdFolders: string[];
 }
 
-export type SwipeAction = 'none' | 'delete' | 'archive' | 'toggleRead' | 'toggleFlag';
+export type SwipeAction = 'none' | 'delete' | 'archive' | 'toggleRead' | 'toggleFlag' | 'snooze';
 
 export interface MessageRef {
   accountId: string;
@@ -230,12 +250,31 @@ export interface ComposePayload {
   replaceDraft: MessageRef | null;
   /** Message being replied to; flagged as answered after sending. */
   answering: MessageRef | null;
+  /** Invio programmato: ora ISO. */
+  sendAt?: string | null;
+  /** Secondi in cui l'invio si può ancora annullare. */
+  undoSeconds?: number;
 }
 
 export interface SendResult {
   messageId: string;
   savedToSent: boolean;
   warning: string | null;
+  /** Il messaggio aspetta nella posta in uscita: per essere annullabile o perché programmato. */
+  queued?: { id: string; sendAt: string; scheduled: boolean };
+}
+
+/** Un messaggio nella posta in uscita (GET /api/outbox). */
+export interface OutboxItem {
+  id: string;
+  accountId: string;
+  sendAt: string;
+  scheduled: boolean;
+  state: 'waiting' | 'sending' | 'failed';
+  attempts: number;
+  error: string | null;
+  subject: string;
+  to: Address[];
 }
 
 export interface DraftResult {
@@ -243,10 +282,7 @@ export interface DraftResult {
 }
 
 /** full: sender and subject in phone notifications; minimal: only "New message" and the account. */
-export type NotificationContent = 'full' | 'minimal';
-
-/** Phone screen transitions (the running squirrel): off, or how quickly it runs. */
-export type TransitionSpeed = 'off' | 'fast' | 'medium' | 'slow';
+export type NotificationContent = 'preview' | 'full' | 'minimal';
 
 export interface Preferences {
   theme: 'system' | 'light' | 'dark';
@@ -255,10 +291,16 @@ export interface Preferences {
   swipeLeft: SwipeAction;
   swipeRight: SwipeAction;
   notificationContent: NotificationContent;
-  /** On phones, the squirrel runs across the screen when switching views. */
-  screenTransitions: TransitionSpeed;
   /** Show senders' pictures (Gravatar, Libravatar, their domain's icon) instead of initials. */
   contactPhotos: boolean;
+  /** Secondi per annullare un invio (0 = parte subito). */
+  undoSendSeconds: number;
+  /** Raggruppa la posta in arrivo in persone, notifiche e newsletter. */
+  smartInbox: boolean;
+  /** Notifiche solo per i messaggi scritti da persone. */
+  notifyPeopleOnly: boolean;
+  /** Firma in testo semplice, aggiunta ai messaggi nuovi e alle risposte. */
+  signature: string;
 }
 
 /** A browser's Web Push subscription, as produced by PushSubscription.toJSON(). */
@@ -274,6 +316,10 @@ export interface Me {
   preferences: Preferences;
   /** Signs in with a username and password, so can change it in Settings. */
   hasPassword: boolean;
+  /** Verifica in due passaggi attiva. */
+  twoFactor: boolean;
+  /** Versione del server: le app per PC e Android escono insieme, con lo stesso numero. */
+  version: string;
   /** Starting values for a new mail account. */
   accountDefaults: AccountDefaults;
 }
@@ -283,6 +329,10 @@ export interface AuthMethods {
   password: boolean;
   /** A new password account can be created right now. */
   registration: boolean;
+  /** Per il primo utente serve il codice di avvio scritto nel registro del server. */
+  registrationCode: boolean;
+  /** Qualcuno ha creato una passkey: si può entrare con impronta, volto o PIN. */
+  passkey: boolean;
   oidc: { label: string } | null;
   dev: boolean;
 }
@@ -290,8 +340,14 @@ export interface AuthMethods {
 export type ServerEvent =
   | { type: 'mailbox'; accountId: string; folder: string }
   | { type: 'reset'; accountId: string; folder: string }
+  /** Un assistente ha cambiato qualcosa nella posta. */
+  | { type: 'changed' }
+  /** The rest of some conversations arrived after the list that needed it. */
+  | { type: 'threads' }
   /** A snoozed message is back in the inbox (uid is null if the server couldn't tell). */
   | { type: 'snoozeEnded'; accountId: string; uidValidity: string; uid: number | null; from: string; subject: string }
+  /** La posta in uscita è cambiata; `sent` o `failed` dicono quale messaggio è partito o no. */
+  | { type: 'outbox'; sent?: string; warning?: string | null; failed?: string; error?: string }
   | { type: 'hello' };
 
 /**
@@ -299,3 +355,139 @@ export type ServerEvent =
  * (visible and focused). Phone notifications are skipped while any session is active.
  */
 export type ClientEvent = { type: 'presence'; active: boolean };
+
+export interface Passkey {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsed: string | null;
+}
+
+/** Controllo di un messaggio (POST /api/message/check): le cose più gravi per prime. */
+export interface MessageCheck {
+  verdict: 'ok' | 'warning' | 'danger';
+  notes: { level: 'ok' | 'info' | 'warning' | 'danger'; text: string }[];
+}
+
+/** Un accesso aperto (GET /api/sessions). */
+export interface DeviceSession {
+  id: string;
+  current: boolean;
+  createdAt: string;
+  lastUsed: string;
+  userAgent: string;
+  ip: string;
+}
+
+/** L'app registrata su Microsoft Entra con cui si chiede l'accesso alle caselle Microsoft. */
+export interface MicrosoftConfig {
+  configured: boolean;
+  clientId: string | null;
+  redirectUri: string;
+}
+
+export interface MicrosoftState {
+  state: 'wait' | 'done' | 'error';
+  accountId?: string;
+  /** Collegata, ma con un limite: per esempio non può spedire. */
+  warning?: string | null;
+  error?: string;
+}
+
+export interface CalendarView {
+  id: string;
+  name: string;
+  color: string;
+  visible: boolean;
+  writable: boolean;
+}
+
+/** Un servizio di calendari collegato. Password e indirizzo completo non tornano mai al browser. */
+export interface CalendarSource {
+  id: string;
+  kind: 'caldav' | 'ics';
+  name: string;
+  host: string;
+  user: string;
+  calendars: CalendarView[];
+}
+
+export interface CalendarSourceInput {
+  kind: 'caldav' | 'ics';
+  name: string;
+  url: string;
+  user: string;
+  password: string;
+}
+
+/** Una voce del calendario; quelle che si ripetono arrivano già una per volta. */
+export interface CalendarEvent {
+  calendarId: string;
+  href: string;
+  etag: string | null;
+  editable: boolean;
+  uid: string;
+  title: string;
+  /** Ora ISO, oppure solo la data se dura tutto il giorno (`end` è il giorno dopo l'ultimo). */
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string;
+  description: string;
+  tentative: boolean;
+  recurring: boolean;
+  /** Ripetizione cambiata a mano: quale era in origine. */
+  recurrenceId: string | null;
+  organizer: string | null;
+  attendees: string[];
+}
+
+export interface EventsResponse {
+  events: CalendarEvent[];
+  errors: { calendarId: string; name: string; error: string }[];
+}
+
+export type EventRepeat = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export interface EventInput {
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  tz: string;
+  location: string;
+  description: string;
+  repeat?: EventRepeat | null;
+  /** Ultimo giorno della ripetizione. */
+  repeatUntil?: string | null;
+}
+
+export interface EventTarget {
+  calendarId: string;
+  href: string;
+  etag: string | null;
+  recurrenceId: string | null;
+  /** Inizio della ripetizione toccata. */
+  occurrence: string;
+}
+
+export type AssistantScope = 'mail:read' | 'mail:organize' | 'mail:draft' | 'mail:send' | 'calendar:read' | 'calendar:write';
+
+/** Un assistente che può usare Posta (MCP). Il gettone si vede solo quando si crea. */
+export interface AssistantView {
+  id: string;
+  name: string;
+  scopes: AssistantScope[];
+  /** null = tutte le caselle, anche quelle future. */
+  accounts: string[] | null;
+  createdAt: string;
+  expiresAt: string | null;
+  lastUsed: string | null;
+  lastIp: string | null;
+}
+
+/** Cosa è stato segnato letto con "Segna tutto come letto". */
+export interface ReadAllResult {
+  marked: { accountId: string; folder: string; uidValidity: string; uids: number[] }[];
+  errors: { accountId: string; error: string }[];
+}

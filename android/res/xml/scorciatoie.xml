@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut android:shortcutId="impostazioni" android:enabled="true" android:shortcutShortLabel="@string/impostazioni">
+    <intent android:action="it.posta.app.IMPOSTAZIONI" android:targetPackage="it.posta.app" android:targetClass="it.posta.app.MainActivity" />
+  </shortcut>
+</shortcuts>

@@ -74,7 +74,7 @@ describe('opening the app for a mailto: link', () => {
     expect(takeMailtoParam('?q=hello')).toBeNull();
   });
 
-  it('registers Ratatoskr for mailto: links in the installed app', () => {
+  it('registers Posta for mailto: links in the installed app', () => {
     const manifest = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'));
     expect(manifest.protocol_handlers).toEqual([{ protocol: 'mailto', url: '/?mailto=%s' }]);
   });

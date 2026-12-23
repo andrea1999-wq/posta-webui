@@ -1,21 +1,31 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ClientEvent, MessageAction, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../shared/types';
-import { api, type MailboxSel } from './api';
+import { api, SCADUTA, type MailboxSel } from './api';
 import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists, type ActionOutcome } from './messageActions';
+import { FUSO } from './calendario';
 import { closeNotifications } from './push';
 import { applyThemeColor } from './themeColor';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
-export const useAccounts = () => useQuery({ queryKey: ['accounts'], queryFn: api.accounts, staleTime: 60_000 });
+export const useAccounts = (enabled: boolean) => useQuery({ queryKey: ['accounts'], queryFn: api.accounts, enabled, staleTime: 60_000 });
 export const useFolders = (enabled: boolean) =>
   useQuery({ queryKey: ['folders'], queryFn: api.folders, enabled, staleTime: 30_000, refetchInterval: 120_000 });
 
+export const useCalendars = (enabled: boolean) => useQuery({ queryKey: ['calendars'], queryFn: api.calendars, enabled, staleTime: 5 * 60_000 });
+export const useEvents = (from: string, to: string, enabled: boolean) =>
+  useQuery({ queryKey: ['events', from, to], queryFn: () => api.events(from, to, FUSO), enabled, staleTime: 60_000, refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
+
+/** Posta in uscita: invii programmati, annullabili o non riusciti. */
+export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], queryFn: api.outbox, enabled, staleTime: 30_000, refetchInterval: 60_000 });
+
 export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled: boolean) {
   const qc = useQueryClient();
-  return useInfiniteQuery({
-    queryKey: ['messages', sel.accountId, sel.accountId ? sel.folder : '', q, unread],
-    queryFn: ({ pageParam }) => fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread)),
+  const queryKey = ['messages', sel.accountId, sel.accountId ? sel.folder : '', q, unread];
+  const list = useInfiniteQuery({
+    queryKey,
+    // Nothing on screen yet: take what the server remembers, the real list follows right after.
+    queryFn: ({ pageParam }) => fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && !q && !unread && qc.getQueryData(queryKey) === undefined)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.cursor,
     enabled,
@@ -23,6 +33,13 @@ export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled
     // INBOX changes arrive via IDLE; this also catches changes in other folders.
     refetchInterval: 120_000,
   });
+  const stale = !!list.data?.pages[0]?.stale;
+  const { refetch } = list;
+  const key = queryKey.join('\0');
+  useEffect(() => {
+    if (stale && !actionsPending(qc)) void refetch();
+  }, [stale, key, refetch, qc]);
+  return list;
 }
 
 /** Apply a transformation to every cached message list (optimistic updates). */
@@ -50,13 +67,16 @@ export function useMessageAction(onError: (msg: string) => void) {
 const isActive = () => document.visibilityState === 'visible' && document.hasFocus();
 
 export type SnoozeEndedEvent = Extract<ServerEvent, { type: 'snoozeEnded' }>;
+export type OutboxEvent = Extract<ServerEvent, { type: 'outbox' }>;
 
 /** One WebSocket per browser session; reconnects with backoff. Reports presence to the server. */
-export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void) {
+export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void) {
   const qc = useQueryClient();
   const timer = useRef<number | null>(null);
   const snoozeEnded = useRef(onSnoozeEnded);
   snoozeEnded.current = onSnoozeEnded;
+  const outbox = useRef(onOutbox);
+  outbox.current = onOutbox;
   useEffect(() => {
     if (!enabled) return;
     let ws: WebSocket | null = null;
@@ -86,11 +106,19 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
       ws.onmessage = (e) => {
         const ev = JSON.parse(String(e.data)) as ServerEvent;
         if (ev.type === 'reset') void qc.resetQueries({ queryKey: ['messages'] });
-        else if (ev.type === 'mailbox') refresh();
-        else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
+        else if (ev.type === 'mailbox' || ev.type === 'changed') refresh();
+        else if (ev.type === 'threads') {
+          if (!actionsPending(qc)) void qc.invalidateQueries({ queryKey: ['messages'] });
+        } else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
+        else if (ev.type === 'outbox') {
+          void qc.invalidateQueries({ queryKey: ['outbox'] });
+          outbox.current?.(ev);
+        }
       };
       ws.onclose = (e) => {
-        if (stopped || e.code === 4401) return;
+        if (stopped) return;
+        // Sessione chiusa: niente nuovi tentativi, si torna all'accesso.
+        if (e.code === 4401) return void window.dispatchEvent(new Event(SCADUTA));
         retry = window.setTimeout(connect, backoff);
         backoff = Math.min(backoff * 2, 60_000);
       };
@@ -136,12 +164,25 @@ export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const push = useCallback(
-    (text: string, error = false, action?: Toast['action']) => {
+    (text: string, error = false, action?: Toast['action'], ms?: number) => {
       const id = Date.now() + Math.random();
       setToasts((t) => [...t.slice(-3), { id, text, error, action }]);
-      window.setTimeout(() => dismiss(id), action ? 7000 : error ? 6000 : 3500);
+      window.setTimeout(() => dismiss(id), ms ?? (action ? 7000 : error ? 6000 : 3500));
     },
     [dismiss],
   );
   return { toasts, push, dismiss };
 }
+
+const STRETTO = '(max-width: 860px)';
+/** Vero quando la pagina è stretta come un telefono: la stessa misura del foglio di stile. */
+export const useStretto = () =>
+  useSyncExternalStore(
+    (cambia) => {
+      const mq = window.matchMedia(STRETTO);
+      mq.addEventListener('change', cambia);
+      return () => mq.removeEventListener('change', cambia);
+    },
+    () => window.matchMedia(STRETTO).matches,
+    () => false,
+  );

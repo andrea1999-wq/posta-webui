@@ -1,0 +1,116 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { WebSocket } from 'ws';
+
+/**
+ * Avvia il programma vero (variabile POSTA_BIN) su una porta libera, con dati in una cartella
+ * temporanea, e offre le poche funzioni che servono ai test.
+ */
+export const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64');
+
+export interface Spinta { subscription: { endpoint: string }; payload: Record<string, unknown> & { title: string; body: string; tag: string; url: string }; ttl: number; urgency: string }
+export interface Richiesta { method: string; url: string; headers?: Record<string, string>; payload?: string | Buffer | undefined }
+
+const portaLibera = () =>
+  new Promise<number>((ok) => {
+    const s = net.createServer().listen(0, '127.0.0.1', () => {
+      const p = (s.address() as net.AddressInfo).port;
+      s.close(() => ok(p));
+    });
+  });
+
+export class Motore {
+  dati = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-prova-'));
+  chiave = crypto.randomBytes(48).toString('base64');
+  spinte: Spinta[] = [];
+  diario = '';
+  base = '';
+  private processo: ChildProcess | null = null;
+  private finto: http.Server | null = null;
+
+  constructor(private readonly env: Record<string, string> = {}) {}
+
+  async avvia() {
+    if (!this.finto) {
+      this.finto = http.createServer((req, res) => {
+        const u = new URL(req.url!, 'http://x');
+        if (u.pathname === '/immagini') {
+          const ok = new URL(u.searchParams.get('url')!).hostname === 'img.example.com';
+          res.writeHead(ok ? 200 : 502, { 'content-type': 'image/png' }).end(ok ? PIXEL : '');
+          return;
+        }
+        let b = '';
+        req.on('data', (d) => (b += d)).on('end', () => {
+          this.spinte.push(JSON.parse(b) as Spinta);
+          res.writeHead(201).end();
+        });
+      });
+      await new Promise<void>((ok) => this.finto!.listen(0, '127.0.0.1', ok));
+    }
+    const f = `http://127.0.0.1:${(this.finto.address() as net.AddressInfo).port}`;
+    const porta = await portaLibera();
+    this.base = `http://localhost:${porta}`;
+    this.processo = spawn(process.env.POSTA_BIN!, [], {
+      env: {
+        POSTA_ASCOLTO: `127.0.0.1:${porta}`, POSTA_INDIRIZZO: this.base, POSTA_CHIAVE: this.chiave, POSTA_DATI: this.dati, POSTA_WEB: '/nessuna', POSTA_HOST_INTERNI: '1',
+        POSTA_SVILUPPO: '1', POSTA_PROVA_IMMAGINI: `${f}/immagini`, POSTA_PROVA_PUSH: `${f}/push`, ...this.env,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    for (const s of [this.processo.stdout!, this.processo.stderr!]) s.on('data', (d) => (this.diario += String(d)));
+    for (let i = 0; ; i++) {
+      if (await fetch(`http://127.0.0.1:${porta}/healthz`).then((r) => r.ok, () => false)) return;
+      if (i > 100 || this.processo.exitCode !== null) throw new Error(`il server non parte: ${this.diario}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  async ferma(segnale: NodeJS.Signals = 'SIGKILL') {
+    const p = this.processo;
+    this.processo = null;
+    if (p && p.exitCode === null) {
+      await new Promise((ok) => {
+        p.once('exit', ok);
+        p.kill(segnale);
+      });
+    }
+  }
+  /** Ferma e cancella tutto. */
+  async close() {
+    if (process.env.POSTA_DIARIO_PROVE) console.log(this.diario);
+    await this.ferma();
+    this.finto?.closeAllConnections();
+    this.finto?.close();
+    fs.rmSync(this.dati, { recursive: true, force: true });
+  }
+  async inject(r: Richiesta) {
+    const res = await fetch(this.base.replace('localhost', '127.0.0.1') + r.url, { method: r.method, headers: r.headers, body: r.payload as BodyInit | undefined, redirect: 'manual' });
+    const rawPayload = Buffer.from(await res.arrayBuffer());
+    return { statusCode: res.status, headers: Object.fromEntries(res.headers) as Record<string, string>, cookies: res.headers.getSetCookie(), rawPayload, body: rawPayload.toString('utf8') };
+  }
+  async injectWS(url: string, o: { headers: Record<string, string> }): Promise<WebSocket> {
+    const ws = new WebSocket(this.base.replace('http://localhost', 'ws://127.0.0.1') + url, { headers: o.headers });
+    ws.on('error', () => {});
+    await new Promise((ok) => ws.once('open', ok));
+    return ws;
+  }
+  /** Cookie di un utente di prova senza password. */
+  async entra(utente = 'prova') {
+    const r = await this.inject({ method: 'GET', url: `/auth/dev-login?user=${utente}` });
+    return r.cookies[0]!.split(';')[0]!;
+  }
+  /** Righe del database, lette dall'esterno. */
+  righe(sql: string, ...p: string[]): Record<string, unknown>[] {
+    const db = new DatabaseSync(path.join(this.dati, 'posta.db'), { readOnly: true });
+    try {
+      return db.prepare(sql).all(...p) as Record<string, unknown>[];
+    } finally {
+      db.close();
+    }
+  }
+}

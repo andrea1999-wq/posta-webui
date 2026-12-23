@@ -8,7 +8,7 @@ import { refKey } from './util';
  * Inline images of large messages.
  *
  * The server opens a large message without downloading its attachments (MessageDetail.partial),
- * so its inline images arrive as <img data-ratatoskr-part="…"> placeholders. The message is shown
+ * so its inline images arrive as <img data-posta-part="…"> placeholders. The message is shown
  * at once; each image is then fetched on its own and shows a spinner until it is there, or a
  * "couldn't load" sign if it fails or takes too long (it stays downloadable as an attachment).
  *
@@ -16,7 +16,7 @@ import { refKey } from './util';
  * here and put into the HTML as data: URIs.
  */
 
-export const PENDING_ATTR = 'data-ratatoskr-part';
+export const PENDING_ATTR = 'data-posta-part';
 /** Images larger than this aren't shown in the message, only offered as attachments. */
 export const MAX_INLINE_IMAGE_BYTES = 25 * 1024 * 1024;
 /** How long one image may take to arrive before it is given up on. */
@@ -44,7 +44,7 @@ export const FAILED_IMAGE = svg('<rect x="5" y="7" width="22" height="18" rx="2"
 
 /** The parts of the message that placeholders in its HTML are waiting for, in order. */
 export function pendingParts(html: string): string[] {
-  const parts = [...html.matchAll(/data-ratatoskr-part="([0-9.]+)"/g)].map((m) => m[1]!);
+  const parts = [...html.matchAll(/data-posta-part="([0-9.]+)"/g)].map((m) => m[1]!);
   return [...new Set(parts)];
 }
 
@@ -67,11 +67,11 @@ export function inlineTargets(d: Pick<MessageDetail, 'html' | 'attachments' | 'p
  * picture if it could not be loaded. Only data: URIs of image types are ever inserted.
  */
 export function fillInlineImages(html: string, states: ReadonlyMap<string, InlineImageState>): string {
-  return html.replace(/data-ratatoskr-part="([0-9.]+)"/g, (attr, part: string) => {
+  return html.replace(/data-posta-part="([0-9.]+)"/g, (attr, part: string) => {
     const s = states.get(part) ?? { status: 'loading' };
     if (s.status === 'loaded' && SAFE_SRC.test(s.src)) return `src="${s.src}" ${attr}`;
-    if (s.status === 'failed') return `src="${FAILED_IMAGE}" ${attr} data-ratatoskr-state="failed"`;
-    return `src="${LOADING_IMAGE}" ${attr} data-ratatoskr-state="loading"`;
+    if (s.status === 'failed') return `src="${FAILED_IMAGE}" ${attr} data-posta-state="failed"`;
+    return `src="${LOADING_IMAGE}" ${attr} data-posta-state="loading"`;
   });
 }
 

@@ -23,7 +23,7 @@ const att = (part: string, over: Partial<AttachmentView> = {}): AttachmentView =
   contentId: `${part}@x`,
   ...over,
 });
-const HTML = '<p>Hi</p><img width="400" data-ratatoskr-part="1.2" /><img data-ratatoskr-part="1.3" /><img data-ratatoskr-part="1.2" />';
+const HTML = '<p>Hi</p><img width="400" data-posta-part="1.2" /><img data-posta-part="1.3" /><img data-posta-part="1.2" />';
 
 describe('inline images of large messages', () => {
   it('finds each image placeholder once, in order', () => {
@@ -33,20 +33,20 @@ describe('inline images of large messages', () => {
 
   it('shows a spinner for every image that is still loading', () => {
     const out = fillInlineImages(HTML, new Map());
-    expect(out.match(/data-ratatoskr-state="loading"/g)).toHaveLength(3);
+    expect(out.match(/data-posta-state="loading"/g)).toHaveLength(3);
     expect(out).toContain(`src="${LOADING_IMAGE}"`);
   });
 
   it('puts each loaded image in place and keeps spinners for the rest', () => {
     const states = new Map<string, InlineImageState>([['1.2', { status: 'loaded', src: 'data:image/jpeg;base64,AAAA' }]]);
     const out = fillInlineImages(HTML, states);
-    expect(out).toContain('<img width="400" src="data:image/jpeg;base64,AAAA" data-ratatoskr-part="1.2" />');
-    expect(out).toContain(`<img src="${LOADING_IMAGE}" data-ratatoskr-part="1.3" data-ratatoskr-state="loading" />`);
+    expect(out).toContain('<img width="400" src="data:image/jpeg;base64,AAAA" data-posta-part="1.2" />');
+    expect(out).toContain(`<img src="${LOADING_IMAGE}" data-posta-part="1.3" data-posta-state="loading" />`);
   });
 
   it('shows a broken-image sign instead of spinning forever when an image failed', () => {
     const out = fillInlineImages(HTML, new Map([['1.3', { status: 'failed', reason: 'timeout' }]]));
-    expect(out).toContain(`<img src="${FAILED_IMAGE}" data-ratatoskr-part="1.3" data-ratatoskr-state="failed" />`);
+    expect(out).toContain(`<img src="${FAILED_IMAGE}" data-posta-part="1.3" data-posta-state="failed" />`);
   });
 
   it('never inserts anything but an image data: URI', () => {
@@ -59,7 +59,7 @@ describe('inline images of large messages', () => {
   it('loads only raster images small enough to show; the rest stay downloadable attachments', () => {
     const d = {
       partial: true,
-      html: HTML + '<img data-ratatoskr-part="1.4" /><img data-ratatoskr-part="1.5" />',
+      html: HTML + '<img data-posta-part="1.4" /><img data-posta-part="1.5" />',
       attachments: [att('1.2'), att('1.3', { size: MAX_INLINE_IMAGE_BYTES + 1 }), att('1.4', { mimeType: 'image/svg+xml' }), att('2', { inline: false })],
     };
     const { load, skip } = inlineTargets(d);

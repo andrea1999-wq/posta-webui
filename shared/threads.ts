@@ -146,7 +146,7 @@ const firstName = (a: Address) => {
 };
 
 /**
- * Who took part, Gmail-style: "Ada Lovelace" for one sender, "Ada, me" for several (first names,
+ * Who took part, Gmail-style: "Ada Lovelace" for one sender, "Ada, io" for several (first names,
  * in the order they first wrote, at most `max`). `isMe` tells your own addresses apart.
  */
 export function participants(thread: MessageSummary[], isMe: (address: string) => boolean, max = 3): string {
@@ -162,7 +162,7 @@ export function participants(thread: MessageSummary[], isMe: (address: string) =
     people.push({ from, me });
   }
   if (people.length === 0) return '';
-  if (people.length === 1) return people[0]!.me ? 'me' : people[0]!.from.name || people[0]!.from.address;
-  const names = people.map((p) => (p.me ? 'me' : firstName(p.from)));
+  if (people.length === 1) return people[0]!.me ? 'io' : people[0]!.from.name || people[0]!.from.address;
+  const names = people.map((p) => (p.me ? 'io' : firstName(p.from)));
   return names.length > max ? `${names.slice(0, max - 1).join(', ')} … ${names.at(-1)}` : names.join(', ');
 }

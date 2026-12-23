@@ -34,13 +34,13 @@ describe('Android system bar colours', () => {
   it('choosing dark in the app turns every bar colour dark, even when the phone is in light mode', () => {
     const doc = fakeDoc(2);
     applyThemeColor(doc, 'dark');
-    expect(doc.metas.map((m) => m.content)).toEqual(['#141517', '#141517']);
+    expect(doc.metas.map((m) => m.content)).toEqual(['#000000', '#000000']);
   });
 
   it('choosing light in the app turns every bar colour light again', () => {
     const doc = fakeDoc(2);
     applyThemeColor(doc, 'dark');
     applyThemeColor(doc, 'light');
-    expect(doc.metas.map((m) => m.content)).toEqual(['#f6f6f4', '#f6f6f4']);
+    expect(doc.metas.map((m) => m.content)).toEqual(['#f2f3f7', '#f2f3f7']);
   });
 });

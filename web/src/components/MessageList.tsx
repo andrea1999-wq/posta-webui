@@ -1,22 +1,30 @@
-import { AlarmClock, Archive, Flag, FolderInput, Mail, MailCheck, MailOpen, Menu, Paperclip, RefreshCw, Search, Star, Trash2, X, Reply } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { AlarmClock, Archive, Bell, Check, CheckCheck, ChevronDown, Flag, FolderInput, Mail, MailCheck, MailOpen, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, Star, Trash2, Users, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../shared/types';
+import { useStretto } from '../hooks';
+import { sectionTitle, type Section, type SectionId } from '../smart';
+import { formatSnoozeTime } from '../snooze';
 import type { Direction } from '../swipe';
-import { SwipeRow } from './SwipeRow';
-import { displayName, formatListDate, refKey } from '../util';
+import { displayName, formatListDate, LINGUA, refKey } from '../util';
+import { Avatar } from './Avatar';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
-import { formatSnoozeTime } from '../snooze';
+import { SwipeRow } from './SwipeRow';
 
 interface Props {
   title: string;
+  /** Quanti da leggere qui; assente dove non ha senso contarli (Inviati, Bozze). */
+  unread?: number;
   unified: boolean;
   isSentLike: boolean;
   accounts: Map<string, AccountView>;
   folders: AccountFolders[] | undefined;
-  /** One row per conversation. */
+  /** One row per conversation, in the order shown. */
   messages: ConversationRow[];
+  /** Posta smart: le stesse righe divise in schede; null = elenco semplice. */
+  sections: Section[] | null;
+  contactPhotos: boolean;
   loading: boolean;
   fetchingMore: boolean;
   hasMore: boolean;
@@ -25,14 +33,20 @@ interface Props {
   openKey: string | null;
   checked: Set<string>;
   query: string;
+  /** Avviso sopra l'elenco (per esempio: attiva la verifica in due passaggi). */
+  notice?: ReactNode;
   onQuery: (q: string) => void;
   onOpen: (m: MessageSummary) => void;
   onCheck: (m: MessageSummary, on: boolean) => void;
   onCheckAll: (on: boolean) => void;
   onLoadMore: () => void;
   onRefresh: () => void;
+  onReadAll: () => void;
+  /** Azione sulle righe scelte. */
   onBulk: (action: MessageAction) => void;
-  onNav: () => void;
+  /** Azione su righe precise (pulsanti rapidi e intestazioni delle schede). */
+  onRows: (rows: ConversationRow[], action: MessageAction) => void;
+  onCompose: () => void;
   lastOpenKey: string | null;
   /** Server-side "unread only" filter for this view. */
   unreadOnly: boolean;
@@ -44,9 +58,22 @@ interface Props {
   onSwipe: (m: MessageSummary, dir: Direction) => void;
 }
 
+/** Quante righe mostra una scheda chiusa: le persone si vedono tutte. */
+const SHOWN: Record<SectionId, number> = { person: Infinity, notification: 4, newsletter: 4, seen: Infinity };
+const SECTION_ICON: Record<SectionId, ReactNode> = {
+  person: <Users size={15} />,
+  notification: <Bell size={15} />,
+  newsletter: <Newspaper size={15} />,
+  seen: <MailOpen size={15} />,
+};
+
 export function MessageList(p: Props) {
   const [q, setQ] = useState(p.query);
+  const [expanded, setExpanded] = useState<Set<SectionId>>(new Set());
   const sentinel = useRef<HTMLDivElement>(null);
+  const stretto = useStretto();
+  /** Sul telefono il titolo grande è scorso via: ne compare uno piccolo nella barra. */
+  const [scorsa, setScorsa] = useState(false);
   const { hasMore, fetchingMore, onLoadMore } = p;
 
   useEffect(() => setQ(p.query), [p.query]);
@@ -66,68 +93,152 @@ export function MessageList(p: Props) {
   const anyUnread = checkedMsgs.some((m) => !m.seen);
   const anyUnflagged = checkedMsgs.some((m) => !m.flagged);
 
-  return (
-    <section className="pane list">
-      <div className="list-header">
-        <div className="list-title">
-          <button className="icon-btn mobile-only" onClick={p.onNav} title="Folders">
-            <Menu size={18} />
+  const row = (m: ConversationRow) => {
+    const key = refKey(m);
+    const acc = p.accounts.get(m.accountId);
+    const me = acc?.email.toLowerCase();
+    const who = p.isSentLike
+      ? `A: ${m.to.map(displayName).join(', ') || '(nessun destinatario)'}`
+      : participants(m.thread, (a) => a.toLowerCase() === me) || displayName(m.from[0]) || '(mittente sconosciuto)';
+    // The open message may be any message of the conversation, not just the one on the row.
+    const has = (k: string | null) => k !== null && (k === key || m.thread.some((x) => refKey(x) === k));
+    const isOpen = has(p.openKey);
+    const quick = (e: React.MouseEvent, action: MessageAction) => {
+      e.stopPropagation();
+      p.onRows([m], action);
+    };
+    return (
+      <SwipeRow
+        key={key}
+        left={p.swipeLeft}
+        right={p.swipeRight}
+        seen={m.seen}
+        flagged={m.flagged}
+        removes={(d) => p.swipeRemoves(m, d)}
+        confirm={(d) => p.confirmSwipe(m, d)}
+        onSwipe={(d) => p.onSwipe(m, d)}
+        className={`row ${m.seen ? '' : 'unread'} ${isOpen ? 'selected' : ''} ${has(p.lastOpenKey) && !isOpen ? 'recent' : ''} ${p.checked.has(key) ? 'checked' : ''} ${p.unreadOnly && m.seen ? 'read-in-filter' : ''}`}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey) p.onCheck(m, !p.checked.has(key));
+          else p.onOpen(m);
+        }}
+      >
+        <label className="row-check" title="Scegli" onClick={(e) => e.stopPropagation()}>
+          <input type="checkbox" checked={p.checked.has(key)} onChange={(e) => p.onCheck(m, e.target.checked)} aria-label="Scegli" />
+          <Avatar address={p.isSentLike ? m.to[0] : m.from[0]} photos={p.contactPhotos} />
+          <span className="row-tick">
+            <Check size={18} />
+          </span>
+        </label>
+        <div className="row-main">
+          <div className="row-top">
+            <span className="row-from">
+              {m.draft && <span style={{ color: 'var(--danger)', fontWeight: 600 }}>Bozza </span>}
+              {who}
+              {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}
+            </span>
+            {m.answered && <Reply size={13} className="ind" />}
+            {m.hasAttachments && <Paperclip size={13} className="ind" />}
+            {m.flagged && <Star size={13} className="flag" fill="currentColor" />}
+            {m.snoozedUntil ? (
+              <span className="row-date snoozed" title={`Posticipato a ${new Date(m.snoozedUntil).toLocaleString(LINGUA)}`}>
+                <AlarmClock size={12} /> {formatSnoozeTime(m.snoozedUntil)}
+              </span>
+            ) : (
+              <span className="row-date">{formatListDate(m.date)}</span>
+            )}
+          </div>
+          <div className="row-subject">
+            <span>{m.subject || '(senza oggetto)'}</span>
+            {p.unified && acc && <i className="acct-dot" style={{ background: acc.color }} title={acc.name} />}
+          </div>
+          {m.snippet && <div className="row-snippet">{m.snippet}</div>}
+        </div>
+        <div className="row-quick desktop-only">
+          <button className="icon-btn" title={m.seen ? 'Segna da leggere' : 'Segna letto'} onClick={(e) => quick(e, { type: 'seen', value: !m.seen })}>
+            {m.seen ? <Mail size={15} /> : <MailOpen size={15} />}
           </button>
-          <h1>{p.title}</h1>
-          <button className="icon-btn" onClick={p.onRefresh} title="Refresh">
-            <RefreshCw size={16} />
+          <button className="icon-btn" title="Archivia" onClick={(e) => quick(e, { type: 'archive' })}>
+            <Archive size={15} />
+          </button>
+          <button
+            className="icon-btn"
+            title="Elimina"
+            onClick={(e) => quick(e, { type: 'delete' })}
+          >
+            <Trash2 size={15} />
           </button>
         </div>
-        <form
-          className="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            p.onQuery(q.trim());
-          }}
-        >
-          <Search size={15} />
-          <input
-            className="input"
-            placeholder={p.unified ? 'Search all inboxes' : 'Search this folder'}
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              if (!e.target.value) p.onQuery('');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                setQ('');
-                p.onQuery('');
-              }
-            }}
-          />
-        </form>
-        <label className="check unread-toggle">
-          <input type="checkbox" checked={p.unreadOnly} onChange={(e) => p.onUnreadOnly(e.target.checked)} />
-          Unread only
-        </label>
+      </SwipeRow>
+    );
+  };
+
+  const cerca = (
+    <form
+      className="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        p.onQuery(q.trim());
+      }}
+    >
+      <Search size={16} />
+      <input
+        className="input"
+        type="search"
+        enterKeyHint="search"
+        placeholder={p.unified ? 'Cerca in tutte le caselle' : 'Cerca in questa cartella'}
+        aria-label="Cerca"
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          if (!e.target.value) p.onQuery('');
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setQ('');
+            p.onQuery('');
+          }
+        }}
+      />
+    </form>
+  );
+
+  return (
+    <section className="pane list">
+      <div className={`list-header ${stretto && scorsa ? 'scorsa' : ''}`}>
+        <div className="list-title">
+          <h1 aria-hidden={stretto}>{p.title}</h1>
+          <button className={`chip ${p.unreadOnly ? 'on' : ''}`} aria-pressed={p.unreadOnly} onClick={() => p.onUnreadOnly(!p.unreadOnly)}>
+            Da leggere
+          </button>
+          <div className="gruppo">
+            <button className="icon-btn" onClick={p.onReadAll} title="Segna tutto come letto">
+              <CheckCheck size={18} />
+            </button>
+            <button className="icon-btn" onClick={p.onRefresh} title="Aggiorna">
+              <RefreshCw size={17} />
+            </button>
+          </div>
+        </div>
+        {!stretto && cerca}
       </div>
 
       {checkedMsgs.length > 0 && (
-        <div className="bulk-bar">
-          <input
-            type="checkbox"
-            checked={checkedMsgs.length === p.messages.length}
-            onChange={(e) => p.onCheckAll(e.target.checked)}
-            title="Select all"
-            style={{ accentColor: 'var(--accent)' }}
-          />
-          <span className="count">{checkedMsgs.length} selected</span>
-          <button className="icon-btn" title={anyUnread ? 'Mark read' : 'Mark unread'} onClick={() => p.onBulk({ type: 'seen', value: anyUnread })}>
+        <div className="bulk-bar vetro">
+          <input type="checkbox" checked={checkedMsgs.length === p.messages.length} onChange={(e) => p.onCheckAll(e.target.checked)} title="Scegli tutti" />
+          <span className="count">
+            <b>{checkedMsgs.length}</b> {checkedMsgs.length === 1 ? 'scelto' : 'scelti'}
+          </span>
+          <button className="icon-btn" title={anyUnread ? 'Segna letti' : 'Segna da leggere'} onClick={() => p.onBulk({ type: 'seen', value: anyUnread })}>
             {anyUnread ? <MailOpen size={16} /> : <Mail size={16} />}
           </button>
-          <button className="icon-btn" title={anyUnflagged ? 'Flag' : 'Unflag'} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
+          <button className="icon-btn" title={anyUnflagged ? 'Segna importanti' : 'Togli importanti'} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
             <Flag size={16} />
           </button>
-          <button className="icon-btn" title="Archive" onClick={() => p.onBulk({ type: 'archive' })}>
+          <button className="icon-btn" title="Archivia" onClick={() => p.onBulk({ type: 'archive' })}>
             <Archive size={16} />
           </button>
-          <SnoozeMenu iconSize={16} onSnooze={(until) => p.onBulk({ type: 'snooze', until: until.toISOString() })} />
+          <SnoozeMenu iconSize={16} title="Posticipa" onSnooze={(until) => p.onBulk({ type: 'snooze', until: until.toISOString() })} />
           <MoveMenu
             disabled={!sameAccount}
             account={sameAccount ? p.folders?.find((f) => f.accountId === checkedMsgs[0]!.accountId) : undefined}
@@ -135,20 +246,28 @@ export function MessageList(p: Props) {
             onMove={(destination) => p.onBulk({ type: 'move', destination })}
             icon={<FolderInput size={16} />}
           />
-          <button className="icon-btn" title="Delete" onClick={() => p.onBulk({ type: 'delete' })}>
+          <button className="icon-btn" title="Elimina" onClick={() => p.onBulk({ type: 'delete' })}>
             <Trash2 size={16} />
           </button>
-          <button className="icon-btn" title="Clear selection" onClick={() => p.onCheckAll(false)}>
+          <button className="icon-btn" title="Annulla la scelta" onClick={() => p.onCheckAll(false)}>
             <X size={16} />
           </button>
         </div>
       )}
 
-      <div className="rows">
+      <div className="rows" onScroll={stretto ? (e) => setScorsa(e.currentTarget.scrollTop > 46) : undefined}>
+        {stretto && (
+          <div className="titolone">
+            <h1>{p.title}</h1>
+            {p.unread !== undefined && <p>{p.unread ? `${p.unread} da leggere` : 'Niente da leggere'}</p>}
+          </div>
+        )}
+        {stretto && cerca}
+        {p.notice}
         {p.listError && <div className="banner error">{p.listError}</div>}
         {p.errors.map((e) => (
           <div className="banner error" key={e.accountId}>
-            {p.accounts.get(e.accountId)?.name ?? 'Account'}: {e.error}
+            {p.accounts.get(e.accountId)?.name ?? 'Casella'}: {e.error}
           </div>
         ))}
         {p.loading && (
@@ -157,86 +276,59 @@ export function MessageList(p: Props) {
           </div>
         )}
         {!p.loading && p.messages.length === 0 && !p.listError && (
-          <div className="center muted" style={{ height: 160 }}>
-            {p.unreadOnly ? (
-              <div>
-                <MailCheck size={28} style={{ opacity: 0.5 }} />
-                <div style={{ marginTop: 6 }}>
-                  {p.query ? 'No unread messages match your search.' : "You're all caught up. No unread messages here."}
-                </div>
+          <div className="center muted" style={{ height: 200 }}>
+            <div>
+              <MailCheck size={30} style={{ opacity: 0.5 }} />
+              <div style={{ marginTop: 6 }}>
+                {p.query ? 'Nessun messaggio trovato.' : p.unreadOnly ? 'Hai letto tutto.' : 'Qui non c’è niente.'}
               </div>
-            ) : p.query ? (
-              'No messages match your search.'
-            ) : (
-              'No messages here.'
-            )}
+            </div>
           </div>
         )}
-        {p.messages.map((m) => {
-          const key = refKey(m);
-          const acc = p.accounts.get(m.accountId);
-          const me = acc?.email.toLowerCase();
-          const who = p.isSentLike
-            ? `To: ${m.to.map(displayName).join(', ') || '(no recipients)'}`
-            : participants(m.thread, (a) => a.toLowerCase() === me) || displayName(m.from[0]) || '(unknown sender)';
-          // The open message may be any message of the conversation, not just the one on the row.
-          const has = (k: string | null) => k !== null && (k === key || m.thread.some((x) => refKey(x) === k));
-          const isOpen = has(p.openKey);
-          return (
-            <SwipeRow
-              key={key}
-              left={p.swipeLeft}
-              right={p.swipeRight}
-              seen={m.seen}
-              flagged={m.flagged}
-              removes={(d) => p.swipeRemoves(m, d)}
-              confirm={(d) => p.confirmSwipe(m, d)}
-              onSwipe={(d) => p.onSwipe(m, d)}
-              className={`row ${m.seen ? '' : 'unread'} ${isOpen ? 'selected' : ''} ${has(p.lastOpenKey) && !isOpen ? 'recent' : ''} ${p.checked.has(key) ? 'checked' : ''} ${p.unreadOnly && m.seen ? 'read-in-filter' : ''}`}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey) p.onCheck(m, !p.checked.has(key));
-                else p.onOpen(m);
-              }}
-            >
-              {p.unified && acc && <span className="acct-bar" style={{ background: acc.color }} title={acc.name} />}
-              <div className="row-check" onClick={(e) => e.stopPropagation()}>
-                <input type="checkbox" checked={p.checked.has(key)} onChange={(e) => p.onCheck(m, e.target.checked)} aria-label="Select" />
-              </div>
-              <div className="row-main">
-                <div className="row-top">
-                  <span className="row-from">
-                    {m.draft && <span style={{ color: 'var(--danger)', fontWeight: 600 }}>Draft </span>}
-                    {who}
-                    {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}
-                  </span>
-                  {m.answered && <Reply size={13} className="ind" />}
-                  {m.hasAttachments && <Paperclip size={13} className="ind" />}
-                  {m.flagged && <Star size={13} className="flag" fill="currentColor" />}
-                  {m.snoozedUntil ? (
-                    <span className="row-date snoozed" title={`Snoozed until ${new Date(m.snoozedUntil).toLocaleString()}`}>
-                      <AlarmClock size={12} /> {formatSnoozeTime(m.snoozedUntil)}
-                    </span>
-                  ) : (
-                    <span className="row-date">{formatListDate(m.date)}</span>
+        {p.sections
+          ? p.sections.map((s) => {
+              const all = expanded.has(s.id) || s.rows.length <= SHOWN[s.id] + 1;
+              const shown = all ? s.rows : s.rows.slice(0, SHOWN[s.id]);
+              return (
+                <section className={`card ${s.id}`} key={s.id} aria-label={sectionTitle(s.id)}>
+                  <div className="card-head">
+                    <span className="card-icon">{SECTION_ICON[s.id]}</span>
+                    <h2>{sectionTitle(s.id)}</h2>
+                    {s.id !== 'seen' && (
+                      <>
+                        <span className="card-count">{s.rows.length}</span>
+                        <span className="grow" />
+                        <button className="icon-btn" title="Segna tutti letti" onClick={() => p.onRows(s.rows, { type: 'seen', value: true })}>
+                          <MailCheck size={15} />
+                        </button>
+                        <button className="icon-btn" title="Archivia tutti" onClick={() => p.onRows(s.rows, { type: 'archive' })}>
+                          <Archive size={15} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {shown.map(row)}
+                  {!all && (
+                    <button className="card-more" onClick={() => setExpanded((x) => new Set(x).add(s.id))}>
+                      <ChevronDown size={14} /> Mostra altri {s.rows.length - shown.length}
+                    </button>
                   )}
-                </div>
-                <div className="row-subject">
-                  <span>{m.subject || '(no subject)'}</span>
-                </div>
-                {m.snippet && <div className="row-snippet">{m.snippet}</div>}
-              </div>
-            </SwipeRow>
-          );
-        })}
+                </section>
+              );
+            })
+          : p.messages.length > 0 && <section className="card plain">{p.messages.map(row)}</section>}
         <div ref={sentinel} className="list-footer">
           {p.fetchingMore && <div className="spinner" />}
           {!p.fetchingMore && p.hasMore && (
             <button className="btn ghost" onClick={p.onLoadMore}>
-              Load more
+              Mostra altri
             </button>
           )}
         </div>
       </div>
+      <button className="fab mobile-only" title="Scrivi" onClick={p.onCompose}>
+        <PenSquare size={22} />
+      </button>
     </section>
   );
 }

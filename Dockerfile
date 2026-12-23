@@ -1,44 +1,24 @@
-# syntax=docker/dockerfile:1
+# Compila tutto da sola: sul server basta Docker. La prima volta servono qualche GB di RAM e alcuni minuti.
+FROM node:24-alpine AS web
+WORKDIR /s
+COPY package.json package-lock.json tsconfig.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY shared shared
+COPY web web
+RUN npm run build:web
 
-# ---- base: runtime OS plus the entrypoint that drops to PUID:PGID ------------
-# Its own stage so the entrypoint tests can build it without compiling the app.
-FROM node:22-alpine AS base
-RUN apk add --no-cache su-exec
-COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ratatoskr-entrypoint
-ENTRYPOINT ["ratatoskr-entrypoint"]
+FROM rust:1-alpine AS motore
+RUN apk add --no-cache gcc make musl-dev
+WORKDIR /s
+COPY motore motore
+RUN cargo build --release --locked --manifest-path motore/Cargo.toml
 
-# ---- build: install all dependencies and compile server + web client -------
-FROM node:22-alpine AS build
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY tsconfig.json tsconfig.build.json ./
-COPY shared ./shared
-COPY server/src ./server/src
-COPY web ./web
-RUN npm run build
-
-# ---- prod-deps: runtime dependencies only ----------------------------------
-FROM node:22-alpine AS prod-deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
-
-# ---- runtime ---------------------------------------------------------------
-FROM base
-ENV NODE_ENV=production \
-    PORT=8080 \
-    RATATOSKR_DATA_DIR=/data \
-    RATATOSKR_WEB_DIR=/app/dist/web
-WORKDIR /app
-COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY package.json ./
-RUN mkdir -p /data && chown node:node /data
-# Starts as root only long enough for the entrypoint to chown /data, then runs as PUID:PGID
-# (default 1000:1000, the `node` user).
-VOLUME ["/data"]
+# Dentro c'è solo il programma: niente shell, niente sistema, nulla da aggiornare o da sfruttare.
+FROM scratch
+COPY --from=motore --chmod=0555 /s/motore/target/release/posta /posta
+COPY --from=web /s/dist/web /web
+COPY --chmod=0444 LICENSE /LICENSE
+USER 10001:10001
+ENV POSTA_ASCOLTO=0.0.0.0:8080 POSTA_DATI=/dati POSTA_WEB=/web POSTA_CHIAVE_FILE=/run/secrets/posta_chiave
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
-CMD ["node", "--disable-warning=ExperimentalWarning", "dist/server/server/src/index.js"]
+ENTRYPOINT ["/posta"]

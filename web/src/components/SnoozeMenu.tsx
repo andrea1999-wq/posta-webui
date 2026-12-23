@@ -1,5 +1,5 @@
 import { AlarmClock } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultCustomTime, formatSnoozeTime, fromLocalInput, snoozePresets, toLocalInput } from '../snooze';
 
 interface Props {
@@ -8,10 +8,18 @@ interface Props {
   /** Opens the menu whenever this number changes (keyboard shortcut). */
   openSignal?: number;
   onSnooze: (until: Date) => void;
+  /** Testi e aspetto diversi quando il menu serve a programmare un invio. */
+  title?: string;
+  heading?: string;
+  confirmLabel?: string;
+  icon?: ReactNode;
+  buttonClass?: string;
+  /** Si apre verso l'alto. */
+  up?: boolean;
 }
 
-/** Snooze button: quick choices plus a date and time picker. */
-export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze }: Props) {
+/** Scelta di un momento: proposte rapide più data e ora. */
+export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = 'Posticipa (b)', heading = 'Posticipa a', confirmLabel = 'Posticipa', icon, buttonClass = 'icon-btn', up }: Props) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');
   const [now, setNow] = useState(() => new Date());
@@ -33,13 +41,15 @@ export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze }: Props) 
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
     const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
     };
     document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc);
+    document.addEventListener('keydown', esc, true);
     return () => {
       document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', esc);
+      document.removeEventListener('keydown', esc, true);
     };
   }, [open]);
 
@@ -52,14 +62,14 @@ export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze }: Props) 
 
   return (
     <div className="menu-wrap" ref={ref}>
-      <button className="icon-btn" title="Snooze (b)" disabled={disabled} onClick={() => (open ? setOpen(false) : show())}>
-        <AlarmClock size={iconSize} />
+      <button type="button" className={buttonClass} title={title} aria-label={title} disabled={disabled} onClick={() => (open ? setOpen(false) : show())}>
+        {icon ?? <AlarmClock size={iconSize} />}
       </button>
       {open && (
-        <div className="menu snooze-menu">
-          <div className="menu-label">Snooze until</div>
+        <div className={`menu snooze-menu ${up ? 'up' : ''}`}>
+          <div className="menu-label">{heading}</div>
           {snoozePresets(now).map((p) => (
-            <button key={p.id} onClick={() => pick(p.until)}>
+            <button type="button" key={p.id} onClick={() => pick(p.until)}>
               <span className="grow">{p.label}</span>
               <span className="muted">{formatSnoozeTime(p.until, now)}</span>
             </button>
@@ -71,17 +81,10 @@ export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze }: Props) 
               if (customOk) pick(customDate);
             }}
           >
-            <div className="menu-label">Pick date &amp; time</div>
-            <input
-              className="input"
-              type="datetime-local"
-              value={custom}
-              min={toLocalInput(now)}
-              onChange={(e) => setCustom(e.target.value)}
-              aria-label="Snooze until date and time"
-            />
+            <div className="menu-label">Scegli data e ora</div>
+            <input className="input" type="datetime-local" value={custom} min={toLocalInput(now)} onChange={(e) => setCustom(e.target.value)} aria-label="Data e ora" />
             <button type="submit" className="btn primary" disabled={!customOk}>
-              Snooze
+              {confirmLabel}
             </button>
           </form>
         </div>

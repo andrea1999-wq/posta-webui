@@ -1,0 +1,550 @@
+//! Stato salvato: utenti, sessioni, caselle (password cifrate), preferenze, posta in uscita (cifrata).
+//! Il contenuto dei messaggi ricevuti non viene mai scritto su disco. Ogni ricerca è legata
+//! all'utente: non esiste una funzione che legga una casella senza dire di chi è.
+use crate::{cifra::{self, Chiavi}, errore::{Errore, Esito}, microsoft::Cliente, tipi::*};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use std::{collections::HashMap, path::Path, sync::{Arc, Mutex, MutexGuard}};
+
+const MIGRAZIONI: &[&str] = &["
+CREATE TABLE users (
+  id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT,
+  totp BLOB, totp_attivo INTEGER NOT NULL DEFAULT 0, totp_ultimo INTEGER NOT NULL DEFAULT 0,
+  preferences TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL);
+CREATE TABLE recovery_codes (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, hash BLOB NOT NULL, PRIMARY KEY (user_id, hash));
+CREATE TABLE sessions (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash BLOB NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL, last_used INTEGER NOT NULL, user_agent TEXT NOT NULL, ip TEXT NOT NULL);
+CREATE TABLE accounts (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, display_name TEXT NOT NULL, email TEXT NOT NULL, color TEXT NOT NULL,
+  imap TEXT NOT NULL, imap_password BLOB NOT NULL, smtp TEXT NOT NULL, smtp_password BLOB NOT NULL,
+  append_sent INTEGER NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX accounts_user ON accounts(user_id);
+CREATE TABLE recent_recipients (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, address TEXT NOT NULL, name TEXT NOT NULL,
+  last_used INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, address));
+CREATE TABLE image_domains (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, domain TEXT NOT NULL, PRIMARY KEY (user_id, domain));
+CREATE TABLE sender_categories (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, address TEXT NOT NULL, category TEXT NOT NULL, PRIMARY KEY (user_id, address));
+CREATE TABLE push_subscriptions (
+  endpoint TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE inbox_state (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, uid_validity TEXT NOT NULL, last_uid INTEGER NOT NULL);
+CREATE TABLE snoozes (
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, folder TEXT NOT NULL, uid_validity TEXT NOT NULL,
+  uid INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (account_id, folder, uid_validity, uid));
+CREATE INDEX snoozes_until ON snoozes(until);
+CREATE TABLE outbox (
+  id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  due INTEGER NOT NULL, state TEXT NOT NULL, scheduled INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, error TEXT,
+  sealed BLOB NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX outbox_due ON outbox(state, due);
+", "
+ALTER TABLE accounts ADD COLUMN google INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE google_clients (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, client_id TEXT NOT NULL, secret BLOB NOT NULL);
+", "
+DROP TABLE google_clients;
+ALTER TABLE accounts DROP COLUMN google;
+ALTER TABLE accounts ADD COLUMN microsoft INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE microsoft_clients (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, client_id TEXT NOT NULL);
+CREATE TABLE calendar_sources (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+  name TEXT NOT NULL, url BLOB NOT NULL, username TEXT NOT NULL, password BLOB NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX calendar_sources_user ON calendar_sources(user_id);
+CREATE TABLE calendars (
+  id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES calendar_sources(id) ON DELETE CASCADE, url BLOB NOT NULL,
+  name TEXT NOT NULL, color TEXT NOT NULL, visible INTEGER NOT NULL DEFAULT 1, writable INTEGER NOT NULL, position INTEGER NOT NULL);
+CREATE TABLE mcp_tokens (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash BLOB NOT NULL UNIQUE,
+  name TEXT NOT NULL, scopes TEXT NOT NULL, accounts TEXT, created_at INTEGER NOT NULL, expires_at INTEGER, last_used INTEGER, last_ip TEXT);
+", "
+CREATE TABLE passkeys (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL,
+  alg INTEGER NOT NULL, public_key BLOB NOT NULL, count INTEGER NOT NULL, created_at INTEGER NOT NULL, last_used INTEGER);
+CREATE INDEX passkeys_user ON passkeys(user_id);
+"];
+
+pub const DURATA_SESSIONE: i64 = 30 * 86_400_000;
+const MAX_ISCRIZIONI: i64 = 20;
+
+#[derive(Clone, Debug)]
+pub struct Utente { pub id: String, pub username: String, pub preferenze: Preferenze, pub totp: bool }
+
+#[derive(Clone, Debug)]
+pub struct Sospeso { pub user_id: String, pub account_id: String, pub folder: String, pub uid_validity: String, pub uid: u32 }
+
+#[derive(Clone, Debug)]
+pub struct InUscita {
+    pub id: String, pub user_id: String, pub account_id: String, pub due: i64, pub state: String,
+    pub scheduled: bool, pub attempts: u32, pub error: Option<String>, pub sigillato: Vec<u8>,
+}
+
+/// Un servizio di calendari: CalDAV con le sue credenziali, oppure un indirizzo iCal (che è esso stesso un segreto).
+#[derive(Clone)]
+pub struct Fonte { pub id: String, pub tipo: String, pub nome: String, pub url: String, pub utente: String, pub password: String }
+#[derive(Clone, Debug)]
+pub struct Calendario { pub id: String, pub fonte: String, pub url: String, pub nome: String, pub colore: String, pub visibile: bool, pub scrive: bool }
+
+pub struct Archivio { db: Arc<Mutex<Connection>>, chiavi: Arc<Chiavi>, pub microsoft_finto: Option<url::Url> }
+
+impl Archivio {
+    pub fn apri(file: &Path, chiavi: Arc<Chiavi>) -> Esito<Self> {
+        let db = if file == Path::new(":memory:") { Connection::open_in_memory()? } else {
+            if let Some(d) = file.parent() {
+                std::fs::create_dir_all(d).map_err(|e| Errore::Interno(format!("{}: {e}", d.display())))?;
+            }
+            #[cfg(unix)]
+            {
+                // Prima di aprirlo: il file non deve essere leggibile da altri nemmeno per un istante.
+                use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+                std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(file).and_then(|f| f.set_permissions(std::fs::Permissions::from_mode(0o600)))
+                    .map_err(|e| Errore::Interno(format!("{}: {e}", file.display())))?;
+            }
+            Connection::open(file)?
+        };
+        db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;")?;
+        let versione: usize = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
+        for (i, m) in MIGRAZIONI.iter().enumerate().skip(versione) {
+            db.execute_batch(&format!("BEGIN; {m} PRAGMA user_version = {}; COMMIT;", i + 1))?;
+        }
+        Ok(Archivio { db: Arc::new(Mutex::new(db)), chiavi, microsoft_finto: None })
+    }
+    fn db(&self) -> MutexGuard<'_, Connection> {
+        self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn elenco<T>(&self, sql: &str, p: impl rusqlite::Params, f: impl FnMut(&Row) -> rusqlite::Result<T>) -> Esito<Vec<T>> {
+        let db = self.db();
+        let mut s = db.prepare_cached(sql)?;
+        let r = s.query_map(p, f)?.collect::<Result<Vec<_>, _>>()?;
+        Ok(r)
+    }
+    fn esegui(&self, sql: &str, p: impl rusqlite::Params) -> Esito<usize> {
+        Ok(self.db().execute(sql, p)?)
+    }
+
+    // ---- utenti -----------------------------------------------------------------------------
+    /// Falso se il nome è già preso.
+    pub fn crea_utente(&self, username: &str, hash: Option<&str>) -> Esito<Option<String>> {
+        let id = cifra::nuovo_id();
+        let n = self.esegui("INSERT INTO users (id, username, password_hash, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", params![id, username, hash, adesso()])?;
+        Ok((n > 0).then_some(id))
+    }
+    pub fn utente(&self, id: &str) -> Esito<Option<Utente>> {
+        Ok(self.db().query_row("SELECT id, username, preferences, totp_attivo FROM users WHERE id = ?", [id], |r| {
+            Ok(Utente { id: r.get(0)?, username: r.get(1)?, preferenze: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(), totp: r.get(3)? })
+        }).optional()?)
+    }
+    pub fn utente_per_nome(&self, username: &str) -> Esito<Option<(String, Option<String>)>> {
+        Ok(self.db().query_row("SELECT id, password_hash FROM users WHERE username = ?", [username], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+    }
+    pub fn quanti_utenti(&self) -> Esito<i64> {
+        Ok(self.db().query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?)
+    }
+    pub fn hash_utente(&self, id: &str) -> Esito<Option<String>> {
+        Ok(self.db().query_row("SELECT password_hash FROM users WHERE id = ?", [id], |r| r.get(0)).optional()?.flatten())
+    }
+    pub fn cambia_password(&self, id: &str, hash: &str) -> Esito<()> {
+        self.esegui("UPDATE users SET password_hash = ? WHERE id = ?", params![hash, id]).map(drop)
+    }
+    pub fn salva_preferenze(&self, id: &str, p: &Preferenze) -> Esito<()> {
+        self.esegui("UPDATE users SET preferences = ? WHERE id = ?", params![serde_json::to_string(p).unwrap_or_default(), id]).map(drop)
+    }
+
+    // ---- doppio fattore ---------------------------------------------------------------------
+    pub fn prepara_totp(&self, id: &str, segreto: &[u8]) -> Esito<()> {
+        let s = cifra::cifra(&self.chiavi.credenziali, segreto, &format!("totp:{id}"));
+        self.esegui("UPDATE users SET totp = ?, totp_ultimo = 0 WHERE id = ? AND totp_attivo = 0", params![s, id]).map(drop)
+    }
+    /// Segreto e ultimo passo usato.
+    pub fn totp(&self, id: &str) -> Esito<Option<(Vec<u8>, i64)>> {
+        let r: Option<(Option<Vec<u8>>, i64)> = self.db().query_row("SELECT totp, totp_ultimo FROM users WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        match r {
+            Some((Some(s), u)) => Ok(Some((cifra::decifra(&self.chiavi.credenziali, &s, &format!("totp:{id}"))?, u))),
+            _ => Ok(None),
+        }
+    }
+    /// Segna il passo come usato; falso se nel frattempo lo ha già usato un'altra richiesta.
+    pub fn usa_totp(&self, id: &str, passo: i64) -> Esito<bool> {
+        Ok(self.esegui("UPDATE users SET totp_ultimo = ? WHERE id = ? AND totp_ultimo < ?", params![passo, id, passo])? > 0)
+    }
+    pub fn attiva_totp(&self, id: &str, codici: &[Vec<u8>]) -> Esito<()> {
+        let mut db = self.db();
+        let t = db.transaction()?;
+        t.execute("UPDATE users SET totp_attivo = 1 WHERE id = ?", [id])?;
+        t.execute("DELETE FROM recovery_codes WHERE user_id = ?", [id])?;
+        for c in codici {
+            t.execute("INSERT INTO recovery_codes VALUES (?,?)", params![id, c])?;
+        }
+        Ok(t.commit()?)
+    }
+    pub fn disattiva_totp(&self, id: &str) -> Esito<()> {
+        self.esegui("UPDATE users SET totp = NULL, totp_attivo = 0, totp_ultimo = 0 WHERE id = ?", [id])?;
+        self.esegui("DELETE FROM recovery_codes WHERE user_id = ?", [id]).map(drop)
+    }
+    pub fn usa_recupero(&self, id: &str, hash: &[u8]) -> Esito<bool> {
+        Ok(self.esegui("DELETE FROM recovery_codes WHERE user_id = ? AND hash = ?", params![id, hash])? > 0)
+    }
+    pub fn recuperi_rimasti(&self, id: &str) -> Esito<i64> {
+        Ok(self.db().query_row("SELECT COUNT(*) FROM recovery_codes WHERE user_id = ?", [id], |r| r.get(0))?)
+    }
+
+    // ---- sessioni ---------------------------------------------------------------------------
+    /// Restituisce il gettone da mettere nel cookie; nel database ne resta solo l'impronta.
+    pub fn apri_sessione(&self, utente: &str, agente: &str, ip: &str) -> Esito<String> {
+        let gettone = cifra::b64u(&cifra::casuali::<32>());
+        let ora = adesso();
+        self.esegui("DELETE FROM sessions WHERE last_used < ?", [ora - DURATA_SESSIONE])?;
+        self.esegui("INSERT INTO sessions VALUES (?,?,?,?,?,?,?)", params![cifra::nuovo_id(), utente, cifra::sha256(gettone.as_bytes()), ora, ora, agente.chars().take(300).collect::<String>(), ip])?;
+        Ok(gettone)
+    }
+    /// (id sessione, utente, da rinnovare)
+    pub fn sessione(&self, gettone: &str, ip: &str) -> Esito<Option<(String, Utente, bool)>> {
+        let ora = adesso();
+        let r: Option<(String, String, i64)> = self.db().query_row("SELECT id, user_id, last_used FROM sessions WHERE token_hash = ? AND last_used >= ?",
+            params![cifra::sha256(gettone.as_bytes()), ora - DURATA_SESSIONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+        let Some((id, uid, ultimo)) = r else { return Ok(None) };
+        let rinnova = ora - ultimo > 3_600_000;
+        if rinnova {
+            self.esegui("UPDATE sessions SET last_used = ?, ip = ? WHERE id = ?", params![ora, ip, id])?;
+        }
+        Ok(self.utente(&uid)?.map(|u| (id, u, rinnova)))
+    }
+    pub fn sessioni(&self, utente: &str) -> Esito<Vec<serde_json::Value>> {
+        self.elenco("SELECT id, created_at, last_used, user_agent, ip FROM sessions WHERE user_id = ? ORDER BY last_used DESC", [utente], |r| {
+            Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "createdAt": iso(r.get(1)?), "lastUsed": iso(r.get(2)?), "userAgent": r.get::<_, String>(3)?, "ip": r.get::<_, String>(4)?}))
+        })
+    }
+    /// L'utente è già entrato da questo indirizzo?
+    pub fn indirizzo_noto(&self, username: &str, ip: &str) -> Esito<bool> {
+        Ok(self.db().query_row("SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.username = ? AND s.ip = ?)", [username, ip], |r| r.get(0))?)
+    }
+    pub fn chiudi_sessione(&self, utente: &str, id: &str) -> Esito<bool> {
+        Ok(self.esegui("DELETE FROM sessions WHERE user_id = ? AND id = ?", params![utente, id])? > 0)
+    }
+    pub fn chiudi_altre(&self, utente: &str, tranne: &str) -> Esito<usize> {
+        self.esegui("DELETE FROM sessions WHERE user_id = ? AND id <> ?", params![utente, tranne])
+    }
+
+    // ---- caselle ----------------------------------------------------------------------------
+    fn contesto(u: &str, a: &str, tipo: &str) -> String {
+        format!("casella:{u}:{a}:{tipo}")
+    }
+    const CASELLA: &str = "SELECT id, name, display_name, email, color, imap, smtp, append_sent, imap_password, smtp_password, microsoft FROM accounts WHERE user_id = ?";
+    fn riga_casella(r: &Row) -> rusqlite::Result<(Account, Vec<u8>, Vec<u8>)> {
+        let server = |i: usize| -> rusqlite::Result<Server> {
+            serde_json::from_str(&r.get::<_, String>(i)?).map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e)))
+        };
+        Ok((Account { id: r.get(0)?, name: r.get(1)?, display_name: r.get(2)?, email: r.get(3)?, color: r.get(4)?, imap: server(5)?, smtp: server(6)?, append_sent: r.get(7)?, microsoft: r.get(10)? }, r.get(8)?, r.get(9)?))
+    }
+    /// Senza password.
+    pub fn caselle(&self, utente: &str) -> Esito<Vec<Account>> {
+        self.elenco(&format!("{} ORDER BY position, created_at", Self::CASELLA), [utente], |r| Ok(Self::riga_casella(r)?.0))
+    }
+    pub fn possiede(&self, utente: &str, casella: &str) -> Esito<()> {
+        let c: bool = self.db().query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id = ? AND id = ?)", [utente, casella], |r| r.get(0))?;
+        c.then_some(()).ok_or_else(|| Errore::Assente("Casella non trovata".into()))
+    }
+    /// Con le password in chiaro: solo per collegarsi.
+    pub fn casella(&self, utente: &str, id: &str) -> Esito<Account> {
+        let r = self.db().query_row(&format!("{} AND id = ?", Self::CASELLA), [utente, id], Self::riga_casella).optional()?;
+        let (mut a, i, s) = r.ok_or_else(|| Errore::Assente("Casella non trovata".into()))?;
+        let apri = |b: &[u8], t| cifra::decifra(&self.chiavi.credenziali, b, &Self::contesto(utente, id, t)).map(|v| String::from_utf8_lossy(&v).into_owned());
+        a.imap.password = apri(&i, "imap")?;
+        a.smtp.password = apri(&s, "smtp")?;
+        if a.microsoft {
+            let mut c = self.cliente_microsoft(utente)?.ok_or_else(|| Errore::Server("Manca l'app di Microsoft: impostala in Caselle".into()))?;
+            let (db, chiavi, u, k) = (self.db.clone(), self.chiavi.clone(), utente.to_string(), id.to_string());
+            c.salva = Some(Arc::new(move |vecchio, nuovo| {
+                let esito = (|| -> Esito<()> {
+                    let db = db.lock().unwrap_or_else(|e| e.into_inner());
+                    let c: Option<Vec<u8>> = db.query_row("SELECT imap_password FROM accounts WHERE user_id = ? AND id = ? AND microsoft = 1", [&u, &k], |r| r.get(0)).optional()?;
+                    // Se nel frattempo la casella è stata ricollegata, vale il gettone di quell'accesso.
+                    let Some(c) = c else { return Ok(()) };
+                    if cifra::decifra(&chiavi.credenziali, &c, &Self::contesto(&u, &k, "imap"))? != vecchio.as_bytes() { return Ok(()) }
+                    let chiudi = |t| cifra::cifra(&chiavi.credenziali, nuovo.as_bytes(), &Self::contesto(&u, &k, t));
+                    db.execute("UPDATE accounts SET imap_password = ?, smtp_password = ? WHERE user_id = ? AND id = ?", params![chiudi("imap"), chiudi("smtp"), u, k])?;
+                    Ok(())
+                })();
+                if let Err(e) = esito { tracing::error!(errore = %e, "gettone di Microsoft non salvato") }
+            }));
+            (a.imap.oauth, a.smtp.oauth) = (Some(c.clone()), Some(c));
+        }
+        Ok(a)
+    }
+    /// Crea (id vuoto) o aggiorna una casella. Le password devono essere già complete.
+    pub fn salva_casella(&self, utente: &str, a: &Account) -> Esito<Account> {
+        let nuova = a.id.is_empty();
+        let id = if nuova { cifra::nuovo_id() } else { a.id.clone() };
+        let chiudi = |p: &str, t| cifra::cifra(&self.chiavi.credenziali, p.as_bytes(), &Self::contesto(utente, &id, t));
+        let (ip, sp) = (chiudi(&a.imap.password, "imap"), chiudi(&a.smtp.password, "smtp"));
+        let (i, s) = (serde_json::to_string(&a.imap).unwrap_or_default(), serde_json::to_string(&a.smtp).unwrap_or_default());
+        if nuova {
+            self.esegui("INSERT INTO accounts SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11, COALESCE(MAX(position),-1)+1, ?12, ?13 FROM accounts WHERE user_id = ?2",
+                params![id, utente, a.name, a.display_name, a.email, a.color, i, ip, s, sp, a.append_sent, adesso(), a.microsoft])?;
+        } else {
+            self.esegui("UPDATE accounts SET name=?3, display_name=?4, email=?5, color=?6, imap=?7, imap_password=?8, smtp=?9, smtp_password=?10, append_sent=?11, microsoft=?12 WHERE id=?1 AND user_id=?2",
+                params![id, utente, a.name, a.display_name, a.email, a.color, i, ip, s, sp, a.append_sent, a.microsoft])?;
+        }
+        Ok(Account { id, ..a.clone() })
+    }
+    pub fn elimina_casella(&self, utente: &str, id: &str) -> Esito<bool> {
+        Ok(self.esegui("DELETE FROM accounts WHERE user_id = ? AND id = ?", [utente, id])? > 0)
+    }
+
+    // ---- app di Microsoft ---------------------------------------------------------------------
+    pub fn cliente_microsoft(&self, utente: &str) -> Esito<Option<Cliente>> {
+        let r: Option<String> = self.db().query_row("SELECT client_id FROM microsoft_clients WHERE user_id = ?", [utente], |r| r.get(0)).optional()?;
+        Ok(r.map(|id| Cliente { id, finto: self.microsoft_finto.clone(), salva: None }))
+    }
+    pub fn salva_cliente_microsoft(&self, utente: &str, id: &str) -> Esito<()> {
+        self.esegui("INSERT INTO microsoft_clients (user_id, client_id) VALUES (?,?) ON CONFLICT (user_id) DO UPDATE SET client_id = excluded.client_id", [utente, id]).map(drop)
+    }
+
+    // ---- calendari ----------------------------------------------------------------------------
+    fn chiudi_cal(&self, utente: &str, id: &str, tipo: &str, v: &str) -> Vec<u8> { cifra::cifra(&self.chiavi.credenziali, v.as_bytes(), &format!("calendario:{utente}:{id}:{tipo}")) }
+    fn apri_cal(&self, utente: &str, id: &str, tipo: &str, v: &[u8]) -> Esito<String> { Ok(String::from_utf8_lossy(&cifra::decifra(&self.chiavi.credenziali, v, &format!("calendario:{utente}:{id}:{tipo}"))?).into_owned()) }
+    pub fn fonti(&self, utente: &str) -> Esito<Vec<Fonte>> {
+        self.elenco("SELECT id, kind, name, url, username, password FROM calendar_sources WHERE user_id = ? ORDER BY created_at", [utente], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get::<_, Vec<u8>>(3)?, r.get(4)?, r.get::<_, Vec<u8>>(5)?)))?
+            .into_iter().map(|(id, tipo, nome, u, n, p)| Ok(Fonte { url: self.apri_cal(utente, &id, "url", &u)?, password: self.apri_cal(utente, &id, "password", &p)?, id, tipo, nome, utente: n })).collect()
+    }
+    pub fn fonte(&self, utente: &str, id: &str) -> Esito<Fonte> { self.fonti(utente)?.into_iter().find(|f| f.id == id).ok_or_else(|| Errore::Assente("Calendario non trovato".into())) }
+    pub fn calendari(&self, utente: &str) -> Esito<Vec<(Calendario, Fonte)>> {
+        let fonti = self.fonti(utente)?;
+        let l = self.elenco("SELECT c.id, c.source_id, c.url, c.name, c.color, c.visible, c.writable FROM calendars c JOIN calendar_sources s ON s.id = c.source_id WHERE s.user_id = ? ORDER BY s.created_at, c.position", [utente],
+            |r| Ok((Calendario { id: r.get(0)?, fonte: r.get(1)?, url: String::new(), nome: r.get(3)?, colore: r.get(4)?, visibile: r.get(5)?, scrive: r.get(6)? }, r.get::<_, Vec<u8>>(2)?)))?;
+        l.into_iter().filter_map(|(c, u)| { let f = fonti.iter().find(|f| f.id == c.fonte)?.clone(); Some(self.apri_cal(utente, &c.id, "url", &u).map(|url| (Calendario { url, ..c }, f))) }).collect()
+    }
+    fn aggiungi_calendari(&self, t: &rusqlite::Transaction, utente: &str, fonte: &str, l: &[Calendario], da: usize) -> Esito<()> {
+        for (i, c) in l.iter().enumerate() {
+            let id = cifra::nuovo_id();
+            t.execute("INSERT INTO calendars (id, source_id, url, name, color, visible, writable, position) VALUES (?,?,?,?,?,?,?,?)", params![id, fonte, self.chiudi_cal(utente, &id, "url", &c.url), c.nome, c.colore, c.visibile, c.scrive, (da + i) as i64])?;
+        }
+        Ok(())
+    }
+    pub fn salva_fonte(&self, utente: &str, f: &Fonte, l: &[Calendario]) -> Esito<()> {
+        let id = cifra::nuovo_id();
+        let mut db = self.db();
+        let t = db.transaction()?;
+        t.execute("INSERT INTO calendar_sources (id, user_id, kind, name, url, username, password, created_at) VALUES (?,?,?,?,?,?,?,?)",
+            params![id, utente, f.tipo, f.nome, self.chiudi_cal(utente, &id, "url", &f.url), f.utente, self.chiudi_cal(utente, &id, "password", &f.password), adesso()])?;
+        self.aggiungi_calendari(&t, utente, &id, l, 0)?;
+        Ok(t.commit()?)
+    }
+    /// Allinea l'elenco a quello del servizio, tenendo nomi e colori scelti qui.
+    pub fn aggiorna_fonte(&self, utente: &str, id: &str, l: &[Calendario]) -> Esito<()> {
+        let miei: Vec<Calendario> = self.calendari(utente)?.into_iter().map(|c| c.0).filter(|c| c.fonte == id).collect();
+        let nuovi: Vec<Calendario> = l.iter().filter(|c| !miei.iter().any(|m| m.url == c.url)).cloned().collect();
+        let mut db = self.db();
+        let t = db.transaction()?;
+        for m in &miei {
+            match l.iter().find(|c| c.url == m.url) { Some(c) => t.execute("UPDATE calendars SET writable = ? WHERE id = ?", params![c.scrive, m.id])?, None => t.execute("DELETE FROM calendars WHERE id = ?", [&m.id])? };
+        }
+        self.aggiungi_calendari(&t, utente, id, &nuovi, miei.len())?;
+        Ok(t.commit()?)
+    }
+    pub fn elimina_fonte(&self, utente: &str, id: &str) -> Esito<bool> { Ok(self.esegui("DELETE FROM calendar_sources WHERE user_id = ? AND id = ?", [utente, id])? > 0) }
+    pub fn cambia_calendario(&self, utente: &str, id: &str, nome: &str, colore: &str, visibile: bool) -> Esito<bool> {
+        Ok(self.esegui("UPDATE calendars SET name = ?, color = ?, visible = ? WHERE id = ? AND source_id IN (SELECT id FROM calendar_sources WHERE user_id = ?)", params![nome, colore, visibile, id, utente])? > 0)
+    }
+
+    // ---- passkey ---------------------------------------------------------------------------------
+    pub fn passkey(&self, utente: &str) -> Esito<Vec<serde_json::Value>> {
+        self.elenco("SELECT id, name, created_at, last_used FROM passkeys WHERE user_id = ? ORDER BY created_at", [utente], |r| Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "createdAt": iso(r.get(2)?), "lastUsed": r.get::<_, Option<i64>>(3)?.map(iso)})))
+    }
+    pub fn sfide(&self) -> &[u8; 32] { &self.chiavi.sfide }
+    pub fn ci_sono_passkey(&self) -> Esito<bool> { Ok(self.db().query_row("SELECT EXISTS (SELECT 1 FROM passkeys)", [], |r| r.get(0))?) }
+    /// Falso se c'è già.
+    pub fn nuova_passkey(&self, utente: &str, id: &str, nome: &str, alg: i64, chiave: &[u8], contatore: u32) -> Esito<bool> {
+        Ok(self.esegui("INSERT INTO passkeys (id, user_id, name, alg, public_key, count, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING", params![id, utente, nome, alg, chiave, contatore, adesso()])? > 0)
+    }
+    /// (utente, algoritmo, chiave pubblica, contatore)
+    pub fn chiave_passkey(&self, id: &str) -> Esito<Option<(String, i64, Vec<u8>, u32)>> {
+        Ok(self.db().query_row("SELECT user_id, alg, public_key, count FROM passkeys WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).optional()?)
+    }
+    /// Falso se nel frattempo il contatore è già arrivato qui.
+    pub fn passkey_usata(&self, id: &str, contatore: u32) -> Esito<bool> {
+        Ok(self.esegui("UPDATE passkeys SET count = ?1, last_used = ?2 WHERE id = ?3 AND (count < ?1 OR count = 0 AND ?1 = 0)", params![contatore, adesso(), id])? > 0)
+    }
+    pub fn togli_passkey(&self, utente: &str, id: &str) -> Esito<bool> { Ok(self.esegui("DELETE FROM passkeys WHERE user_id = ? AND id = ?", [utente, id])? > 0) }
+    pub fn togli_tutte_passkey(&self, utente: &str) -> Esito<()> { self.esegui("DELETE FROM passkeys WHERE user_id = ?", [utente]).map(drop) }
+
+    // ---- gettoni per gli assistenti (MCP) --------------------------------------------------------
+    /// Il gettone si vede una volta sola: qui ne resta l'impronta.
+    pub fn crea_gettone(&self, utente: &str, nome: &str, permessi: &str, caselle: Option<&str>, scade: Option<i64>) -> Esito<String> {
+        let g = format!("posta_{}", cifra::b64u(&cifra::casuali::<32>()));
+        self.esegui("INSERT INTO mcp_tokens (id, user_id, token_hash, name, scopes, accounts, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)", params![cifra::nuovo_id(), utente, cifra::sha256(g.as_bytes()), nome, permessi, caselle, adesso(), scade])?;
+        Ok(g)
+    }
+    /// (id, utente, permessi, caselle ammesse)
+    pub fn gettone(&self, g: &str, ip: &str) -> Esito<Option<(String, String, String, Option<String>)>> {
+        let ora = adesso();
+        let r: Option<(String, String, String, Option<String>, Option<i64>)> = self.db().query_row("SELECT id, user_id, scopes, accounts, last_used FROM mcp_tokens WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)",
+            params![cifra::sha256(g.as_bytes()), ora], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional()?;
+        let Some((id, u, p, c, ultimo)) = r else { return Ok(None) };
+        if ultimo.is_none_or(|t| ora - t > 60_000) { self.esegui("UPDATE mcp_tokens SET last_used = ?, last_ip = ? WHERE id = ?", params![ora, ip, id])?; }
+        Ok(Some((id, u, p, c)))
+    }
+    pub fn gettoni(&self, utente: &str) -> Esito<Vec<serde_json::Value>> {
+        self.elenco("SELECT id, name, scopes, accounts, created_at, expires_at, last_used, last_ip FROM mcp_tokens WHERE user_id = ? ORDER BY created_at DESC", [utente], |r| {
+            Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "scopes": r.get::<_, String>(2)?.split(' ').filter(|s| !s.is_empty()).collect::<Vec<_>>(),
+                "accounts": r.get::<_, Option<String>>(3)?.map(|c| c.split(' ').map(String::from).collect::<Vec<_>>()), "createdAt": iso(r.get(4)?), "expiresAt": r.get::<_, Option<i64>>(5)?.map(iso), "lastUsed": r.get::<_, Option<i64>>(6)?.map(iso), "lastIp": r.get::<_, Option<String>>(7)?}))
+        })
+    }
+    pub fn togli_gettoni(&self, utente: &str) -> Esito<()> { self.esegui("DELETE FROM mcp_tokens WHERE user_id = ?", [utente]).map(drop) }
+    pub fn togli_gettone(&self, utente: &str, id: &str) -> Esito<bool> { Ok(self.esegui("DELETE FROM mcp_tokens WHERE user_id = ? AND id = ?", [utente, id])? > 0) }
+
+    // ---- destinatari recenti ----------------------------------------------------------------
+    pub fn ricorda_destinatari(&self, utente: &str, l: &[Indirizzo]) -> Esito<()> {
+        for a in l {
+            self.esegui("INSERT INTO recent_recipients (user_id, address, name, last_used) VALUES (?,?,?,?)
+                ON CONFLICT (user_id, address) DO UPDATE SET name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE name END, last_used = excluded.last_used, uses = uses + 1",
+                params![utente, a.address.to_lowercase(), a.name, adesso()])?;
+        }
+        self.esegui("DELETE FROM recent_recipients WHERE user_id = ?1 AND address NOT IN (SELECT address FROM recent_recipients WHERE user_id = ?1 ORDER BY last_used DESC LIMIT 500)", [utente]).map(drop)
+    }
+    pub fn cerca_destinatari(&self, utente: &str, q: &str) -> Esito<Vec<Indirizzo>> {
+        let like = format!("%{}%", q.to_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        self.elenco("SELECT name, address FROM recent_recipients WHERE user_id = ?1 AND (address LIKE ?2 ESCAPE '\\' OR lower(name) LIKE ?2 ESCAPE '\\') ORDER BY uses DESC, last_used DESC LIMIT 8",
+            [utente, &like], |r| Ok(Indirizzo { name: r.get(0)?, address: r.get(1)? }))
+    }
+
+    // ---- domini con immagini permesse, categorie per mittente ---------------------------------
+    pub fn domini(&self, utente: &str) -> Esito<Vec<String>> {
+        self.elenco("SELECT domain FROM image_domains WHERE user_id = ? ORDER BY domain", [utente], |r| r.get(0))
+    }
+    pub fn aggiungi_dominio(&self, utente: &str, d: &str) -> Esito<()> {
+        self.esegui("INSERT INTO image_domains VALUES (?,?) ON CONFLICT DO NOTHING", [utente, d]).map(drop)
+    }
+    pub fn togli_dominio(&self, utente: &str, d: &str) -> Esito<bool> {
+        Ok(self.esegui("DELETE FROM image_domains WHERE user_id = ? AND domain = ?", [utente, d])? > 0)
+    }
+    pub fn categorie(&self, utente: &str) -> Esito<HashMap<String, Categoria>> {
+        Ok(self.elenco("SELECT address, category FROM sender_categories WHERE user_id = ?", [utente], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .into_iter().filter_map(|(a, c)| Some((a, serde_json::from_value(c.into()).ok()?))).collect())
+    }
+    pub fn imposta_categoria(&self, utente: &str, indirizzo: &str, c: Option<Categoria>) -> Esito<()> {
+        let a = indirizzo.to_lowercase();
+        match c {
+            None => self.esegui("DELETE FROM sender_categories WHERE user_id = ? AND address = ?", [utente, &a]),
+            Some(c) => self.esegui("INSERT INTO sender_categories VALUES (?,?,?) ON CONFLICT (user_id, address) DO UPDATE SET category = excluded.category",
+                params![utente, a, serde_json::to_value(c).ok().and_then(|v| v.as_str().map(String::from))]),
+        }.map(drop)
+    }
+
+    // ---- notifiche push -----------------------------------------------------------------------
+    /// L'iscrizione appartiene alla sessione: chiudendo la sessione il dispositivo non riceve più nulla.
+    pub fn aggiungi_iscrizione(&self, utente: &str, sessione: &str, i: &Iscrizione) -> Esito<()> {
+        self.esegui("INSERT INTO push_subscriptions VALUES (?,?,?,?,?) ON CONFLICT (endpoint) DO UPDATE SET session_id = excluded.session_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at",
+            params![i.endpoint, sessione, i.keys.p256dh, i.keys.auth, adesso()])?;
+        self.esegui("DELETE FROM push_subscriptions WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?1) AND endpoint NOT IN
+            (SELECT endpoint FROM push_subscriptions WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?1) ORDER BY created_at DESC LIMIT ?2)", params![utente, MAX_ISCRIZIONI]).map(drop)
+    }
+    pub fn iscrizioni(&self, utente: &str) -> Esito<Vec<Iscrizione>> {
+        self.elenco("SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p JOIN sessions s ON s.id = p.session_id WHERE s.user_id = ? AND s.last_used >= ? ORDER BY p.created_at",
+            params![utente, adesso() - DURATA_SESSIONE], |r| Ok(Iscrizione { endpoint: r.get(0)?, keys: ChiaviPush { p256dh: r.get(1)?, auth: r.get(2)? } }))
+    }
+    pub fn togli_iscrizione(&self, utente: &str, endpoint: &str) -> Esito<bool> {
+        Ok(self.esegui("DELETE FROM push_subscriptions WHERE endpoint = ? AND session_id IN (SELECT id FROM sessions WHERE user_id = ?)", [endpoint, utente])? > 0)
+    }
+    pub fn utenti_con_push(&self) -> Esito<Vec<String>> {
+        self.elenco("SELECT DISTINCT s.user_id FROM push_subscriptions p JOIN sessions s ON s.id = p.session_id", [], |r| r.get(0))
+    }
+    pub fn segno_arrivi(&self, casella: &str) -> Esito<Option<(String, u32)>> {
+        Ok(self.db().query_row("SELECT uid_validity, last_uid FROM inbox_state WHERE account_id = ?", [casella], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+    }
+    pub fn imposta_segno(&self, casella: &str, validita: &str, ultimo: u32) -> Esito<()> {
+        self.esegui("INSERT INTO inbox_state SELECT id, ?2, ?3 FROM accounts WHERE id = ?1 ON CONFLICT (account_id) DO UPDATE SET uid_validity = excluded.uid_validity, last_uid = excluded.last_uid",
+            params![casella, validita, ultimo]).map(drop)
+    }
+    pub fn dimentica_segni(&self, utente: &str) -> Esito<()> {
+        self.esegui("DELETE FROM inbox_state WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)", [utente]).map(drop)
+    }
+
+    // ---- messaggi posticipati -----------------------------------------------------------------
+    pub fn posticipa(&self, casella: &str, cartella: &str, validita: &str, uids: &[u32], fino: i64) -> Esito<()> {
+        for u in uids {
+            self.esegui("INSERT INTO snoozes VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET until = excluded.until", params![casella, cartella, validita, u, fino])?;
+        }
+        Ok(())
+    }
+    pub fn posticipati(&self, casella: &str, cartella: &str, validita: &str) -> Esito<HashMap<u32, i64>> {
+        Ok(self.elenco("SELECT uid, until FROM snoozes WHERE account_id = ? AND folder = ? AND uid_validity = ?", [casella, cartella, validita], |r| Ok((r.get(0)?, r.get(1)?)))?.into_iter().collect())
+    }
+    pub fn togli_posticipati(&self, casella: &str, cartella: &str, validita: &str, uids: &[u32]) -> Esito<()> {
+        for u in uids {
+            self.esegui("DELETE FROM snoozes WHERE account_id = ? AND folder = ? AND uid_validity = ? AND uid = ?", params![casella, cartella, validita, u])?;
+        }
+        Ok(())
+    }
+    pub fn posticipati_scaduti(&self, ora: i64) -> Esito<Vec<Sospeso>> {
+        self.elenco("SELECT a.user_id, s.account_id, s.folder, s.uid_validity, s.uid FROM snoozes s JOIN accounts a ON a.id = s.account_id WHERE s.until <= ? ORDER BY s.until LIMIT 500", [ora],
+            |r| Ok(Sospeso { user_id: r.get(0)?, account_id: r.get(1)?, folder: r.get(2)?, uid_validity: r.get(3)?, uid: r.get(4)? }))
+    }
+    pub fn prossimo_posticipato(&self) -> Esito<Option<i64>> {
+        Ok(self.db().query_row("SELECT MIN(until) FROM snoozes", [], |r| r.get(0))?)
+    }
+
+    // ---- posta in uscita ------------------------------------------------------------------------
+    const USCITA: &str = "SELECT o.id, a.user_id, o.account_id, o.due, o.state, o.scheduled, o.attempts, o.error, o.sealed FROM outbox o JOIN accounts a ON a.id = o.account_id";
+    fn riga_uscita(r: &Row) -> rusqlite::Result<InUscita> {
+        Ok(InUscita { id: r.get(0)?, user_id: r.get(1)?, account_id: r.get(2)?, due: r.get(3)?, state: r.get(4)?, scheduled: r.get(5)?, attempts: r.get(6)?, error: r.get(7)?, sigillato: r.get(8)? })
+    }
+    pub fn accoda(&self, casella: &str, quando: i64, programmato: bool, contenuto: &[u8]) -> Esito<String> {
+        let id = cifra::nuovo_id();
+        let s = cifra::cifra(&self.chiavi.uscita, contenuto, &format!("uscita:{id}"));
+        self.esegui("INSERT INTO outbox (id, account_id, due, state, scheduled, sealed, created_at) VALUES (?,?,?,'waiting',?,?,?)", params![id, casella, quando, programmato, s, adesso()])?;
+        Ok(id)
+    }
+    pub fn apri_uscita(&self, u: &InUscita) -> Esito<Vec<u8>> {
+        cifra::decifra(&self.chiavi.uscita, &u.sigillato, &format!("uscita:{}", u.id))
+    }
+    pub fn uscita(&self, utente: &str) -> Esito<Vec<InUscita>> {
+        self.elenco(&format!("{} WHERE a.user_id = ? ORDER BY o.due", Self::USCITA), [utente], Self::riga_uscita)
+    }
+    pub fn uscita_scaduta(&self, ora: i64) -> Esito<Vec<InUscita>> {
+        self.elenco(&format!("{} WHERE o.state = 'waiting' AND o.due <= ? ORDER BY o.due LIMIT 20", Self::USCITA), [ora], Self::riga_uscita)
+    }
+    pub fn prossima_uscita(&self) -> Esito<Option<i64>> {
+        Ok(self.db().query_row("SELECT MIN(due) FROM outbox WHERE state = 'waiting'", [], |r| r.get(0))?)
+    }
+    /// Passa da uno stato a un altro solo se nessuno l'ha cambiato nel frattempo: è ciò che impedisce
+    /// di annullare un messaggio già in partenza o di spedirlo due volte.
+    pub fn stato_uscita(&self, id: &str, da: &str, a: &str, quando: Option<i64>, errore: Option<&str>) -> Esito<bool> {
+        Ok(self.esegui("UPDATE outbox SET state = ?3, due = COALESCE(?4, due), error = ?5, attempts = attempts + (?3 = 'sending') WHERE id = ?1 AND state = ?2", params![id, da, a, quando, errore])? > 0)
+    }
+    pub fn togli_uscita(&self, id: &str) -> Esito<()> {
+        self.esegui("DELETE FROM outbox WHERE id = ?", [id]).map(drop)
+    }
+    /// All'avvio: se il server si è fermato durante un invio non si sa se è partito, quindi non si ritenta.
+    pub fn uscita_interrotta(&self) -> Esito<usize> {
+        self.esegui("UPDATE outbox SET state = 'failed', error = 'Il server si è fermato durante l''invio: controlla in Inviati se è partito prima di rispedirlo.' WHERE state = 'sending'", [])
+    }
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    /// Un database della 0.2.0 si apre con la versione nuova senza perdere caselle né password.
+    #[test]
+    fn dalla_versione_di_prima() {
+        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", cifra::nuovo_id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("posta.db");
+        {
+            let c = Connection::open(&f).unwrap();
+            for m in &MIGRAZIONI[..2] { c.execute_batch(m).unwrap() }
+            c.execute_batch("PRAGMA user_version = 2;
+                INSERT INTO users (id, username, created_at) VALUES ('u', 'anna', 1);
+                INSERT INTO google_clients VALUES ('u', 'x', x'00');
+                INSERT INTO accounts (id, user_id, name, display_name, email, color, imap, imap_password, smtp, smtp_password, append_sent, position, created_at)
+                VALUES ('c', 'u', 'Casa', 'Anna', 'a@x.it', '#112233', '{\"host\":\"i.x.it\",\"port\":993,\"tls\":\"tls\",\"user\":\"a\"}', x'01', '{\"host\":\"s.x.it\",\"port\":465,\"tls\":\"tls\",\"user\":\"a\"}', x'02', 1, 0, 1);").unwrap();
+        }
+        for _ in 0..2 {
+            let a = Archivio::apri(&f, Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
+            let l: (String, Vec<u8>, i64) = a.db().query_row("SELECT email, imap_password, microsoft FROM accounts", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+            assert_eq!(l, ("a@x.it".into(), vec![1], 0));
+            assert_eq!(a.db().query_row("SELECT count(*) FROM sqlite_master WHERE name = 'google_clients'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+            assert!(a.calendari("u").unwrap().is_empty() && a.gettoni("u").unwrap().is_empty() && a.passkey("u").unwrap().is_empty());
+        }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+}

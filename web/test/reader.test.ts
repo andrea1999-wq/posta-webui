@@ -95,8 +95,8 @@ describe('message header', () => {
 describe('message notices', () => {
   it('keeps the blocked-images notice while remote images are not loaded', () => {
     const html = render(detail({ remoteContentBlocked: 3 }));
-    expect(html).toContain('Remote content blocked (3)');
-    expect(html).toContain('Load images');
+    expect(html).toContain('Contenuti esterni bloccati (3)');
+    expect(html).toContain('Mostra immagini');
   });
 
   it('shows no image message once images were loaded automatically from an allowed sender', () => {
@@ -110,16 +110,16 @@ describe('message notices', () => {
   it('puts the Dark/Paper and HTML/Text toggles together in one row', () => {
     const html = render(detail());
     const row = html.match(/<div class="view-toggles">(.*?)<\/div><\/div>/)?.[1] ?? '';
-    expect(row).toContain('Dark');
-    expect(row).toContain('Paper');
-    expect(html).toMatch(/<div class="view-toggles">.*Paper.*HTML.*Text/);
+    expect(row).toContain('Scuro');
+    expect(row).toContain('Foglio');
+    expect(html).toMatch(/<div class="view-toggles">.*Foglio.*HTML.*Testo/);
   });
 
   it('shows only the HTML/Text toggle in the light theme', () => {
     const html = render(detail(), { theme: 'light' });
     expect(html).toContain('view-toggles');
-    expect(html).not.toContain('Paper');
-    expect(html).toContain('>Text<');
+    expect(html).not.toContain('Foglio');
+    expect(html).toContain('>Testo<');
   });
 });
 
@@ -140,6 +140,7 @@ describe('conversation view', () => {
     draft: false,
     hasAttachments: false,
     size: 100,
+    category: 'person',
     ...over,
   });
   const original = summary({});
@@ -219,12 +220,12 @@ describe('message bodies', () => {
 describe('large messages', () => {
   const photo = { index: 0, part: '1.2', filename: 'photo.jpg', mimeType: 'image/jpeg', size: 4_000_000, inline: true, contentId: 'p@x' };
   const zip = { index: 1, part: '2', filename: 'all.zip', mimeType: 'application/zip', size: 60_000_000, inline: false, contentId: null };
-  const partial = () => detail({ partial: true, html: '<p>Look!</p><img data-ratatoskr-part="1.2" />', attachments: [photo, zip] });
+  const partial = () => detail({ partial: true, html: '<p>Look!</p><img data-posta-part="1.2" />', attachments: [photo, zip] });
 
   it('shows the message right away, with a spinner where an image is still loading', () => {
     const html = render(partial());
     expect(html).toContain('Look!');
-    expect(html).toContain('data-ratatoskr-state=&quot;loading&quot;');
+    expect(html).toContain('data-posta-state=&quot;loading&quot;');
     // The attachment can already be downloaded, by part.
     expect(html).toContain('all.zip');
     expect(html).toContain('part=2');
@@ -237,7 +238,7 @@ describe('large messages', () => {
   });
 
   it('says why a message is still loading once it takes a while', () => {
-    expect(renderToStaticMarkup(createElement(LoadingMessage, { slow: false }))).not.toContain('Still loading');
-    expect(renderToStaticMarkup(createElement(LoadingMessage, { slow: true }))).toContain('Still loading');
+    expect(renderToStaticMarkup(createElement(LoadingMessage, { slow: false }))).not.toContain('Ancora un momento');
+    expect(renderToStaticMarkup(createElement(LoadingMessage, { slow: true }))).toContain('Ancora un momento');
   });
 });

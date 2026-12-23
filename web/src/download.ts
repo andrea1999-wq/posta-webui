@@ -15,19 +15,19 @@ export function downloadPercent(s: DownloadState): number | null {
   return Math.min(100, Math.round((s.received / s.total) * 100));
 }
 
-/** Short text for the chip, e.g. "Preparing…", "42%", "Saved". */
+/** Short text for the chip, e.g. "Preparo…", "42%", "Salvato". */
 export function downloadLabel(s: DownloadState): string | null {
   switch (s.status) {
     case 'preparing':
-      return 'Preparing…';
+      return 'Preparo…';
     case 'receiving': {
       const pct = downloadPercent(s);
-      return pct === null ? 'Downloading…' : `${pct}%`;
+      return pct === null ? 'Scarico…' : `${pct}%`;
     }
     case 'done':
-      return 'Saved';
+      return 'Salvato';
     case 'error':
-      return 'Failed';
+      return 'Non riuscito';
     default:
       return null;
   }
@@ -97,6 +97,6 @@ export async function downloadFile(
       onState({ status: 'idle' });
       return;
     }
-    onState({ status: 'error', message: (err as Error).message || 'Download failed' });
+    onState({ status: 'error', message: (err as Error).message || 'Scaricamento non riuscito' });
   }
 }

@@ -67,11 +67,11 @@ describe('picking a date and time', () => {
 
 describe('showing when a snoozed message returns', () => {
   const now = local(13, 9);
-  const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const time = (d: Date) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 
   it('says today, tomorrow, the weekday within a week, or the date', () => {
-    expect(formatSnoozeTime(local(13, 18), now)).toBe(`Today ${time(local(13, 18))}`);
-    expect(formatSnoozeTime(local(14, 8).toISOString(), now)).toBe(`Tomorrow ${time(local(14, 8))}`);
+    expect(formatSnoozeTime(local(13, 18), now)).toBe(`oggi ${time(local(13, 18))}`);
+    expect(formatSnoozeTime(local(14, 8).toISOString(), now)).toBe(`domani ${time(local(14, 8))}`);
     expect(formatSnoozeTime(local(17, 8), now)).toMatch(new RegExp(`^\\S+ ${time(local(17, 8))}$`));
     expect(formatSnoozeTime(local(30, 8), now)).toContain('30');
     expect(formatSnoozeTime(new Date(2027, 0, 4, 8), now)).toContain('2027');

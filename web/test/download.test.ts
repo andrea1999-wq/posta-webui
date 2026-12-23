@@ -34,7 +34,7 @@ describe('downloading an attachment', () => {
   it('shows that it is working straight away, before the server answers', async () => {
     const { states } = await run(streamed(['abc']));
     expect(states[0]).toEqual({ status: 'preparing' });
-    expect(downloadLabel(states[0]!)).toBe('Preparing…');
+    expect(downloadLabel(states[0]!)).toBe('Preparo…');
   });
 
   it('reports progress as the file arrives and saves it under its own name', async () => {
@@ -47,9 +47,9 @@ describe('downloading an attachment', () => {
     expect(await saved[0]!.blob.text()).toBe('hello world');
   });
 
-  it('says "Downloading…" when the size is unknown', async () => {
+  it('says "Scarico…" when the size is unknown', async () => {
     const { states } = await run(streamed(['abc']));
-    expect(downloadLabel(states.find((s) => s.status === 'receiving')!)).toBe('Downloading…');
+    expect(downloadLabel(states.find((s) => s.status === 'receiving')!)).toBe('Scarico…');
   });
 
   it('shows the server’s error instead of saving an error page as the file', async () => {
@@ -57,7 +57,7 @@ describe('downloading an attachment', () => {
     const { states, saved } = await run(res);
     expect(saved).toHaveLength(0);
     expect(states.at(-1)).toEqual({ status: 'error', message: 'Attachment not found' });
-    expect(downloadLabel(states.at(-1)!)).toBe('Failed');
+    expect(downloadLabel(states.at(-1)!)).toBe('Non riuscito');
   });
 
   it('reports a lost connection as a failure', async () => {
@@ -83,11 +83,11 @@ describe('the attachment chip', () => {
     expect(html).not.toContain('downloading');
   });
 
-  it('shows a spinner and "Preparing…" while the server fetches the message', () => {
+  it('shows a spinner and "Preparo…" while the server fetches the message', () => {
     const html = chip({ status: 'preparing' });
     expect(html).toContain('class="attachment downloading');
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain('Preparing…');
+    expect(html).toContain('Preparo…');
     expect(html).toContain('spin');
   });
 
@@ -100,12 +100,12 @@ describe('the attachment chip', () => {
   it('confirms when the file was saved', () => {
     const html = chip({ status: 'done' });
     expect(html).toContain('saved');
-    expect(html).toContain('Saved');
+    expect(html).toContain('Salvato');
   });
 
   it('marks a failed download and explains why on hover', () => {
     const html = chip({ status: 'error', message: 'Mail server unavailable' });
     expect(html).toContain('failed');
-    expect(html).toContain('Couldn&#x27;t download report.pdf: Mail server unavailable');
+    expect(html).toContain('report.pdf non scaricato: Mail server unavailable');
   });
 });

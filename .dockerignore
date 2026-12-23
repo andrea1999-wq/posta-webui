@@ -1,11 +1,11 @@
-node_modules
-dist
-data
-coverage
-.git
-.github
-.env
-.env.*
-*.db
-*.sqlite*
-server/test
+# Nell'immagine entra solo ciò che serve a compilare: mai chiavi, dati o pacchetti firmati.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!LICENSE
+!shared
+!web
+!motore/Cargo.toml
+!motore/Cargo.lock
+!motore/src

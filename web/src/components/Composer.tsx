@@ -1,5 +1,6 @@
 import {
   Bold,
+  CalendarClock,
   Italic,
   Link,
   List,
@@ -16,9 +17,10 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AccountView, AttachmentView, ComposePayload, MessageRef } from '../../../shared/types';
+import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
 import { formatAddress, formatSize } from '../util';
+import { SnoozeMenu } from './SnoozeMenu';
 
 export interface ComposerInit {
   accountId: string;
@@ -126,12 +128,16 @@ interface Props {
   accounts: AccountView[];
   onClose: () => void;
   onToast: (msg: string, error?: boolean) => void;
-  onSent: () => void;
+  /** Una bozza è cambiata: gli elenchi vanno riletti. */
+  onChanged: () => void;
+  onSent: (result: SendResult, answering: MessageRef | null) => void;
+  /** Secondi per annullare l'invio (dalle impostazioni). */
+  undoSeconds: number;
   /** Mirrors the unsaved-changes state, so browser Back can ask before discarding. */
   dirtyRef?: { current: boolean };
 }
 
-export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }: Props) {
+export function Composer({ init, accounts, onClose, onToast, onSent, onChanged, undoSeconds, dirtyRef }: Props) {
   const [accountId, setAccountId] = useState(init.accountId);
   const [to, setTo] = useState(init.to);
   const [cc, setCc] = useState(init.cc);
@@ -187,14 +193,14 @@ export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }:
     answering: init.answering,
   });
 
-  const send = async () => {
+  const send = async (at?: Date) => {
+    if (busy) return;
     setBusy('send');
     setError(null);
     try {
-      const res = await api.send(payload(), files);
-      onToast(res.warning ? `Sent. ${res.warning}` : 'Message sent', !!res.warning);
-      onSent();
+      const res = await api.send({ ...payload(), undoSeconds, sendAt: at?.toISOString() ?? null }, files);
       onClose();
+      onSent(res, init.answering);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -222,8 +228,8 @@ export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }:
       }
       setDirty(false);
       setBaseline(JSON.stringify([to, cc, bcc, subject, accountId, remainingFiles]));
-      onToast('Draft saved');
-      onSent();
+      onToast('Bozza salvata');
+      onChanged();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -232,15 +238,15 @@ export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }:
   };
 
   const close = () => {
-    if (unsaved && !window.confirm('Discard this message?')) return;
+    if (unsaved && !window.confirm('Buttare questo messaggio?')) return;
     onClose();
   };
 
   const addLink = () => {
-    const url = window.prompt('Link address (https://…)');
+    const url = window.prompt('Indirizzo del link (https://…)');
     if (!url) return;
     if (!/^(https?:\/\/|mailto:)/i.test(url.trim())) {
-      setError('Links must start with https://, http:// or mailto:');
+      setError('I link devono iniziare con https://, http:// o mailto:');
       return;
     }
     document.execCommand('createLink', false, url.trim());
@@ -258,70 +264,71 @@ export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }:
       }}
     >
       <div className="composer-head">
-        <span className="title">{subject || 'New message'}</span>
-        <button className="icon-btn" title={maximized ? 'Restore' : 'Maximize'} onClick={() => setMaximized((m) => !m)}>
+        <span className="title">{subject || 'Nuovo messaggio'}</span>
+        <button className="icon-btn" title={maximized ? 'Riduci' : 'Ingrandisci'} onClick={() => setMaximized((m) => !m)}>
           {maximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
         </button>
-        <button className="icon-btn" title="Close" onClick={close}>
+        <button className="icon-btn" title="Chiudi" onClick={close}>
           <X size={17} />
         </button>
       </div>
       <div className="field">
-        <label>From</label>
+        <label>Da</label>
         <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.displayName ? `${a.displayName} <${a.email}>` : a.email} · {a.name}
+              {a.displayName ? `${a.displayName} <${a.email}>` : a.email}
+              {a.name !== a.email && ` · ${a.name}`}
             </option>
           ))}
         </select>
       </div>
       <AddressInput
-        label="To"
+        label="A"
         value={to}
         onChange={setTo}
         extra={
           !showCc && (
             <button className="toggle" onClick={() => setShowCc(true)}>
-              Cc/Bcc
+              Cc/Ccn
             </button>
           )
         }
       />
       {showCc && <AddressInput label="Cc" value={cc} onChange={setCc} />}
-      {showCc && <AddressInput label="Bcc" value={bcc} onChange={setBcc} />}
+      {showCc && <AddressInput label="Ccn" value={bcc} onChange={setBcc} />}
       <div className="field">
-        <label>Subject</label>
+        <label>Oggetto</label>
         <input value={subject} onChange={(e) => setSubject(e.target.value)} />
       </div>
       <div className="toolbar">
-        <Tool title="Bold" cmd="bold">
+        <Tool title="Grassetto" cmd="bold">
           <Bold size={15} />
         </Tool>
-        <Tool title="Italic" cmd="italic">
+        <Tool title="Corsivo" cmd="italic">
           <Italic size={15} />
         </Tool>
-        <Tool title="Underline" cmd="underline">
+        <Tool title="Sottolineato" cmd="underline">
           <Underline size={15} />
         </Tool>
-        <Tool title="Strikethrough" cmd="strikeThrough">
+        <Tool title="Barrato" cmd="strikeThrough">
           <Strikethrough size={15} />
         </Tool>
         <span className="sep" />
-        <Tool title="Bulleted list" cmd="insertUnorderedList">
+        <Tool title="Elenco puntato" cmd="insertUnorderedList">
           <List size={15} />
         </Tool>
-        <Tool title="Numbered list" cmd="insertOrderedList">
+        <Tool title="Elenco numerato" cmd="insertOrderedList">
           <ListOrdered size={15} />
         </Tool>
-        <Tool title="Quote" cmd="formatBlock" arg="blockquote">
+        <Tool title="Citazione" cmd="formatBlock" arg="blockquote">
           <Quote size={15} />
         </Tool>
         <Tool title="Link" onRun={addLink}>
           <Link size={15} />
         </Tool>
         <span className="sep" />
-        <Tool title="Clear formatting" cmd="removeFormat">
+        <Tool title="Togli formattazione" cmd="removeFormat">
           <RemoveFormatting size={15} />
         </Tool>
       </div>
@@ -337,7 +344,7 @@ export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }:
               <Paperclip size={13} />
               <span className="fname">{a.filename}</span>
               <span className="fsize">{formatSize(a.size)}</span>
-              <button className="remove" title="Remove" onClick={() => setFwd((list) => list.filter((x) => x !== a))}>
+              <button className="remove" title="Togli" onClick={() => setFwd((list) => list.filter((x) => x !== a))}>
                 <X size={13} />
               </button>
             </span>
@@ -347,7 +354,7 @@ export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }:
               <Paperclip size={13} />
               <span className="fname">{f.name}</span>
               <span className="fsize">{formatSize(f.size)}</span>
-              <button className="remove" title="Remove" onClick={() => setFiles((list) => list.filter((x) => x !== f))}>
+              <button className="remove" title="Togli" onClick={() => setFiles((list) => list.filter((x) => x !== f))}>
                 <X size={13} />
               </button>
             </span>
@@ -355,11 +362,24 @@ export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }:
         </div>
       )}
       <div className="composer-foot">
-        <button className="btn primary" onClick={() => void send()} disabled={busy !== null}>
-          <Send size={15} /> {busy === 'send' ? 'Sending…' : 'Send'}
-        </button>
+        <div className="send-group">
+          <button className="btn primary" onClick={() => void send()} disabled={busy !== null}>
+            <Send size={15} /> {busy === 'send' ? 'Invio…' : 'Invia'}
+          </button>
+          <SnoozeMenu
+            up
+            iconSize={16}
+            icon={<CalendarClock size={16} />}
+            buttonClass="btn primary"
+            title="Programma l'invio"
+            heading="Invia"
+            confirmLabel="Programma"
+            disabled={busy !== null}
+            onSnooze={(at) => void send(at)}
+          />
+        </div>
         <button className="btn" onClick={() => void saveDraft()} disabled={busy !== null}>
-          {busy === 'draft' ? 'Saving…' : 'Save draft'}
+          {busy === 'draft' ? 'Salvo…' : 'Salva bozza'}
         </button>
         <input
           ref={fileInput}
@@ -372,11 +392,11 @@ export function Composer({ init, accounts, onClose, onToast, onSent, dirtyRef }:
             e.target.value = '';
           }}
         />
-        <button className="icon-btn" title="Attach files" onClick={() => fileInput.current?.click()}>
+        <button className="icon-btn" title="Allega file" onClick={() => fileInput.current?.click()}>
           <Paperclip size={17} />
         </button>
         <span className="grow error-text">{error}</span>
-        <button className="icon-btn" title="Discard" onClick={close}>
+        <button className="icon-btn" title="Butta via" onClick={close}>
           <Trash2 size={16} />
         </button>
       </div>

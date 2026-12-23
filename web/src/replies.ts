@@ -21,14 +21,19 @@ function originalBody(d: MessageDetail): string {
   return d.html ?? textToHtml(d.text ?? '');
 }
 
-export function blankComposer(account: AccountView): ComposerInit {
+/** La firma (testo semplice, dalle impostazioni) come HTML da mettere sotto il messaggio. */
+export function firmaHtml(firma: string): string {
+  return firma.trim() ? `<div>-- <br>${textToHtml(firma.trim())}</div>` : '';
+}
+
+export function blankComposer(account: AccountView, signature = ''): ComposerInit {
   return {
     accountId: account.id,
     to: '',
     cc: '',
     bcc: '',
     subject: '',
-    html: '<p><br></p>',
+    html: `<p><br></p>${firmaHtml(signature)}`,
     inReplyTo: null,
     references: [],
     forwardFrom: null,
@@ -39,18 +44,19 @@ export function blankComposer(account: AccountView): ComposerInit {
 }
 
 /** A new message filled in from a mailto: link. The body is plain text. */
-export function composerForMailto(fields: MailtoFields, account: AccountView): ComposerInit {
+export function composerForMailto(fields: MailtoFields, account: AccountView, signature = ''): ComposerInit {
   return {
     ...blankComposer(account),
     to: fields.to,
     cc: fields.cc,
     bcc: fields.bcc,
     subject: fields.subject,
-    html: fields.body ? `<p>${textToHtml(fields.body)}</p>` : '<p><br></p>',
+    html: (fields.body ? `<p>${textToHtml(fields.body)}</p>` : '<p><br></p>') + firmaHtml(signature),
   };
 }
 
-export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountView): ComposerInit {
+export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountView, signature = ''): ComposerInit {
+  const firma = firmaHtml(signature);
   const base = blankComposer(account);
   const ref = toRef(d);
   if (kind === 'editDraft') {
@@ -69,14 +75,14 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
     };
   }
 
-  const who = d.from[0] ? escapeHtml(formatAddress(d.from[0])) : 'someone';
+  const who = d.from[0] ? escapeHtml(formatAddress(d.from[0])) : 'qualcuno';
   if (kind === 'forward') {
     const header = [
-      '---------- Forwarded message ----------',
-      `From: ${list(d.from)}`,
-      `Date: ${formatFullDate(d.date)}`,
-      `Subject: ${d.subject}`,
-      `To: ${list(d.to)}`,
+      '---------- Messaggio inoltrato ----------',
+      `Da: ${list(d.from)}`,
+      `Data: ${formatFullDate(d.date)}`,
+      `Oggetto: ${d.subject}`,
+      `A: ${list(d.to)}`,
       ...(d.cc.length ? [`Cc: ${list(d.cc)}`] : []),
     ]
       .map(escapeHtml)
@@ -84,7 +90,7 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
     return {
       ...base,
       subject: prefixSubject('Fwd', d.subject),
-      html: `<p><br></p><p>${header}</p><div>${originalBody(d)}</div>`,
+      html: `<p><br></p>${firma}<p>${header}</p><div>${originalBody(d)}</div>`,
       references: d.messageId ? [...d.references, d.messageId] : d.references,
       forwardFrom: ref,
       forwardAttachments: d.attachments.filter((a) => !a.inline),
@@ -108,7 +114,7 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
     to: list(to),
     cc: list(cc),
     subject: prefixSubject('Re', d.subject),
-    html: `<p><br></p><p>On ${escapeHtml(formatFullDate(d.date))}, ${who} wrote:</p><blockquote type="cite">${originalBody(d)}</blockquote>`,
+    html: `<p><br></p>${firma}<p>${escapeHtml(formatFullDate(d.date))}, ${who} ha scritto:</p><blockquote type="cite">${originalBody(d)}</blockquote>`,
     inReplyTo: d.messageId,
     references: d.messageId ? [...d.references, d.messageId] : d.references,
     answering: ref,

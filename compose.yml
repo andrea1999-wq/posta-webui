@@ -1,0 +1,20 @@
+# Prima dell'avvio, nella stessa cartella: vedi "Installazione" nel README.
+services:
+  posta:
+    build: .
+    image: posta:locale
+    restart: unless-stopped
+    environment:
+      POSTA_INDIRIZZO: ${POSTA_INDIRIZZO:?manca in .env, per esempio https://posta.example.com}
+      POSTA_REGISTRAZIONE: ${POSTA_REGISTRAZIONE:-primo} # dopo il primo utente si chiude da sola
+      POSTA_HOST_INTERNI: ${POSTA_HOST_INTERNI:-}
+      POSTA_PROXY: "1" # c'è un solo proxy davanti, che scrive X-Forwarded-For
+    ports: ["127.0.0.1:${POSTA_PORTA:-8090}:8080"] # solo per il proxy sulla stessa macchina
+    volumes: ["./dati:/dati", "./segreti/chiave:/run/secrets/posta_chiave:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    mem_limit: 384m
+    memswap_limit: 512m
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }

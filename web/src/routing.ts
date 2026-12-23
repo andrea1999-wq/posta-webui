@@ -3,6 +3,7 @@
  *
  *   /                                     unified inbox (all accounts' INBOX)
  *   /mail/<accountId>/<folder>            a folder of one account (folder is URI-encoded)
+ *   /calendar                             the calendar
  *   ...?q=<text>                          server-side search in that view
  *   ...&unread=1                          only unread messages (IMAP UNSEEN, on the server)
  *   ...?open=<accountId>.<uidValidity>.<uid>
@@ -27,9 +28,11 @@ export interface Route {
   q: string;
   unread: boolean;
   open: OpenMessage | null;
+  /** Al posto della posta si vede il calendario. */
+  calendar?: true;
 }
 
-export type Overlay = 'compose' | 'settings' | 'accounts' | 'nav';
+export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars';
 
 export interface HistoryState {
   /** Set on entries the app pushed itself; Back from them stays inside the app. */
@@ -38,6 +41,7 @@ export interface HistoryState {
 }
 
 export const HOME: Route = { accountId: null, folder: 'INBOX', q: '', unread: false, open: null };
+export const CALENDAR: Route = { ...HOME, calendar: true };
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -56,6 +60,7 @@ export function parseLocation(pathname: string, search: string): Route {
   const unread = params.get('unread') === '1';
   const open = parseOpen(params.get('open'));
   const parts = pathname.split('/').filter(Boolean);
+  if (parts[0] === 'calendar' && parts.length === 1) return { ...CALENDAR };
   if (parts[0] === 'mail' && parts.length >= 3) {
     const accountId = parts[1]!;
     let folder: string;
@@ -73,6 +78,7 @@ export function parseLocation(pathname: string, search: string): Route {
 }
 
 export function buildUrl(route: Route): string {
+  if (route.calendar) return '/calendar';
   const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : '/';
   const params = new URLSearchParams();
   if (route.q) params.set('q', route.q);
@@ -99,7 +105,7 @@ export function listRoute(route: Route): Route {
 export function readHistoryState(state: unknown): HistoryState | null {
   if (!state || typeof state !== 'object' || (state as HistoryState).app !== true) return null;
   const overlay = (state as HistoryState).overlay;
-  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'nav'];
+  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'outbox', 'nav', 'calendars'];
   return { app: true, ...(overlay && valid.includes(overlay) ? { overlay } : {}) };
 }
 

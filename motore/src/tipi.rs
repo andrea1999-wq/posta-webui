@@ -1,0 +1,216 @@
+//! Tipi scambiati con l'interfaccia web (stessi nomi di `shared/types.ts`).
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tls { Tls, Starttls, None }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Server {
+    pub host: String,
+    pub port: u16,
+    pub tls: Tls,
+    pub user: String,
+    /// Entra dal browser, non torna mai indietro.
+    #[serde(default, skip_serializing)]
+    pub password: String,
+    /// Casella Microsoft: `password` è il gettone di rinnovo (vedi microsoft.rs). Solo dentro il server.
+    #[serde(skip)]
+    pub oauth: Option<crate::microsoft::Cliente>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Account {
+    #[serde(default, skip_deserializing)]
+    pub id: String,
+    pub name: String,
+    pub display_name: String,
+    pub email: String,
+    pub color: String,
+    pub imap: Server,
+    pub smtp: Server,
+    pub append_sent: bool,
+    /// Si entra dal sito di Microsoft: lo decide il server, non chi scrive.
+    #[serde(default, skip_deserializing)]
+    pub microsoft: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Indirizzo { pub name: String, pub address: String }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Uso { Inbox, Sent, Drafts, Trash, Archive, Junk, All, Flagged, Snoozed }
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cartella {
+    pub path: String,
+    pub name: String,
+    pub delimiter: String,
+    pub parent_path: String,
+    pub special_use: Option<Uso>,
+    pub selectable: bool,
+    pub unread: Option<u32>,
+    pub total: Option<u32>,
+}
+
+/// Gruppo della posta smart.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Categoria { Person, Notification, Newsletter }
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filo {
+    pub message_id: Option<String>,
+    pub in_reply_to: Option<String>,
+    pub references: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Riepilogo {
+    pub account_id: String,
+    pub folder: String,
+    pub uid: u32,
+    pub uid_validity: String,
+    #[serde(flatten)]
+    pub filo: Filo,
+    pub subject: String,
+    pub from: Vec<Indirizzo>,
+    pub to: Vec<Indirizzo>,
+    pub date: String,
+    pub snippet: String,
+    pub seen: bool,
+    pub flagged: bool,
+    pub answered: bool,
+    pub draft: bool,
+    pub has_attachments: bool,
+    pub size: u64,
+    pub category: Categoria,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snoozed_until: Option<String>,
+    /// Ora di arrivo (ms): ordina le liste unite.
+    #[serde(skip)]
+    pub arrivo: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Posizione { pub uid_validity: String, pub before_uid: u32, pub done: bool }
+pub type Cursore = HashMap<String, Posizione>;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Rif { pub account_id: String, pub folder: String, pub uid: u32, pub uid_validity: String }
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Azione {
+    Seen { value: bool },
+    Flagged { value: bool },
+    Move { destination: String },
+    Archive,
+    Delete,
+    Snooze { until: String },
+    Unsnooze,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Annulla { pub account_id: String, pub folder: String, pub uid_validity: String, pub uids: Vec<u32>, pub restore_to: String }
+
+#[derive(Default, Debug)]
+pub struct EsitoAzione { pub undo: Option<Annulla>, pub permanente: bool, pub creata: Option<String> }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inoltro {
+    #[serde(flatten)]
+    pub rif: Rif,
+    #[serde(default)]
+    pub indices: Vec<usize>,
+    #[serde(default)]
+    pub parts: Vec<String>,
+}
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bozza {
+    pub account_id: String,
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub html: String,
+    pub in_reply_to: Option<String>,
+    #[serde(default)]
+    pub references: Vec<String>,
+    pub forward_from: Option<Inoltro>,
+    pub replace_draft: Option<Rif>,
+    pub answering: Option<Rif>,
+    /// Invio programmato (ora ISO).
+    #[serde(default)]
+    pub send_at: Option<String>,
+    /// Secondi in cui l'invio si può ancora annullare.
+    #[serde(default)]
+    pub undo_seconds: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scorri { None, Delete, Archive, ToggleRead, ToggleFlag, Snooze }
+
+/// Preferenze: valori di serie prudenti (niente foto dei contatti, notifiche senza contenuto).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Preferenze {
+    pub theme: String,
+    pub page_size: u32,
+    pub mark_read_on_open: bool,
+    pub swipe_left: Scorri,
+    pub swipe_right: Scorri,
+    pub notification_content: String,
+    pub contact_photos: bool,
+    pub undo_send_seconds: u32,
+    pub smart_inbox: bool,
+    /// Notifiche solo per i messaggi scritti da persone.
+    pub notify_people_only: bool,
+    pub signature: String,
+}
+impl Default for Preferenze {
+    fn default() -> Self {
+        Preferenze {
+            theme: "system".into(), page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
+            notification_content: "minimal".into(), contact_photos: false, undo_send_seconds: 10, smart_inbox: true, notify_people_only: false, signature: String::new(),
+        }
+    }
+}
+impl Preferenze {
+    pub fn valide(&self) -> bool {
+        ["system", "light", "dark"].contains(&self.theme.as_str())
+            && (10..=200).contains(&self.page_size)
+            && ["preview", "full", "minimal"].contains(&self.notification_content.as_str())
+            && self.undo_send_seconds <= 60
+            && self.signature.len() <= 5000
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ChiaviPush { pub p256dh: String, pub auth: String }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Iscrizione { pub endpoint: String, pub keys: ChiaviPush }
+
+/// Ora ISO in UTC con millisecondi, come `Date.toISOString()`.
+pub fn iso(ms: i64) -> String {
+    let t = time::OffsetDateTime::from_unix_timestamp_nanos(ms as i128 * 1_000_000).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", t.year(), t.month() as u8, t.day(), t.hour(), t.minute(), t.second(), t.millisecond())
+}
+pub fn da_iso(s: &str) -> Option<i64> {
+    let t = time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()?;
+    Some((t.unix_timestamp_nanos() / 1_000_000) as i64)
+}
+pub fn adesso() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}

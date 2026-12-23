@@ -1,9 +1,12 @@
 import {
   AlarmClock,
   Archive,
+  CalendarDays,
+  CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   File,
   Folder,
   Inbox,
@@ -16,9 +19,8 @@ import {
   Trash2,
   UserCog,
   Layers,
-  X,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import type { AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 
@@ -33,6 +35,16 @@ const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
   flagged: <Star size={16} />,
   snoozed: <AlarmClock size={16} />,
 };
+/** Nome italiano delle cartelle speciali, comunque le chiami il server. */
+export const FOLDER_LABEL: Partial<Record<SpecialUse, string>> = {
+  inbox: 'Posta in arrivo',
+  sent: 'Inviati',
+  drafts: 'Bozze',
+  trash: 'Cestino',
+  archive: 'Archivio',
+  junk: 'Spam',
+  snoozed: 'Posticipati',
+};
 const SPECIAL_ORDER: SpecialUse[] = ['inbox', 'snoozed', 'drafts', 'sent', 'archive', 'junk', 'trash'];
 
 function sortFolders(folders: FolderView[]): FolderView[] {
@@ -41,6 +53,12 @@ function sortFolders(folders: FolderView[]): FolderView[] {
     return i === -1 ? 100 : i;
   };
   return [...folders].sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
+}
+
+/** Nome italiano, tranne se un'altra cartella si chiama già così: due uguali non si distinguerebbero. */
+export function folderName(f: FolderView, all: FolderView[]): string {
+  const label = f.specialUse && FOLDER_LABEL[f.specialUse];
+  return label && !all.some((o) => o !== f && !o.specialUse && o.name.toLowerCase() === label.toLowerCase()) ? label : f.name;
 }
 
 function depth(f: FolderView): number {
@@ -53,44 +71,78 @@ interface Props {
   folders: AccountFolders[] | undefined;
   sel: MailboxSel;
   onSelect: (sel: MailboxSel) => void;
+  /** Si sta guardando il calendario: nessuna cartella è quella aperta. */
+  calendar: boolean;
+  onCalendar: () => void;
+  onReadAll: (sel: MailboxSel) => void;
   onCompose: () => void;
   onAccounts: () => void;
   onSettings: () => void;
+  /** Messaggi nella posta in uscita; la voce compare solo se ce ne sono. */
+  outbox: { count: number; failed: boolean };
+  onOutbox: () => void;
   onLogout: () => void;
   userLabel: string;
-  onCloseNav: () => void;
 }
 
-export function Sidebar({ accounts, folders, sel, onSelect, onCompose, onAccounts, onSettings, onLogout, userLabel, onCloseNav }: Props) {
+export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onReadAll, onCompose, onAccounts, onSettings, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [rail, setRail] = useState(() => localStorage.getItem('navRail') === '1');
   useEffect(() => localStorage.setItem('navRail', rail ? '1' : '0'), [rail]);
+  /** Tasto destro (o tocco lungo) su una cartella. */
+  const [menu, setMenu] = useState<{ x: number; y: number; sel: MailboxSel } | null>(null);
+  const openMenu = (e: ReactMouse, sel: MailboxSel) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMenu({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 60), sel });
+  };
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest?.('.folder-menu')) setMenu(null);
+    };
+    const kinds = ['mousedown', 'touchstart', 'keydown', 'scroll', 'resize', 'blur'];
+    for (const k of kinds) window.addEventListener(k, close, true);
+    return () => kinds.forEach((k) => window.removeEventListener(k, close, true));
+  }, [menu]);
   const totalUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0), 0);
 
   return (
-    <aside className={`pane sidebar ${rail ? 'rail' : ''}`}>
+    <aside className={`pane sidebar ${rail ? 'rail' : ''}`} onContextMenu={(e) => e.preventDefault()}>
       <div className="brand">
         <img className="brand-mark" src="/favicon.svg" alt="" />
-        <span className="name" style={{ flex: 1 }}>Ratatoskr</span>
-        <button className="icon-btn mobile-only" title="Close" onClick={onCloseNav}>
-          <X size={18} />
-        </button>
+        <span className="name desktop-only" style={{ flex: 1 }}>Posta</span>
+        <span className="mobile-only">Cartelle</span>
       </div>
-      <button className="btn primary compose-btn" onClick={onCompose} disabled={accounts.length === 0} title="Compose">
-        <PenSquare size={16} /> <span className="name">Compose</span>
+      <button className="btn primary compose-btn" onClick={onCompose} disabled={accounts.length === 0} title="Scrivi">
+        <PenSquare size={16} /> <span className="name">Scrivi</span>
       </button>
       <nav className="nav">
+        <div className="nav-gruppo">
         {accounts.length > 1 && (
           <button
-            className={`nav-item ${sel.accountId === null ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
+            className={`nav-item ${!calendar && sel.accountId === null ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
             onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
-            title="All inboxes"
+            onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
+            title="Tutte le caselle"
           >
             <Layers size={16} />
-            <span className="name">All inboxes</span>
+            <span className="name">Tutte le caselle</span>
             {totalUnread > 0 && <span className="count">{totalUnread}</span>}
           </button>
         )}
+        <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title="Calendario">
+          <CalendarDays size={16} />
+          <span className="name">Calendario</span>
+        </button>
+        {outbox.count > 0 && (
+          <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title="Posta in uscita">
+            <Clock size={16} />
+            <span className="name">In uscita</span>
+            <span className="count">{outbox.count}</span>
+          </button>
+        )}
+        </div>
         {accounts.map((acc) => {
           const af = folders?.find((f) => f.accountId === acc.id);
           const isCollapsed = !rail && collapsed[acc.id];
@@ -99,6 +151,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, onCompose, onAccount
               <button
                 className="nav-heading"
                 onClick={() => setCollapsed((c) => ({ ...c, [acc.id]: !c[acc.id] }))}
+                onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: 'INBOX' })}
                 title={acc.name}
               >
                 {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -106,33 +159,34 @@ export function Sidebar({ accounts, folders, sel, onSelect, onCompose, onAccount
                 <span className="name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{acc.name}</span>
               </button>
               {!isCollapsed && (
-                <>
+                <div className="nav-gruppo">
                   {!af && (
-                    <div className="nav-loading" role="status" aria-label="Loading folders" title="Loading folders">
+                    <div className="nav-loading" role="status" aria-label="Carico le cartelle" title="Carico le cartelle">
                       <div className="spinner" />
                     </div>
                   )}
                   {af?.error && <div className="nav-error">{af.error}</div>}
                   {af &&
                     sortFolders(af.folders).map((f) => {
-                      const active = sel.accountId === acc.id && sel.folder === f.path;
+                      const active = !calendar && sel.accountId === acc.id && sel.folder === f.path;
                       const showCount = f.unread && f.specialUse !== 'sent' && f.specialUse !== 'drafts' && f.specialUse !== 'trash' && f.specialUse !== 'snoozed';
                       return (
                         <button
                           key={f.path}
                           className={`nav-item ${active ? 'active' : ''} ${showCount ? 'unread' : ''}`}
                           disabled={!f.selectable}
-                          style={{ paddingLeft: rail ? undefined : 8 + depth(f) * 14, opacity: f.selectable ? 1 : 0.6 }}
+                          style={{ paddingLeft: rail || !depth(f) ? undefined : 14 + depth(f) * 16, opacity: f.selectable ? 1 : 0.6 }}
                           onClick={() => onSelect({ accountId: acc.id, folder: f.path })}
+                          onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: f.path })}
                           title={f.path}
                         >
                           {f.specialUse ? SPECIAL_ICON[f.specialUse] : <Folder size={16} />}
-                          <span className="name">{f.specialUse === 'inbox' ? 'Inbox' : f.name}</span>
+                          <span className="name">{folderName(f, af.folders)}</span>
                           {showCount ? <span className="count">{f.unread}</span> : null}
                         </button>
                       );
                     })}
-                </>
+                </div>
               )}
             </div>
           );
@@ -142,23 +196,36 @@ export function Sidebar({ accounts, folders, sel, onSelect, onCompose, onAccount
         <span className="who name" title={userLabel}>
           {userLabel}
         </span>
-        <button className="icon-btn" title="Accounts" onClick={onAccounts}>
+        <button className="icon-btn" title="Caselle" onClick={onAccounts}>
           <UserCog size={17} />
         </button>
-        <button className="icon-btn" title="Settings" onClick={onSettings}>
+        <button className="icon-btn" title="Impostazioni" onClick={onSettings}>
           <Settings size={17} />
         </button>
-        <button className="icon-btn" title="Sign out" onClick={onLogout}>
+        <button className="icon-btn" title="Esci" onClick={onLogout}>
           <LogOut size={17} />
         </button>
         <button
           className="icon-btn rail-toggle desktop-only"
-          title={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={rail ? 'Allarga la barra' : 'Stringi la barra'}
           onClick={() => setRail((r) => !r)}
         >
           {rail ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
         </button>
       </div>
+      {menu && (
+        <div className="menu folder-menu" style={{ left: menu.x, top: menu.y }}>
+          <button
+            autoFocus
+            onClick={() => {
+              setMenu(null);
+              onReadAll(menu.sel);
+            }}
+          >
+            <CheckCheck size={16} /> Segna tutto come letto
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

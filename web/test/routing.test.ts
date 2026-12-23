@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUrl, HOME, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, viewKey, type Route } from '../src/routing';
+import { buildUrl, CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, viewKey, type Route } from '../src/routing';
 
 const ACC = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const parse = (url: string) => {
@@ -17,6 +17,7 @@ describe('routing', () => {
 
   it.each<Route>([
     HOME,
+    CALENDAR,
     { accountId: ACC, folder: 'INBOX', q: '', unread: false, open: null },
     { accountId: ACC, folder: 'INBOX', q: 'invoice', unread: true, open: null },
     { accountId: null, folder: 'INBOX', q: '', unread: true, open: { accountId: ACC, uidValidity: '7', uid: 3 } },

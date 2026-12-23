@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountFolders } from '../../../shared/types';
+import { folderName } from './Sidebar';
 
 interface Props {
   account: AccountFolders | undefined;
@@ -23,12 +24,12 @@ export function MoveMenu({ account, exclude, disabled, icon, onMove }: Props) {
   const targets = (account?.folders ?? []).filter((f) => f.selectable && f.path !== exclude);
   return (
     <div className="menu-wrap" ref={ref}>
-      <button className="icon-btn" title={disabled ? 'Select messages from one account to move' : 'Move to…'} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+      <button className="icon-btn" title={disabled ? 'Per spostare scegli messaggi di una sola casella' : 'Sposta in…'} disabled={disabled} onClick={() => setOpen((o) => !o)}>
         {icon}
       </button>
       {open && (
         <div className="menu">
-          <div className="menu-label">Move to</div>
+          <div className="menu-label">Sposta in</div>
           {targets.map((f) => (
             <button
               key={f.path}
@@ -37,7 +38,7 @@ export function MoveMenu({ account, exclude, disabled, icon, onMove }: Props) {
                 onMove(f.path);
               }}
             >
-              {f.specialUse === 'inbox' ? 'Inbox' : f.path}
+              {f.specialUse ? folderName(f, account!.folders) : f.path}
             </button>
           ))}
         </div>

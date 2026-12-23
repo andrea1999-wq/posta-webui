@@ -150,14 +150,14 @@ describe('conversation participants', () => {
     expect(participants([msg({ id: 'a' }), msg({ id: 'b' })], isMe)).toBe('Ada Lovelace');
   });
 
-  it('shows first names and "me" in the order people first wrote', () => {
+  it('shows first names and "io" in the order people first wrote', () => {
     const thread = [msg({ id: 'a' }), msg({ id: 'b', from: [ME] }), msg({ id: 'c' })];
-    expect(participants(thread, isMe)).toBe('Ada, me');
+    expect(participants(thread, isMe)).toBe('Ada, io');
   });
 
   it('uses the part before the @ for senders without a name', () => {
     const thread = [msg({ id: 'a', from: [{ name: '', address: 'bob@example.com' }] }), msg({ id: 'b', from: [ME] })];
-    expect(participants(thread, isMe)).toBe('bob, me');
+    expect(participants(thread, isMe)).toBe('bob, io');
   });
 
   it('shortens long lists to the first and the last people', () => {

@@ -13,6 +13,8 @@ export type PushAvailability =
   | 'needs-install'
   /** The user blocked notifications for this site; only the browser settings can undo that. */
   | 'denied'
+  /** L'app per PC o Android: gli avvisi li mostra lei, dal suo menu. */
+  | 'app'
   | 'unsupported';
 
 export interface PushEnvironment {
@@ -21,6 +23,8 @@ export interface PushEnvironment {
   pushManager: boolean;
   notification: boolean;
   permission: NotificationPermission | null;
+  /** Aperta dentro l'app per PC o Android (app/ e android/). */
+  app?: boolean;
   ios: boolean;
   standalone: boolean;
 }
@@ -31,6 +35,7 @@ export function isIosDevice(userAgent: string, maxTouchPoints: number): boolean 
 }
 
 export function pushAvailability(env: PushEnvironment): PushAvailability {
+  if (env.app) return 'app';
   if (env.ios && !env.standalone) return 'needs-install';
   if (!env.secure || !env.serviceWorker || !env.pushManager || !env.notification) return 'unsupported';
   if (env.permission === 'denied') return 'denied';
@@ -45,6 +50,7 @@ export function currentEnvironment(): PushEnvironment {
     pushManager: 'PushManager' in window,
     notification: 'Notification' in window,
     permission: 'Notification' in window ? Notification.permission : null,
+    app: /\bPostaApp\//.test(navigator.userAgent),
     ios: isIosDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0),
     standalone: window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true,
   };
@@ -57,7 +63,7 @@ function b64uToBytes(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Whether a subscription was made with this server key (it changes with RATATOSKR_SECRET_KEY). */
+/** Whether a subscription was made with this server key (it changes with POSTA_CHIAVE). */
 export function sameServerKey(subscriptionKey: ArrayBuffer | null | undefined, serverKey: string): boolean {
   if (!subscriptionKey) return false;
   const a = new Uint8Array(subscriptionKey);
@@ -102,7 +108,7 @@ async function save(sub: PushSubscription) {
 /** Ask for permission and subscribe. Must be called from a tap/click (iOS requires it). */
 export async function enablePush(): Promise<void> {
   const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error(permission === 'denied' ? 'Notifications are blocked for this site in your browser settings.' : 'Permission was not granted.');
+  if (permission !== 'granted') throw new Error(permission === 'denied' ? 'Le notifiche per questo sito sono bloccate nelle impostazioni del browser.' : 'Permesso non concesso.');
   registerServiceWorker();
   const reg = await navigator.serviceWorker.ready;
   const { publicKey } = await api.pushKey();
@@ -144,7 +150,7 @@ export function setAppBadge(count: number) {
 
 /**
  * Tags of this device's new-mail notifications that `action` makes obsolete: the message was read,
- * or left the inbox. Same tags as buildNotification in server/src/push/notify.ts. Summaries of
+ * or left the inbox. Same tags as buildNotification in motore/src/centro.rs. Summaries of
  * several messages are left to the server, which knows whether the others are still unread.
  */
 export function obsoleteNotificationTags(refs: MessageRef[], action: MessageAction): string[] {

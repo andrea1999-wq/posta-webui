@@ -1,7 +1,117 @@
-import type { AccountDefaults, AccountInput } from '../../shared/types';
+import type { AccountDefaults, AccountInput, TlsMode } from '../../shared/types';
 import { ACCOUNT_COLORS } from './util';
 
-/** A new account's form, starting from the admin's defaults (already filled in for this user). */
+type Server = { host: string; port: number; tls: TlsMode };
+
+export interface Fornitore {
+  id: string;
+  nome: string;
+  domini: string[];
+  imap?: Server;
+  smtp?: Server;
+  /** Si entra dal sito di Microsoft: niente password né server. */
+  microsoft?: boolean;
+  /** Salvare una copia in Inviati: no se lo fa già il servizio. */
+  appendSent: boolean;
+  /** Il nome utente è solo la parte prima della @. */
+  senzaDominio?: boolean;
+  /** Serve una password creata apposta, non quella solita. */
+  perApp?: boolean;
+  nota?: string;
+  link?: string;
+  /** Con i programmi di posta non può funzionare: il motivo. */
+  chiuso?: string;
+  /** Fra i pulsanti; gli altri stanno nell'elenco. */
+  principale?: boolean;
+}
+
+const tls = (host: string, port: number): Server => ({ host, port, tls: 'tls' });
+const starttls = (host: string, port: number): Server => ({ host, port, tls: 'starttls' });
+const attiva = 'Prima va acceso l’accesso IMAP nelle impostazioni della casella, sul sito.';
+
+/** I servizi con i server già pronti. Quelli senza `domini` ospitano i domini degli altri. */
+export const FORNITORI: Fornitore[] = [
+  {
+    id: 'gmail', nome: 'Gmail', principale: true, domini: ['gmail.com', 'googlemail.com'],
+    imap: tls('imap.gmail.com', 993), smtp: tls('smtp.gmail.com', 465), appendSent: false, perApp: true,
+    nota: 'Serve una “password per le app”, con la verifica in due passaggi di Google attiva. Quella normale non funziona.', link: 'https://myaccount.google.com/apppasswords',
+  },
+  { id: 'outlook', nome: 'Outlook e Hotmail', principale: true, microsoft: true, appendSent: false,
+    domini: ['outlook.com', 'outlook.it', 'outlook.de', 'outlook.fr', 'outlook.es', 'hotmail.com', 'hotmail.it', 'hotmail.de', 'hotmail.fr', 'hotmail.es', 'hotmail.co.uk', 'live.com', 'live.it', 'live.de', 'live.fr', 'msn.com'] },
+  { id: 'm365', nome: 'Microsoft 365', principale: true, microsoft: true, appendSent: false, domini: [] },
+  {
+    id: 'icloud', nome: 'iCloud', principale: true, domini: ['icloud.com', 'me.com', 'mac.com'],
+    imap: tls('imap.mail.me.com', 993), smtp: starttls('smtp.mail.me.com', 587), appendSent: true, perApp: true,
+    nota: 'Serve una password specifica per le app.', link: 'https://account.apple.com',
+  },
+  {
+    id: 'yahoo', nome: 'Yahoo', principale: true, domini: ['yahoo.com', 'yahoo.it', 'yahoo.de', 'yahoo.fr', 'yahoo.es', 'yahoo.co.uk', 'ymail.com', 'rocketmail.com'],
+    imap: tls('imap.mail.yahoo.com', 993), smtp: tls('smtp.mail.yahoo.com', 465), appendSent: true, perApp: true,
+    nota: 'Serve una password per le app.', link: 'https://login.yahoo.com/account/security',
+  },
+  { id: 'libero', nome: 'Libero', principale: true, domini: ['libero.it', 'iol.it', 'inwind.it', 'blu.it'], imap: tls('imapmail.libero.it', 993), smtp: tls('smtp.libero.it', 465), appendSent: true, nota: 'Con la verifica in due passaggi attiva serve una password specifica per le app.' },
+  { id: 'aruba', nome: 'Aruba', principale: true, domini: [], imap: tls('imaps.aruba.it', 993), smtp: tls('smtps.aruba.it', 465), appendSent: true, nota: 'Per le caselle dei domini Aruba. La PEC ha un altro server: è nell’elenco.' },
+  { id: 'infomaniak', nome: 'Infomaniak', principale: true, domini: ['ik.me', 'ikmail.com', 'etik.com'], imap: tls('mail.infomaniak.com', 993), smtp: tls('mail.infomaniak.com', 465), appendSent: true },
+  { id: 'gmx', nome: 'GMX', principale: true, domini: ['gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch', 'gmx.eu', 'gmx.org', 'gmx.info'], imap: tls('imap.gmx.net', 993), smtp: tls('mail.gmx.net', 465), appendSent: true, nota: attiva },
+  { id: 'webde', nome: 'WEB.DE', principale: true, domini: ['web.de'], imap: tls('imap.web.de', 993), smtp: tls('smtp.web.de', 465), appendSent: true, senzaDominio: true, nota: attiva },
+  { id: 'ovh', nome: 'OVH', principale: true, domini: [], imap: tls('ssl0.ovh.net', 993), smtp: tls('ssl0.ovh.net', 465), appendSent: true, nota: 'Per le caselle dei domini OVH (MX Plan). Email Pro ed Exchange hanno un altro server: scrivilo a mano.' },
+
+  { id: 'alice', nome: 'Alice', domini: ['alice.it'], imap: starttls('in.alice.it', 143), smtp: starttls('out.alice.it', 587), appendSent: true },
+  { id: 'aol', nome: 'AOL', domini: ['aol.com', 'aol.de', 'aol.it'], imap: tls('imap.aol.com', 993), smtp: tls('smtp.aol.com', 465), appendSent: true, perApp: true, nota: 'Serve una password per le app, dalla pagina di sicurezza di AOL.' },
+  { id: 'arubapec', nome: 'Aruba PEC', domini: ['pec.it', 'arubapec.it'], imap: tls('imaps.pec.aruba.it', 993), smtp: tls('smtps.pec.aruba.it', 465), appendSent: true },
+  { id: 'fastmail', nome: 'Fastmail', domini: ['fastmail.com', 'fastmail.fm'], imap: tls('imap.fastmail.com', 993), smtp: tls('smtp.fastmail.com', 465), appendSent: true, perApp: true, nota: 'Serve una password per le app, da “Privacy & Security”.' },
+  { id: 'freenet', nome: 'Freenet', domini: ['freenet.de'], imap: tls('mx.freenet.de', 993), smtp: tls('mx.freenet.de', 465), appendSent: true },
+  { id: 'ionos', nome: 'IONOS (Italia)', domini: [], imap: tls('imap.ionos.it', 993), smtp: tls('smtp.ionos.it', 465), appendSent: true },
+  { id: 'ionosde', nome: 'IONOS (Germania)', domini: [], imap: tls('imap.ionos.de', 993), smtp: tls('smtp.ionos.de', 465), appendSent: true },
+  { id: 'mailbox', nome: 'mailbox.org', domini: ['mailbox.org'], imap: tls('imap.mailbox.org', 993), smtp: tls('smtp.mailbox.org', 465), appendSent: true },
+  { id: 'posteo', nome: 'Posteo', domini: ['posteo.de', 'posteo.net', 'posteo.eu'], imap: tls('posteo.de', 993), smtp: tls('posteo.de', 465), appendSent: true },
+  { id: 'proton', nome: 'Proton Mail', domini: ['proton.me', 'protonmail.com', 'pm.me'], appendSent: false, chiuso: 'Proton non lascia entrare i programmi di posta: serve il suo Bridge, che gira solo sul computer. Da un server come Posta non si può collegare.' },
+  { id: 'strato', nome: 'Strato', domini: [], imap: tls('imap.strato.de', 993), smtp: tls('smtp.strato.de', 465), appendSent: true },
+  { id: 'tonline', nome: 'T-Online', domini: ['t-online.de', 'magenta.de'], imap: tls('secureimap.t-online.de', 993), smtp: tls('securesmtp.t-online.de', 465), appendSent: true, nota: 'Serve la “Passwort für E-Mail-Programme”, diversa da quella del sito.' },
+  { id: 'tim', nome: 'TIM', domini: ['tim.it'], imap: starttls('imap.tim.it', 143), smtp: starttls('smtp.tim.it', 587), appendSent: true },
+  { id: 'tiscali', nome: 'Tiscali', domini: ['tiscali.it'], imap: tls('imap.tiscali.it', 993), smtp: tls('smtp.tiscali.it', 465), appendSent: true },
+  { id: 'virgilio', nome: 'Virgilio', domini: ['virgilio.it'], imap: tls('in.virgilio.it', 993), smtp: tls('out.virgilio.it', 465), appendSent: true },
+  { id: 'zoho', nome: 'Zoho (Europa)', domini: ['zohomail.eu'], imap: tls('imap.zoho.eu', 993), smtp: tls('smtp.zoho.eu', 465), appendSent: false, nota: attiva },
+  { id: 'zohocom', nome: 'Zoho (Stati Uniti)', domini: ['zohomail.com', 'zoho.com'], imap: tls('imap.zoho.com', 993), smtp: tls('smtp.zoho.com', 465), appendSent: false, nota: attiva },
+];
+
+const M365 = FORNITORI.find((f) => f.id === 'm365')!;
+
+/** Il servizio riconosciuto dal dominio dell'indirizzo, se è uno di quelli pronti. */
+export function fornitoreDi(email: string): Fornitore | null {
+  const dominio = email.split('@')[1]?.trim().toLowerCase();
+  return (dominio && FORNITORI.find((f) => f.domini.includes(dominio))) || null;
+}
+
+/** Il servizio che usa questo server: lo si riconosce anche dietro un dominio proprio. */
+export function fornitoreDelServer(host: string): Fornitore | null {
+  const h = host.toLowerCase();
+  if (/(^|\.)(outlook|office365|office|hotmail|live)\.com$/.test(h)) return M365;
+  return FORNITORI.find((f) => f.imap?.host === h) ?? null;
+}
+
+export const indirizzoIntero = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(email.trim());
+
+/** Mette i server, tenendo quello che è già scritto. */
+export function conServer(v: AccountInput, imap: Server & { user?: string }, smtp: Server & { user?: string }, appendSent: boolean): AccountInput {
+  // Una password scritta per un altro servizio non deve finire a questo.
+  const via = v.imap.host !== '' && v.imap.host !== imap.host;
+  return {
+    ...v,
+    appendSent,
+    imap: { ...v.imap, ...imap, user: imap.user ?? v.email, password: via ? '' : v.imap.password },
+    smtp: { ...v.smtp, ...smtp, user: smtp.user ?? v.email, password: via ? '' : v.smtp.password },
+  };
+}
+
+/** Il modulo riempito con i server del servizio scelto. */
+export function conFornitore(v: AccountInput, f: Fornitore): AccountInput {
+  if (!f.imap || !f.smtp) return v;
+  const user = f.senzaDominio ? v.email.split('@')[0]! : v.email;
+  return conServer(v, { ...f.imap, user }, { ...f.smtp, user }, f.appendSent);
+}
+
+/** A new account's form, starting from the server's defaults. */
 export function newAccountInput(n: number, defaults: AccountDefaults): AccountInput {
   return {
     name: defaults.name,
@@ -12,13 +122,4 @@ export function newAccountInput(n: number, defaults: AccountDefaults): AccountIn
     smtp: { ...defaults.smtp, password: '' },
     appendSent: true,
   };
-}
-
-/**
- * Will a blank password on a new account be replaced by the admin's default password? Mirrors the
- * server: only while the server is still the default one.
- */
-export function usesDefaultPassword(defaults: AccountDefaults, kind: 'imap' | 'smtp', host: string): boolean {
-  const def = defaults[kind].host;
-  return defaults.password && def !== '' && def.trim().toLowerCase() === host.trim().toLowerCase();
 }

@@ -1,0 +1,825 @@
+//! Tutto ciò che si fa su una casella: cartelle, elenchi uniti, conversazioni, lettura, azioni.
+//! Per ogni casella c'è una sola connessione, riusata e chiusa quando nessuno la usa.
+//! Ciò che resta in memoria sono solo le righe dell'elenco; sul disco non va nulla.
+use crate::{db::Archivio, errore::{Errore, Esito}, imap::{Aperta, Imap, P, Preso, VoceLista, valori::compatta}, immagini::Immagini, messaggio::{self as msg, Letto, Parte}, pulizia::pulisci_a_parte, tipi::*};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use futures::future::join_all;
+use serde_json::{Value, json};
+use std::{collections::{HashMap, HashSet}, ops::{Deref, DerefMut}, sync::{Arc, Mutex, OnceLock}, time::{Duration, Instant}};
+use tokio::{sync::{Mutex as MutexA, OwnedMutexGuard, oneshot}, time::timeout};
+
+type Filo2 = MutexA<Option<(Imap, Instant)>>;
+#[derive(Default)]
+struct Linea { imap: Arc<Filo2>, cartelle: Mutex<Option<(Instant, Arc<Vec<VoceLista>>)>> }
+
+/// Connessione in uso. Se un comando è rimasto a metà, al rilascio viene buttata.
+pub struct Presa { g: OwnedMutexGuard<Option<(Imap, Instant)>> }
+impl Deref for Presa { type Target = Imap; fn deref(&self) -> &Imap { &self.g.as_ref().expect("collegata").0 } }
+impl DerefMut for Presa { fn deref_mut(&mut self) -> &mut Imap { &mut self.g.as_mut().expect("collegata").0 } }
+impl Drop for Presa {
+    fn drop(&mut self) {
+        match self.g.as_mut() { Some((i, t)) if i.buona() => *t = Instant::now(), _ => *self.g = None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sorgente { pub casella: String, pub cartella: String }
+impl Sorgente { fn chiave(&self) -> String { format!("{}\0{}", self.casella, self.cartella) } }
+#[derive(Clone, Default)]
+pub struct Filtro { pub testo: String, pub non_letti: bool }
+
+struct Voce { s: usize, uid: u32, arrivo: i64, flag: HashSet<String> }
+struct Pagina { s: usize, validita: String, voci: Vec<Voce>, esaurita: bool, azzerata: bool }
+
+const MAX_COLLEGATI: usize = 200;
+/// Quanto l'elenco aspetta il resto delle conversazioni. Se ci vuole di più arriva dopo, con un avviso alla pagina.
+const ATTESA_COLLEGATI: Duration = Duration::from_millis(700);
+/// Quanto può durare in tutto quella ricerca, che ha un collegamento suo e non blocca nessuno.
+const TEMPO_COLLEGATI: Duration = Duration::from_secs(90);
+/// Dopo una ricerca non riuscita si lascia in pace il server per un po'.
+const RIPOSO: Duration = Duration::from_secs(10 * 60);
+const MAX_CODA: usize = 3;
+const MAX_NOTI: usize = 4000;
+const MAX_PRONTI: usize = 60;
+const MAX_RIEPILOGHI: usize = 8000;
+
+#[derive(Default)]
+struct Ricordi { voci: HashMap<(String, String, String, u32), (u64, Riepilogo)>, giro: u64 }
+type Indice = HashMap<(String, String), (String, HashMap<Termine, (u32, Vec<u32>)>)>;
+
+/// Prima pagina di un elenco com'era l'ultima volta, da mostrare subito mentre si chiede quella vera.
+struct Pronto { quando: Instant, sorgenti: Vec<Sorgente>, messaggi: Vec<Riepilogo>, cursore: Option<String> }
+/// (casella, cartella elencata) -> messaggi delle stesse conversazioni, con i flag dell'ultima volta.
+type Noti = HashMap<(String, String), HashMap<(String, u32), Riepilogo>>;
+type Avviso = Box<dyn Fn(&str) + Send + Sync>;
+/// Cosa è successo a dei messaggi, per correggere ciò che si tiene in memoria.
+#[derive(Clone, Copy)]
+enum Cambio { Letto(bool), Stella(bool), Via }
+
+pub struct Posta {
+    pub db: Arc<Archivio>, pub interni: bool, max_messaggio: usize, linee: Mutex<HashMap<String, Arc<Linea>>>, ricordi: Mutex<Ricordi>, indice: Mutex<Indice>,
+    noti: Mutex<Noti>, in_coda: Mutex<HashMap<String, usize>>, riposo: Mutex<HashMap<String, Instant>>, pronti: Mutex<HashMap<String, Pronto>>,
+    /// Chiamato quando il resto delle conversazioni arriva dopo l'elenco.
+    pub avviso: OnceLock<Avviso>,
+}
+
+/// I server chiudono quando vogliono i collegamenti tenuti aperti: chi legge ci riprova una volta con uno nuovo.
+/// Solo se è caduto subito: un server che non risponde non va aspettato due volte.
+macro_rules! riprova {
+    ($e:expr) => {{
+        let ora = Instant::now();
+        match $e { Err(Errore::Rete(_)) if ora.elapsed() < Duration::from_secs(5) => $e, r => r }
+    }};
+}
+
+fn blocca<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
+
+// ---- cursori ---------------------------------------------------------------------------------------
+
+pub fn leggi_cursore(s: Option<&str>) -> Cursore {
+    s.and_then(|s| URL_SAFE_NO_PAD.decode(s).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+fn scrivi_cursore(c: &Cursore) -> String { URL_SAFE_NO_PAD.encode(serde_json::to_vec(c).unwrap_or_default()) }
+
+/// Unisce le pagine per data. Ogni sorgente si consuma sempre dal UID più alto al più basso, così il
+/// UID più basso consumato è un segnalibro esatto anche se date e UID non vanno d'accordo.
+fn fondi(pagine: Vec<Pagina>, sorgenti: &[Sorgente], limite: usize, prima: &Cursore) -> (Vec<Voce>, Cursore, bool) {
+    let mut code: Vec<_> = pagine.into_iter().map(|p| {
+        let primo = p.voci.first().map(|v| v.uid);
+        (p.s, p.validita, p.esaurita, p.azzerata, primo, p.voci.into_iter().peekable(), None::<u32>)
+    }).collect();
+    let mut scelte = vec![];
+    while scelte.len() < limite {
+        let mut meglio: Option<(usize, i64)> = None;
+        for (i, c) in code.iter_mut().enumerate() {
+            if let Some(v) = c.5.peek() && meglio.is_none_or(|m| v.arrivo > m.1) { meglio = Some((i, v.arrivo)) }
+        }
+        let Some((i, _)) = meglio else { break };
+        let v = code[i].5.next().expect("appena vista");
+        code[i].6 = Some(v.uid);
+        scelte.push(v);
+    }
+    let (mut cursore, mut altro) = (Cursore::new(), false);
+    for (s, uid_validity, esaurita, azzerata, primo, mut resto, ultimo) in code {
+        let k = sorgenti[s].chiave();
+        let vecchio = prima.get(&k).filter(|_| !azzerata).map(|p| p.before_uid);
+        let done = resto.peek().is_none() && esaurita;
+        altro |= !done;
+        cursore.insert(k, Posizione { uid_validity, before_uid: ultimo.or(vecchio).or(primo.map(|u| u.saturating_add(1))).unwrap_or(u32::MAX), done });
+    }
+    (scelte, cursore, altro)
+}
+
+// ---- conversazioni ---------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Campo { Riferimenti, Risposta, Id }
+type Termine = (Campo, String);
+fn termini(f: &Filo) -> Vec<Termine> {
+    let radice = f.references.first().or(f.in_reply_to.as_ref()).or(f.message_id.as_ref());
+    let mut t = vec![];
+    if let Some(r) = radice { t.push((Campo::Riferimenti, r.clone())); t.push((Campo::Id, r.clone())) }
+    if let Some(m) = &f.message_id { t.push((Campo::Risposta, m.clone())) }
+    if let Some(p) = &f.in_reply_to && Some(p) != radice { t.push((Campo::Id, p.clone())) }
+    t.retain(|(_, i)| i.len() <= 250 && i.starts_with('<') && i.ends_with('>') && i.bytes().all(|c| c.is_ascii_graphic()));
+    t
+}
+/// Questo messaggio appartiene a una delle conversazioni cercate?
+fn tocca(t: &HashSet<Termine>, f: &Filo) -> bool {
+    f.message_id.as_ref().is_some_and(|x| t.contains(&(Campo::Id, x.clone()))) || f.in_reply_to.as_ref().is_some_and(|x| t.contains(&(Campo::Risposta, x.clone()))) || f.references.iter().any(|x| t.contains(&(Campo::Riferimenti, x.clone())))
+}
+/// La ricerca IMAP guarda solo se il testo è contenuto: qui si controlla davvero.
+fn corrisponde((c, id): &Termine, f: &Filo) -> bool {
+    match c { Campo::Id => f.message_id.as_ref() == Some(id), Campo::Risposta => f.in_reply_to.as_ref() == Some(id), Campo::Riferimenti => f.references.contains(id) }
+}
+
+// ---- cartelle --------------------------------------------------------------------------------------
+
+fn nome_corto(v: &VoceLista) -> &str {
+    if v.delim.is_empty() { &v.path } else { v.path.rsplit(v.delim.as_str()).next().unwrap_or(&v.path) }
+}
+fn dichiarato(v: &VoceLista) -> Option<Uso> {
+    if v.path == "INBOX" { return Some(Uso::Inbox) }
+    [("\\sent", Uso::Sent), ("\\drafts", Uso::Drafts), ("\\trash", Uso::Trash), ("\\archive", Uso::Archive), ("\\junk", Uso::Junk), ("\\all", Uso::All), ("\\flagged", Uso::Flagged), ("\\snoozed", Uso::Snoozed)]
+        .into_iter().find(|(a, _)| v.attr.contains(*a)).map(|x| x.1)
+}
+fn per_nome(v: &VoceLista) -> Option<Uso> {
+    Some(match nome_corto(v).to_lowercase().as_str() {
+        "sent" | "sent items" | "sent mail" | "sent messages" | "inviati" | "inviata" | "posta inviata" | "gesendet" | "gesendete objekte" | "gesendete elemente" | "envoyés" => Uso::Sent,
+        "draft" | "drafts" | "bozze" | "entwürfe" | "brouillons" => Uso::Drafts,
+        "trash" | "deleted" | "deleted items" | "deleted messages" | "bin" | "cestino" | "posta eliminata" | "papierkorb" | "gelöschte objekte" | "gelöschte elemente" | "corbeille" => Uso::Trash,
+        "archive" | "archives" | "archivio" | "archiv" => Uso::Archive,
+        "junk" | "spam" | "junk e-mail" | "junk email" | "bulk mail" | "posta indesiderata" | "indesiderata" => Uso::Junk,
+        "snoozed" | "posticipati" | "zurückgestellt" => Uso::Snoozed,
+        _ => return None,
+    })
+}
+/// Un uso, una cartella: il nome conta solo se il server non ne dichiara già un'altra (Archive e Archivio insieme).
+fn uso_di(l: &[VoceLista], v: &VoceLista) -> Option<Uso> {
+    dichiarato(v).or_else(|| per_nome(v).filter(|u| cartella_per(l, *u).is_some_and(|x| x.path == v.path)))
+}
+fn cartella_per(l: &[VoceLista], uso: Uso) -> Option<&VoceLista> {
+    l.iter().find(|v| dichiarato(v) == Some(uso)).or_else(|| l.iter().find(|v| apribile(v) && dichiarato(v).is_none() && per_nome(v) == Some(uso)))
+}
+fn apribile(v: &VoceLista) -> bool { !v.attr.contains("\\noselect") && !v.attr.contains("\\nonexistent") }
+
+pub struct Riemerso { pub uid: Option<u32>, pub validita: Option<String>, pub da: Option<Indirizzo>, pub oggetto: String }
+
+async fn apri_valida(i: &mut Imap, cartella: &str, validita: &str) -> Esito<Aperta> {
+    let a = i.apri(cartella).await?;
+    if a.validita == validita { Ok(a) } else { Err(Errore::Scaduto) }
+}
+async fn uno(i: &mut Imap, uid: u32, cosa: &str) -> Esito<Preso> {
+    i.prendi(&uid.to_string(), cosa, true).await?.into_iter().find(|p| p.uid == uid).ok_or_else(|| Errore::Assente("Il messaggio non c'è più".into()))
+}
+async fn sezione(i: &mut Imap, uid: u32, quale: &str) -> Esito<Vec<u8>> {
+    uno(i, uid, &format!("UID BODY.PEEK{quale}")).await?.sezioni.into_iter().next().ok_or_else(|| Errore::Assente("Il messaggio non c'è più".into()))
+}
+async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
+    Ok(i.cerca(&[P::C("HEADER MESSAGE-ID "), P::S(id)], true).await?.into_iter().max())
+}
+
+impl Posta {
+    pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize) -> Self {
+        Posta { db, interni, max_messaggio, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), avviso: OnceLock::new() }
+    }
+    fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
+
+    /// La connessione della casella, dopo aver verificato che appartenga all'utente.
+    pub async fn presa(&self, utente: &str, casella: &str) -> Esito<Presa> { self.presa_su(utente, casella, casella).await }
+    /// `linea` distingue i collegamenti della stessa casella: quello di chi legge e quello delle conversazioni.
+    async fn presa_su(&self, utente: &str, casella: &str, linea: &str) -> Esito<Presa> {
+        self.db.possiede(utente, casella)?;
+        let l = self.linea(linea);
+        let mut g = timeout(Duration::from_secs(60), l.imap.clone().lock_owned()).await.map_err(|_| Errore::Tempo("La casella è occupata, riprova tra poco.".into()))?;
+        // Ferma da un po': potrebbe essere caduta senza dirlo.
+        if let Some((i, t)) = g.as_mut() && t.elapsed() > Duration::from_secs(20) && !matches!(timeout(Duration::from_secs(4), i.noop()).await, Ok(Ok(()))) { *g = None }
+        if g.is_none() {
+            let a = self.db.casella(utente, casella)?;
+            *g = Some((Imap::collega(&a.imap, self.interni).await?, Instant::now()));
+        }
+        Ok(Presa { g })
+    }
+    /// Casella modificata o eliminata: via la connessione e tutto ciò che se ne ricorda.
+    pub fn dimentica(&self, casella: &str) {
+        { let mut l = blocca(&self.linee); l.remove(casella); l.remove(&linea_fili(casella)); }
+        blocca(&self.noti).retain(|k, _| k.0 != casella);
+        blocca(&self.riposo).remove(casella);
+        self.scorda_pronti(casella);
+        blocca(&self.ricordi).voci.retain(|k, _| k.0 != casella);
+        blocca(&self.indice).retain(|k, _| k.0 != casella);
+    }
+    /// Gli elenchi pronti con dentro questa casella non valgono più.
+    pub fn scorda_pronti(&self, casella: &str) { blocca(&self.pronti).retain(|_, p| p.sorgenti.iter().all(|s| s.casella != casella)) }
+    /// Una nostra azione vale subito anche per ciò che si ricorda.
+    fn corregge(&self, casella: &str, cartella: &str, uids: &[u32], c: Cambio) {
+        let u: HashSet<u32> = uids.iter().copied().collect();
+        // Falso se il messaggio va tolto.
+        let resta = |m: &mut Riepilogo| {
+            if m.account_id != casella || m.folder != cartella || !u.contains(&m.uid) { return true }
+            match c { Cambio::Letto(v) => m.seen = v, Cambio::Stella(v) => m.flagged = v, Cambio::Via => return false }
+            true
+        };
+        for p in blocca(&self.pronti).values_mut() { p.messaggi.retain_mut(resta) }
+        for n in blocca(&self.noti).values_mut() { n.retain(|_, m| resta(m)) }
+    }
+    pub async fn chiudi_ferme(&self, ferma: Duration) {
+        let l: Vec<_> = blocca(&self.linee).values().cloned().collect();
+        for l in l {
+            if let Ok(mut g) = l.imap.try_lock() && g.as_ref().is_some_and(|x| x.1.elapsed() >= ferma) && let Some((i, _)) = g.take() { i.esci().await }
+        }
+    }
+
+    // ---- cartelle ----------------------------------------------------------------------------------
+
+    async fn voci(&self, utente: &str, casella: &str, fresche: bool) -> Esito<Arc<Vec<VoceLista>>> {
+        self.db.possiede(utente, casella)?;
+        let l = self.linea(casella);
+        if !fresche && let Some((t, v)) = &*blocca(&l.cartelle) && t.elapsed() < Duration::from_secs(600) { return Ok(v.clone()) }
+        let v = Arc::new(self.presa(utente, casella).await?.elenco().await?);
+        *blocca(&l.cartelle) = Some((Instant::now(), v.clone()));
+        Ok(v)
+    }
+    pub async fn cartelle(&self, utente: &str, casella: &str) -> Value {
+        match self.voci(utente, casella, true).await {
+            Err(e) => json!({"accountId": casella, "folders": [], "error": e.to_string()}),
+            Ok(l) => {
+                let f: Vec<Cartella> = l.iter().map(|v| {
+                    let n = nome_corto(v);
+                    let su = v.path.strip_suffix(n).and_then(|p| p.strip_suffix(v.delim.as_str())).unwrap_or("");
+                    Cartella { path: v.path.clone(), name: n.into(), delimiter: v.delim.clone(), parent_path: su.into(), special_use: uso_di(&l, v), selectable: apribile(v), unread: v.non_letti, total: v.totale }
+                }).collect();
+                json!({"accountId": casella, "folders": f})
+            }
+        }
+    }
+    /// Una cartella speciale: prima quella dichiarata dal server, poi quella con il nome giusto.
+    pub async fn speciale(&self, utente: &str, casella: &str, uso: Uso) -> Esito<Option<String>> {
+        let l = self.voci(utente, casella, false).await?;
+        Ok(cartella_per(&l, uso).map(|v| v.path.clone()))
+    }
+    /// Come sopra, ma la crea se manca. Vero se è nuova.
+    pub async fn assicura(&self, utente: &str, casella: &str, uso: Uso) -> Esito<(String, bool)> {
+        if let Some(p) = self.speciale(utente, casella, uso).await? { return Ok((p, false)) }
+        // Gmail non ha un archivio: archiviare vuol dire lasciare il messaggio in "Tutti i messaggi".
+        if uso == Uso::Archive && let Some(p) = self.speciale(utente, casella, Uso::All).await? { return Ok((p, false)) }
+        let nome = if uso == Uso::Archive { "Archive" } else { "Snoozed" };
+        let p = self.presa(utente, casella).await?.crea(nome).await.map_err(|e| Errore::Server(format!("In questa casella manca la cartella {nome} e non si è potuta creare: {e}")))?;
+        let _ = self.voci(utente, casella, true).await;
+        Ok((p, true))
+    }
+
+    // ---- elenco ------------------------------------------------------------------------------------
+
+    async fn pagina(&self, utente: &str, s: usize, sorgente: &Sorgente, cursore: Option<&Posizione>, limite: usize, filtro: &Filtro) -> Esito<Pagina> {
+        let mut i = self.presa(utente, &sorgente.casella).await?;
+        // Riaperta ogni volta: solo così ci si accorge se altrove è stata eliminata e rifatta.
+        let a = i.riapri(&sorgente.cartella).await?;
+        let azzerata = cursore.is_some_and(|c| c.uid_validity != a.validita);
+        let cursore = cursore.filter(|_| !azzerata);
+        let mut p = Pagina { s, validita: a.validita.clone(), voci: vec![], esaurita: true, azzerata };
+        if a.esistono == 0 || cursore.is_some_and(|c| c.done || c.before_uid <= 1) { return Ok(p) }
+        let sotto = cursore.filter(|c| c.before_uid != u32::MAX).map(|c| c.before_uid);
+
+        let (quali, per_uid) = if !filtro.testo.is_empty() || filtro.non_letti {
+            let mut uid = cerca_con_ripieghi(&mut i, filtro, sotto).await?;
+            uid.sort_unstable();
+            uid.dedup();
+            p.esaurita = uid.len() <= limite;
+            let u = &uid[uid.len().saturating_sub(limite)..];
+            if u.is_empty() { return Ok(p) }
+            (compatta(u), true)
+        } else {
+            let cima = match sotto {
+                None => a.esistono,
+                // Numero di sequenza del messaggio più recente sotto il segnalibro.
+                Some(b) => match i.cerca(&[P::C(&format!("UID {b}"))], false).await?.first() {
+                    Some(n) => n - 1,
+                    None => i.cerca(&[P::C(&format!("UID 1:{}", b - 1))], false).await?.into_iter().max().unwrap_or(0),
+                },
+            };
+            if cima < 1 { return Ok(p) }
+            let da = cima.saturating_sub(limite as u32 - 1).max(1);
+            p.esaurita = da == 1;
+            (format!("{da}:{cima}"), false)
+        };
+        p.voci = i.prendi(&quali, "UID FLAGS INTERNALDATE", per_uid).await?.into_iter().filter(|m| sotto.is_none_or(|b| m.uid < b))
+            .map(|m| Voce { s, uid: m.uid, arrivo: m.arrivo.unwrap_or(0), flag: m.flag }).collect();
+        p.voci.sort_by_key(|v| std::cmp::Reverse(v.uid));
+        p.voci.dedup_by_key(|v| v.uid);
+        Ok(p)
+    }
+
+    /// Righe dell'elenco per questi UID: quelle già viste dalla memoria, le altre dal server.
+    async fn righe(&self, i: &mut Imap, s: &Sorgente, validita: &str, uids: &[u32]) -> Esito<HashMap<u32, Riepilogo>> {
+        let k = |u: u32| (s.casella.clone(), s.cartella.clone(), validita.to_string(), u);
+        let mut out = HashMap::new();
+        {
+            let mut r = blocca(&self.ricordi);
+            r.giro += 1;
+            let g = r.giro;
+            for &u in uids { if let Some(v) = r.voci.get_mut(&k(u)) { v.0 = g; out.insert(u, v.1.clone()); } }
+        }
+        let mancano: Vec<u32> = uids.iter().copied().filter(|u| !out.contains_key(u)).collect();
+        for pezzo in mancano.chunks(100) {
+            let presi = i.prendi(&compatta(pezzo), &format!("UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE {}", msg::INTESTAZIONI), true).await?;
+            // Un comando per ogni numero di parte: di solito sono uno o due.
+            let mut per_parte: HashMap<String, Vec<(u32, Parte)>> = HashMap::new();
+            for p in &presi { if let Some(x) = p.struttura.as_ref().and_then(msg::parte_anteprima) { per_parte.entry(x.numero.clone()).or_default().push((p.uid, x)) } }
+            let mut anteprime = HashMap::new();
+            for (n, l) in per_parte {
+                let uid: Vec<u32> = l.iter().map(|x| x.0).collect();
+                match i.prendi(&compatta(&uid), &format!("UID BODY.PEEK[{n}]<0.3072>"), true).await {
+                    Ok(t) => for t in t { if let (Some((_, x)), Some(b)) = (l.iter().find(|x| x.0 == t.uid), t.sezioni.first()) { anteprime.insert(t.uid, msg::anteprima(b, x)); } },
+                    Err(Errore::Server(_)) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            let mut r = blocca(&self.ricordi);
+            let g = r.giro;
+            for p in presi {
+                let mut x = msg::riepilogo(p.sezioni.first().map_or(&[][..], |b| b), p.arrivo, p.misura, p.struttura.as_ref());
+                (x.account_id, x.folder, x.uid, x.uid_validity) = (s.casella.clone(), s.cartella.clone(), p.uid, validita.into());
+                x.snippet = anteprime.remove(&p.uid).unwrap_or_default();
+                r.voci.insert(k(p.uid), (g, x.clone()));
+                out.insert(p.uid, x);
+            }
+            if r.voci.len() > MAX_RIEPILOGHI {
+                let mut eta: Vec<u64> = r.voci.values().map(|v| v.0).collect();
+                eta.sort_unstable();
+                let soglia = eta[eta.len() / 2];
+                r.voci.retain(|_, v| v.0 > soglia || v.0 == g);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Messaggi di una cartella che appartengono a queste conversazioni. L'indice ricorda ciò che è già stato cercato:
+    /// dalla seconda volta si guarda solo la posta arrivata nel frattempo. Si salva a ogni passo, così una ricerca
+    /// interrotta non riparte da capo. Il secondo valore dice se il server ha rifiutato qualcosa.
+    async fn per_termini(&self, i: &mut Imap, s: &Sorgente, t: &[Termine]) -> Esito<(Vec<Riepilogo>, bool)> {
+        let a = i.riapri(&s.cartella).await?;
+        if a.esistono == 0 { return Ok((vec![], false)) }
+        let prossimo = i.prendi("*", "UID", false).await?.iter().map(|m| m.uid).max().unwrap_or(0) + 1;
+        let k = (s.casella.clone(), s.cartella.clone());
+        let mut per_inizio = HashMap::<u32, Vec<&Termine>>::new();
+        {
+            let mut x = blocca(&self.indice);
+            let f = x.entry(k.clone()).or_default();
+            if f.0 != a.validita { *f = (a.validita.clone(), HashMap::new()) }
+            if f.1.len() > 5000 { f.1.clear() }
+            for t in t { let da = f.1.get(t).map_or(1, |v| v.0); if da < prossimo { per_inizio.entry(da).or_default().push(t) } }
+        }
+        let mut rifiutato = false;
+        for (da, l) in per_inizio {
+            for l in l.chunks(20) {
+                let ambito = format!("UID {da}:* ");
+                let mut c = vec![P::C(&ambito)];
+                for _ in 1..l.len() { c.push(P::C("OR ")) }
+                for (n, (campo, id)) in l.iter().enumerate() {
+                    if n > 0 { c.push(P::C(" ")) }
+                    c.push(P::C(match campo { Campo::Riferimenti => "HEADER REFERENCES ", Campo::Risposta => "HEADER IN-REPLY-TO ", Campo::Id => "HEADER MESSAGE-ID " }));
+                    c.push(P::S(id));
+                }
+                // "n:*" comprende sempre l'ultimo messaggio, anche se è più vecchio di n.
+                let mut u: Vec<u32> = match i.cerca(&c, true).await { Ok(r) => r.into_iter().filter(|u| *u >= da).collect(), Err(Errore::Server(_)) => { rifiutato = true; continue } Err(e) => return Err(e) };
+                u.sort_unstable_by(|a, b| b.cmp(a));
+                u.truncate(MAX_COLLEGATI);
+                let righe = if u.is_empty() { HashMap::new() } else { self.righe(i, s, &a.validita, &u).await? };
+                let mut x = blocca(&self.indice);
+                let Some(f) = x.get_mut(&k).filter(|f| f.0 == a.validita) else { continue };
+                for t in l {
+                    let v = f.1.entry((*t).clone()).or_insert((da, vec![]));
+                    v.0 = prossimo;
+                    v.1.extend(righe.values().filter(|r| corrisponde(t, &r.filo)).map(|r| r.uid));
+                    v.1.sort_unstable();
+                    v.1.dedup();
+                }
+            }
+        }
+        let mut u: Vec<u32> = blocca(&self.indice).get(&k).filter(|f| f.0 == a.validita).map(|f| t.iter().filter_map(|t| f.1.get(t)).flat_map(|v| v.1.iter().copied()).collect::<HashSet<_>>().into_iter().collect()).unwrap_or_default();
+        Ok((self.con_i_flag(i, s, &a.validita, &mut u).await?, rifiutato))
+    }
+    /// Righe e flag di adesso per questi UID; quelli spariti nel frattempo si saltano.
+    async fn con_i_flag(&self, i: &mut Imap, s: &Sorgente, validita: &str, u: &mut Vec<u32>) -> Esito<Vec<Riepilogo>> {
+        u.sort_unstable_by(|a, b| b.cmp(a));
+        u.truncate(MAX_COLLEGATI);
+        if u.is_empty() { return Ok(vec![]) }
+        let flag: HashMap<u32, HashSet<String>> = i.prendi(&compatta(u), "UID FLAGS", true).await?.into_iter().map(|m| (m.uid, m.flag)).collect();
+        u.retain(|u| flag.contains_key(u));
+        if u.is_empty() { return Ok(vec![]) }
+        Ok(self.righe(i, s, validita, u).await?.into_iter().map(|(uid, mut r)| { con_flag(&mut r, &flag[&uid]); r }).collect())
+    }
+    /// Cerca il resto delle conversazioni di questi messaggi, nella loro cartella e in Inviati, e lo tiene in memoria.
+    async fn cerca_collegati(&self, utente: &str, s: &Sorgente, uids: &[u32], t: &HashSet<Termine>) -> Esito<bool> {
+        let inviati = self.speciale(utente, &s.casella, Uso::Sent).await.ok().flatten();
+        let cartelle: Vec<String> = [Some(s.cartella.clone()), inviati.filter(|c| *c != s.cartella)].into_iter().flatten().collect();
+        let mut i = self.presa_su(utente, &s.casella, &linea_fili(&s.casella)).await?;
+        let (mut trovati, mut rifiutato) = (vec![], false);
+        if i.sa("X-GM-EXT-1") {
+            // Gmail numera le conversazioni e le trova subito; cercare nelle intestazioni invece lì è lentissimo.
+            i.riapri(&s.cartella).await?;
+            let mut fili: Vec<u64> = i.prendi(&compatta(uids), "UID X-GM-THRID", true).await?.into_iter().map(|m| m.gm_filo).filter(|f| *f > 0).collect();
+            fili.sort_unstable();
+            fili.dedup();
+            for c in &cartelle {
+                let x = Sorgente { casella: s.casella.clone(), cartella: c.clone() };
+                let a = i.apri(c).await?;
+                if a.esistono == 0 { continue }
+                let mut u = vec![];
+                for l in fili.chunks(20) { u.extend(i.cerca(&[P::C(&format!("{}{}", "OR ".repeat(l.len() - 1), l.iter().map(|f| format!("X-GM-THRID {f}")).collect::<Vec<_>>().join(" ")))], true).await?) }
+                trovati.extend(self.con_i_flag(&mut i, &x, &a.validita, &mut u).await?);
+            }
+        } else {
+            let l: Vec<Termine> = t.iter().cloned().collect();
+            for c in &cartelle {
+                let (r, no) = self.per_termini(&mut i, &Sorgente { casella: s.casella.clone(), cartella: c.clone() }, &l).await?;
+                trovati.extend(r);
+                rifiutato |= no;
+            }
+        }
+        drop(i);
+        let mut n = blocca(&self.noti);
+        let n = n.entry((s.casella.clone(), s.cartella.clone())).or_default();
+        if n.len() > MAX_NOTI { n.clear() }
+        n.retain(|_, r| !tocca(t, &r.filo));
+        n.extend(trovati.into_iter().filter(|r| tocca(t, &r.filo)).map(|r| ((r.folder.clone(), r.uid), r)));
+        Ok(rifiutato)
+    }
+    /// Ciò che si sa già delle conversazioni di questi messaggi, esclusi loro.
+    fn collegati_noti(&self, s: &Sorgente, elencati: &HashSet<u32>, t: &HashSet<Termine>) -> Vec<Riepilogo> {
+        let n = blocca(&self.noti);
+        let mut l: Vec<Riepilogo> = n.get(&(s.casella.clone(), s.cartella.clone())).into_iter().flat_map(|n| n.values()).filter(|r| !(r.folder == s.cartella && elencati.contains(&r.uid)) && tocca(t, &r.filo)).cloned().collect();
+        l.sort_by(|a, b| (&a.folder, a.uid).cmp(&(&b.folder, b.uid)));
+        l
+    }
+    /// Il resto delle conversazioni: se il server è svelto arriva con l'elenco, altrimenti dopo.
+    async fn collegati(self: &Arc<Self>, utente: &str, s: &Sorgente, elencati: HashSet<u32>, t: HashSet<Termine>) -> Vec<Riepilogo> {
+        let prima = self.collegati_noti(s, &elencati, &t);
+        if t.is_empty() || blocca(&self.riposo).get(&s.casella).is_some_and(|q| q.elapsed() < RIPOSO) { return prima }
+        { let mut c = blocca(&self.in_coda); let n = c.entry(s.casella.clone()).or_default(); if *n >= MAX_CODA { return prima } *n += 1; }
+        let (fatto, pronto) = oneshot::channel();
+        let (io, utente, s2, noi) = (self.clone(), utente.to_string(), s.clone(), (elencati.clone(), t.clone()));
+        tokio::spawn(async move {
+            let ora = Instant::now();
+            let u: Vec<u32> = { let mut u: Vec<u32> = noi.0.iter().copied().collect(); u.sort_unstable(); u };
+            let r = timeout(TEMPO_COLLEGATI, async { riprova!(io.cerca_collegati(&utente, &s2, &u, &noi.1).await) }).await.unwrap_or_else(|_| Err(Errore::Tempo("conversazioni".into())));
+            if let Some(n) = blocca(&io.in_coda).get_mut(&s2.casella) { *n = n.saturating_sub(1) }
+            let ms = ora.elapsed().as_millis() as u64;
+            match &r {
+                Err(e) => tracing::warn!(casella = s2.casella, ms, errore = %e, "conversazioni non completate"),
+                Ok(true) => tracing::warn!(casella = s2.casella, ms, "il server rifiuta la ricerca delle conversazioni"),
+                Ok(false) if ms > 3000 => tracing::info!(casella = s2.casella, ms, "conversazioni lente"),
+                Ok(false) => {}
+            }
+            if !matches!(r, Ok(false)) { blocca(&io.riposo).insert(s2.casella.clone(), Instant::now()); }
+            // Nessuno aspetta più: la pagina va avvisata, ma solo se c'è davvero qualcosa di diverso.
+            if fatto.send(()).is_err() && !uguali(&prima, &io.collegati_noti(&s2, &noi.0, &noi.1)) && let Some(f) = io.avviso.get() { f(&utente) }
+        });
+        let _ = timeout(ATTESA_COLLEGATI, pronto).await;
+        self.collegati_noti(s, &elencati, &t)
+    }
+
+    async fn righe_di(&self, utente: &str, s: &Sorgente, validita: &str, uid: &[u32]) -> Esito<HashMap<u32, Riepilogo>> {
+        let mut i = self.presa(utente, &s.casella).await?;
+        apri_valida(&mut i, &s.cartella, validita).await?;
+        self.righe(&mut i, s, validita, uid).await
+    }
+    /// Righe complete di una sorgente e resto delle loro conversazioni (risposte in Inviati, messaggi più vecchi).
+    async fn completa(self: &Arc<Self>, utente: &str, s: &Sorgente, validita: &str, voci: Vec<&Voce>, fili: bool) -> Esito<(HashMap<u32, Riepilogo>, Vec<Riepilogo>)> {
+        let uid: Vec<u32> = voci.iter().map(|v| v.uid).collect();
+        let mut righe = riprova!(self.righe_di(utente, s, validita, &uid).await)?;
+        for v in &voci { if let Some(r) = righe.get_mut(&v.uid) { con_flag(r, &v.flag) } }
+        if !fili || s.cartella != "INBOX" && self.speciale(utente, &s.casella, Uso::Drafts).await.ok().flatten().as_deref() == Some(&s.cartella) { return Ok((righe, vec![])) }
+        let t = righe.values().flat_map(|r| termini(&r.filo)).collect();
+        let altri = self.collegati(utente, s, righe.keys().copied().collect(), t).await;
+        Ok((righe, altri))
+    }
+
+    /// Categorie corrette dall'utente e posticipi: stanno nell'archivio, non nella casella.
+    fn rifinisci(&self, utente: &str, l: &mut [Riepilogo]) -> Esito<()> {
+        let corrette = self.db.categorie(utente)?;
+        let mut sospesi: HashMap<(String, String, String), HashMap<u32, i64>> = HashMap::new();
+        for r in l {
+            if let Some(c) = r.from.first().and_then(|f| corrette.get(&f.address.to_lowercase())) { r.category = *c }
+            let k = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone());
+            if !sospesi.contains_key(&k) { sospesi.insert(k.clone(), self.db.posticipati(&k.0, &k.1, &k.2)?); }
+            r.snoozed_until = sospesi[&k].get(&r.uid).map(|t| iso(*t));
+        }
+        Ok(())
+    }
+    /// La prima pagina com'era l'ultima volta, se c'è: chi la mostra chiede subito dopo quella vera (`stale`).
+    pub fn pronto(&self, utente: &str, sorgenti: &[Sorgente], limite: usize) -> Esito<Option<Value>> {
+        let Some((mut m, c)) = blocca(&self.pronti).get(&chiave_pronto(utente, sorgenti, limite)).map(|p| (p.messaggi.clone(), p.cursore.clone())) else { return Ok(None) };
+        let mut altri = vec![];
+        for s in sorgenti {
+            let suoi: Vec<&Riepilogo> = m.iter().filter(|r| r.account_id == s.casella && r.folder == s.cartella).collect();
+            altri.extend(self.collegati_noti(s, &suoi.iter().map(|r| r.uid).collect(), &suoi.iter().flat_map(|r| termini(&r.filo)).collect()));
+        }
+        self.rifinisci(utente, &mut m)?;
+        self.rifinisci(utente, &mut altri)?;
+        Ok(Some(json!({"messages": m, "related": altri, "cursor": c, "errors": [], "reset": false, "stale": true})))
+    }
+    /// `fili`: anche il resto delle conversazioni. Agli assistenti non serve.
+    pub async fn elenca(self: &Arc<Self>, utente: &str, sorgenti: &[Sorgente], cursore: Option<&str>, limite: usize, filtro: &Filtro, fili: bool) -> Esito<Value> {
+        let (ora, prima) = (Instant::now(), leggi_cursore(cursore));
+        let mut errori = vec![];
+        let esiti = join_all(sorgenti.iter().enumerate().map(|(n, s)| { let c = prima.get(&s.chiave()); async move { riprova!(self.pagina(utente, n, s, c, limite, filtro).await) } })).await;
+        let mut pagine = vec![];
+        for (s, e) in sorgenti.iter().zip(esiti) {
+            match e { Ok(p) => pagine.push(p), Err(e) => errori.push(json!({"accountId": s.casella, "error": e.to_string()})) }
+        }
+        let ms_indice = ora.elapsed().as_millis() as u64;
+        let azzerata = cursore.is_some() && pagine.iter().any(|p| p.azzerata);
+        let validita: HashMap<usize, String> = pagine.iter().map(|p| (p.s, p.validita.clone())).collect();
+        let (scelte, mut nuovo, altro) = fondi(pagine, sorgenti, limite, &prima);
+        // Una casella che non risponde tiene il suo segnalibro, così la si può riprovare.
+        for s in sorgenti { let k = s.chiave(); if !nuovo.contains_key(&k) && let Some(p) = prima.get(&k) { nuovo.insert(k, p.clone()); } }
+
+        let scelte = &scelte;
+        let complete = join_all(validita.iter().filter(|(n, _)| scelte.iter().any(|v| v.s == **n)).map(|(n, val)| async move { (*n, self.completa(utente, &sorgenti[*n], val, scelte.iter().filter(|v| v.s == *n).collect(), fili).await) })).await;
+        let (mut righe, mut collegati) = (HashMap::new(), vec![]);
+        for (n, e) in complete {
+            match e {
+                Ok((r, c)) => { righe.extend(r.into_iter().map(|(u, r)| ((n, u), r))); collegati.extend(c) }
+                Err(e) => errori.push(json!({"accountId": sorgenti[n].casella, "error": e.to_string()})),
+            }
+        }
+        let mut messaggi: Vec<Riepilogo> = scelte.iter().filter_map(|v| righe.remove(&(v.s, v.uid))).collect();
+        let cursore_dopo = altro.then(|| scrivi_cursore(&nuovo));
+        // Se una casella non ha risposto l'elenco è monco: non è quello da ritrovare la prossima volta.
+        if fili && cursore.is_none() && filtro.testo.is_empty() && !filtro.non_letti && errori.is_empty() {
+            let mut p = blocca(&self.pronti);
+            if p.len() >= MAX_PRONTI && let Some(k) = p.iter().min_by_key(|(_, p)| p.quando).map(|(k, _)| k.clone()) { p.remove(&k); }
+            p.insert(chiave_pronto(utente, sorgenti, limite), Pronto { quando: Instant::now(), sorgenti: sorgenti.to_vec(), messaggi: messaggi.clone(), cursore: cursore_dopo.clone() });
+        }
+        self.rifinisci(utente, &mut messaggi)?;
+        self.rifinisci(utente, &mut collegati)?;
+        let ms = ora.elapsed().as_millis() as u64;
+        if ms > 3000 { tracing::info!(ms, ms_indice, caselle = sorgenti.len(), "elenco lento") }
+        Ok(json!({"messages": messaggi, "related": collegati, "cursor": cursore_dopo, "errors": errori, "reset": azzerata}))
+    }
+
+    // ---- un messaggio ------------------------------------------------------------------------------
+
+    fn troppo_grande(&self, m: u64) -> Esito<()> {
+        if m as usize > self.max_messaggio { return Err(Errore::Server(format!("Il messaggio è troppo grande per essere mostrato ({} MB)", m / 1048576))) }
+        Ok(())
+    }
+    pub async fn crudo(&self, utente: &str, r: &Rif) -> Esito<Vec<u8>> {
+        let mut i = self.presa(utente, &r.account_id).await?;
+        apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
+        self.troppo_grande(uno(&mut i, r.uid, "UID RFC822.SIZE").await?.misura)?;
+        sezione(&mut i, r.uid, "[]").await
+    }
+    /// Messaggio, flag, data di arrivo e, se è grande, le parti da scaricare solo quando servono.
+    async fn carica(&self, utente: &str, r: &Rif) -> Esito<(Letto, HashSet<String>, Option<i64>, Option<Vec<Parte>>)> {
+        let mut i = self.presa(utente, &r.account_id).await?;
+        apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
+        let m = uno(&mut i, r.uid, "UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE").await?;
+        let Some(s) = m.struttura.as_ref().filter(|_| m.misura > msg::LEGGERO) else {
+            self.troppo_grande(m.misura)?;
+            let b = sezione(&mut i, r.uid, "[]").await?;
+            drop(i);
+            return Ok((msg::leggi(&b), m.flag, m.arrivo, None));
+        };
+        let piano = msg::piano(s);
+        let mut l = msg::leggi(&sezione(&mut i, r.uid, "[HEADER]").await?);
+        let mut corpi = [None, None];
+        for (c, parti) in corpi.iter_mut().zip([&piano.html, &piano.testo]) {
+            let mut pezzi = vec![];
+            for p in parti { pezzi.push(msg::testo(&msg::decodifica(&sezione(&mut i, r.uid, &format!("[{}]<0.{}>", p.numero, msg::MAX_CORPO)).await?, &p.codifica), &p.charset)) }
+            if !pezzi.is_empty() { *c = Some(pezzi.join("\n")) }
+        }
+        [l.html, l.testo] = corpi;
+        l.allegati.clear();
+        Ok((l, m.flag, m.arrivo, Some(piano.allegati)))
+    }
+    /// `remoto`: vero = carica le immagini, falso = tienile bloccate, assente = decide l'elenco dei domini fidati.
+    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, immagini: &Immagini) -> Esito<Value> {
+        let (m, flag, arrivo, parti) = self.carica(utente, r).await?;
+        let dominio = msg::dominio_mittente(&m);
+        let permesso = match (&dominio, remoto) { (Some(d), None) => msg::dominio_permesso(d, &self.db.domini(utente)?), _ => None };
+        let falso = permesso.is_some() && msg::dmarc_fallito(&m, dominio.as_deref().unwrap_or(""));
+        let carica = remoto.unwrap_or(permesso.is_some() && !falso);
+        let mut scaricate = HashMap::new();
+        if carica && m.html.is_some() {
+            let p = pulisci_a_parte(m.html.as_deref().unwrap_or(""), &msg::fonti(&m, parti.as_deref(), false, HashMap::new())).await;
+            scaricate = immagini.scarica_tutte(utente, p.map(|p| p.remote).unwrap_or_default()).await;
+        }
+        let p = match &m.html { Some(h) => pulisci_a_parte(h, &msg::fonti(&m, parti.as_deref(), carica, scaricate)).await, None => None };
+        let allegati = msg::allegati(&m, parti.as_deref(), p.as_ref());
+        // Senza versione leggibile si dice perché, invece di mostrare una pagina vuota.
+        let testo = m.testo.or_else(|| (m.html.is_some() && p.is_none()).then(|| "Questo messaggio non si può mostrare: è costruito in modo anomalo, forse apposta per bloccare i programmi di posta.".into()));
+        let mut v = json!({
+            "accountId": r.account_id, "folder": r.folder, "uid": r.uid, "uidValidity": r.uid_validity,
+            "messageId": m.filo.message_id, "inReplyTo": m.filo.in_reply_to, "references": m.filo.references, "subject": m.oggetto,
+            "from": m.da, "to": m.a, "cc": m.cc, "bcc": m.bcc, "replyTo": m.rispondi_a, "date": iso(m.data.or(arrivo).unwrap_or(0)),
+            "seen": flag.contains("\\seen"), "flagged": flag.contains("\\flagged"), "text": testo,
+            "html": p.as_ref().map(|p| &p.html), "css": p.as_ref().map_or("", |p| &p.css), "htmlStyle": p.as_ref().map(|p| if p.elaborato { "designed" } else { "simple" }),
+            "remoteContentBlocked": p.as_ref().map_or(0, |p| p.bloccate), "remoteContentLoaded": carica,
+            "senderDomain": dominio.as_deref().map(msg::vista_dominio), "imagesAllowedBy": permesso.as_deref().filter(|_| !falso).map(msg::vista_dominio),
+            "allowlistSkipped": falso.then_some("dmarc-fail"), "attachments": allegati,
+        });
+        if parti.is_some() { v["partial"] = true.into() }
+        if let Some(t) = self.db.posticipati(&r.account_id, &r.folder, &r.uid_validity)?.get(&r.uid) { v["snoozedUntil"] = iso(*t).into() }
+        Ok(v)
+    }
+    pub async fn allegato(&self, utente: &str, r: &Rif, indice: usize) -> Esito<crate::scrivi::File> {
+        let a = msg::leggi(&self.crudo(utente, r).await?).allegati.into_iter().nth(indice).ok_or_else(|| Errore::Assente("Allegato non trovato".into()))?;
+        Ok(crate::scrivi::File { nome: msg::nome_allegato(a.nome.as_deref(), &a.tipo, indice), tipo: a.tipo, dati: a.dati })
+    }
+    pub async fn allegato_parte(&self, utente: &str, r: &Rif, parte: &str) -> Esito<crate::scrivi::File> {
+        let assente = || Errore::Assente("Allegato non trovato".into());
+        if !crate::pulizia::parte_valida(parte) { return Err(Errore::Dati("Allegato non valido".into())) }
+        let mut i = self.presa(utente, &r.account_id).await?;
+        apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
+        let s = uno(&mut i, r.uid, "UID BODYSTRUCTURE").await?.struttura.ok_or_else(assente)?;
+        let (n, p) = msg::parti(&s).into_iter().enumerate().find(|(_, p)| p.numero == parte).ok_or_else(assente)?;
+        self.troppo_grande(p.misura)?;
+        let b = sezione(&mut i, r.uid, &format!("[{parte}]<0.{}>", self.max_messaggio * 14 / 10 + 4096)).await?;
+        Ok(crate::scrivi::File { nome: msg::nome_allegato(p.nome.as_deref(), &p.tipo, n), dati: msg::decodifica(&b, &p.codifica), tipo: p.tipo })
+    }
+
+    // ---- azioni --------------------------------------------------------------------------------------
+
+    /// Azione su messaggi della stessa cartella. Per gli spostamenti dice dove sono finiti, così si può annullare.
+    pub async fn azione(&self, utente: &str, r: &Rif, uids: &[u32], azione: &Azione) -> Esito<EsitoAzione> {
+        let mut e = EsitoAzione::default();
+        let casella = &r.account_id;
+        let dove = match azione {
+            Azione::Seen { value } | Azione::Flagged { value } => {
+                let mut i = self.presa(utente, casella).await?;
+                apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
+                i.segna(uids, *value, if matches!(azione, Azione::Seen { .. }) { "\\Seen" } else { "\\Flagged" }).await?;
+                self.corregge(casella, &r.folder, uids, if matches!(azione, Azione::Seen { .. }) { Cambio::Letto(*value) } else { Cambio::Stella(*value) });
+                return Ok(e);
+            }
+            Azione::Move { destination } => destination.clone(),
+            Azione::Archive => {
+                let (p, nuova) = self.assicura(utente, casella, Uso::Archive).await?;
+                e.creata = nuova.then(|| p.clone());
+                p
+            }
+            Azione::Delete => {
+                let c = self.speciale(utente, casella, Uso::Trash).await?.ok_or_else(|| Errore::Server("In questa casella non c'è un cestino".into()))?;
+                // Si elimina davvero solo ciò che è già nel cestino.
+                if c == r.folder {
+                    let mut i = self.presa(utente, casella).await?;
+                    apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
+                    i.elimina(uids).await?;
+                    self.corregge(casella, &r.folder, uids, Cambio::Via);
+                    e.permanente = true;
+                    return Ok(e);
+                }
+                c
+            }
+            Azione::Snooze { .. } | Azione::Unsnooze => return Err(Errore::Interno("il posticipo passa dal suo servizio".into())),
+        };
+        if dove == r.folder { return Ok(e) }
+        let mut i = self.presa(utente, casella).await?;
+        apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
+        // Senza UIDPLUS il server non dice i nuovi UID: si ritrovano i messaggi dal Message-ID.
+        let ids: Vec<String> = if i.sa("UIDPLUS") { vec![] } else {
+            i.prendi(&compatta(uids), "UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)]", true).await?.iter().filter_map(|m| msg::riepilogo(m.sezioni.first()?, None, 0, None).filo.message_id).collect()
+        };
+        let nuovi = match i.sposta(uids, &dove).await? {
+            Some(n) => n,
+            None => {
+                let a = i.apri(&dove).await?;
+                let mut l = vec![];
+                for id in &ids { l.extend(per_id(&mut i, id).await?) }
+                (a.validita, l)
+            }
+        };
+        self.corregge(casella, &r.folder, uids, Cambio::Via);
+        if !nuovi.1.is_empty() { e.undo = Some(Annulla { account_id: casella.clone(), folder: dove, uid_validity: nuovi.0, uids: nuovi.1, restore_to: r.folder.clone() }) }
+        Ok(e)
+    }
+    /// Segna letto tutto ciò che nella cartella è da leggere adesso, e dice cosa ha toccato (per annullare).
+    pub async fn tutto_letto(&self, utente: &str, casella: &str, cartella: &str) -> Esito<(String, Vec<u32>)> {
+        let mut i = self.presa(utente, casella).await?;
+        let a = i.apri(cartella).await?;
+        let mut uids = i.cerca(&[P::C("UNSEEN")], true).await?;
+        uids.sort_unstable();
+        // A pezzi: un comando con migliaia di numeri sparsi sarebbe troppo lungo per certi server.
+        for pezzo in uids.chunks(500) { i.segna(pezzo, true, "\\Seen").await? }
+        self.corregge(casella, cartella, &uids, Cambio::Letto(true));
+        Ok((a.validita, uids))
+    }
+    pub async fn verifica_validita(&self, utente: &str, r: &Rif) -> Esito<()> {
+        let mut i = self.presa(utente, &r.account_id).await?;
+        apri_valida(&mut i, &r.folder, &r.uid_validity).await.map(drop)
+    }
+    /// Rimette un messaggio in arrivo come se fosse appena giunto. `None` se non c'è più.
+    /// `prima` riceve il Message-ID in anticipo, per non annunciarlo come posta nuova.
+    pub async fn riemergi(&self, utente: &str, r: &Rif, da_leggere: bool, prima: impl FnOnce(&str)) -> Esito<Option<Riemerso>> {
+        let mut i = self.presa(utente, &r.account_id).await?;
+        if i.apri(&r.folder).await?.validita != r.uid_validity { return Ok(None) }
+        let m = match uno(&mut i, r.uid, "UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)]").await { Ok(m) => m, Err(Errore::Assente(_)) => return Ok(None), Err(e) => return Err(e) };
+        let x = msg::riepilogo(m.sezioni.first().map_or(&[][..], |b| b), None, 0, None);
+        let id = x.filo.message_id;
+        if let Some(id) = &id { prima(id) }
+        let mut out = Riemerso { uid: None, validita: None, da: x.from.into_iter().next(), oggetto: x.subject };
+        let nuovo = if m.misura as usize <= self.max_messaggio {
+            let b = sezione(&mut i, r.uid, "[]").await?;
+            let f: Vec<&str> = m.flag.iter().map(String::as_str).filter(|f| !(["\\deleted", "\\recent"].contains(f) || da_leggere && *f == "\\seen")).collect();
+            let n = i.aggiungi("INBOX", &f.join(" "), Some(adesso()), &b).await?;
+            i.elimina(&[r.uid]).await?;
+            n
+        } else {
+            if da_leggere { i.segna(&[r.uid], false, "\\Seen").await? }
+            i.sposta(&[r.uid], "INBOX").await?.map(|n| (n.0, n.1[0]))
+        };
+        (out.validita, out.uid) = match (nuovo, id) {
+            (Some((v, u)), _) => (Some(v), Some(u)),
+            (None, Some(id)) => { let a = i.apri("INBOX").await?; (Some(a.validita), per_id(&mut i, &id).await?) }
+            _ => (None, None),
+        };
+        self.corregge(&r.account_id, &r.folder, &[r.uid], Cambio::Via);
+        Ok(Some(out))
+    }
+    /// Segna come risposto: se non riesce non importa.
+    pub async fn risposto(&self, utente: &str, r: &Rif) {
+        if let Ok(mut i) = self.presa(utente, &r.account_id).await && apri_valida(&mut i, &r.folder, &r.uid_validity).await.is_ok() { let _ = i.segna(&[r.uid], true, "\\Answered").await; }
+    }
+    pub async fn aggiungi(&self, utente: &str, casella: &str, cartella: &str, crudo: &[u8], flag: &str) -> Esito<Option<(String, u32)>> {
+        self.presa(utente, casella).await?.aggiungi(cartella, flag, None, crudo).await
+    }
+    pub async fn togli_bozza(&self, utente: &str, r: &Rif) -> Esito<()> {
+        let mut i = self.presa(utente, &r.account_id).await?;
+        if i.apri(&r.folder).await?.validita == r.uid_validity { i.elimina(&[r.uid]).await? }
+        Ok(())
+    }
+    /// Quanti messaggi da leggere in arrivo, su tutte le caselle. `None` se una non risponde.
+    pub async fn da_leggere(&self, utente: &str) -> Option<u32> {
+        let mut n = 0;
+        for a in self.db.caselle(utente).ok()? {
+            let mut i = self.presa(utente, &a.id).await.ok()?;
+            i.apri("INBOX").await.ok()?;
+            n += i.cerca(&[P::C("UNSEEN")], true).await.ok()?.len() as u32;
+        }
+        Some(n)
+    }
+    /// Quali di questi messaggi sono ancora da leggere in arrivo.
+    pub async fn ancora_da_leggere(&self, utente: &str, casella: &str, validita: &str, uids: &[u32]) -> Esito<HashSet<u32>> {
+        let mut i = self.presa(utente, casella).await?;
+        if uids.is_empty() || i.apri("INBOX").await?.validita != validita { return Ok(HashSet::new()) }
+        Ok(i.prendi(&compatta(uids), "UID FLAGS", true).await?.into_iter().filter(|m| !m.flag.contains("\\seen")).map(|m| m.uid).collect())
+    }
+}
+
+fn linea_fili(casella: &str) -> String { format!("{casella}\0fili") }
+fn chiave_pronto(utente: &str, s: &[Sorgente], limite: usize) -> String { format!("{utente}\0{limite}\0{}", s.iter().map(Sorgente::chiave).collect::<Vec<_>>().join("\0")) }
+fn uguali(a: &[Riepilogo], b: &[Riepilogo]) -> bool {
+    let k = |r: &Riepilogo| (r.folder.clone(), r.uid, r.seen, r.flagged, r.answered);
+    a.len() == b.len() && a.iter().map(k).eq(b.iter().map(k))
+}
+fn con_flag(r: &mut Riepilogo, f: &HashSet<String>) {
+    (r.seen, r.flagged, r.answered, r.draft) = (f.contains("\\seen"), f.contains("\\flagged"), f.contains("\\answered"), f.contains("\\draft"));
+}
+/// Alcuni server rifiutano le ricerche complicate: si prova con una sempre più semplice.
+async fn cerca_con_ripieghi(i: &mut Imap, f: &Filtro, sotto: Option<u32>) -> Esito<Vec<u32>> {
+    let mut a = String::new();
+    if let Some(b) = sotto { a += &format!("UID 1:{} ", b - 1) }
+    if f.non_letti { a += "UNSEEN " }
+    if f.testo.is_empty() { return i.cerca(&[P::C(a.trim_end())], true).await }
+    let q = || P::S(&f.testo);
+    for c in [
+        vec![P::C(&a), P::C("OR OR SUBJECT "), q(), P::C(" FROM "), q(), P::C(" OR TO "), q(), P::C(" BODY "), q()],
+        vec![P::C(&a), P::C("TEXT "), q()],
+        vec![P::C(&a), P::C("SUBJECT "), q()],
+    ] {
+        match i.cerca(&c, true).await { Err(Errore::Server(_)) => {} r => return r }
+    }
+    Ok(vec![])
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    fn p(s: usize, l: &[(u32, i64)], esaurita: bool) -> Pagina { Pagina { s, validita: "1".into(), voci: l.iter().map(|&(uid, arrivo)| Voce { s, uid, arrivo, flag: HashSet::new() }).collect(), esaurita, azzerata: false } }
+    #[test]
+    fn due_archivi_uno_solo_e_speciale() {
+        let v = |p: &str, a: &[&str]| VoceLista { path: p.into(), delim: "/".into(), attr: a.iter().map(|x| x.to_string()).collect(), non_letti: None, totale: None };
+        let l = [v("INBOX", &[]), v("Archivio", &[]), v("Archive", &["\\archive"]), v("Bozze", &[]), v("Drafts", &[])];
+        assert_eq!(l.iter().map(|x| uso_di(&l, x)).collect::<Vec<_>>(), [Some(Uso::Inbox), None, Some(Uso::Archive), Some(Uso::Drafts), None]);
+    }
+    #[test]
+    fn unione() {
+        let s = [Sorgente { casella: "a".into(), cartella: "INBOX".into() }, Sorgente { casella: "b".into(), cartella: "INBOX".into() }];
+        let (v, c, altro) = fondi(vec![p(0, &[(9, 90), (8, 50)], true), p(1, &[(5, 70), (4, 60)], false)], &s, 3, &Cursore::new());
+        assert_eq!(v.iter().map(|v| (v.s, v.uid)).collect::<Vec<_>>(), [(0, 9), (1, 5), (1, 4)]);
+        assert_eq!((c["a\0INBOX"].before_uid, c["b\0INBOX"].before_uid, altro), (9, 4, true));
+        let (_, c, altro) = fondi(vec![p(0, &[(8, 50)], true), p(1, &[], true)], &s, 3, &c);
+        assert!(!altro && c["a\0INBOX"].done && c["b\0INBOX"].before_uid == 4);
+        assert_eq!(leggi_cursore(Some(&scrivi_cursore(&c)))["a\0INBOX"].before_uid, 8);
+        assert!(leggi_cursore(Some("!!")).is_empty());
+    }
+    #[test]
+    fn fili() {
+        let f = Filo { message_id: Some("<c@x>".into()), in_reply_to: Some("<b@x>".into()), references: vec!["<a@x>".into(), "<b@x>".into()] };
+        assert_eq!(termini(&f), [(Campo::Riferimenti, "<a@x>".into()), (Campo::Id, "<a@x>".into()), (Campo::Risposta, "<c@x>".into()), (Campo::Id, "<b@x>".into())]);
+        assert!(termini(&Filo { message_id: Some("<a b>".into()), ..Default::default() }).is_empty());
+    }
+}

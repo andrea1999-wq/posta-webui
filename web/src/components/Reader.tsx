@@ -17,20 +17,24 @@ import {
   PenSquare,
   Reply,
   ReplyAll,
+  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
+import { CategoryMenu } from './CategoryMenu';
+import { CheckResult } from './MessageCheck';
 import { MessageFrame } from './MessageFrame';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { formatSnoozeTime } from '../snooze';
 import { linkify } from '../mailto';
+import { appAndroid } from '../dispositivi';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
 import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
 
@@ -64,7 +68,7 @@ export function LoadingMessage({ slow }: { slow: boolean }) {
   return (
     <div className="center loading-message">
       <div className="spinner" />
-      {slow && <div className="muted">Still loading… The mail server is slow to send this message.</div>}
+      {slow && <div className="muted">Ancora un momento… il server di posta è lento a mandare questo messaggio.</div>}
     </div>
   );
 }
@@ -143,6 +147,8 @@ interface Props {
   /** Opens the snooze menu whenever it changes (keyboard shortcut). */
   snoozeSignal: number;
   onReply: (kind: ReplyKind, detail: MessageDetail) => void;
+  /** Presente quando si può correggere il gruppo del mittente (posta smart). */
+  onCategory?: (address: string, category: Category | null) => void;
   /** A mailto: link in a plain-text body was clicked. */
   onMailto: (mailto: string) => void;
   onBack: () => void;
@@ -152,7 +158,7 @@ interface Props {
 
 const retry = (n: number, err: Error) => !(err instanceof ApiError && err.status < 500) && n < 1;
 
-export function Reader({ openRef, conversation, account, multipleAccounts, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onMailto, onBack, onGone }: Props) {
+export function Reader({ openRef, conversation, account, multipleAccounts, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onCategory, onMailto, onBack, onGone }: Props) {
   const key = openRef ? refKey(openRef) : '';
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -208,9 +214,9 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
         <div className="empty-reader">
           <div>
             <Mail size={44} />
-            <div style={{ marginTop: 8 }}>Select a message to read</div>
+            <div style={{ marginTop: 8 }}>Scegli un messaggio da leggere</div>
             <div className="kbd" style={{ marginTop: 4 }}>
-              j / k to move · r reply · e archive · b snooze · # delete
+              j / k scorri · r rispondi · e archivia · b posticipa · # elimina
             </div>
           </div>
         </div>
@@ -240,53 +246,58 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
   const threaded = items.length > 1;
   const seen = threaded ? conversation!.seen : (d?.seen ?? true);
   const flagged = threaded ? conversation!.flagged : (d?.flagged ?? false);
+  // Il mittente di cui correggere il gruppo: mai te stesso.
+  const sender = (conversation?.from[0] ?? d?.from[0]) || undefined;
   const subject = threaded ? items[0]!.summary!.subject : d?.subject;
 
   return (
     <section className="pane reader">
       <div className="reader-toolbar">
-        <button className="icon-btn mobile-only" onClick={onBack} title="Back">
-          <ArrowLeft size={18} />
+        <button className="icon-btn mobile-only" onClick={onBack} title="Indietro">
+          <ArrowLeft size={20} />
         </button>
         {isDrafts ? (
           <button className="btn" disabled={!d} onClick={() => d && replyWith('editDraft', d)}>
-            <PenSquare size={15} /> Edit draft
+            <PenSquare size={15} /> Modifica bozza
           </button>
         ) : (
-          <>
-            <button className="icon-btn" title="Reply (r)" disabled={!d} onClick={() => d && replyWith('reply', d)}>
+          <div className="gruppo desktop-only">
+            <button className="icon-btn" title="Rispondi (r)" disabled={!d} onClick={() => d && replyWith('reply', d)}>
               <Reply size={17} />
             </button>
-            <button className="icon-btn" title="Reply all (a)" disabled={!d} onClick={() => d && replyWith('replyAll', d)}>
+            <button className="icon-btn" title="Rispondi a tutti (a)" disabled={!d} onClick={() => d && replyWith('replyAll', d)}>
               <ReplyAll size={17} />
             </button>
-            <button className="icon-btn" title="Forward (f)" disabled={!d} onClick={() => d && replyWith('forward', d)}>
+            <button className="icon-btn" title="Inoltra (f)" disabled={!d} onClick={() => d && replyWith('forward', d)}>
               <Forward size={17} />
             </button>
-          </>
+          </div>
         )}
         <span className="spacer" />
-        <button className="icon-btn" title={seen ? 'Mark unread (u)' : 'Mark read'} onClick={() => onAction([ref], { type: 'seen', value: !seen })}>
+        <div className="gruppo">
+        <button className="icon-btn" title={seen ? 'Segna da leggere (u)' : 'Segna letto'} onClick={() => onAction([ref], { type: 'seen', value: !seen })}>
           {seen ? <Mail size={17} /> : <MailOpen size={17} />}
         </button>
-        <button className={`icon-btn ${flagged ? 'active' : ''}`} title="Flag (s)" onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
+        <button className={`icon-btn ${flagged ? 'active' : ''}`} title="Importante (s)" onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
           <Flag size={17} fill={flagged ? 'currentColor' : 'none'} />
         </button>
-        <button className="icon-btn" title="Archive (e)" onClick={() => onAction([ref], { type: 'archive' })}>
+        <button className="icon-btn" title="Archivia (e)" onClick={() => onAction([ref], { type: 'archive' })}>
           <Archive size={17} />
         </button>
         <SnoozeMenu iconSize={17} openSignal={snoozeSignal} onSnooze={(until) => onAction([ref], { type: 'snooze', until: until.toISOString() })} />
         <MoveMenu account={folders} exclude={ref.folder} icon={<FolderInput size={17} />} onMove={(destination) => onAction([ref], { type: 'move', destination })} />
-        <button className="icon-btn" title="Delete (#)" onClick={() => onAction([ref], { type: 'delete' })}>
+        {onCategory && sender && <CategoryMenu sender={sender} current={conversation?.category} onPick={(c) => onCategory(sender.address, c)} />}
+        <button className="icon-btn" title="Elimina (#)" onClick={() => onAction([ref], { type: 'delete' })}>
           <Trash2 size={17} />
         </button>
+        </div>
       </div>
 
       <div className="reader-body">
         {localError && <div className="banner error">{localError}</div>}
         {subject !== undefined && (
           <h2 className="msg-subject">
-            {subject || '(no subject)'}
+            {subject || '(senza oggetto)'}
             {threaded && <span className="msg-count">{items.length}</span>}
           </h2>
         )}
@@ -312,6 +323,19 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
           );
         })}
       </div>
+      {!isDrafts && (
+        <div className="reply-bar mobile-only">
+          <button className="btn" disabled={!d} onClick={() => d && replyWith('reply', d)}>
+            <Reply size={16} /> Rispondi
+          </button>
+          <button className="btn" disabled={!d} onClick={() => d && replyWith('replyAll', d)}>
+            <ReplyAll size={16} /> Tutti
+          </button>
+          <button className="btn" disabled={!d} onClick={() => d && replyWith('forward', d)}>
+            <Forward size={16} /> Inoltra
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -336,7 +360,7 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       if (s.status === 'done' || s.status === 'error') resetTimer.current = setTimeout(() => setState({ status: 'idle' }), s.status === 'done' ? 4000 : 8000);
     });
   };
-  const title = state.status === 'error' ? `Couldn't download ${a.filename}: ${state.message}` : active ? `Downloading ${a.filename}…` : `${a.filename} (${a.mimeType})`;
+  const title = state.status === 'error' ? `${a.filename} non scaricato: ${state.message}` : active ? `Scarico ${a.filename}…` : `${a.filename} (${a.mimeType})`;
   return (
     <a
       className={`attachment ${active ? 'downloading' : ''} ${state.status === 'done' ? 'saved' : ''} ${state.status === 'error' ? 'failed' : ''}`}
@@ -346,6 +370,8 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       aria-busy={active}
       onClick={(e) => {
         // Modified clicks (new tab, save as…) keep the browser's own behaviour.
+        // L'app per Android scarica dal collegamento: un file creato nella pagina non può salvarlo.
+        if (appAndroid(navigator.userAgent)) return;
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         start();
@@ -406,6 +432,8 @@ function MessageCard({
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
   const [headOpen, setHeadOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking, staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
   const q = useQuery({
     queryKey: ['message', refKey(msgRef), remote ? 'load' : 'auto'],
     queryFn: () => api.message(msgRef, remote ? 'load' : 'auto'),
@@ -422,18 +450,14 @@ function MessageCard({
     if (onGone && q.error instanceof ApiError && (q.error.stale || q.error.status === 404)) onGone(q.error.stale);
   }, [q.error, onGone]);
 
-  const mode = useMemo(() => {
-    if (theme === 'light') return 'light' as const;
-    if (modeOverride) return modeOverride;
-    return d?.htmlStyle === 'designed' ? ('paper' as const) : ('dark' as const);
-  }, [theme, modeOverride, d?.htmlStyle]);
+  const mode = theme === 'light' ? 'light' : (modeOverride ?? 'dark');
 
   if (!expanded && summary) {
     const from = summary.from[0];
     return (
-      <button className="msg-card msg-collapsed" onClick={onToggle} title="Show this message">
+      <button className="msg-card msg-collapsed" onClick={onToggle} title="Mostra questo messaggio">
         <Avatar address={from} small photos={contactPhotos} />
-        <span className="msg-collapsed-from">{displayName(from) || '(unknown sender)'}</span>
+        <span className="msg-collapsed-from">{displayName(from) || '(mittente sconosciuto)'}</span>
         <span className="msg-collapsed-snippet">{summary.snippet}</span>
         <span className="msg-date">{formatListDate(summary.date)}</span>
       </button>
@@ -444,22 +468,22 @@ function MessageCard({
   const viewToggles = d?.html && ((theme === 'dark' && !showText) || d.text) && (
     <div className="view-toggles">
       {theme === 'dark' && !showText && (
-        <div className="segmented" title="How to display this message in dark mode">
+        <div className="segmented" title="Come mostrare il messaggio con il tema scuro">
           <button className={mode === 'dark' ? 'on' : ''} onClick={() => setModeOverride('dark')}>
-            Dark
+            Scuro
           </button>
           <button className={mode === 'paper' ? 'on' : ''} onClick={() => setModeOverride('paper')}>
-            Paper
+            Foglio
           </button>
         </div>
       )}
       {d.text && (
-        <div className="segmented" title="Show the HTML or plain-text version">
+        <div className="segmented" title="Versione HTML o testo semplice">
           <button className={showText ? '' : 'on'} onClick={() => setShowText(false)}>
             HTML
           </button>
           <button className={showText ? 'on' : ''} onClick={() => setShowText(true)}>
-            Text
+            Testo
           </button>
         </div>
       )}
@@ -473,7 +497,7 @@ function MessageCard({
         <div className="banner error">
           <span className="grow">{(q.error as Error).message}</span>
           <button className="btn" onClick={() => void q.refetch()}>
-            Try again
+            Riprova
           </button>
         </div>
       )}
@@ -488,34 +512,49 @@ function MessageCard({
                 <button
                   className="msg-from-toggle"
                   aria-expanded={headOpen}
-                  title="Show details"
+                  title="Mostra dettagli"
                   onClick={(e) => {
                     e.stopPropagation();
                     setHeadOpen((o) => !o);
                   }}
                 >
-                  {displayName(d.from[0]) || '(unknown sender)'}
+                  {displayName(d.from[0]) || '(mittente sconosciuto)'}
                 </button>{' '}
                 {d.from[0]?.name && <span className="addr">&lt;{d.from[0].address}&gt;</span>}
               </div>
               <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`} title={[...d.to, ...d.cc].map((a) => a.address).join(', ')}>
-                to {d.to.map(displayName).join(', ') || '(undisclosed)'}
+                a {d.to.map(displayName).join(', ') || '(nascosti)'}
                 {multipleAccounts && account && <span className="acct-dot" style={{ background: account.color }} title={account.name} />}
                 {d.cc.length > 0 && <span className="cc"> · cc {d.cc.map(displayName).join(', ')}</span>}
                 {multipleAccounts && account && <span className="muted acct-name"> · {account.name}</span>}
               </div>
             </div>
-            <div className="msg-date">{formatFullDate(d.date)}</div>
+            <div className="msg-date">
+              <span className="desktop-only">{formatFullDate(d.date)}</span>
+              <span className="mobile-only">{formatListDate(d.date)}</span>
+            </div>
+            <button
+              className={`icon-btn check-btn ${checking ? 'active' : ''}`}
+              title="Controlla se ci sono virus o truffe"
+              onClick={(e) => {
+                e.stopPropagation();
+                setChecking((c) => !c);
+              }}
+            >
+              <ShieldCheck size={17} />
+            </button>
           </div>
+
+          {checking && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={() => setChecking(false)} onRetry={() => void check.refetch()} />}
 
           {d.snoozedUntil && (
             <div className="notice">
               <AlarmClock size={16} />
               <span className="grow">
-                Snoozed until {formatSnoozeTime(d.snoozedUntil)}. It will come back to the inbox then.
+                Posticipato: torna nella posta in arrivo {formatSnoozeTime(d.snoozedUntil)}.
               </span>
               <button className="btn" onClick={() => onAction([msgRef], { type: 'unsnooze' })}>
-                Unsnooze
+                Riporta ora
               </button>
             </div>
           )}
@@ -525,20 +564,20 @@ function MessageCard({
               <ImageOff size={16} />
               <span className="grow">
                 {d.allowlistSkipped === 'dmarc-fail' && d.senderDomain
-                  ? `Images not loaded automatically: this message failed the sender check (DMARC) for ${d.senderDomain.display}.`
-                  : `Remote content blocked (${d.remoteContentBlocked}) to protect your privacy.`}
+                  ? `Attenzione: il controllo del mittente (DMARC) per ${d.senderDomain.display} è fallito. Immagini bloccate.`
+                  : `Contenuti esterni bloccati (${d.remoteContentBlocked}) per proteggere la tua privacy.`}
               </span>
               <button className="btn" onClick={() => setRemote(true)}>
-                Load images
+                Mostra immagini
               </button>
               {d.senderDomain && !d.allowlistSkipped && (
                 <button
                   className="btn ghost"
                   disabled={busy}
-                  title="Always load remote images in mail from this domain and its subdomains"
+                  title="Mostra sempre le immagini di questo dominio e dei suoi sottodomini"
                   onClick={() => onAllowDomain(d.senderDomain!.domain)}
                 >
-                  Always load from {d.senderDomain.display}
+                  Sempre da {d.senderDomain.display}
                 </button>
               )}
               {viewToggles}
@@ -557,7 +596,7 @@ function MessageCard({
 
           {html && !showText ? (
             <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : ''}`}>
-              <MessageFrame html={html} css={d.css} mode={mode} themeKey={theme} />
+              <MessageFrame html={html} css={d.css} mode={mode} designed={d.htmlStyle === 'designed'} themeKey={theme} />
             </div>
           ) : (
             <TextBody text={d.text ?? ''} onMailto={onMailto} />

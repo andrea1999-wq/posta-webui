@@ -21,19 +21,20 @@ function render(folders: Parameters<typeof Sidebar>[0]['folders']) {
       onCompose: noop,
       onAccounts: noop,
       onSettings: noop,
+      outbox: { count: 0, failed: false },
+      onOutbox: noop,
       onLogout: noop,
       userLabel: 'me',
-      onCloseNav: noop,
     }),
   );
 }
 
 describe('Sidebar', () => {
-  it('shows a spinner instead of "Loading…" text while an account\'s folders load', () => {
+  it('shows a spinner instead of loading text while an account\'s folders load', () => {
     const html = render(undefined);
     expect(html).toContain('class="nav-loading"');
     expect(html).toContain('class="spinner"');
-    expect(html).not.toContain('Loading…');
+    expect(html).not.toContain('>Carico');
   });
 
   it('hides the spinner once the folders have arrived', () => {

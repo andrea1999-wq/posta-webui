@@ -16,6 +16,10 @@ describe('whether notifications can be turned on', () => {
     expect(pushAvailability(desktop)).toBe('available');
   });
 
+  it('leaves them to the PC and Android apps when opened inside one', () => {
+    expect(pushAvailability({ ...desktop, app: true, pushManager: false })).toBe('app');
+  });
+
   it('asks iPhone and iPad users in a Safari tab to add the app to the Home Screen first', () => {
     expect(pushAvailability({ ...desktop, ios: true, standalone: false, pushManager: false })).toBe('needs-install');
   });

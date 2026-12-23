@@ -1,0 +1,308 @@
+//! Ogni messaggio è considerato ostile. Qui si toglie tutto ciò che non è semplice formattazione;
+//! il browser poi mostra il risultato in un riquadro isolato, senza script e senza rete.
+use crate::{cifra, css, errore::{Errore, Esito}};
+use regex::Regex;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{borrow::Cow, cell::RefCell, collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex}};
+
+macro_rules! re { ($n:ident, $r:expr) => { static $n: LazyLock<Regex> = LazyLock::new(|| Regex::new($r).unwrap()); } }
+re!(DATI_SICURI, r"(?i)^data:image/(png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$");
+re!(COLLEGAMENTO, r"(?i)^(https?://|mailto:|tel:)");
+re!(PARTE, r"^[1-9]\d{0,4}(\.[1-9]\d{0,4}){0,9}$");
+
+const TAG: &[&str] = &["a", "abbr", "address", "article", "aside", "b", "bdi", "bdo", "big", "blockquote", "br", "caption", "center", "cite", "code", "col", "colgroup",
+    "dd", "del", "details", "dfn", "div", "dl", "dt", "em", "figcaption", "figure", "font", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "i", "img",
+    "ins", "kbd", "li", "main", "mark", "nav", "ol", "p", "pre", "q", "s", "samp", "section", "small", "span", "strike", "strong", "sub", "summary", "sup", "table",
+    "tbody", "td", "tfoot", "th", "thead", "time", "tr", "tt", "u", "ul", "var", "wbr"];
+const VIA_CON_CONTENUTO: &[&str] = &["script", "style", "textarea", "option", "noscript", "title", "template", "xmp", "noembed", "noframes", "iframe", "object", "svg", "math", "select", "button", "audio", "video"];
+
+pub fn parte_valida(s: &str) -> bool { PARTE.is_match(s) }
+pub fn norma_cid(c: &str) -> String { c.trim().trim_start_matches('<').trim_end_matches('>').to_lowercase() }
+
+/// Dove si trova un'immagine allegata al messaggio.
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Allegata { Dati(String), /** Parte IMAP che il browser caricherà dopo. */ Parte(String) }
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Fonti {
+    pub remote: bool,
+    /// Immagini remote già scaricate dal server, come `data:`.
+    pub scaricate: HashMap<String, Option<String>>,
+    /// Immagini allegate, per Content-ID normalizzato.
+    pub cid: HashMap<String, Allegata>,
+}
+#[derive(Default)]
+struct Conto { bloccate: usize, segnali: usize, immagini: usize, tabelle: usize, viste: Vec<String>, cid: HashSet<String> }
+
+#[derive(Serialize, Deserialize)]
+pub struct Pulito { pub html: String, pub css: String, pub bloccate: usize, pub elaborato: bool, pub cid: HashSet<String>, /** Immagini remote incontrate. */ pub remote: Vec<String> }
+
+/// Indirizzo che il server accetta di andare a prendere.
+pub fn immagine_remota(u: &str) -> Option<url::Url> {
+    let u = url::Url::parse(u).ok()?;
+    (matches!(u.scheme(), "http" | "https") && u.username().is_empty() && u.password().is_none() && matches!(u.port(), None | Some(80 | 443)) && u.host_str().is_some()).then_some(u)
+}
+
+fn risorsa(u: &str, f: &Fonti, c: &mut Conto) -> Option<Allegata> {
+    let u = u.trim();
+    if u.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")) {
+        let k = norma_cid(&percent_encoding::percent_decode_str(&u[4..]).decode_utf8_lossy());
+        let r = f.cid.get(&k)?.clone();
+        if let Allegata::Dati(d) = &r && !DATI_SICURI.is_match(d) { return None }
+        c.cid.insert(k);
+        return Some(r);
+    }
+    if u.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:")) {
+        let d: String = u.chars().filter(|c| !c.is_whitespace()).collect();
+        return DATI_SICURI.is_match(&d).then_some(Allegata::Dati(d));
+    }
+    let intero = if u.starts_with("//") { format!("https:{u}") } else { u.to_string() };
+    let basso = intero.to_lowercase();
+    if basso.starts_with("http://") || basso.starts_with("https://") {
+        if immagine_remota(&intero).is_some() {
+            c.viste.push(intero.clone());
+            if f.remote && let Some(Some(d)) = f.scaricate.get(&intero) && DATI_SICURI.is_match(d) { return Some(Allegata::Dati(d.clone())) }
+        }
+        c.bloccate += 1;
+    }
+    None
+}
+fn solo_dati(a: Option<Allegata>) -> Option<String> {
+    match a { Some(Allegata::Dati(d)) => Some(d), _ => None }
+}
+
+/// Contenuto dei <style>, così come lo delimita un browser.
+fn fogli(html: &str) -> Vec<&str> {
+    let basso = html.to_ascii_lowercase();
+    let (mut out, mut i) = (vec![], 0);
+    while let Some(p) = basso[i..].find("<style").map(|p| i + p) {
+        i = p + 6;
+        if !basso[i..].starts_with([' ', '\t', '\r', '\n', '/', '>']) { continue }
+        let Some(a) = basso[i..].find('>').map(|x| i + x + 1) else { break };
+        let f = basso[a..].find("</style").map_or(html.len(), |x| a + x);
+        out.push(&html[a..f]);
+        i = f;
+    }
+    out
+}
+
+pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
+    let conto = RefCell::new(Conto::default());
+    let css = fogli(html).iter().map(|s| css::foglio(s, &mut |u| solo_dati(risorsa(u, &f, &mut conto.borrow_mut())))).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+    if css::quante_regole(&css) >= 5 { conto.borrow_mut().segnali += 2 }
+
+    // ammonia può cambiare il valore di un attributo ma non il nome: le immagini da caricare dopo
+    // escono con un segno casuale, sostituito alla fine.
+    let segno = format!("parte-{}-", cifra::b64u(&cifra::casuali::<12>()));
+    let conto = Arc::new(Mutex::new(conto.into_inner()));
+    let mut p = ammonia::Builder::empty();
+    p.tags(TAG.iter().copied().collect()).clean_content_tags(VIA_CON_CONTENUTO.iter().copied().collect())
+        .generic_attributes(["style", "class", "dir", "lang", "title", "align", "valign", "width", "height", "bgcolor"].into())
+        .tag_attributes(HashMap::from([
+            ("a", ["href", "name"].into()), ("img", ["src", "alt", "border", "hspace", "vspace"].into()), ("font", ["color", "face", "size"].into()),
+            ("table", ["border", "cellpadding", "cellspacing", "background", "frame", "rules", "summary"].into()),
+            ("td", ["colspan", "rowspan", "background", "nowrap", "abbr", "headers", "scope"].into()), ("th", ["colspan", "rowspan", "background", "nowrap", "abbr", "headers", "scope"].into()),
+            ("tr", ["background"].into()), ("div", ["background"].into()), ("col", ["span"].into()), ("colgroup", ["span"].into()), ("ol", ["start", "type", "reversed"].into()),
+            ("ul", ["type"].into()), ("li", ["value", "type"].into()), ("time", ["datetime"].into()), ("hr", ["size", "noshade", "color"].into()), ("details", ["open"].into()),
+        ]))
+        .set_tag_attribute_value("a", "target", "_blank")
+        .link_rel(Some("noopener noreferrer nofollow"))
+        .url_schemes(["http", "https", "mailto", "tel", "cid", "data"].into())
+        .url_relative(ammonia::UrlRelative::PassThrough);
+    let (segno2, conto2) = (segno.clone(), conto.clone());
+    p.attribute_filter(move |tag, attr, v| -> Option<Cow<'_, str>> {
+        let mut c = conto2.lock().unwrap_or_else(|e| e.into_inner());
+        match attr {
+            "style" => {
+                let s = css::in_linea(v, &mut |u| solo_dati(risorsa(u, &f, &mut c)));
+                if s.to_lowercase().contains("background") { c.segnali += 1 }
+                (!s.is_empty()).then_some(Cow::Owned(s))
+            }
+            "bgcolor" => { c.segnali += 1; Some(v.into()) }
+            "background" => { c.segnali += 1; solo_dati(risorsa(v, &f, &mut c)).map(Cow::Owned) }
+            "href" => { let h = v.trim(); (tag == "a" && COLLEGAMENTO.is_match(h)).then(|| h.to_string().into()) }
+            "src" => {
+                c.immagini += 1;
+                match risorsa(v, &f, &mut c)? {
+                    Allegata::Dati(d) => Some(d.into()),
+                    Allegata::Parte(p) => parte_valida(&p).then(|| format!("{segno2}{p}").into()),
+                }
+            }
+            "width" if tag == "table" => {
+                c.tabelle += 1;
+                if v.ends_with('%') || v.trim().trim_end_matches("px").parse::<u32>().is_ok_and(|n| n >= 400) { c.segnali += 1 }
+                Some(v.into())
+            }
+            _ => Some(v.into()),
+        }
+    });
+    let out = p.clean(html).to_string();
+    drop(p);
+    let mut c = std::mem::take(&mut *conto.lock().unwrap_or_else(|e| e.into_inner()));
+    if c.immagini >= 3 { c.segnali += 1 }
+    if c.tabelle >= 2 { c.segnali += 1 }
+    let da_dopo = Regex::new(&format!(r#" src="{}([0-9.]+)""#, regex::escape(&segno))).expect("espressione valida");
+    c.viste.sort();
+    c.viste.dedup();
+    Pulito { html: da_dopo.replace_all(&out, " data-posta-part=\"$1\"").into_owned(), css, bloccate: c.bloccate, elaborato: c.segnali >= 3, cid: c.cid, remote: c.viste }
+}
+
+/// HTML scritto dall'utente nell'editor: anche questo viene ripulito prima di partire.
+pub fn pulisci_in_uscita(html: &str) -> String {
+    let mut p = ammonia::Builder::empty();
+    p.tags(["a", "b", "blockquote", "br", "code", "div", "em", "h1", "h2", "h3", "h4", "hr", "i", "img", "li", "ol", "p", "pre", "s", "span", "strike", "strong", "sub", "sup", "table", "tbody", "td", "th", "thead", "tr", "u", "ul", "font", "center"].into())
+        .clean_content_tags(VIA_CON_CONTENUTO.iter().copied().collect())
+        .generic_attributes(["style", "dir", "align"].into())
+        .tag_attributes(HashMap::from([("a", ["href", "title"].into()), ("img", ["src", "alt", "width", "height"].into()), ("font", ["color", "face", "size"].into()),
+            ("td", ["colspan", "rowspan"].into()), ("th", ["colspan", "rowspan"].into()), ("blockquote", ["type"].into())]))
+        .url_schemes(["http", "https", "mailto", "tel", "data"].into())
+        .url_relative(ammonia::UrlRelative::Deny)
+        .link_rel(None)
+        .attribute_filter(|tag, attr, v| match attr {
+            "href" => COLLEGAMENTO.is_match(v.trim()).then(|| v.into()),
+            "src" => { let d: String = v.chars().filter(|c| !c.is_whitespace()).collect(); (tag == "img" && (DATI_SICURI.is_match(&d) || immagine_remota(v).is_some())).then(|| if d.starts_with("data:") { d.into() } else { v.into() }) }
+            "style" => Some(css::in_linea(v, &mut |_| None)).filter(|s| !s.is_empty()).map(Cow::Owned),
+            _ => Some(v.into()),
+        });
+    p.clean(html).to_string()
+}
+pub fn testo_da_html(html: &str) -> String {
+    html2text::config::plain_no_decorate().no_table_borders().link_footnotes(false).allow_width_overflow().string_from_read(html.as_bytes(), 76)
+        .unwrap_or_else(|_| mail_parser::decoders::html::html_to_text(html))
+}
+pub fn scappa(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+
+// ---- processo a parte ----------------------------------------------------------------------------
+
+/// Leggere HTML ostile può costare minuti di calcolo o esaurire lo stack, e nessun elenco di trucchi
+/// è completo. Per questo si fa in un processo separato, senza chiavi nell'ambiente e con limiti di
+/// tempo e memoria: se si blocca o cade, il server non se ne accorge.
+#[derive(Serialize, Deserialize)]
+pub enum Lavoro<'a> { Arrivo { html: Cow<'a, str>, fonti: Cow<'a, Fonti> }, Uscita { html: Cow<'a, str> } }
+impl Clone for Fonti { fn clone(&self) -> Self { Fonti { remote: self.remote, scaricate: self.scaricate.clone(), cid: self.cid.clone() } } }
+
+const TEMPO: std::time::Duration = std::time::Duration::from_secs(10);
+
+async fn a_parte<T: DeserializeOwned>(l: &Lavoro<'_>) -> Esito<T> {
+    use tokio::{io::{AsyncReadExt, AsyncWriteExt}, process::Command, sync::Semaphore};
+    static POSTI: Semaphore = Semaphore::const_new(2);
+    let guasto = |e: &dyn std::fmt::Display| Errore::Interno(format!("pulizia del messaggio: {e}"));
+    let dati = serde_json::to_vec(l).map_err(|e| guasto(&e))?;
+    let _posto = POSTI.acquire().await;
+    // /proc/self/exe resta valido anche se il programma viene aggiornato mentre è in funzione.
+    let mut p = Command::new("/proc/self/exe").arg("pulisci").env_clear().current_dir("/").kill_on_drop(true)
+        .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(|e| guasto(&e))?;
+    let (mut dentro, mut fuori) = (p.stdin.take().expect("aperto"), p.stdout.take().expect("aperto"));
+    let mut out = vec![];
+    let lavoro = async {
+        let scrivi = async { let r = dentro.write_all(&dati).await; drop(dentro); r };
+        let (a, b) = tokio::join!(scrivi, fuori.read_to_end(&mut out));
+        a.and(b)?;
+        p.wait().await
+    };
+    match tokio::time::timeout(TEMPO, lavoro).await {
+        Ok(Ok(s)) if s.success() => serde_json::from_slice(&out).map_err(|e| guasto(&e)),
+        Ok(Ok(s)) => Err(guasto(&s)),
+        Ok(Err(e)) => Err(guasto(&e)),
+        Err(_) => Err(guasto(&"tempo scaduto")),
+    }
+}
+/// Il processo figlio: legge un lavoro, scrive il risultato, finisce.
+pub fn figlio() -> Result<(), String> {
+    use rustix::process::{Resource, Rlimit, setrlimit};
+    let limite = |r, n| setrlimit(r, Rlimit { current: Some(n), maximum: Some(n) }).map_err(|e| e.to_string());
+    // Se la memoria della macchina finisce, il sistema deve fermare questo processo e non il server.
+    let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
+    limite(Resource::As, 384 * 1024 * 1024)?;
+    limite(Resource::Cpu, TEMPO.as_secs())?;
+    limite(Resource::Fsize, 0)?;
+    limite(Resource::Core, 0)?;
+    let l: Lavoro = serde_json::from_reader(std::io::BufReader::new(std::io::stdin())).map_err(|e| e.to_string())?;
+    let out = std::io::BufWriter::new(std::io::stdout());
+    match l {
+        Lavoro::Arrivo { html, fonti } => serde_json::to_writer(out, &pulisci(&html, Arc::new(fonti.into_owned()))),
+        Lavoro::Uscita { html } => { let h = pulisci_in_uscita(&html); let t = testo_da_html(&h); serde_json::to_writer(out, &(h, t)) }
+    }.map_err(|e| e.to_string())
+}
+/// `None` se il messaggio è fatto in modo da non potersi leggere.
+pub async fn pulisci_a_parte(html: &str, fonti: &Fonti) -> Option<Pulito> {
+    a_parte(&Lavoro::Arrivo { html: html.into(), fonti: Cow::Borrowed(fonti) }).await.inspect_err(|e| tracing::warn!(errore = %e, "messaggio non mostrato")).ok()
+}
+/// HTML ripulito e versione in solo testo di ciò che sta per partire.
+pub async fn uscita_a_parte(html: &str) -> Esito<(String, String)> {
+    a_parte(&Lavoro::Uscita { html: html.into() }).await.map_err(|e| { tracing::warn!(errore = %e, "testo da spedire non leggibile"); Errore::Dati("Il testo è costruito in modo anomalo, forse nella parte citata: toglila e riprova.".into()) })
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    const PIXEL: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    fn cid() -> HashMap<String, Allegata> { [("logo@example.com".into(), Allegata::Dati(PIXEL.into())), ("dopo@x".into(), Allegata::Parte("2.1".into()))].into() }
+    fn giro(html: &str, remote: bool, dati: Option<&str>) -> Pulito {
+        let p = pulisci(html, Fonti { cid: cid(), ..Default::default() }.into());
+        if !remote { return p }
+        let m = p.remote.iter().map(|u| (u.clone(), dati.map(String::from))).collect();
+        pulisci(html, Fonti { remote: true, scaricate: m, cid: cid() }.into())
+    }
+    fn innocuo(nome: &str, p: &Pulito) {
+        let tutto = format!("{}\n{}", p.html, p.css).replace("&quot;", "\"").replace("&#39;", "'");
+        for r in [r"(?i)<script", r"(?i)<[^>]*\son[a-z]+\s*=", r"(?i)javascript:", r"(?i)vbscript:", r"(?i)expression\s*\(", r"(?i)<(iframe|frame|frameset|object|embed|applet|form|input|button|select|textarea|meta|link|base|svg|math|video|audio|isindex)\b",
+            r"(?i)@import", r"(?i)-moz-binding|behavior\s*:", r"(?i)</style", r#"(?i)\b(src|background)\s*=\s*["']?(https?:|/)"#, r#"(?i)url\(\s*["']?(https?:|/|h)"#] {
+            assert!(!Regex::new(r).unwrap().is_match(&tutto), "{nome}: {r}\n{tutto}");
+        }
+        for h in Regex::new(r#"(?i)href\s*=\s*["']?((https?:)?//[^"'\s>]+)"#).unwrap().captures_iter(&tutto) { assert!(h[1].contains("//ok.example.com"), "{nome}: {}", &h[1]) }
+    }
+    #[test]
+    fn messaggi_ostili() {
+        let d = concat!(env!("CARGO_MANIFEST_DIR"), "/prove/ostili");
+        let mut n = 0;
+        for f in std::fs::read_dir(d).unwrap() {
+            let f = f.unwrap().path();
+            let h = std::fs::read_to_string(&f).unwrap();
+            for r in [false, true] { innocuo(&f.display().to_string(), &giro(&h, r, Some(PIXEL))) }
+            n += 1;
+        }
+        assert!(n >= 8);
+        let leggi = |n: &str| std::fs::read_to_string(format!("{d}/{n}")).unwrap();
+        let s = giro(&leggi("script-tags.html"), false, None);
+        assert!(s.html.contains("<p>Hello</p>") && !s.html.contains("document.cookie"), "{}", s.html);
+        let l = giro(&leggi("javascript-urls.html"), false, None).html;
+        assert!(l.contains("https://ok.example.com/page") && l.contains("noopener noreferrer nofollow") && l.contains("_blank") && l.contains("mailto:user@example.com") && !l.contains("/relative/path") && !l.contains("data:text"), "{l}");
+        let r = giro(&leggi("remote-pixels.html"), false, None);
+        assert!(r.bloccate >= 5 && !r.html.contains("tracker.example.com") && r.html.contains(PIXEL) && !r.html.contains("srcset"), "{} {}", r.bloccate, r.html);
+        let a = giro(&leggi("remote-pixels.html"), true, Some(PIXEL));
+        assert_eq!(a.bloccate, 1, "le porte non comuni non si scaricano mai");
+        let c = giro(&leggi("css-expressions.html"), false, None);
+        assert!(c.css.contains("color: red") && !c.css.contains("blue") && c.html.contains("color: green"), "{}\n{}", c.css, c.html);
+        let v = giro(&leggi("svg-payloads.html"), false, None);
+        assert!(v.html.contains("<p>after</p>") && !v.html.contains("alert") && !v.html.to_lowercase().contains("svg"), "{}", v.html);
+        assert!(!giro(&leggi("forms.html"), false, None).html.contains("textarea content"));
+        assert!(!giro(&leggi("meta-refresh.html"), false, None).html.contains("Title text"));
+    }
+    #[test]
+    fn immagini() {
+        for cattivo in ["https://img.example.com/a.png", "/api/x", "data:image/svg+xml;base64,PHN2Zz4=", "data:text/html;base64,PGI+", "javascript:alert(1)"] {
+            let o = giro(r#"<img src="https://img.example.com/a.png" alt="A" width="40">"#, true, Some(cattivo));
+            assert!(!o.html.contains("src=") && o.html.contains("alt=\"A\"") && o.bloccate == 1, "{}", o.html);
+        }
+        let o = giro(r#"<img src="cid:dopo@x"><p>testo src="parte-2"</p><img data-posta-part="9" alt="z">"#, false, None);
+        assert!(o.html.contains(r#"<img data-posta-part="2.1""#) && !o.html.contains("part=\"9\"") && o.cid.contains("dopo@x"), "{}", o.html);
+        let sfondo = r#"<style>.h{background-image:url(https://img.example.com/h.png);color:red}</style><div style="background: url('https://img.example.com/b.png') no-repeat; padding: 4px">x</div>"#;
+        let si = giro(sfondo, true, Some(PIXEL));
+        assert!(si.css.contains(PIXEL) && si.html.contains(PIXEL) && si.bloccate == 0);
+        let no = giro(sfondo, true, None);
+        assert!(no.css.contains("color: red") && no.html.contains("padding: 4px") && no.bloccate == 2 && !no.html.contains("url("));
+    }
+    #[test]
+    fn semplici_ed_elaborati() {
+        assert!(!giro("<div>Ciao,<br><b>domani</b></div><blockquote>q</blockquote>", false, None).elaborato);
+        assert!(giro(r##"<style>.a{color:red}.b{color:blue}.c{padding:0}.d{margin:0}.e{font-size:12px}</style><table width="600" bgcolor="#f0f0f0"><tr><td style="background-color:#fff">x</td></tr></table>"##, false, None).elaborato);
+    }
+    #[test]
+    fn in_uscita() {
+        let o = pulisci_in_uscita(r#"<p onclick=x style="color:red;background:url(http://x)">Ciao <a href="javascript:x">a</a><a href="https://ok">b</a></p><img src="/api/attachment"><img src="data:image/png;base64,AAAA"><script>1</script>"#);
+        assert!(o.contains(r#"<p style="color:red">"#) || o.contains(r#"<p style="color: red">"#), "{o}");
+        assert!(!o.contains("javascript") && !o.contains("/api/") && !o.contains("script") && o.contains("https://ok") && o.contains("data:image/png;base64,AAAA"), "{o}");
+        assert!(testo_da_html("<p>Here is the <b>report</b>.</p>").contains("Here is the"));
+    }
+}
