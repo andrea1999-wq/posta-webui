@@ -1,9 +1,180 @@
 # Posta
 
+**English** · [Italiano](#posta-in-italiano)
+
+Personal email for desktop and phone, with the comforts of Spark but on your own server.
+Use it in the browser or install it as an app; it works with any IMAP/SMTP mailbox.
+
+> The interface, the code comments and the log messages are in Italian only.
+
+[Installation](#installation) · [Security](#security) · [Apps](#windows-and-android-apps) · [Development](#development)
+
+- **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
+- One view for all mailboxes, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
+- **Undo send**, **scheduled send**, snooze, drafts, signature, attachments.
+- Encrypted push notifications; by default they don't say who wrote or what, optionally they show sender, subject and the first lines.
+- Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
+  Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
+- **Calendars**: CalDAV (iCloud, Infomaniak, Nextcloud, GMX…) to read and edit, iCal addresses (Google, Outlook) read-only.
+- **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
+- **Check** ("Controlla"): a button on every message looks for viruses (ClamAV, on your own server) and signs of fraud.
+- **Fingerprint or face**: passkeys in the browser, app lock on Android, Windows Hello on Windows.
+- Windows and Android apps, with notifications taken directly from your own server.
+- The same settings everywhere: they live on the server. Your mail stays in its original mailbox.
+
+## Security
+
+- **Sign-in**: password (scrypt), two-step verification with recovery codes, list of devices with immediate revocation,
+  limits on attempts counted before the check.
+- **Passkeys** (WebAuthn): valid for this address only, so a look-alike site can't use them. The device has to verify who is
+  using it, so they also replace the two steps; creating one takes password and code.
+- **App lock**: after one minute (Android) or five (Windows) without use. It stops someone who picks up an unlocked device,
+  not someone who controls its system.
+- **Message check**: nothing is sent to external services and no link is opened. It recognises known viruses and common
+  tricks: a good result is no guarantee. Whether the sender is genuine is reported by the mailbox; if the mailbox doesn't do
+  that check, a sender can try to write the result themselves, and this can't always be detected.
+- **Data**: mailbox passwords, the 2FA secret and outgoing mail are encrypted (AES-256-GCM). The content of received
+  messages is never written to disk: the last list, shown at once when you reopen the app, is kept in memory only. Anyone who has both
+  the data folder and the key can read everything: keep them apart.
+- **Messages**: every mail is treated as hostile. HTML is cleaned in a separate process, without keys and with time and
+  memory limits, then shown in an isolated frame without scripts and without network.
+- **Remote images** are blocked; if you want them, the server downloads them and the sender doesn't see who is reading.
+- **Calendars**: events are not written to disk; passwords and secret addresses are encrypted, and credentials only go to
+  the service they were given for.
+- **Assistants**: creating a key takes your password; keys are stored only as hashes and can be revoked one by one (or all at
+  once by changing the password). Sending is a separate permission, with one minute to stop it; permanent deletion is not
+  possible. Whatever an assistant reads reaches whoever runs it, and a hostile mail can try to give it orders.
+- **Network**: TLS with valid certificates only, no internal addresses, strict CSP, CSRF protection.
+
+Known limits: this is a personal project without an external audit; newsletters lose overlapping elements (`position`).
+Gmail, iCloud, Yahoo and others require an "app password". For Microsoft you sign in on its site: this needs your own app
+registered in Microsoft Entra (the steps are in the mailbox window), and a company may not allow it. Calendars have no
+reminders, no invitations, and can't change the recurrence of an existing series.
+
+## Installation
+
+You need a Linux server (x86_64; never tested on ARM), your own address (for example `posta.example.com`) pointing to it, and an
+HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends over SMTP, it is not a mail server.
+
+### With Docker
+
+    git clone https://github.com/andrea1999-wq/posta && cd posta
+    cp .env.example .env            # then write your own address in POSTA_INDIRIZZO
+    mkdir -p dati segreti
+    head -c 48 /dev/urandom | base64 > segreti/chiave
+    sudo chown -R 10001:10001 dati segreti
+    sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
+    sudo docker compose up -d --build
+
+The first run compiles everything: it takes a few minutes and a few GB of RAM, afterwards 384 MB are enough.
+
+1. **Proxy**: Posta only listens on `127.0.0.1:8090`. In front of it goes a proxy on the same machine that handles HTTPS,
+   forwards WebSockets, keeps `Host` and sets `X-Forwarded-For`. With Caddy this is all it takes:
+
+       posta.example.com {
+           reverse_proxy 127.0.0.1:8090
+       }
+
+   A fuller example is in `installazione/proxy/`, with a CrowdSec scenario. There must be exactly one proxy.
+2. **First user**: open the address and register with the code printed in the log. After that, registration closes.
+
+       sudo docker compose logs posta | grep 'codice di avvio'
+
+3. **Mailboxes**: add them from the interface. Gmail, iCloud, Yahoo and others require an "app password".
+4. **Sign-in**: turn on two-step verification or a passkey right away in the settings ("Impostazioni").
+
+**Backups**: you need `dati/` (with Posta stopped) and `segreti/chiave`, kept in two different places. Without the key the
+mailbox passwords can't be opened any more; anyone who has both can read everything.
+
+**Updating**: `git pull && sudo docker compose up -d --build`, after making a backup.
+
+To try it on your own PC without a proxy, set `POSTA_INDIRIZZO=http://localhost:8090`.
+
+### On Proxmox, without Docker
+
+    # needs Node, Rust with x86_64-unknown-linux-musl and a C compiler for musl
+    installazione/pacchetto.sh      # creates dist/pacchetto
+
+Copy `dist/pacchetto/*` and `installazione/lxc/*` into a single folder on the host and run `crea.sh` there (usage is at the top of
+the file). It creates a Debian container with Posta as a restricted service, nginx for HTTPS and a firewall that isolates it
+from the rest of the network: only the proxy can reach it. `prova.sh`, run inside the container, checks it with fake data.
+
+### Antivirus (optional)
+
+In the Proxmox container, or on any Debian with the same service, `antivirus.sh` adds ClamAV without network or privileges:
+it needs about 2.5 GB of RAM (`pct set <id> --memory 2560`). With Docker, mount the socket of your own `clamd` and set
+`POSTA_ANTIVIRUS`. Without an antivirus the "Controlla" button only looks for signs of fraud.
+
+### Settings
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `POSTA_INDIRIZZO` | public address, `https://…` | `http://localhost:port` |
+| `POSTA_CHIAVE_FILE` / `POSTA_CHIAVE` | master key, at least 32 random characters | required |
+| `POSTA_ASCOLTO` | listening address and port | `127.0.0.1:8080` |
+| `POSTA_DATI`, `POSTA_WEB` | data folder, interface folder | `./dati`, `./dist/web` |
+| `POSTA_REGISTRAZIONE` | `chiusa` (closed), `primo` (first user only, with a code), `aperta` (open) | `chiusa` |
+| `POSTA_PROXY` | `1` if there is exactly one trusted proxy in front | no |
+| `POSTA_HOST_INTERNI` | `1` to allow mail servers on the internal network | no |
+| `POSTA_ANTIVIRUS` | `clamd` socket; without it, the check only looks for signs of fraud | none |
+| `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
+
+`posta reimposta <user>` creates a new password and removes the second factor and passkeys for someone who is locked out.
+
+## Assistants (MCP)
+
+The address is `https://…/mcp`; create the key in Impostazioni, Assistenti, and send it as `Authorization: Bearer posta_…`.
+To use it from claude.ai the proxy must let in [Anthropic's addresses](https://platform.claude.com/docs/en/api/ip-addresses),
+on that path only. From Claude Code:
+
+    claude mcp add --transport http posta https://…/mcp --header "Authorization: Bearer posta_…"
+
+## Windows and Android apps
+
+They show the server's pages and keep a connection open for notifications: no Google or Microsoft in between.
+The page can't give orders to the app. A self-made certificate is accepted only after comparing its fingerprint.
+
+There are no ready-made apps to download: everyone builds and signs their own, on Linux. On first start they ask for the server address.
+
+    node scripts/windows.mjs   # app/ (Rust, Tauri) -> uscita/Posta-…-installa.exe
+    node scripts/android.mjs   # android/ (Java, no Gradle) -> uscita/Posta-….apk
+
+The tools are looked up in `../posta-strumenti` (or in `POSTA_STRUMENTI`):
+
+- **Android** (`android/`, or `POSTA_ANDROID`): `android.jar` from Android 36, `bt/` with build-tools 36, `jdk/` with Java 17 or newer.
+- **Windows**: Rust with `x86_64-pc-windows-gnullvm` and a C compiler for the same target (for example llvm-mingw), `makensis`,
+  `jsign.jar` ([Jsign](https://github.com/ebourg/jsign), or `POSTA_JSIGN`) and the same `jdk/` (or `POSTA_JDK`).
+
+Without the apps you can still install Posta from the browser ("Add to Home Screen"), notifications included.
+
+The signing keys are created on first use in `app/firma/` and `android/firma/`: they don't belong in the repo and must be
+kept safe, because without the Android one updates can't be installed over the old version. The Windows signature is
+self-made, so SmartScreen warns on first start.
+
+## Automatic updates (optional)
+
+If you run your own GitLab, server and apps can update themselves with packages signed with your own key:
+[installazione/aggiorna](installazione/aggiorna/README.md) (in Italian). Without it, the apps you build don't look for updates.
+
+## Development
+
+`motore/` is the server in Rust, `web/` the interface, `shared/` the common types. `npm test` tests the interface,
+`cargo test` the parts of the server, `npm run test:server` the whole program against a fake mail server
+(variables `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` for calendars), attacks included (`attacchi.test.ts`).
+
+## License
+
+AGPL-3.0. Derived from [Ratatoskr](https://github.com/magnuspihl/Ratatoskr): the interface is an adaptation of it, the server
+was rewritten. Anyone who offers this program to others over a network must also offer the modified source code.
+
+---
+
+# Posta, in italiano
+
+[English](#posta) · **Italiano**
+
 Posta elettronica personale per PC e telefono, con le comodità di Spark ma sul proprio server.
 Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/SMTP.
-
-*Self-hosted webmail (Rust server, web UI, Windows and Android apps) with a Spark-like smart inbox. The interface and docs are in Italian.*
 
 [Installazione](#installazione) · [Sicurezza](#sicurezza) · [App](#app-per-windows-e-android) · [Sviluppo](#sviluppo)
 
