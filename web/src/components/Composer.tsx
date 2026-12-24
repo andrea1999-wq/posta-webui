@@ -21,8 +21,9 @@ import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResul
 import { api } from '../api';
 import { Autosalva, type StatoSalvataggio } from '../autosalva';
 import { cambiaFirma } from '../replies';
-import { formatAddress, formatSize } from '../util';
+import { formatAddress, formatSize, LINGUA } from '../util';
 import { SnoozeMenu } from './SnoozeMenu';
+import { ORA, tr } from '../lingua';
 
 export interface ComposerInit {
   accountId: string;
@@ -289,7 +290,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
       setDirty(ancora);
       setSalvataggio({ tipo: 'fermo' });
       setBaseline(JSON.stringify([to, cc, bcc, subject, accountId, remainingFiles]));
-      onToast('Bozza salvata');
+      onToast(tr`Bozza salvata`);
       onChanged();
     } catch (err) {
       setError((err as Error).message);
@@ -300,16 +301,16 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   };
 
   const close = () => {
-    if (unsaved && !window.confirm('Buttare questo messaggio?')) return;
+    if (unsaved && !window.confirm(tr`Buttare questo messaggio?`)) return;
     scarta();
     onClose();
   };
 
   const addLink = () => {
-    const url = window.prompt('Indirizzo del link (https://…)');
+    const url = window.prompt(tr`Indirizzo del link (https://…)`);
     if (!url) return;
     if (!/^(https?:\/\/|mailto:)/i.test(url.trim())) {
-      setError('I link devono iniziare con https://, http:// o mailto:');
+      setError(tr`I link devono iniziare con https://, http:// o mailto:`);
       return;
     }
     document.execCommand('createLink', false, url.trim());
@@ -327,16 +328,16 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
       }}
     >
       <div className="composer-head">
-        <span className="title">{subject || 'Nuovo messaggio'}</span>
-        <button className="icon-btn" title={maximized ? 'Riduci' : 'Ingrandisci'} onClick={() => setMaximized((m) => !m)}>
+        <span className="title">{subject || tr`Nuovo messaggio`}</span>
+        <button className="icon-btn" title={maximized ? tr`Riduci` : tr`Ingrandisci`} onClick={() => setMaximized((m) => !m)}>
           {maximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
         </button>
-        <button className="icon-btn" title="Chiudi" onClick={close}>
+        <button className="icon-btn" title={tr`Chiudi`} onClick={close}>
           <X size={17} />
         </button>
       </div>
       <div className="field">
-        <label>Da</label>
+        <label>{tr`Da`}</label>
         <select
           value={accountId}
           onChange={(e) => {
@@ -353,51 +354,51 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         </select>
       </div>
       <AddressInput
-        label="A"
+        label={tr`A`}
         value={to}
         onChange={setTo}
         extra={
           !showCc && (
             <button className="toggle" onClick={() => setShowCc(true)}>
-              Cc/Ccn
+              {tr`Cc/Ccn`}
             </button>
           )
         }
       />
       {showCc && <AddressInput label="Cc" value={cc} onChange={setCc} />}
-      {showCc && <AddressInput label="Ccn" value={bcc} onChange={setBcc} />}
+      {showCc && <AddressInput label={tr`Ccn`} value={bcc} onChange={setBcc} />}
       <div className="field">
-        <label>Oggetto</label>
+        <label>{tr`Oggetto`}</label>
         <input value={subject} onChange={(e) => setSubject(e.target.value)} />
       </div>
       <div className="toolbar">
-        <Tool title="Grassetto" cmd="bold">
+        <Tool title={tr`Grassetto`} cmd="bold">
           <Bold size={15} />
         </Tool>
-        <Tool title="Corsivo" cmd="italic">
+        <Tool title={tr`Corsivo`} cmd="italic">
           <Italic size={15} />
         </Tool>
-        <Tool title="Sottolineato" cmd="underline">
+        <Tool title={tr`Sottolineato`} cmd="underline">
           <Underline size={15} />
         </Tool>
-        <Tool title="Barrato" cmd="strikeThrough">
+        <Tool title={tr`Barrato`} cmd="strikeThrough">
           <Strikethrough size={15} />
         </Tool>
         <span className="sep" />
-        <Tool title="Elenco puntato" cmd="insertUnorderedList">
+        <Tool title={tr`Elenco puntato`} cmd="insertUnorderedList">
           <List size={15} />
         </Tool>
-        <Tool title="Elenco numerato" cmd="insertOrderedList">
+        <Tool title={tr`Elenco numerato`} cmd="insertOrderedList">
           <ListOrdered size={15} />
         </Tool>
-        <Tool title="Citazione" cmd="formatBlock" arg="blockquote">
+        <Tool title={tr`Citazione`} cmd="formatBlock" arg="blockquote">
           <Quote size={15} />
         </Tool>
-        <Tool title="Link" onRun={addLink}>
+        <Tool title={tr`Link`} onRun={addLink}>
           <Link size={15} />
         </Tool>
         <span className="sep" />
-        <Tool title="Togli formattazione" cmd="removeFormat">
+        <Tool title={tr`Togli formattazione`} cmd="removeFormat">
           <RemoveFormatting size={15} />
         </Tool>
       </div>
@@ -416,7 +417,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
               <Paperclip size={13} />
               <span className="fname">{a.filename}</span>
               <span className="fsize">{formatSize(a.size)}</span>
-              <button className="remove" title="Togli" onClick={() => setFwd((list) => list.filter((x) => x !== a))}>
+              <button className="remove" title={tr`Togli`} onClick={() => setFwd((list) => list.filter((x) => x !== a))}>
                 <X size={13} />
               </button>
             </span>
@@ -426,7 +427,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
               <Paperclip size={13} />
               <span className="fname">{f.name}</span>
               <span className="fsize">{formatSize(f.size)}</span>
-              <button className="remove" title="Togli" onClick={() => setFiles((list) => list.filter((x) => x !== f))}>
+              <button className="remove" title={tr`Togli`} onClick={() => setFiles((list) => list.filter((x) => x !== f))}>
                 <X size={13} />
               </button>
             </span>
@@ -436,22 +437,22 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
       <div className="composer-foot">
         <div className="send-group">
           <button className="btn primary" onClick={() => void send()} disabled={busy !== null}>
-            <Send size={15} /> {busy === 'send' ? 'Invio…' : 'Invia'}
+            <Send size={15} /> {busy === 'send' ? tr`Invio…` : tr`Invia`}
           </button>
           <SnoozeMenu
             up
             iconSize={16}
             icon={<CalendarClock size={16} />}
             buttonClass="btn primary"
-            title="Programma l'invio"
-            heading="Invia"
-            confirmLabel="Programma"
+            title={tr`Programma l'invio`}
+            heading={tr`Invia`}
+            confirmLabel={tr`Programma`}
             disabled={busy !== null}
             onSnooze={(at) => void send(at)}
           />
         </div>
         <button className="btn" onClick={() => void saveDraft()} disabled={busy !== null}>
-          {busy === 'draft' ? 'Salvo…' : 'Salva bozza'}
+          {busy === 'draft' ? tr`Salvo…` : tr`Salva bozza`}
         </button>
         <input
           ref={fileInput}
@@ -464,15 +465,15 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
             e.target.value = '';
           }}
         />
-        <button className="icon-btn" title="Allega file" onClick={() => fileInput.current?.click()}>
+        <button className="icon-btn" title={tr`Allega file`} onClick={() => fileInput.current?.click()}>
           <Paperclip size={17} />
         </button>
         {error ? <span className="grow error-text">{error}</span> : (
           <span className={`grow ${salvataggio.tipo === 'errore' ? 'error-text' : 'muted'}`} role="status">
-            {salvataggio.tipo === 'salvato' ? `Salvato alle ${salvataggio.ora.toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' })}` : salvataggio.tipo === 'errore' ? 'Non salvato, riprovo' : ''}
+            {salvataggio.tipo === 'salvato' ? tr`Salvato alle ${salvataggio.ora.toLocaleTimeString(LINGUA, ORA)}` : salvataggio.tipo === 'errore' ? tr`Non salvato, riprovo` : ''}
           </span>
         )}
-        <button className="icon-btn" title="Butta via" onClick={close}>
+        <button className="icon-btn" title={tr`Butta via`} onClick={close}>
           <Trash2 size={16} />
         </button>
       </div>

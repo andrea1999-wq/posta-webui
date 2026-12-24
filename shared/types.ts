@@ -318,6 +318,8 @@ export type NotificationContent = 'preview' | 'full' | 'minimal';
 
 export interface Preferences {
   theme: 'system' | 'light' | 'dark';
+  /** null: la lingua del dispositivo. */
+  language: 'it' | 'en' | 'de' | null;
   pageSize: number;
   markReadOnOpen: boolean;
   swipeLeft: SwipeAction;

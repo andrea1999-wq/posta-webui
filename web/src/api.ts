@@ -40,6 +40,7 @@ import type {
   SubscriptionsResponse,
   UndoInfo,
 } from '../../shared/types';
+import { LINGUA_ORA, tr } from './lingua';
 
 export class ApiError extends Error {
   constructor(
@@ -60,7 +61,7 @@ export const MESSAGE_TIMEOUT_MS = 75_000;
 export const SCADUTA = 'posta:scaduta';
 
 async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean } = {}): Promise<T> {
-  const headers: Record<string, string> = { 'x-posta': '1' };
+  const headers: Record<string, string> = { 'x-posta': '1', 'x-lingua': LINGUA_ORA };
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) {
@@ -73,7 +74,7 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
     res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal, keepalive: opts.keepalive });
   } catch (err) {
     // 408: not retried automatically; the user decides whether to try again.
-    if (signal?.aborted) throw new ApiError('Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.', 408);
+    if (signal?.aborted) throw new ApiError(tr`Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.`, 408);
     throw err;
   }
   if (!res.ok) {

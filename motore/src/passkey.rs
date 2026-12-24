@@ -77,7 +77,7 @@ fn chiave_pubblica(spki: &[u8], alg: i64) -> Option<Vec<u8>> {
 
 /// Le passkey valgono per un nome, mai per un indirizzo IP.
 pub fn sito(a: &App) -> Option<String> { match a.c.cfg.base.host()? { url::Host::Domain(d) => Some(d.into()), _ => None } }
-fn sito_o_errore(a: &App) -> Esito<String> { sito(a).ok_or_else(|| Errore::Dati("Le passkey funzionano solo con un nome di dominio, non con un indirizzo IP".into())) }
+fn sito_o_errore(a: &App) -> Esito<String> { sito(a).ok_or_else(|| Errore::Dati(tr!("Le passkey funzionano solo con un nome di dominio, non con un indirizzo IP"))) }
 
 // ---- gestione --------------------------------------------------------------------------------------------------
 
@@ -87,7 +87,7 @@ struct Password { #[serde(default)] password: String, #[serde(default)] code: St
 async fn inizia(State(a): State<App>, io: Io, Corpo(d): Corpo<Password>) -> Esito<Json<Value>> {
     let sito = sito_o_errore(&a)?;
     let gia = a.c.db.passkey(&io.u.id)?;
-    if gia.len() >= 20 { return Err(Errore::Dati("Al massimo 20 passkey".into())) }
+    if gia.len() >= 20 { return Err(Errore::Dati(tr!("Al massimo 20 passkey"))) }
     accesso::conferma(&a, &io, d.password).await?;
     // Una passkey vale da sola come i due passaggi: per crearla servono entrambi.
     if io.u.totp { accesso::conferma_codice(&a, &io, &d.code)? }
@@ -99,7 +99,7 @@ struct Nuova { name: String, id: String, client_data: String, authenticator_data
 async fn salva(State(a): State<App>, io: Io, Corpo(d): Corpo<Nuova>) -> Esito<Json<Value>> {
     let sito = sito_o_errore(&a)?;
     let nome = d.name.trim();
-    if nome.is_empty() || nome.chars().count() > 60 || nome.chars().any(char::is_control) { return Err(Errore::Dati("Dai un nome alla passkey".into())) }
+    if nome.is_empty() || nome.chars().count() > 60 || nome.chars().any(char::is_control) { return Err(Errore::Dati(tr!("Dai un nome alla passkey"))) }
     let k = (|| {
         let [id, dati, auth, spki] = [&d.id, &d.client_data, &d.authenticator_data, &d.public_key].map(|s| cifra::da_b64u(s));
         let (id, auth) = (id?, auth?);
@@ -110,13 +110,13 @@ async fn salva(State(a): State<App>, io: Io, Corpo(d): Corpo<Nuova>) -> Esito<Js
         (segni & 0x40 != 0 && (1..=1023).contains(&id.len()) && resto.get(18..18 + n)? == &id[..]).then_some(())?;
         Some((cifra::b64u(&id), chiave_pubblica(&spki?, d.alg)?, contatore))
     })();
-    let Some((id, k, contatore)) = k else { return Err(Errore::Dati("La passkey non è valida o ci è voluto troppo: riprova".into())) };
-    if !a.c.db.nuova_passkey(&io.u.id, &id, nome, d.alg, &k, contatore)? { return Err(Errore::Codice(409, "Questa passkey c'è già".into())) }
+    let Some((id, k, contatore)) = k else { return Err(Errore::Dati(tr!("La passkey non è valida o ci è voluto troppo: riprova"))) };
+    if !a.c.db.nuova_passkey(&io.u.id, &id, nome, d.alg, &k, contatore)? { return Err(Errore::Codice(409, tr!("Questa passkey c'è già"))) }
     io.segna(&a, "passkey-added", nome);
     elenco(State(a), io).await
 }
 async fn togli(State(a): State<App>, io: Io, Path(id): Path<String>) -> Esito<Json<Value>> {
-    if !a.c.db.togli_passkey(&io.u.id, &id)? { return Err(Errore::Assente("Passkey non trovata".into())) }
+    if !a.c.db.togli_passkey(&io.u.id, &id)? { return Err(Errore::Assente(tr!("Passkey non trovata"))) }
     io.segna(&a, "passkey-removed", "");
     elenco(State(a), io).await
 }
@@ -146,7 +146,7 @@ async fn entra(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Corpo(
         if (prima > 0 || contatore > 0) && contatore <= prima { tracing::warn!("passkey con il contatore fermo: rifiutata"); return None }
         a.c.db.passkey_usata(&id, contatore).ok()?.then_some(utente)
     })();
-    let Some(u) = utente else { return Err(Errore::Codice(401, "Passkey non riconosciuta. Entra con la password.".into())) };
+    let Some(u) = utente else { return Err(Errore::Codice(401, tr!("Passkey non riconosciuta. Entra con la password."))) };
     a.limiti.rendi(&[(&k, 30)]);
     let r = apri(&a, &u, &h, &ip, json!({"ok": true}))?;
     accesso::segna(&a, &u, "passkey-login", &ip, &accesso::agente(&h), "");

@@ -1,7 +1,8 @@
+import { LOCALE, ORA, tr } from './lingua';
 import type { Address, MessageRef, MessageSummary } from '../../shared/types';
 
 /** Lingua di date e ore. */
-export const LINGUA = 'it-IT';
+export const LINGUA = LOCALE;
 
 export const toRef = (m: Pick<MessageSummary, 'accountId' | 'folder' | 'uid' | 'uidValidity'>): MessageRef => ({
   accountId: m.accountId,
@@ -22,17 +23,17 @@ export const displayName = (a: Address | undefined) => (a ? a.name || a.address 
 
 export function formatListDate(iso: string, now = new Date()): string {
   const d = new Date(iso);
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(LINGUA, { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(LINGUA, ORA);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return 'Ieri';
+  if (d.toDateString() === yesterday.toDateString()) return tr`Ieri`;
   if (now.getTime() - d.getTime() < 6 * 86400e3 && d < now) return d.toLocaleDateString(LINGUA, { weekday: 'short' });
   if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString(LINGUA, { month: 'short', day: 'numeric' });
   return d.toLocaleDateString(LINGUA, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 export const formatFullDate = (iso: string) =>
-  new Date(iso).toLocaleString(LINGUA, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString(LINGUA, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', ...ORA });
 
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

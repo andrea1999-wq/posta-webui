@@ -79,7 +79,7 @@ fn installa(h: &AppHandle, f: &Path, mostra: bool) -> std::io::Result<()> {
 
 pub async fn gira(h: AppHandle, s: Arc<Stato>, dir: PathBuf) {
     // Su Linux non c'è un'installazione da sostituire.
-    let Some(c) = canale().filter(|_| cfg!(windows)) else { loop { s.cerca.notified().await; dillo(&h, "Questa versione non si aggiorna da sola") } };
+    let Some(c) = canale().filter(|_| cfg!(windows)) else { loop { s.cerca.notified().await; dillo(&h, &tr!("Questa versione non si aggiorna da sola")) } };
     let dir = h.path().app_local_data_dir().unwrap_or(dir).join("aggiornamento");
     let (mut attesa, mut detta) = (Duration::from_secs(20), String::new());
     loop {
@@ -87,17 +87,17 @@ pub async fn gira(h: AppHandle, s: Arc<Stato>, dir: PathBuf) {
         // In casa ogni mezz'ora; fuori casa si riprova un po' più spesso, così appena c'è la VPN si aggiorna.
         attesa = Duration::from_secs(20 * 60);
         match cerca(&c, &dir).await {
-            Err(e) => { eprintln!("aggiornamenti: {e}"); if chiesto { dillo(&h, "Non riesco a cercare aggiornamenti: servono la rete di casa o la VPN") } }
-            Ok(Trovato::Niente) => { attesa = Duration::from_secs(30 * 60); if chiesto { dillo(&h, "Hai già la versione più recente") } }
+            Err(e) => { eprintln!("aggiornamenti: {e}"); if chiesto { dillo(&h, &tr!("Non riesco a cercare aggiornamenti: servono la rete di casa o la VPN")) } }
+            Ok(Trovato::Niente) => { attesa = Duration::from_secs(30 * 60); if chiesto { dillo(&h, &tr!("Hai già la versione più recente")) } }
             Ok(Trovato::Pronto(v, f)) => {
                 let scrive = s.scrive.load(Ordering::Relaxed);
                 // Se non riesce per tre volte non si insiste: resta il comando nel menu.
                 let n = tentativi(&dir);
                 if (chiesto && !scrive) || (n < 3 && libera(&h, &s)) {
                     let _ = std::fs::write(dir.join("tentativi"), (n + 1).to_string());
-                    if let Err(e) = installa(&h, &f, chiesto) { eprintln!("aggiornamento non avviato: {e}"); if chiesto { dillo(&h, "Non riesco ad avviare l'aggiornamento") } } else { return }
+                    if let Err(e) = installa(&h, &f, chiesto) { eprintln!("aggiornamento non avviato: {e}"); if chiesto { dillo(&h, &tr!("Non riesco ad avviare l'aggiornamento")) } } else { return }
                 } else {
-                    if chiesto || detta != v { dillo(&h, &format!("La versione {v} è pronta: si installa quando chiudi la finestra")); detta = v }
+                    if chiesto || detta != v { dillo(&h, &tr!("La versione {0} è pronta: si installa quando chiudi la finestra", v)); detta = v }
                     attesa = Duration::from_secs(if n < 3 { 60 } else { 3 * 3600 });
                 }
             }

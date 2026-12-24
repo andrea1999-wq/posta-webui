@@ -2,6 +2,7 @@ import { AlarmClock, Archive, Flag, Mail, MailOpen, Trash2 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react';
 import type { SwipeAction } from '../../../shared/types';
 import { dragOffset, isArmed, lockAxis, releaseOutcome, type Axis, type Direction } from '../swipe';
+import { tr } from '../lingua';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -14,17 +15,17 @@ interface Look {
 function look(action: SwipeAction, seen: boolean, flagged: boolean): Look | null {
   switch (action) {
     case 'delete':
-      return { label: 'Elimina', color: 'var(--swipe-delete)', icon: <Trash2 size={20} /> };
+      return { label: tr`Elimina`, color: 'var(--swipe-delete)', icon: <Trash2 size={20} /> };
     case 'archive':
-      return { label: 'Archivia', color: 'var(--swipe-archive)', icon: <Archive size={20} /> };
+      return { label: tr`Archivia`, color: 'var(--swipe-archive)', icon: <Archive size={20} /> };
     case 'toggleRead':
       return seen
-        ? { label: 'Da leggere', color: 'var(--swipe-read)', icon: <Mail size={20} /> }
-        : { label: 'Letto', color: 'var(--swipe-read)', icon: <MailOpen size={20} /> };
+        ? { label: tr`Da leggere`, color: 'var(--swipe-read)', icon: <Mail size={20} /> }
+        : { label: tr`Letto`, color: 'var(--swipe-read)', icon: <MailOpen size={20} /> };
     case 'toggleFlag':
-      return { label: flagged ? 'Togli' : 'Importante', color: 'var(--swipe-flag)', icon: <Flag size={20} /> };
+      return { label: flagged ? tr`Togli` : tr`Importante`, color: 'var(--swipe-flag)', icon: <Flag size={20} /> };
     case 'snooze':
-      return { label: 'Domani', color: 'var(--swipe-snooze)', icon: <AlarmClock size={20} /> };
+      return { label: tr`Domani`, color: 'var(--swipe-snooze)', icon: <AlarmClock size={20} /> };
     default:
       return null;
   }

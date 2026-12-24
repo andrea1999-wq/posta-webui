@@ -25,9 +25,9 @@ fn v6(a: Ipv6Addr) -> bool {
 }
 pub async fn risolvi(host: &str, porta: u16, interni: bool) -> Esito<Vec<SocketAddr>> {
     let h = host.trim_start_matches('[').trim_end_matches(']');
-    let tutti: Vec<SocketAddr> = lookup_host((h, porta)).await.map_err(|_| Errore::Rete("host non trovato".into()))?.collect();
+    let tutti: Vec<SocketAddr> = lookup_host((h, porta)).await.map_err(|_| Errore::Rete(tr!("host non trovato")))?.collect();
     let buoni: Vec<SocketAddr> = tutti.iter().copied().filter(|a| interni || pubblico(a.ip())).collect();
-    if buoni.is_empty() { return Err(Errore::Server("gli indirizzi interni non sono ammessi".into())) }
+    if buoni.is_empty() { return Err(Errore::Server(tr!("gli indirizzi interni non sono ammessi"))) }
     Ok(buoni)
 }
 pub async fn collega(host: &str, porta: u16, interni: bool) -> Esito<TcpStream> {
@@ -39,10 +39,10 @@ pub async fn collega(host: &str, porta: u16, interni: bool) -> Esito<TcpStream> 
                 return Ok(s);
             }
             Ok(Err(e)) => ultimo = e.kind().to_string(),
-            Err(_) => ultimo = "tempo scaduto".into(),
+            Err(_) => ultimo = tr!("tempo scaduto"),
         }
     }
-    Err(Errore::Rete(format!("impossibile collegarsi ({ultimo})")))
+    Err(Errore::Rete(tr!("impossibile collegarsi ({0})", ultimo)))
 }
 #[allow(deprecated)] // ring: si compila ovunque senza altri strumenti
 pub fn config_tls() -> rustls::ClientConfig {
@@ -52,8 +52,8 @@ pub fn config_tls() -> rustls::ClientConfig {
 }
 static TLS: LazyLock<TlsConnector> = LazyLock::new(|| TlsConnector::from(Arc::new(config_tls())));
 pub async fn tls<S: AsyncRead + AsyncWrite + Unpin>(host: &str, s: S) -> Esito<TlsStream<S>> {
-    let nome = rustls::pki_types::ServerName::try_from(host.trim_start_matches('[').trim_end_matches(']').to_string()).map_err(|_| Errore::Server("nome host non valido".into()))?;
-    TLS.connect(nome, s).await.map_err(|e| Errore::Server(format!("connessione cifrata non riuscita: {e}")))
+    let nome = rustls::pki_types::ServerName::try_from(host.trim_start_matches('[').trim_end_matches(']').to_string()).map_err(|_| Errore::Server(tr!("nome host non valido")))?;
+    TLS.connect(nome, s).await.map_err(|e| Errore::Server(tr!("connessione cifrata non riuscita: {0}", e)))
 }
 
 /// Risolutore per reqwest con lo stesso divieto.
@@ -74,14 +74,14 @@ pub fn client_http() -> reqwest::Client {
 
 /// Richiesta di disiscrizione: niente cookie, niente reindirizzamenti, solo HTTPS verso un nome pubblico.
 pub async fn disdici(u: &url::Url, finto: Option<&url::Url>) -> Esito<()> {
-    if u.scheme() != "https" || !matches!(u.host(), Some(url::Host::Domain(_))) { return Err(Errore::Dati("Indirizzo di disiscrizione non valido".into())) }
+    if u.scheme() != "https" || !matches!(u.host(), Some(url::Host::Domain(_))) { return Err(Errore::Dati(tr!("Indirizzo di disiscrizione non valido"))) }
     let (client, vero) = match finto {
         Some(f) => { let mut x = f.clone(); x.query_pairs_mut().append_pair("url", u.as_str()); (reqwest::Client::builder().no_proxy().tls_backend_preconfigured(config_tls()).build().map_err(|e| Errore::Interno(e.to_string()))?, x) }
         None => (client_http(), u.clone()),
     };
     let r = client.post(vero.as_str()).header("content-type", "application/x-www-form-urlencoded").body("List-Unsubscribe=One-Click").send().await
-        .map_err(|_| Errore::Rete("Il servizio della newsletter non risponde: riprova più tardi".into()))?;
-    if r.status().is_success() { Ok(()) } else { Err(Errore::Server(format!("Il servizio della newsletter non ha accettato la richiesta ({})", r.status().as_u16()))) }
+        .map_err(|_| Errore::Rete(tr!("Il servizio della newsletter non risponde: riprova più tardi")))?;
+    if r.status().is_success() { Ok(()) } else { Err(Errore::Server(tr!("Il servizio della newsletter non ha accettato la richiesta ({0})", r.status().as_u16()))) }
 }
 
 #[cfg(test)]

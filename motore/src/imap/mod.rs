@@ -51,21 +51,21 @@ pub struct Imap {
 }
 
 fn di_rete(e: std::io::Error) -> Errore {
-    Errore::Rete(format!("collegamento con il server di posta interrotto ({e})"))
+    Errore::Rete(tr!("collegamento con il server di posta interrotto ({0})", e))
 }
 fn scaduto() -> Errore {
-    Errore::Rete("il server di posta non risponde".into())
+    Errore::Rete(tr!("il server di posta non risponde"))
 }
 /// Il server ha rifiutato il comando: la connessione resta buona.
 fn rifiuto(s: &Stato) -> Errore {
-    Errore::Server(format!("Il server di posta ha rifiutato la richiesta: {}", s.testo))
+    Errore::Server(tr!("Il server di posta ha rifiutato la richiesta: {0}", s.testo))
 }
 
 impl Imap {
     pub async fn collega(s: &Server, host_interni: bool) -> Esito<Imap> {
         let nome = format!("IMAP {}", s.host);
         timeout(Duration::from_secs(30), Self::collega_ora(s, host_interni)).await
-            .unwrap_or_else(|_| Err(Errore::Rete("impossibile collegarsi (tempo scaduto)".into())))
+            .unwrap_or_else(|_| Err(Errore::Rete(tr!("impossibile collegarsi (tempo scaduto)"))))
             .map_err(|e| match e {
                 Errore::Rete(m) => Errore::Rete(format!("{nome}: {m}")),
                 Errore::Server(m) => Errore::Server(format!("{nome}: {m}")),
@@ -80,13 +80,13 @@ impl Imap {
         let gia_dentro = match &saluto.stato {
             Some(st) if st.tipo == "OK" => false,
             Some(st) if st.tipo == "PREAUTH" => true,
-            _ => return Err(Errore::Server("il server ha rifiutato il collegamento".into())),
+            _ => return Err(Errore::Server(tr!("il server ha rifiutato il collegamento"))),
         };
         if s.tls == Tls::Starttls {
             // Ciò che arriva prima della cifratura non è affidabile: si riparte da zero.
             c.comando(&[P::C("STARTTLS")]).await?;
             if !c.io.buffer().is_empty() {
-                return Err(Errore::Server("risposta sospetta prima della cifratura".into()));
+                return Err(Errore::Server(tr!("risposta sospetta prima della cifratura")));
             }
             let nudo = c.io.into_inner();
             c = Imap { io: BufReader::new(Box::new(rete::tls(&s.host, nudo).await?)), n: 1, capacita: HashSet::new(), aperta: None, a_meta: false };
@@ -115,7 +115,7 @@ impl Imap {
         };
         esito.map_err(|e| match (e, &s.oauth) {
             (Errore::Server(_), Some(c)) => Errore::Server(crate::oauth::rifiuto_imap(c.chi)),
-            (Errore::Server(_), None) => Errore::Server("accesso rifiutato, controlla nome utente e password".into()),
+            (Errore::Server(_), None) => Errore::Server(tr!("accesso rifiutato, controlla nome utente e password")),
             (e, _) => e,
         })
     }
@@ -129,17 +129,17 @@ impl Imap {
             let mut limitato = (&mut self.io).take(8 * 1024 * 1024);
             let n = timeout(attesa, limitato.read_until(b'\n', &mut b)).await.map_err(|_| scaduto())?.map_err(di_rete)?;
             if n == 0 || b.last() != Some(&b'\n') {
-                return Err(Errore::Rete("il server di posta ha chiuso il collegamento".into()));
+                return Err(Errore::Rete(tr!("il server di posta ha chiuso il collegamento")));
             }
             let Some(k) = blocco_in_coda(&b[da..]) else { break };
             if da == 0 && testata(&b).is_some_and(|t| t.1.is_some()) { break; }
-            if b.len() + k > MAX_RISPOSTA { return Err(Errore::Server("risposta troppo grande".into())); }
+            if b.len() + k > MAX_RISPOSTA { return Err(Errore::Server(tr!("risposta troppo grande"))); }
             let mut manca = k;
             while manca > 0 {
                 let q = b.len();
                 b.resize(q + manca.min(256 * 1024), 0);
                 let letti = timeout(attesa, self.io.read(&mut b[q..])).await.map_err(|_| scaduto())?.map_err(di_rete)?;
-                if letti == 0 { return Err(Errore::Rete("il server di posta ha chiuso il collegamento".into())); }
+                if letti == 0 { return Err(Errore::Rete(tr!("il server di posta ha chiuso il collegamento"))); }
                 b.truncate(q + letti);
                 manca -= letti;
             }
@@ -216,14 +216,14 @@ impl Imap {
                 return match r.stato {
                     Some(s) if s.tipo == "OK" => Ok((raccolte, s)),
                     Some(s) => Err(rifiuto(&s)),
-                    None => Err(Errore::Rete("risposta incomprensibile dal server di posta".into())),
+                    None => Err(Errore::Rete(tr!("risposta incomprensibile dal server di posta"))),
                 };
             }
             if r.stato.as_ref().is_some_and(|s| s.tipo == "BYE") {
-                return Err(Errore::Rete("il server di posta ha chiuso il collegamento".into()));
+                return Err(Errore::Rete(tr!("il server di posta ha chiuso il collegamento")));
             }
             byte += r.valori.len();
-            if byte > 50_000_000 { return Err(Errore::Rete("risposta troppo grande".into())); }
+            if byte > 50_000_000 { return Err(Errore::Rete(tr!("risposta troppo grande"))); }
             raccolte.push(r);
         }
     }
@@ -243,7 +243,7 @@ impl Imap {
             if e == b"+" { self.scrivi(b"\r\n").await?; continue }
             let Some(s) = &r.stato else { continue };
             if e == tag.as_bytes() { break if s.tipo == "OK" { Ok(()) } else { Err(rifiuto(s)) } }
-            if s.tipo == "BYE" { return Err(Errore::Rete("il server di posta ha chiuso il collegamento".into())) }
+            if s.tipo == "BYE" { return Err(Errore::Rete(tr!("il server di posta ha chiuso il collegamento"))) }
         };
         if matches!(r, Ok(_) | Err(Errore::Server(_))) { self.a_meta = false; }
         r
@@ -266,7 +266,7 @@ impl Imap {
     pub async fn riapri(&mut self, cartella: &str) -> Esito<Aperta> {
         self.aperta = None;
         let (r, _) = self.comando(&[P::C("SELECT "), P::S(&a_utf7(cartella))]).await.map_err(|e| match e {
-            Errore::Server(m) => Errore::Server(format!("Impossibile aprire la cartella \"{cartella}\": {m}")),
+            Errore::Server(m) => Errore::Server(tr!("Impossibile aprire la cartella \"{0}\": {1}", cartella, m)),
             e => e,
         })?;
         let mut a = Aperta { nome: cartella.into(), validita: String::new(), esistono: 0, prossimo: 0 };
@@ -427,7 +427,7 @@ impl Imap {
         loop {
             let (e, r) = self.leggi(ATTESA).await?;
             if e == b"+" { break }
-            if e == tag.as_bytes() { return Err(Errore::Rete("IDLE rifiutato".into())) }
+            if e == tag.as_bytes() { return Err(Errore::Rete(tr!("IDLE rifiutato"))) }
             nota(&mut n, &r);
         }
         let scade = tokio::time::Instant::now() + massimo;
@@ -435,10 +435,10 @@ impl Imap {
             // Si aspetta che arrivi qualcosa senza consumarlo, così l'attesa si può interrompere.
             match tokio::time::timeout_at(scade, self.io.fill_buf()).await {
                 Err(_) => break,
-                Ok(b) => if b.map_err(di_rete)?.is_empty() { return Err(Errore::Rete("collegamento chiuso".into())) },
+                Ok(b) => if b.map_err(di_rete)?.is_empty() { return Err(Errore::Rete(tr!("collegamento chiuso"))) },
             }
             let (_, r) = self.leggi(ATTESA).await?;
-            if r.stato.as_ref().is_some_and(|s| s.tipo == "BYE") { return Err(Errore::Rete("collegamento chiuso".into())) }
+            if r.stato.as_ref().is_some_and(|s| s.tipo == "BYE") { return Err(Errore::Rete(tr!("collegamento chiuso"))) }
             nota(&mut n, &r);
         }
         self.scrivi(b"DONE\r\n").await?;

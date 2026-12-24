@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { buildSrcdoc, type RenderMode, type RenderPalette } from '../../../shared/srcdoc';
 import { rewriteMailtoLinks } from '../mailto';
+import { tr } from '../lingua';
 
 function palette(): RenderPalette {
   const s = getComputedStyle(document.documentElement);
@@ -25,7 +26,7 @@ export function MessageFrame({ html, css, mode, designed, themeKey }: { html: st
   return (
     <iframe
       className="msg-frame"
-      title="Contenuto del messaggio"
+      title={tr`Contenuto del messaggio`}
       sandbox="allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}

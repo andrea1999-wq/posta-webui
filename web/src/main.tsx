@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import { preparaLingua } from './lingua';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
 import './styles.css';
 
@@ -20,10 +20,16 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
 });
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+// Prima i testi, poi l'interfaccia. Se non arrivano si va avanti in italiano: meglio di una pagina vuota.
+void preparaLingua()
+  .catch(console.error)
+  .then(() => import('./App'))
+  .then(({ App }) =>
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <App />
+        </QueryClientProvider>
+      </StrictMode>,
+    ),
+  );

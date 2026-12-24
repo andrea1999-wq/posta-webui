@@ -3,6 +3,7 @@ import { Check, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { AccountView, SubscriptionSender, SubscriptionsResponse } from '../../../shared/types';
 import { api } from '../api';
+import { num, tr } from '../lingua';
 import { formatListDate } from '../util';
 import { Avatar } from './Avatar';
 
@@ -23,7 +24,7 @@ export function avanzamento(m: SubscriptionsResponse['mailboxes']): string | nul
   const l = m.filter((x) => x.scanning);
   if (!l.length) return null;
   const [letti, totale] = [l.reduce((n, x) => n + x.scanned, 0), l.reduce((n, x) => n + x.total, 0)];
-  return totale ? `Leggo la posta in arrivo: ${letti.toLocaleString('it')} di ${totale.toLocaleString('it')}…` : 'Leggo la posta in arrivo…';
+  return totale ? tr`Leggo la posta in arrivo: ${num(letti)} di ${num(totale)}…` : tr`Leggo la posta in arrivo…`;
 }
 
 interface Props {
@@ -60,63 +61,64 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
   };
   const disiscrivi = (s: SubscriptionSender, k: string) => {
     if (s.unsubscribe?.kind !== 'clic' || !s.message) return;
-    if (!window.confirm(`Chiedere a ${s.unsubscribe.host} di non mandarti più i messaggi di ${s.name || s.address}? Chi li manda saprà che l’indirizzo è in uso. Se è spam, meglio di no.`)) return;
+    if (!window.confirm(tr`Chiedere a ${s.unsubscribe.host} di non mandarti più i messaggi di ${s.name || s.address}? Chi li manda saprà che l’indirizzo è in uso. Se è spam, meglio di no.`)) return;
     void run(k, async () => {
       await api.unsubscribe(s.message!);
-      onToast('Richiesta accettata. Può servire qualche giorno perché smettano.');
+      onToast(tr`Richiesta accettata. Può servire qualche giorno perché smettano.`);
     });
   };
   const cestina = (s: SubscriptionSender, k: string) => {
-    const quante = s.count === 1 ? 'l’unica mail' : `tutte le ${s.count.toLocaleString('it')} mail`;
-    const prima = s.unsubscribe && !s.unsubscribedAt ? ' Non ti disiscrive: se vuoi anche quello, fallo prima.' : '';
-    if (window.confirm(`Spostare nel cestino ${quante} di ${s.name || s.address}?${prima}`)) void run(k, () => onTrash(s));
+    const chi = s.name || s.address;
+    const domanda = s.count === 1 ? tr`Spostare nel cestino l’unica mail di ${chi}?` : tr`Spostare nel cestino tutte le ${num(s.count)} mail di ${chi}?`;
+    const prima = s.unsubscribe && !s.unsubscribedAt ? ` ${tr`Non ti disiscrive: se vuoi anche quello, fallo prima.`}` : '';
+    if (window.confirm(domanda + prima)) void run(k, () => onTrash(s));
   };
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog iscrizioni" role="dialog" aria-modal="true" aria-label="Iscrizioni">
+      <div className="dialog iscrizioni" role="dialog" aria-modal="true" aria-label={tr`Iscrizioni`}>
         <div className="dialog-head">
-          <h2>Iscrizioni</h2>
-          <button className="icon-btn" onClick={onClose} title="Chiudi">
+          <h2>{tr`Iscrizioni`}</h2>
+          <button className="icon-btn" onClick={onClose} title={tr`Chiudi`}>
             <X size={17} />
           </button>
         </div>
         <div className="iscrizioni-filtri">
           <div className="search">
             <Search size={16} />
-            <input className="input" type="search" placeholder="Cerca un mittente" aria-label="Cerca un mittente" value={testo} onChange={(e) => setTesto(e.target.value)} />
+            <input className="input" type="search" placeholder={tr`Cerca un mittente`} aria-label={tr`Cerca un mittente`} value={testo} onChange={(e) => setTesto(e.target.value)} />
           </div>
           <div className="tabs">
             <button className={recenti ? '' : 'on'} aria-pressed={!recenti} onClick={() => setRecenti(false)}>
-              Scrivono di più
+              {tr`Scrivono di più`}
             </button>
             <button className={recenti ? 'on' : ''} aria-pressed={recenti} onClick={() => setRecenti(true)}>
-              Più recenti
+              {tr`Più recenti`}
             </button>
           </div>
         </div>
         <div className="dialog-body">
           <div className="muted hint">
-            Newsletter e liste nella posta in arrivo. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.
+            {tr`Newsletter e liste nella posta in arrivo. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.`}
           </div>
           {(leggo || q.isLoading) && (
             <div className="iscrizioni-stato" role="status">
-              <div className="spinner" /> {leggo ?? 'Leggo la posta in arrivo…'}
+              <div className="spinner" /> {leggo ?? tr`Leggo la posta in arrivo…`}
             </div>
           )}
           {q.error && <div className="error-text">{(q.error as Error).message}</div>}
           {caselle.map((m) =>
             m.error ? (
               <div className="error-text" key={m.accountId}>
-                {accounts.get(m.accountId)?.name ?? 'Casella'}: {m.error}
+                {accounts.get(m.accountId)?.name ?? tr`Casella`}: {m.error}
               </div>
             ) : m.limited ? (
               <div className="muted hint" key={m.accountId}>
-                {accounts.get(m.accountId)?.name ?? 'Casella'}: guardati solo i {m.total.toLocaleString('it')} messaggi più recenti.
+                {tr`${accounts.get(m.accountId)?.name ?? tr`Casella`}: guardati solo i ${num(m.total)} messaggi più recenti.`}
               </div>
             ) : null,
           )}
-          {q.data && !leggo && mittenti.length === 0 && <div className="muted">{testo ? 'Nessun mittente con questo nome.' : 'Nessuna newsletter in arrivo.'}</div>}
+          {q.data && !leggo && mittenti.length === 0 && <div className="muted">{testo ? tr`Nessun mittente con questo nome.` : tr`Nessuna newsletter in arrivo.`}</div>}
           {mittenti.map((s) => {
             const k = `${s.accountId} ${s.address}`;
             const casella = accounts.get(s.accountId);
@@ -124,13 +126,13 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
             const chiusa = !!s.unsubscribedAt && !scriveAncora(s);
             return (
               <div className="iscrizione" key={k}>
-                <button className="iscrizione-chi" onClick={() => onShow(s)} title="Vedi le sue mail">
+                <button className="iscrizione-chi" onClick={() => onShow(s)} title={tr`Vedi le sue mail`}>
                   <Avatar address={{ name: s.name, address: s.address }} photos={contactPhotos} />
                   <span className="grow">
                     <span className="outbox-subject">{s.name || s.address}</span>
                     {s.name && <span className="sub">{s.address}</span>}
                     <span className="sub">
-                      {s.count === 1 ? 'Una mail' : `${s.count.toLocaleString('it')} mail`} · {s.count === 1 ? '' : 'ultima '}{formatListDate(s.last)}
+                      {s.count === 1 ? tr`Una mail · ${formatListDate(s.last)}` : tr`${num(s.count)} mail · ultima ${formatListDate(s.last)}`}
                       {accounts.size > 1 && casella && (
                         <>
                           {' · '}
@@ -138,31 +140,31 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
                         </>
                       )}
                     </span>
-                    {s.unsubscribedAt && !chiusa && <span className="sub error-text">Scrive ancora, dopo la richiesta del {formatListDate(s.unsubscribedAt)}</span>}
+                    {s.unsubscribedAt && !chiusa && <span className="sub error-text">{tr`Scrive ancora, dopo la richiesta del ${formatListDate(s.unsubscribedAt)}`}</span>}
                   </span>
                 </button>
                 <div className="iscrizione-azioni">
                   {chiusa ? (
-                    <span className="iscrizione-fatto" title={`Chiesto ${formatListDate(s.unsubscribedAt!)}`}>
-                      <Check size={15} /> Disiscritto
+                    <span className="iscrizione-fatto" title={tr`Chiesto ${formatListDate(s.unsubscribedAt!)}`}>
+                      <Check size={15} /> {tr`Disiscritto`}
                     </span>
                   ) : !s.unsubscribe ? (
-                    <span className="muted" title="Le sue mail non dicono come disiscriversi">Non lo permette</span>
+                    <span className="muted" title={tr`Le sue mail non dicono come disiscriversi`}>{tr`Non lo permette`}</span>
                   ) : s.unsubscribe.kind === 'pagina' ? (
-                    <a className="btn" href={s.unsubscribe.url} target="_blank" rel="noopener noreferrer nofollow" title={`Apre ${s.unsubscribe.host}`}>
-                      Sul sito
+                    <a className="btn" href={s.unsubscribe.url} target="_blank" rel="noopener noreferrer nofollow" title={tr`Apre ${s.unsubscribe.host}`}>
+                      {tr`Sul sito`}
                     </a>
                   ) : (
                     <button
                       className="btn"
                       disabled={busy !== null}
-                      title={s.unsubscribe.kind === 'mail' ? 'Prepara il messaggio da spedire' : undefined}
+                      title={s.unsubscribe.kind === 'mail' ? tr`Prepara il messaggio da spedire` : undefined}
                       onClick={() => (s.unsubscribe?.kind === 'mail' ? onMailto(s.unsubscribe.mailto, s.accountId) : disiscrivi(s, k))}
                     >
-                      Disiscriviti
+                      {tr`Disiscriviti`}
                     </button>
                   )}
-                  <button className="icon-btn" disabled={busy !== null || !intera} title={intera ? 'Tutte le sue mail nel cestino' : 'Prima finisco di leggere la casella'} aria-label={`Nel cestino le mail di ${s.name || s.address}`} onClick={() => cestina(s, k)}>
+                  <button className="icon-btn" disabled={busy !== null || !intera} title={intera ? tr`Tutte le sue mail nel cestino` : tr`Prima finisco di leggere la casella`} aria-label={tr`Nel cestino le mail di ${s.name || s.address}`} onClick={() => cestina(s, k)}>
                     {busy === k ? <div className="spinner" /> : <Trash2 size={16} />}
                   </button>
                 </div>

@@ -11,6 +11,7 @@ import { Avatar } from './Avatar';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SwipeRow } from './SwipeRow';
+import { tr, trn } from '../lingua';
 
 interface Props {
   title: string;
@@ -98,8 +99,8 @@ export function MessageList(p: Props) {
     const acc = p.accounts.get(m.accountId);
     const me = acc?.email.toLowerCase();
     const who = p.isSentLike
-      ? `A: ${m.to.map(displayName).join(', ') || '(nessun destinatario)'}`
-      : participants(m.thread, (a) => a.toLowerCase() === me) || displayName(m.from[0]) || '(mittente sconosciuto)';
+      ? tr`A: ${m.to.map(displayName).join(', ') || tr`(nessun destinatario)`}`
+      : participants(m.thread, (a) => a.toLowerCase() === me) || displayName(m.from[0]) || tr`(mittente sconosciuto)`;
     // The open message may be any message of the conversation, not just the one on the row.
     const has = (k: string | null) => k !== null && (k === key || m.thread.some((x) => refKey(x) === k));
     const isOpen = has(p.openKey);
@@ -123,8 +124,8 @@ export function MessageList(p: Props) {
           else p.onOpen(m);
         }}
       >
-        <label className="row-check" title="Scegli" onClick={(e) => e.stopPropagation()}>
-          <input type="checkbox" checked={p.checked.has(key)} onChange={(e) => p.onCheck(m, e.target.checked)} aria-label="Scegli" />
+        <label className="row-check" title={tr`Scegli`} onClick={(e) => e.stopPropagation()}>
+          <input type="checkbox" checked={p.checked.has(key)} onChange={(e) => p.onCheck(m, e.target.checked)} aria-label={tr`Scegli`} />
           <Avatar address={p.isSentLike ? m.to[0] : m.from[0]} photos={p.contactPhotos} />
           <span className="row-tick">
             <Check size={18} />
@@ -133,7 +134,7 @@ export function MessageList(p: Props) {
         <div className="row-main">
           <div className="row-top">
             <span className="row-from">
-              {m.draft && <span style={{ color: 'var(--danger)', fontWeight: 600 }}>Bozza </span>}
+              {m.draft && <span style={{ color: 'var(--danger)', fontWeight: 600 }}>{tr`Bozza`} </span>}
               {who}
               {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}
             </span>
@@ -141,7 +142,7 @@ export function MessageList(p: Props) {
             {m.hasAttachments && <Paperclip size={13} className="ind" />}
             {m.flagged && <Star size={13} className="flag" fill="currentColor" />}
             {m.snoozedUntil ? (
-              <span className="row-date snoozed" title={`Posticipato a ${new Date(m.snoozedUntil).toLocaleString(LINGUA)}`}>
+              <span className="row-date snoozed" title={tr`Posticipato a ${new Date(m.snoozedUntil).toLocaleString(LINGUA)}`}>
                 <AlarmClock size={12} /> {formatSnoozeTime(m.snoozedUntil)}
               </span>
             ) : (
@@ -149,21 +150,21 @@ export function MessageList(p: Props) {
             )}
           </div>
           <div className="row-subject">
-            <span>{m.subject || '(senza oggetto)'}</span>
+            <span>{m.subject || tr`(senza oggetto)`}</span>
             {p.unified && acc && <i className="acct-dot" style={{ background: acc.color }} title={acc.name} />}
           </div>
           {m.snippet && <div className="row-snippet">{m.snippet}</div>}
         </div>
         <div className="row-quick desktop-only">
-          <button className="icon-btn" title={m.seen ? 'Segna da leggere' : 'Segna letto'} onClick={(e) => quick(e, { type: 'seen', value: !m.seen })}>
+          <button className="icon-btn" title={m.seen ? tr`Segna da leggere` : tr`Segna letto`} onClick={(e) => quick(e, { type: 'seen', value: !m.seen })}>
             {m.seen ? <Mail size={15} /> : <MailOpen size={15} />}
           </button>
-          <button className="icon-btn" title="Archivia" onClick={(e) => quick(e, { type: 'archive' })}>
+          <button className="icon-btn" title={tr`Archivia`} onClick={(e) => quick(e, { type: 'archive' })}>
             <Archive size={15} />
           </button>
           <button
             className="icon-btn"
-            title="Elimina"
+            title={tr`Elimina`}
             onClick={(e) => quick(e, { type: 'delete' })}
           >
             <Trash2 size={15} />
@@ -186,8 +187,8 @@ export function MessageList(p: Props) {
         className="input"
         type="search"
         enterKeyHint="search"
-        placeholder={p.unified ? 'Cerca in tutte le caselle' : 'Cerca in questa cartella'}
-        aria-label="Cerca"
+        placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`}
+        aria-label={tr`Cerca`}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -209,13 +210,13 @@ export function MessageList(p: Props) {
         <div className="list-title">
           <h1 aria-hidden={stretto}>{p.title}</h1>
           <button className={`chip ${p.unreadOnly ? 'on' : ''}`} aria-pressed={p.unreadOnly} onClick={() => p.onUnreadOnly(!p.unreadOnly)}>
-            Da leggere
+            {tr`Da leggere`}
           </button>
           <div className="gruppo">
-            <button className="icon-btn" onClick={p.onReadAll} title="Segna tutto come letto">
+            <button className="icon-btn" onClick={p.onReadAll} title={tr`Segna tutto come letto`}>
               <CheckCheck size={18} />
             </button>
-            <button className="icon-btn" onClick={p.onRefresh} title="Aggiorna">
+            <button className="icon-btn" onClick={p.onRefresh} title={tr`Aggiorna`}>
               <RefreshCw size={17} />
             </button>
           </div>
@@ -225,20 +226,20 @@ export function MessageList(p: Props) {
 
       {checkedMsgs.length > 0 && (
         <div className="bulk-bar vetro">
-          <input type="checkbox" checked={checkedMsgs.length === p.messages.length} onChange={(e) => p.onCheckAll(e.target.checked)} title="Scegli tutti" />
+          <input type="checkbox" checked={checkedMsgs.length === p.messages.length} onChange={(e) => p.onCheckAll(e.target.checked)} title={tr`Scegli tutti`} />
           <span className="count">
-            <b>{checkedMsgs.length}</b> {checkedMsgs.length === 1 ? 'scelto' : 'scelti'}
+            {checkedMsgs.length === 1 ? trn`${<b>1</b>} scelto` : trn`${<b>{checkedMsgs.length}</b>} scelti`}
           </span>
-          <button className="icon-btn" title={anyUnread ? 'Segna letti' : 'Segna da leggere'} onClick={() => p.onBulk({ type: 'seen', value: anyUnread })}>
+          <button className="icon-btn" title={anyUnread ? tr`Segna letti` : tr`Segna da leggere`} onClick={() => p.onBulk({ type: 'seen', value: anyUnread })}>
             {anyUnread ? <MailOpen size={16} /> : <Mail size={16} />}
           </button>
-          <button className="icon-btn" title={anyUnflagged ? 'Segna importanti' : 'Togli importanti'} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
+          <button className="icon-btn" title={anyUnflagged ? tr`Segna importanti` : tr`Togli importanti`} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
             <Flag size={16} />
           </button>
-          <button className="icon-btn" title="Archivia" onClick={() => p.onBulk({ type: 'archive' })}>
+          <button className="icon-btn" title={tr`Archivia`} onClick={() => p.onBulk({ type: 'archive' })}>
             <Archive size={16} />
           </button>
-          <SnoozeMenu iconSize={16} title="Posticipa" onSnooze={(until) => p.onBulk({ type: 'snooze', until: until.toISOString() })} />
+          <SnoozeMenu iconSize={16} title={tr`Posticipa`} onSnooze={(until) => p.onBulk({ type: 'snooze', until: until.toISOString() })} />
           <MoveMenu
             disabled={!sameAccount}
             account={sameAccount ? p.folders?.find((f) => f.accountId === checkedMsgs[0]!.accountId) : undefined}
@@ -246,10 +247,10 @@ export function MessageList(p: Props) {
             onMove={(destination) => p.onBulk({ type: 'move', destination })}
             icon={<FolderInput size={16} />}
           />
-          <button className="icon-btn" title="Elimina" onClick={() => p.onBulk({ type: 'delete' })}>
+          <button className="icon-btn" title={tr`Elimina`} onClick={() => p.onBulk({ type: 'delete' })}>
             <Trash2 size={16} />
           </button>
-          <button className="icon-btn" title="Annulla la scelta" onClick={() => p.onCheckAll(false)}>
+          <button className="icon-btn" title={tr`Annulla la scelta`} onClick={() => p.onCheckAll(false)}>
             <X size={16} />
           </button>
         </div>
@@ -259,7 +260,7 @@ export function MessageList(p: Props) {
         {stretto && (
           <div className="titolone">
             <h1>{p.title}</h1>
-            {p.unread !== undefined && <p>{p.unread ? `${p.unread} da leggere` : 'Niente da leggere'}</p>}
+            {p.unread !== undefined && <p>{p.unread ? tr`${p.unread} da leggere` : tr`Niente da leggere`}</p>}
           </div>
         )}
         {stretto && cerca}
@@ -267,7 +268,7 @@ export function MessageList(p: Props) {
         {p.listError && <div className="banner error">{p.listError}</div>}
         {p.errors.map((e) => (
           <div className="banner error" key={e.accountId}>
-            {p.accounts.get(e.accountId)?.name ?? 'Casella'}: {e.error}
+            {p.accounts.get(e.accountId)?.name ?? tr`Casella`}: {e.error}
           </div>
         ))}
         {p.loading && (
@@ -280,7 +281,7 @@ export function MessageList(p: Props) {
             <div>
               <MailCheck size={30} style={{ opacity: 0.5 }} />
               <div style={{ marginTop: 6 }}>
-                {p.query ? 'Nessun messaggio trovato.' : p.unreadOnly ? 'Hai letto tutto.' : 'Qui non c’è niente.'}
+                {p.query ? tr`Nessun messaggio trovato.` : p.unreadOnly ? tr`Hai letto tutto.` : tr`Qui non c’è niente.`}
               </div>
             </div>
           </div>
@@ -298,10 +299,10 @@ export function MessageList(p: Props) {
                       <>
                         <span className="card-count">{s.rows.length}</span>
                         <span className="grow" />
-                        <button className="icon-btn" title="Segna tutti letti" onClick={() => p.onRows(s.rows, { type: 'seen', value: true })}>
+                        <button className="icon-btn" title={tr`Segna tutti letti`} onClick={() => p.onRows(s.rows, { type: 'seen', value: true })}>
                           <MailCheck size={15} />
                         </button>
-                        <button className="icon-btn" title="Archivia tutti" onClick={() => p.onRows(s.rows, { type: 'archive' })}>
+                        <button className="icon-btn" title={tr`Archivia tutti`} onClick={() => p.onRows(s.rows, { type: 'archive' })}>
                           <Archive size={15} />
                         </button>
                       </>
@@ -310,7 +311,7 @@ export function MessageList(p: Props) {
                   {shown.map(row)}
                   {!all && (
                     <button className="card-more" onClick={() => setExpanded((x) => new Set(x).add(s.id))}>
-                      <ChevronDown size={14} /> Mostra altri {s.rows.length - shown.length}
+                      <ChevronDown size={14} /> {tr`Mostra altri ${s.rows.length - shown.length}`}
                     </button>
                   )}
                 </section>
@@ -321,12 +322,12 @@ export function MessageList(p: Props) {
           {p.fetchingMore && <div className="spinner" />}
           {!p.fetchingMore && p.hasMore && (
             <button className="btn ghost" onClick={p.onLoadMore}>
-              Mostra altri
+              {tr`Mostra altri`}
             </button>
           )}
         </div>
       </div>
-      <button className="fab mobile-only" title="Scrivi" onClick={p.onCompose}>
+      <button className="fab mobile-only" title={tr`Scrivi`} onClick={p.onCompose}>
         <PenSquare size={22} />
       </button>
     </section>

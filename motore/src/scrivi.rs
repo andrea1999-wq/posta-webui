@@ -29,7 +29,7 @@ pub fn destinatari(campo: &str) -> Esito<Vec<Indirizzo>> {
             (Some(i), true) => (p[..i].trim().trim_matches('"').replace("\\\"", "\"").trim().to_string(), p[i + 1..p.len() - 1].trim()),
             _ => (String::new(), p),
         };
-        if !indirizzo_valido(ind) { return Err(Errore::Dati(format!("Indirizzo non valido: {ind}"))) }
+        if !indirizzo_valido(ind) { return Err(Errore::Dati(tr!("Indirizzo non valido: {0}", ind))) }
         out.push(Indirizzo { name: nome, address: ind.into() });
     }
     Ok(out)
@@ -123,31 +123,31 @@ pub fn destinatari_di(crudo: &[u8]) -> Vec<String> {
 
 /// Che cosa fare quando non si sa se un messaggio è partito. `copia`: la copia in Inviati la salva Posta, e solo dopo la
 /// conferma, quindi lì il messaggio non si troverebbe comunque.
-pub fn incerto(copia: bool) -> &'static str {
-    if copia { "Potrebbe essere partito lo stesso, e in Inviati non lo vedresti: chiedi al destinatario prima di rispedirlo." }
-    else { "Potrebbe essere partito lo stesso: guarda in Inviati prima di rispedirlo." }
+pub fn incerto(copia: bool) -> String {
+    if copia { tr!("Potrebbe essere partito lo stesso, e in Inviati non lo vedresti: chiedi al destinatario prima di rispedirlo.") }
+    else { tr!("Potrebbe essere partito lo stesso: guarda in Inviati prima di rispedirlo.") }
 }
 fn di_smtp(e: lettre::transport::smtp::Error, host: &str, copia: bool) -> Errore {
     let testo = { let mut s = e.to_string(); let mut c = std::error::Error::source(&e); while let Some(x) = c { s = format!("{s}: {x}"); c = x.source(); } s };
     if let Some(c) = e.status() {
         let c = c.to_string();
-        if testo.contains("5.7.139") || testo.contains("SmtpClientAuthentication") { return Errore::Server("L'amministratore ha spento l'invio dai programmi di posta per questa casella: in Exchange va acceso \"Authenticated SMTP\"".into()) }
-        if ["530", "534", "535", "538"].contains(&c.as_str()) { return Errore::Server(format!("SMTP {host}: accesso rifiutato, controlla nome utente e password")) }
+        if testo.contains("5.7.139") || testo.contains("SmtpClientAuthentication") { return Errore::Server(tr!("L'amministratore ha spento l'invio dai programmi di posta per questa casella: in Exchange va acceso \"Authenticated SMTP\"")) }
+        if ["530", "534", "535", "538"].contains(&c.as_str()) { return Errore::Server(tr!("SMTP {0}: accesso rifiutato, controlla nome utente e password", host)) }
         let m = format!("SMTP {host}: {testo}");
         return if e.is_transient() { Errore::Rete(m) } else { Errore::Server(m) };
     }
-    if e.is_tls() || testo.contains("certificate") { return Errore::Server(format!("SMTP {host}: connessione cifrata non riuscita: {testo}")) }
+    if e.is_tls() || testo.contains("certificate") { return Errore::Server(tr!("SMTP {0}: connessione cifrata non riuscita: {1}", host, testo)) }
     if e.is_client() { return Errore::Server(format!("SMTP {host}: {testo}")) }
-    if testo.starts_with("Connection error") { return Errore::Rete(format!("SMTP {host}: impossibile collegarsi ({testo})")) }
+    if testo.starts_with("Connection error") { return Errore::Rete(tr!("SMTP {0}: impossibile collegarsi ({1})", host, testo)) }
     // Il collegamento è caduto a metà: il messaggio potrebbe essere partito, quindi non si ritenta da soli.
-    Errore::Server(format!("SMTP {host}: il server non ha confermato l'invio ({testo}). {}", incerto(copia)))
+    Errore::Server(tr!("SMTP {0}: il server non ha confermato l'invio ({1}). {2}", host, testo, incerto(copia)))
 }
 /// Come `di_smtp`, per una casella: se si entra dal sito di Google o Microsoft la password non c'entra.
 fn rifiutato(e: lettre::transport::smtp::Error, s: &Server, copia: bool) -> Errore {
     crate::oauth::scorda(s);
     let no = e.status().is_some_and(|c| ["530", "534", "535", "538"].contains(&c.to_string().as_str()));
     match (di_smtp(e, &s.host, copia), &s.oauth) {
-        (Errore::Server(m), Some(c)) if no && m.contains("password") => Errore::Server(format!("SMTP {}: {n} ha rifiutato l'accesso, ricollega la casella con \"Continua con {n}\"", s.host, n = c.chi.nome())),
+        (Errore::Server(m), Some(c)) if no && !m.contains("Authenticated SMTP") => Errore::Server(tr!("SMTP {0}: {1} ha rifiutato l'accesso, ricollega la casella con \"Continua con {1}\"", s.host, c.chi.nome())),
         (e, _) => e,
     }
 }
@@ -166,13 +166,13 @@ async fn trasporto(s: &Server, interni: bool) -> Esito<AsyncSmtpTransport<Tokio1
 }
 pub async fn prova_smtp(s: &Server, interni: bool) -> Esito<()> {
     let ok = trasporto(s, interni).await?.test_connection().await.map_err(|e| rifiutato(e, s, false))?;
-    ok.then_some(()).ok_or_else(|| Errore::Rete(format!("SMTP {}: il server non risponde", s.host)))
+    ok.then_some(()).ok_or_else(|| Errore::Rete(tr!("SMTP {0}: il server non risponde", s.host)))
 }
 /// Errore::Rete = si può riprovare: il messaggio non è stato accettato.
 pub async fn spedisci(a: &Account, crudo: &[u8], quando: i64, interni: bool) -> Esito<Vec<u8>> {
-    let ind = |s: &str| s.parse::<lettre::Address>().map_err(|_| Errore::Dati(format!("Indirizzo non valido: {s}")));
+    let ind = |s: &str| s.parse::<lettre::Address>().map_err(|_| Errore::Dati(tr!("Indirizzo non valido: {0}", s)));
     let dest = destinatari_di(crudo).iter().map(|d| ind(d)).collect::<Esito<Vec<_>>>()?;
-    let busta = Envelope::new(Some(ind(&a.email)?), dest).map_err(|_| Errore::Dati("Aggiungi almeno un destinatario".into()))?;
+    let busta = Envelope::new(Some(ind(&a.email)?), dest).map_err(|_| Errore::Dati(tr!("Aggiungi almeno un destinatario")))?;
     let via = per_invio(crudo, quando);
     trasporto(&a.smtp, interni).await?.send_raw(&busta, &via).await.map_err(|e| rifiutato(e, &a.smtp, a.append_sent))?;
     Ok(via)

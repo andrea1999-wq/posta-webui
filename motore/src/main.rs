@@ -1,4 +1,7 @@
 //! Posta: webmail personale. Un solo programma che parla IMAP e SMTP con le caselle dell'utente.
+// Per primo: gli altri usano la sua macro `tr!`.
+#[macro_use]
+mod lingua;
 mod accesso;
 mod api;
 mod caldav;

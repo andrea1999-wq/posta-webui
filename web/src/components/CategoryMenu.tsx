@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Address, Category } from '../../../shared/types';
 import { CATEGORIES, CATEGORY_LABEL } from '../smart';
 import { displayName } from '../util';
+import { tr } from '../lingua';
 
 /** Corregge il gruppo in cui finisce la posta di un mittente. */
 export function CategoryMenu({ sender, current, onPick }: { sender: Address; current: Category | undefined; onPick: (c: Category | null) => void }) {
@@ -22,12 +23,12 @@ export function CategoryMenu({ sender, current, onPick }: { sender: Address; cur
   };
   return (
     <div className="menu-wrap" ref={ref}>
-      <button className="icon-btn" title="Gruppo del mittente" onClick={() => setOpen((o) => !o)}>
+      <button className="icon-btn" title={tr`Gruppo del mittente`} onClick={() => setOpen((o) => !o)}>
         <Tags size={17} />
       </button>
       {open && (
         <div className="menu">
-          <div className="menu-label">Metti {displayName(sender)} in</div>
+          <div className="menu-label">{tr`Metti ${displayName(sender)} in`}</div>
           {CATEGORIES.map((c) => (
             <button key={c} onClick={() => pick(c)}>
               <span className={`cat-dot ${c}`} />
@@ -37,7 +38,7 @@ export function CategoryMenu({ sender, current, onPick }: { sender: Address; cur
           ))}
           <button onClick={() => pick(null)}>
             <span className="cat-dot" />
-            <span className="grow">Decidi da solo</span>
+            <span className="grow">{tr`Decidi da solo`}</span>
           </button>
         </div>
       )}

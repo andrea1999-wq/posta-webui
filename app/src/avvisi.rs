@@ -11,12 +11,11 @@ const SILENZIO: Duration = Duration::from_secs(130);
 
 enum Fine { SenzaAccesso, Caduto }
 
-/// Il cookie della sessione, letto dalla finestra. Fuori dal filo principale: su Windows lì si bloccherebbe.
-async fn biscotti(h: &AppHandle, u: &tauri::Url) -> Option<String> {
+/// I cookie della finestra, nome e valore. Fuori dal filo principale: su Windows lì si bloccherebbe.
+pub async fn biscotti(h: &AppHandle, u: &tauri::Url) -> Option<Vec<(String, String)>> {
     let (w, u) = (h.get_webview_window("posta")?, u.clone());
     let l = tauri::async_runtime::spawn_blocking(move || w.cookies_for_url(u)).await.ok()?.ok()?;
-    let s = l.iter().filter(|c| c.name().ends_with("posta")).map(|c| format!("{}={}", c.name(), c.value())).collect::<Vec<_>>().join("; ");
-    (!s.is_empty()).then_some(s)
+    Some(l.iter().map(|c| (c.name().to_string(), c.value().to_string())).collect())
 }
 
 /// Eventi "text/event-stream": restituisce quelli completi e lascia in `resto` l'ultimo a metà.
@@ -39,7 +38,9 @@ pub fn eventi(resto: &mut Vec<u8>, pezzo: &[u8]) -> Vec<(String, String)> {
 async fn ascolta(h: &AppHandle, s: &Stato, attesa: &mut u64) -> Fine {
     let c = s.leggi();
     let Some(u) = c.url() else { return Fine::SenzaAccesso };
-    let Some(b) = biscotti(h, &u).await else { return Fine::SenzaAccesso };
+    // Il cookie della sessione.
+    let b = biscotti(h, &u).await.unwrap_or_default().iter().filter(|(n, _)| n.ends_with("posta")).map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join("; ");
+    if b.is_empty() { return Fine::SenzaAccesso }
     let Ok((http, _)) = rete::client(c.chiave.as_deref()) else { return Fine::Caduto };
     let mut via = u.join("api/notifications").unwrap();
     if c.ultimo > 0 { via.set_query(Some(&format!("da={}", c.ultimo))) }
@@ -57,7 +58,7 @@ async fn ascolta(h: &AppHandle, s: &Stato, attesa: &mut u64) -> Fine {
             let d = &v["data"];
             if let Some(n) = d["badge"].as_u64() { crate::da_leggere(h, n) }
             if d["type"] == "clear" { for t in d["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str()) { notifiche::togli(t) } }
-            else { notifiche::mostra(h, d["title"].as_str().unwrap_or("Nuova posta"), d["body"].as_str().unwrap_or(""), d["tag"].as_str().unwrap_or(""), d["url"].as_str().unwrap_or("/")) }
+            else { notifiche::mostra(h, d["title"].as_str().unwrap_or(&tr!("Nuova posta")), d["body"].as_str().unwrap_or(""), d["tag"].as_str().unwrap_or(""), d["url"].as_str().unwrap_or("/")) }
         }
     }
     Fine::Caduto

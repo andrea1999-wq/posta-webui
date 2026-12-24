@@ -37,7 +37,7 @@ self.addEventListener('push', (event) => {
     );
     return;
   }
-  const title = typeof data.title === 'string' && data.title ? data.title : 'Nuova posta';
+  const title = typeof data.title === 'string' && data.title ? data.title : { it: 'Nuova posta', de: 'Neue E-Mail' }[self.navigator.language.slice(0, 2)] || 'New mail';
   event.waitUntil(
     (async () => {
       // Browsers require a visible notification for every push, so always show one.

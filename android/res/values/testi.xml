@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo ciò che mostra Android da sé (icona e scorciatoie): il resto è in Testi.java. Qui l'inglese, per ogni altra lingua. -->
+<resources>
+  <string name="impostazioni">Settings</string>
+  <string name="impostazioni_di_posta">Posta settings</string>
+</resources>

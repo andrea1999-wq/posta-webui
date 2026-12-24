@@ -38,6 +38,7 @@ import { linkify } from '../mailto';
 import { appAndroid } from '../dispositivi';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
 import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
+import { tr } from '../lingua';
 
 /** After this long, a message that is still loading says so (it gives up at MESSAGE_TIMEOUT_MS). */
 const SLOW_LOAD_MS = 8_000;
@@ -69,7 +70,7 @@ export function LoadingMessage({ slow }: { slow: boolean }) {
   return (
     <div className="center loading-message">
       <div className="spinner" />
-      {slow && <div className="muted">Ancora un momento… il server di posta è lento a mandare questo messaggio.</div>}
+      {slow && <div className="muted">{tr`Ancora un momento… il server di posta è lento a mandare questo messaggio.`}</div>}
     </div>
   );
 }
@@ -215,9 +216,9 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
         <div className="empty-reader">
           <div>
             <Mail size={44} />
-            <div style={{ marginTop: 8 }}>Scegli un messaggio da leggere</div>
+            <div style={{ marginTop: 8 }}>{tr`Scegli un messaggio da leggere`}</div>
             <div className="kbd" style={{ marginTop: 4 }}>
-              j / k scorri · r rispondi · e archivia · b posticipa · # elimina
+              {tr`j / k scorri · r rispondi · e archivia · b posticipa · # elimina`}
             </div>
           </div>
         </div>
@@ -254,41 +255,41 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
   return (
     <section className="pane reader">
       <div className="reader-toolbar">
-        <button className="icon-btn mobile-only" onClick={onBack} title="Indietro">
+        <button className="icon-btn mobile-only" onClick={onBack} title={tr`Indietro`}>
           <ArrowLeft size={20} />
         </button>
         {isDrafts ? (
           <button className="btn" disabled={!d} onClick={() => d && replyWith('editDraft', d)}>
-            <PenSquare size={15} /> Modifica bozza
+            <PenSquare size={15} /> {tr`Modifica bozza`}
           </button>
         ) : (
           <div className="gruppo desktop-only">
-            <button className="icon-btn" title="Rispondi (r)" disabled={!d} onClick={() => d && replyWith('reply', d)}>
+            <button className="icon-btn" title={tr`Rispondi (r)`} disabled={!d} onClick={() => d && replyWith('reply', d)}>
               <Reply size={17} />
             </button>
-            <button className="icon-btn" title="Rispondi a tutti (a)" disabled={!d} onClick={() => d && replyWith('replyAll', d)}>
+            <button className="icon-btn" title={tr`Rispondi a tutti (a)`} disabled={!d} onClick={() => d && replyWith('replyAll', d)}>
               <ReplyAll size={17} />
             </button>
-            <button className="icon-btn" title="Inoltra (f)" disabled={!d} onClick={() => d && replyWith('forward', d)}>
+            <button className="icon-btn" title={tr`Inoltra (f)`} disabled={!d} onClick={() => d && replyWith('forward', d)}>
               <Forward size={17} />
             </button>
           </div>
         )}
         <span className="spacer" />
         <div className="gruppo">
-        <button className="icon-btn" title={seen ? 'Segna da leggere (u)' : 'Segna letto'} onClick={() => onAction([ref], { type: 'seen', value: !seen })}>
+        <button className="icon-btn" title={seen ? tr`Segna da leggere (u)` : tr`Segna letto`} onClick={() => onAction([ref], { type: 'seen', value: !seen })}>
           {seen ? <Mail size={17} /> : <MailOpen size={17} />}
         </button>
-        <button className={`icon-btn ${flagged ? 'active' : ''}`} title="Importante (s)" onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
+        <button className={`icon-btn ${flagged ? 'active' : ''}`} title={tr`Importante (s)`} onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
           <Flag size={17} fill={flagged ? 'currentColor' : 'none'} />
         </button>
-        <button className="icon-btn" title="Archivia (e)" onClick={() => onAction([ref], { type: 'archive' })}>
+        <button className="icon-btn" title={tr`Archivia (e)`} onClick={() => onAction([ref], { type: 'archive' })}>
           <Archive size={17} />
         </button>
         <SnoozeMenu iconSize={17} openSignal={snoozeSignal} onSnooze={(until) => onAction([ref], { type: 'snooze', until: until.toISOString() })} />
         <MoveMenu account={folders} exclude={ref.folder} icon={<FolderInput size={17} />} onMove={(destination) => onAction([ref], { type: 'move', destination })} />
         {onCategory && sender && <CategoryMenu sender={sender} current={conversation?.category} onPick={(c) => onCategory(sender.address, c)} />}
-        <button className="icon-btn" title="Elimina (#)" onClick={() => onAction([ref], { type: 'delete' })}>
+        <button className="icon-btn" title={tr`Elimina (#)`} onClick={() => onAction([ref], { type: 'delete' })}>
           <Trash2 size={17} />
         </button>
         </div>
@@ -298,7 +299,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
         {localError && <div className="banner error">{localError}</div>}
         {subject !== undefined && (
           <h2 className="msg-subject">
-            {subject || '(senza oggetto)'}
+            {subject || tr`(senza oggetto)`}
             {threaded && <span className="msg-count">{items.length}</span>}
           </h2>
         )}
@@ -327,13 +328,13 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
       {!isDrafts && (
         <div className="reply-bar mobile-only">
           <button className="btn" disabled={!d} onClick={() => d && replyWith('reply', d)}>
-            <Reply size={16} /> Rispondi
+            <Reply size={16} /> {tr`Rispondi`}
           </button>
           <button className="btn" disabled={!d} onClick={() => d && replyWith('replyAll', d)}>
-            <ReplyAll size={16} /> Tutti
+            <ReplyAll size={16} /> {tr`Tutti`}
           </button>
           <button className="btn" disabled={!d} onClick={() => d && replyWith('forward', d)}>
-            <Forward size={16} /> Inoltra
+            <Forward size={16} /> {tr`Inoltra`}
           </button>
         </div>
       )}
@@ -361,7 +362,7 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       if (s.status === 'done' || s.status === 'error') resetTimer.current = setTimeout(() => setState({ status: 'idle' }), s.status === 'done' ? 4000 : 8000);
     });
   };
-  const title = state.status === 'error' ? `${a.filename} non scaricato: ${state.message}` : active ? `Scarico ${a.filename}…` : `${a.filename} (${a.mimeType})`;
+  const title = state.status === 'error' ? tr`${a.filename} non scaricato: ${state.message}` : active ? tr`Scarico ${a.filename}…` : `${a.filename} (${a.mimeType})`;
   return (
     <a
       className={`attachment ${active ? 'downloading' : ''} ${state.status === 'done' ? 'saved' : ''} ${state.status === 'error' ? 'failed' : ''}`}
@@ -401,25 +402,25 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
 export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void }) {
   const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
   const chiedi = () => {
-    if (!window.confirm(`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi? Chi li manda saprà che li hai aperti. Se è spam, meglio di no.`)) return;
+    if (!window.confirm(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi? Chi li manda saprà che li hai aperti. Se è spam, meglio di no.`)) return;
     setStato('chiede');
     api.unsubscribe(msgRef).then(
       () => setStato('fatto'),
       (e: Error) => setStato({ errore: e.message }),
     );
   };
-  if (stato === 'fatto') return <div className="notice"><Check size={16} /><span className="grow">Richiesta accettata. Può servire qualche giorno perché smettano.</span></div>;
+  if (stato === 'fatto') return <div className="notice"><Check size={16} /><span className="grow">{tr`Richiesta accettata. Può servire qualche giorno perché smettano.`}</span></div>;
   return (
     <div className="notice">
       <MailX size={16} />
-      <span className={`grow ${typeof stato === 'object' ? 'error-text' : ''}`}>{typeof stato === 'object' ? stato.errore : 'È una newsletter o una lista.'}</span>
+      <span className={`grow ${typeof stato === 'object' ? 'error-text' : ''}`}>{typeof stato === 'object' ? stato.errore : tr`È una newsletter o una lista.`}</span>
       {come.kind === 'pagina' ? (
-        <a className="btn" href={come.url} target="_blank" rel="noopener noreferrer nofollow" title={`Apre ${come.host}`}>
-          Disiscriviti sul sito
+        <a className="btn" href={come.url} target="_blank" rel="noopener noreferrer nofollow" title={tr`Apre ${come.host}`}>
+          {tr`Disiscriviti sul sito`}
         </a>
       ) : (
-        <button className="btn" disabled={stato === 'chiede'} title={come.kind === 'mail' ? 'Prepara il messaggio da spedire' : undefined} onClick={() => (come.kind === 'mail' ? onMailto(come.mailto) : chiedi())}>
-          {stato === 'chiede' ? 'Chiedo…' : 'Disiscriviti'}
+        <button className="btn" disabled={stato === 'chiede'} title={come.kind === 'mail' ? tr`Prepara il messaggio da spedire` : undefined} onClick={() => (come.kind === 'mail' ? onMailto(come.mailto) : chiedi())}>
+          {stato === 'chiede' ? tr`Chiedo…` : tr`Disiscriviti`}
         </button>
       )}
     </div>
@@ -485,9 +486,9 @@ function MessageCard({
   if (!expanded && summary) {
     const from = summary.from[0];
     return (
-      <button className="msg-card msg-collapsed" onClick={onToggle} title="Mostra questo messaggio">
+      <button className="msg-card msg-collapsed" onClick={onToggle} title={tr`Mostra questo messaggio`}>
         <Avatar address={from} small photos={contactPhotos} />
-        <span className="msg-collapsed-from">{displayName(from) || '(mittente sconosciuto)'}</span>
+        <span className="msg-collapsed-from">{displayName(from) || tr`(mittente sconosciuto)`}</span>
         <span className="msg-collapsed-snippet">{summary.snippet}</span>
         <span className="msg-date">{formatListDate(summary.date)}</span>
       </button>
@@ -498,22 +499,22 @@ function MessageCard({
   const viewToggles = d?.html && ((theme === 'dark' && !showText) || d.text) && (
     <div className="view-toggles">
       {theme === 'dark' && !showText && (
-        <div className="segmented" title="Come mostrare il messaggio con il tema scuro">
+        <div className="segmented" title={tr`Come mostrare il messaggio con il tema scuro`}>
           <button className={mode === 'dark' ? 'on' : ''} onClick={() => setModeOverride('dark')}>
-            Scuro
+            {tr`Scuro`}
           </button>
           <button className={mode === 'paper' ? 'on' : ''} onClick={() => setModeOverride('paper')}>
-            Foglio
+            {tr`Foglio`}
           </button>
         </div>
       )}
       {d.text && (
-        <div className="segmented" title="Versione HTML o testo semplice">
+        <div className="segmented" title={tr`Versione HTML o testo semplice`}>
           <button className={showText ? '' : 'on'} onClick={() => setShowText(false)}>
             HTML
           </button>
           <button className={showText ? 'on' : ''} onClick={() => setShowText(true)}>
-            Testo
+            {tr`Testo`}
           </button>
         </div>
       )}
@@ -527,7 +528,7 @@ function MessageCard({
         <div className="banner error">
           <span className="grow">{(q.error as Error).message}</span>
           <button className="btn" onClick={() => void q.refetch()}>
-            Riprova
+            {tr`Riprova`}
           </button>
         </div>
       )}
@@ -542,18 +543,18 @@ function MessageCard({
                 <button
                   className="msg-from-toggle"
                   aria-expanded={headOpen}
-                  title="Mostra dettagli"
+                  title={tr`Mostra dettagli`}
                   onClick={(e) => {
                     e.stopPropagation();
                     setHeadOpen((o) => !o);
                   }}
                 >
-                  {displayName(d.from[0]) || '(mittente sconosciuto)'}
+                  {displayName(d.from[0]) || tr`(mittente sconosciuto)`}
                 </button>{' '}
                 {d.from[0]?.name && <span className="addr">&lt;{d.from[0].address}&gt;</span>}
               </div>
               <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`} title={[...d.to, ...d.cc].map((a) => a.address).join(', ')}>
-                a {d.to.map(displayName).join(', ') || '(nascosti)'}
+                {tr`a ${d.to.map(displayName).join(', ') || tr`(nascosti)`}`}
                 {multipleAccounts && account && <span className="acct-dot" style={{ background: account.color }} title={account.name} />}
                 {d.cc.length > 0 && <span className="cc"> · cc {d.cc.map(displayName).join(', ')}</span>}
                 {multipleAccounts && account && <span className="muted acct-name"> · {account.name}</span>}
@@ -565,7 +566,7 @@ function MessageCard({
             </div>
             <button
               className={`icon-btn check-btn ${checking ? 'active' : ''}`}
-              title="Controlla se ci sono virus o truffe"
+              title={tr`Controlla se ci sono virus o truffe`}
               onClick={(e) => {
                 e.stopPropagation();
                 setChecking((c) => !c);
@@ -581,10 +582,10 @@ function MessageCard({
             <div className="notice">
               <AlarmClock size={16} />
               <span className="grow">
-                Posticipato: torna nella posta in arrivo {formatSnoozeTime(d.snoozedUntil)}.
+                {tr`Posticipato: torna nella posta in arrivo ${formatSnoozeTime(d.snoozedUntil)}.`}
               </span>
               <button className="btn" onClick={() => onAction([msgRef], { type: 'unsnooze' })}>
-                Riporta ora
+                {tr`Riporta ora`}
               </button>
             </div>
           )}
@@ -594,20 +595,20 @@ function MessageCard({
               <ImageOff size={16} />
               <span className="grow">
                 {d.allowlistSkipped === 'dmarc-fail' && d.senderDomain
-                  ? `Attenzione: il controllo del mittente (DMARC) per ${d.senderDomain.display} è fallito. Immagini bloccate.`
-                  : `Contenuti esterni bloccati (${d.remoteContentBlocked}) per proteggere la tua privacy.`}
+                  ? tr`Attenzione: il controllo del mittente (DMARC) per ${d.senderDomain.display} è fallito. Immagini bloccate.`
+                  : tr`Contenuti esterni bloccati (${d.remoteContentBlocked}) per proteggere la tua privacy.`}
               </span>
               <button className="btn" onClick={() => setRemote(true)}>
-                Mostra immagini
+                {tr`Mostra immagini`}
               </button>
               {d.senderDomain && !d.allowlistSkipped && (
                 <button
                   className="btn ghost"
                   disabled={busy}
-                  title="Mostra sempre le immagini di questo dominio e dei suoi sottodomini"
+                  title={tr`Mostra sempre le immagini di questo dominio e dei suoi sottodomini`}
                   onClick={() => onAllowDomain(d.senderDomain!.domain)}
                 >
-                  Sempre da {d.senderDomain.display}
+                  {tr`Sempre da ${d.senderDomain.display}`}
                 </button>
               )}
               {viewToggles}

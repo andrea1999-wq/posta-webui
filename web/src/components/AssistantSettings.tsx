@@ -5,44 +5,50 @@ import type { AssistantEvent, AssistantScope } from '../../../shared/types';
 import { api } from '../api';
 import { useAccounts } from '../hooks';
 import { LINGUA } from '../util';
+import { ORA, tr, trn } from '../lingua';
 
 const PERMESSI: [AssistantScope, string, string][] = [
-  ['mail:read', 'Leggere la posta', ''],
-  ['mail:organize', 'Riordinarla', 'segna, archivia, sposta, cestina; mai elimina per sempre'],
-  ['mail:draft', 'Preparare bozze', 'le rileggi e le spedisci tu'],
-  ['mail:send', 'Spedire da solo', 'ricevi un avviso e hai un minuto per fermarlo'],
-  ['calendar:read', 'Leggere i calendari', ''],
-  ['calendar:write', 'Creare e cambiare eventi', ''],
+  ['mail:read', tr`Leggere la posta`, ''],
+  ['mail:organize', tr`Riordinarla`, tr`segna, archivia, sposta, cestina; mai elimina per sempre`],
+  ['mail:draft', tr`Preparare bozze`, tr`le rileggi e le spedisci tu`],
+  ['mail:send', tr`Spedire da solo`, tr`ricevi un avviso e hai un minuto per fermarlo`],
+  ['calendar:read', tr`Leggere i calendari`, ''],
+  ['calendar:write', tr`Creare e cambiare eventi`, ''],
 ];
-const DURATE: [string, string][] = [['30', '30 giorni'], ['90', '3 mesi'], ['365', 'Un anno'], ['', 'Senza scadenza']];
+const DURATE: [string, string][] = [['30', tr`30 giorni`], ['90', tr`3 mesi`], ['365', tr`Un anno`], ['', tr`Senza scadenza`]];
 const data = (iso: string) => new Date(iso).toLocaleDateString(LINGUA, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Strumento -> che cosa ha fatto, che cosa ha provato a fare. */
 const FATTI: Record<string, [string, string]> = {
-  list_mailboxes: ["Ha guardato l'elenco delle caselle", "guardare l'elenco delle caselle"],
-  search_messages: ['Ha cercato messaggi', 'cercare messaggi'],
-  read_message: ['Ha letto un messaggio', 'leggere un messaggio'],
-  check_message: ['Ha controllato un messaggio', 'controllare un messaggio'],
-  update_messages: ['Ha riordinato messaggi', 'riordinare messaggi'],
-  create_draft: ['Ha preparato una bozza', 'preparare una bozza'],
-  send_message: ['Ha messo in uscita un messaggio', 'spedire un messaggio'],
-  list_calendars: ["Ha guardato l'elenco dei calendari", "guardare l'elenco dei calendari"],
-  list_events: ['Ha letto gli eventi', 'leggere gli eventi'],
-  create_event: ['Ha creato un evento', 'creare un evento'],
-  update_event: ['Ha cambiato un evento', 'cambiare un evento'],
-  delete_event: ['Ha eliminato un evento', 'eliminare un evento'],
+  list_mailboxes: [tr`Ha guardato l'elenco delle caselle`, tr`Ha provato a guardare l'elenco delle caselle, senza riuscirci`],
+  search_messages: [tr`Ha cercato messaggi`, tr`Ha provato a cercare messaggi, senza riuscirci`],
+  read_message: [tr`Ha letto un messaggio`, tr`Ha provato a leggere un messaggio, senza riuscirci`],
+  check_message: [tr`Ha controllato un messaggio`, tr`Ha provato a controllare un messaggio, senza riuscirci`],
+  update_messages: [tr`Ha riordinato messaggi`, tr`Ha provato a riordinare messaggi, senza riuscirci`],
+  create_draft: [tr`Ha preparato una bozza`, tr`Ha provato a preparare una bozza, senza riuscirci`],
+  send_message: [tr`Ha messo in uscita un messaggio`, tr`Ha provato a spedire un messaggio, senza riuscirci`],
+  list_calendars: [tr`Ha guardato l'elenco dei calendari`, tr`Ha provato a guardare l'elenco dei calendari, senza riuscirci`],
+  list_events: [tr`Ha letto gli eventi`, tr`Ha provato a leggere gli eventi, senza riuscirci`],
+  create_event: [tr`Ha creato un evento`, tr`Ha provato a creare un evento, senza riuscirci`],
+  update_event: [tr`Ha cambiato un evento`, tr`Ha provato a cambiare un evento, senza riuscirci`],
+  delete_event: [tr`Ha eliminato un evento`, tr`Ha provato a eliminare un evento, senza riuscirci`],
 };
-const AZIONI: Record<string, string> = {
-  mark_read: 'Ha segnato come letti', mark_unread: 'Ha segnato da leggere', star: 'Ha segnato come importanti', unstar: 'Ha tolto da importanti', archive: 'Ha archiviato', trash: 'Ha messo nel cestino', move: 'Ha spostato',
+const AZIONI: Record<string, (n: string) => string> = {
+  mark_read: (n) => (n === '1' ? tr`Ha segnato letto un messaggio` : tr`Ha segnato letti ${n} messaggi`),
+  mark_unread: (n) => (n === '1' ? tr`Ha segnato da leggere un messaggio` : tr`Ha segnato da leggere ${n} messaggi`),
+  star: (n) => (n === '1' ? tr`Ha segnato importante un messaggio` : tr`Ha segnato importanti ${n} messaggi`),
+  unstar: (n) => (n === '1' ? tr`Ha tolto un messaggio dagli importanti` : tr`Ha tolto ${n} messaggi dagli importanti`),
+  archive: (n) => (n === '1' ? tr`Ha archiviato un messaggio` : tr`Ha archiviato ${n} messaggi`),
+  trash: (n) => (n === '1' ? tr`Ha messo nel cestino un messaggio` : tr`Ha messo nel cestino ${n} messaggi`),
+  move: (n) => (n === '1' ? tr`Ha spostato un messaggio` : tr`Ha spostato ${n} messaggi`),
 };
 /** Una riga del registro in parole: "Ha archiviato 3 messaggi". */
 export function descrivi(e: Pick<AssistantEvent, 'tool' | 'detail' | 'failed'>): string {
-  const [fatto, provato] = FATTI[e.tool] ?? [e.tool, e.tool];
-  if (e.failed) return `Ha provato a ${provato}, senza riuscirci`;
-  if (e.tool === 'send_message' && e.detail) return `${fatto} per ${e.detail}`;
+  const [fatto, provato] = FATTI[e.tool] ?? [e.tool, tr`Ha provato a usare ${e.tool}, senza riuscirci`];
+  if (e.failed) return provato;
+  if (e.tool === 'send_message' && e.detail) return tr`Ha messo in uscita un messaggio per ${e.detail}`;
   const [azione = '', n = ''] = e.detail.split(':');
-  if (e.tool === 'update_messages' && AZIONI[azione]) return `${AZIONI[azione]} ${n === '1' ? 'un messaggio' : `${n} messaggi`}`;
-  return fatto;
+  return (e.tool === 'update_messages' && AZIONI[azione]?.(n)) || fatto;
 }
 const POCHI = 8;
 function Registro() {
@@ -51,17 +57,17 @@ function Registro() {
   if (!eventi.length && !error) return null;
   return (
     <div>
-      <label className="label">Che cosa hanno fatto</label>
+      <label className="label">{tr`Che cosa hanno fatto`}</label>
       <ul className="device-list">
         {eventi.slice(0, tutti ? undefined : POCHI).map((e) => (
           <li key={e.id}>
             <span className="grow">
               <span className={e.failed ? 'error-text' : undefined}>
                 {descrivi(e)}
-                {e.times > 1 && ` (${e.times} volte)`}
+                {e.times > 1 && ` ${tr`(${e.times} volte)`}`}
               </span>
               <span className="sub">
-                {[e.assistant, e.mailbox, new Date(e.at).toLocaleString(LINGUA, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')}
+                {[e.assistant, e.mailbox, new Date(e.at).toLocaleString(LINGUA, { day: 'numeric', month: 'short', ...ORA })].filter(Boolean).join(' · ')}
               </span>
             </span>
           </li>
@@ -69,7 +75,7 @@ function Registro() {
       </ul>
       {!tutti && eventi.length > POCHI && (
         <button type="button" className="btn" onClick={() => setTutti(true)}>
-          Mostra tutto
+          {tr`Mostra tutto`}
         </button>
       )}
       {error && <div className="error-text">{(error as Error).message}</div>}
@@ -82,7 +88,7 @@ function DaCopiare({ testo }: { testo: string }) {
   return (
     <span className="da-copiare">
       <code>{testo}</code>
-      <button type="button" className="icon-btn" title={fatto ? 'Copiato' : 'Copia'} onClick={() => void navigator.clipboard?.writeText(testo).then(() => setFatto(true), () => {})}>
+      <button type="button" className="icon-btn" title={fatto ? tr`Copiato` : tr`Copia`} onClick={() => void navigator.clipboard?.writeText(testo).then(() => setFatto(true), () => {})}>
         <Copy size={14} color={fatto ? 'var(--success)' : undefined} />
       </button>
     </span>
@@ -125,20 +131,20 @@ export function AssistantSettings() {
   return (
     <>
       <div className="hint">
-        Un assistente come Claude può leggere la tua posta e i calendari, solo con i permessi che scegli tu. Quello che legge arriva a chi lo gestisce: per Claude, ad Anthropic.
+        {tr`Un assistente come Claude può leggere la tua posta e i calendari, solo con i permessi che scegli tu. Quello che legge arriva a chi lo gestisce: per Claude, ad Anthropic.`}
       </div>
       {error && <div className="error-text">{(error as Error).message}</div>}
       {gettone && stato ? (
         <div className="password-form">
-          <b>Fatto. Copia la chiave adesso: non la rivedrai più.</b>
+          <b>{tr`Fatto. Copia la chiave adesso: non la rivedrai più.`}</b>
           <DaCopiare testo={gettone} />
-          <label className="label">Indirizzo</label>
+          <label className="label">{tr`Indirizzo`}</label>
           <DaCopiare testo={stato.url} />
           <div className="hint">
-            Su claude.ai: Connettori, «Aggiungi connettore personalizzato», incolla l'indirizzo e scegli «API key» con la chiave. Se non c'è, scegli «No sign-in» e fra le «Request headers» metti <code>Authorization</code> con valore <code>Bearer</code>, uno spazio e la chiave.
+            {trn`Su claude.ai: Connettori, «Aggiungi connettore personalizzato», incolla l'indirizzo e scegli «API key» con la chiave. Se non c'è, scegli «No sign-in» e fra le «Request headers» metti ${<code>Authorization</code>} con valore ${<code>Bearer</code>}, uno spazio e la chiave.`}
           </div>
           <div className="form-actions">
-            <button type="button" className="btn primary" onClick={() => setGettone(null)}>L'ho copiata</button>
+            <button type="button" className="btn primary" onClick={() => setGettone(null)}>{tr`L'ho copiata`}</button>
           </div>
         </div>
       ) : (
@@ -151,11 +157,11 @@ export function AssistantSettings() {
                     <b>{t.name}</b>
                     <span className="sub">{t.scopes.map((s) => PERMESSI.find(([p]) => p === s)?.[1]).join(' · ')}</span>
                     <span className="sub">
-                      {t.accounts ? t.accounts.map((id) => caselle.find((c) => c.id === id)?.name ?? 'casella tolta').join(', ') : 'Tutte le caselle'} · {t.expiresAt ? (new Date(t.expiresAt) < new Date() ? 'scaduta' : `scade il ${data(t.expiresAt)}`) : 'senza scadenza'} ·{' '}
-                      {t.lastUsed ? `usata ${new Date(t.lastUsed).toLocaleString(LINGUA, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} da ${t.lastIp}` : 'mai usata'}
+                      {t.accounts ? t.accounts.map((id) => caselle.find((c) => c.id === id)?.name ?? tr`casella tolta`).join(', ') : tr`Tutte le caselle`} · {t.expiresAt ? (new Date(t.expiresAt) < new Date() ? tr`scaduta` : tr`scade il ${data(t.expiresAt)}`) : tr`senza scadenza`} ·{' '}
+                      {t.lastUsed ? tr`usata ${new Date(t.lastUsed).toLocaleString(LINGUA, { day: 'numeric', month: 'short', ...ORA })} da ${t.lastIp}` : tr`mai usata`}
                     </span>
                   </span>
-                  <button className="btn danger" disabled={busy} onClick={() => window.confirm(`Scollegare ${t.name}?`) && void fai(async () => void (await api.deleteAssistant(t.id)))}>Scollega</button>
+                  <button className="btn danger" disabled={busy} onClick={() => window.confirm(tr`Scollegare ${t.name}?`) && void fai(async () => void (await api.deleteAssistant(t.id)))}>{tr`Scollega`}</button>
                 </li>
               ))}
             </ul>
@@ -173,33 +179,33 @@ export function AssistantSettings() {
                 });
               }}
             >
-              <label className="label" htmlFor="nome-assistente">Nome</label>
+              <label className="label" htmlFor="nome-assistente">{tr`Nome`}</label>
               <input id="nome-assistente" className="input" required maxLength={60} value={nome} onChange={(e) => setNome(e.target.value)} />
-              <span className="label">Può</span>
+              <span className="label">{tr`Può`}</span>
               {PERMESSI.map(([p, titolo, nota]) => (
                 <label className="check" key={p}>
                   <input type="checkbox" checked={permessi.has(p)} onChange={() => setPermessi(cambia(permessi, p))} />
                   <span>{titolo}{nota && <span className="muted"> ({nota})</span>}</span>
                 </label>
               ))}
-              {spedisce && <div className="error-text">Attenzione: una mail scritta apposta può provare a dare ordini all'assistente. Con questo permesso potrebbe spedire a tuo nome. Le bozze sono più sicure.</div>}
+              {spedisce && <div className="error-text">{tr`Attenzione: una mail scritta apposta può provare a dare ordini all'assistente. Con questo permesso potrebbe spedire a tuo nome. Le bozze sono più sicure.`}</div>}
               {caselle.length > 1 && (
                 <>
-                  <span className="label">Caselle</span>
-                  <label className="check"><input type="checkbox" checked={!scelte} onChange={() => setScelte(scelte ? null : new Set(caselle.map((c) => c.id)))} /> Tutte, anche quelle che aggiungerai</label>
+                  <span className="label">{tr`Caselle`}</span>
+                  <label className="check"><input type="checkbox" checked={!scelte} onChange={() => setScelte(scelte ? null : new Set(caselle.map((c) => c.id)))} /> {tr`Tutte, anche quelle che aggiungerai`}</label>
                   {scelte && caselle.map((c) => <label className="check rientro" key={c.id}><input type="checkbox" checked={scelte.has(c.id)} onChange={() => setScelte(cambia(scelte, c.id))} /> {c.name}</label>)}
                 </>
               )}
-              <label className="label" htmlFor="durata-assistente">Vale per</label>
+              <label className="label" htmlFor="durata-assistente">{tr`Vale per`}</label>
               <select id="durata-assistente" className="select" value={giorni} onChange={(e) => setGiorni(e.target.value)}>{DURATE.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
-              <input className="input" type="password" autoComplete="current-password" required placeholder="La tua password di Posta" aria-label="La tua password di Posta" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <input className="input" type="password" autoComplete="current-password" required placeholder={tr`La tua password di Posta`} aria-label={tr`La tua password di Posta`} value={password} onChange={(e) => setPassword(e.target.value)} />
               <div className="form-actions">
-                <button type="button" className="btn ghost" onClick={() => setNuovo(false)}>Annulla</button>
-                <button type="submit" className="btn primary" disabled={busy || !permessi.size || scelte?.size === 0}>Crea la chiave</button>
+                <button type="button" className="btn ghost" onClick={() => setNuovo(false)}>{tr`Annulla`}</button>
+                <button type="submit" className="btn primary" disabled={busy || !permessi.size || scelte?.size === 0}>{tr`Crea la chiave`}</button>
               </div>
             </form>
           ) : (
-            <div><button className="btn primary" onClick={() => setNuovo(true)}>Collega un assistente</button></div>
+            <div><button className="btn primary" onClick={() => setNuovo(true)}>{tr`Collega un assistente`}</button></div>
           )}
           {!nuovo && <Registro />}
         </>

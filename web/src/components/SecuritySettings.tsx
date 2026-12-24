@@ -6,6 +6,7 @@ import { nomeDispositivo } from '../dispositivi';
 import { creaPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
 import { LINGUA } from '../util';
 import { MIN_PASSWORD } from './Login';
+import { ORA, tr } from '../lingua';
 
 /** Un modulo che parla col server: tiene insieme attesa ed errore. */
 function useInvio() {
@@ -99,8 +100,8 @@ function TwoFactor() {
           }),
         )}
       >
-        <PasswordInput value={password} onChange={setPassword} label="La tua password" />
-        <Azioni busy={busy} onCancel={() => go('idle')} ok="Continua" />
+        <PasswordInput value={password} onChange={setPassword} label={tr`La tua password`} />
+        <Azioni busy={busy} onCancel={() => go('idle')} ok={tr`Continua`} />
       </form>
     );
   } else if (step === 'scan' && setup) {
@@ -116,20 +117,20 @@ function TwoFactor() {
           }),
         )}
       >
-        <div className="hint">Inquadra il codice con la tua app di verifica (per esempio Aegis), poi scrivi le sei cifre.</div>
-        <img className="qr" src={setup.qr} alt="Codice QR per l'app di verifica" />
+        <div className="hint">{tr`Inquadra il codice con la tua app di verifica (per esempio Aegis), poi scrivi le sei cifre.`}</div>
+        <img className="qr" src={setup.qr} alt={tr`Codice QR per l'app di verifica`} />
         <div className="hint">
-          Se non puoi inquadrarlo: <code className="secret">{setup.secret.match(/.{1,4}/g)?.join(' ')}</code>
+          {tr`Se non puoi inquadrarlo:`} <code className="secret">{setup.secret.match(/.{1,4}/g)?.join(' ')}</code>
         </div>
-        {codeInput('Codice a sei cifre')}
-        <Azioni busy={busy} onCancel={() => go('idle')} ok="Attiva" />
+        {codeInput(tr`Codice a sei cifre`)}
+        <Azioni busy={busy} onCancel={() => go('idle')} ok={tr`Attiva`} />
       </form>
     );
   } else if (step === 'codes') {
     body = (
       <div className="password-form">
         <div className="hint">
-          <b>Verifica attiva.</b> Salva questi codici di recupero fuori da qui: ognuno vale una volta sola, se perdi il telefono. Non li rivedrai più.
+          <b>{tr`Verifica attiva.`}</b> {tr`Salva questi codici di recupero fuori da qui: ognuno vale una volta sola, se perdi il telefono. Non li rivedrai più.`}
         </div>
         <div className="recovery">
           {codes.map((c) => (
@@ -138,10 +139,10 @@ function TwoFactor() {
         </div>
         <div className="form-actions">
           <button type="button" className="btn" onClick={() => void run(() => navigator.clipboard.writeText(codes.join('\n')))}>
-            Copia
+            {tr`Copia`}
           </button>
           <button type="button" className="btn primary" onClick={() => go('idle')}>
-            Li ho salvati
+            {tr`Li ho salvati`}
           </button>
         </div>
       </div>
@@ -158,9 +159,9 @@ function TwoFactor() {
           }),
         )}
       >
-        <PasswordInput value={password} onChange={setPassword} label="La tua password" />
-        {codeInput('Codice di verifica o di recupero')}
-        <Azioni busy={busy} onCancel={() => go('idle')} ok="Disattiva" danger />
+        <PasswordInput value={password} onChange={setPassword} label={tr`La tua password`} />
+        {codeInput(tr`Codice di verifica o di recupero`)}
+        <Azioni busy={busy} onCancel={() => go('idle')} ok={tr`Disattiva`} danger />
       </form>
     );
   }
@@ -169,17 +170,17 @@ function TwoFactor() {
   const left = stato.data?.recoveryCodes ?? 0;
   return (
     <div>
-      <label className="label">Verifica in due passaggi</label>
+      <label className="label">{tr`Verifica in due passaggi`}</label>
       {stato.data && step !== 'codes' && (
         <div className={`security-state ${on ? 'on' : ''}`}>
           {on ? <ShieldCheck size={20} /> : <ShieldAlert size={20} />}
           <span className="grow">
-            {on ? `Attiva. Codici di recupero rimasti: ${left}.` : 'Non attiva: chi scopre la password entra nella tua posta.'}
-            {on && left <= 2 && <span className="error-text"> Per averne di nuovi disattivala e riattivala.</span>}
+            {on ? tr`Attiva. Codici di recupero rimasti: ${left}.` : tr`Non attiva: chi scopre la password entra nella tua posta.`}
+            {on && left <= 2 && <span className="error-text"> {tr`Per averne di nuovi disattivala e riattivala.`}</span>}
           </span>
           {step === 'idle' && (
             <button className={`btn ${on ? '' : 'primary'}`} onClick={() => go(on ? 'off' : 'password')}>
-              {on ? 'Disattiva' : 'Attiva'}
+              {on ? tr`Disattiva` : tr`Attiva`}
             </button>
           )}
         </div>
@@ -194,7 +195,7 @@ function Azioni({ busy, onCancel, ok, danger }: { busy: boolean; onCancel: () =>
   return (
     <div className="form-actions">
       <button type="button" className="btn ghost" onClick={onCancel}>
-        Annulla
+        {tr`Annulla`}
       </button>
       <button type="submit" className={`btn ${danger ? 'danger' : 'primary'}`} disabled={busy}>
         {ok}
@@ -236,9 +237,9 @@ function Passkeys() {
   const giorno = (s: string) => new Date(s).toLocaleDateString(LINGUA, { day: 'numeric', month: 'short', year: 'numeric' });
   return (
     <div>
-      <label className="label">Impronta, volto o PIN (passkey)</label>
+      <label className="label">{tr`Impronta, volto o PIN (passkey)`}</label>
       <div className="hint" style={{ marginBottom: 8 }}>
-        Entri dal browser senza scrivere la password: con Face ID su iPhone, l'impronta sul telefono, Windows Hello sul PC. Vale anche al posto del codice di verifica.
+        {tr`Entri dal browser senza scrivere la password: con Face ID su iPhone, l'impronta sul telefono, Windows Hello sul PC. Vale anche al posto del codice di verifica.`}
       </div>
       {list.data.passkeys.length > 0 && (
         <ul className="device-list">
@@ -248,12 +249,11 @@ function Passkeys() {
               <span className="grow">
                 <b>{p.name}</b>
                 <span className="sub">
-                  creata il {giorno(p.createdAt)}
-                  {p.lastUsed ? ` · usata il ${giorno(p.lastUsed)}` : ' · mai usata'}
+                  {tr`creata il ${giorno(p.createdAt)}`} · {p.lastUsed ? tr`usata il ${giorno(p.lastUsed)}` : tr`mai usata`}
                 </span>
               </span>
               <button className="btn" disabled={busy} onClick={() => change(() => api.deletePasskey(p.id))}>
-                Togli
+                {tr`Togli`}
               </button>
             </li>
           ))}
@@ -261,18 +261,18 @@ function Passkeys() {
       )}
       {adding ? (
         <form className="password-form" onSubmit={submit(() => change(add))}>
-          <PasswordInput value={password} onChange={setPassword} label="La tua password" />
+          <PasswordInput value={password} onChange={setPassword} label={tr`La tua password`} />
           {dueFattori && (
-            <input className="input code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} placeholder="Codice di verifica o di recupero" aria-label="Codice di verifica o di recupero" required maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} />
+            <input className="input code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} placeholder={tr`Codice di verifica o di recupero`} aria-label={tr`Codice di verifica o di recupero`} required maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} />
           )}
-          <Azioni busy={busy} onCancel={close} ok="Continua" />
+          <Azioni busy={busy} onCancel={close} ok={tr`Continua`} />
         </form>
       ) : passkeyPossibili() ? (
         <button className="btn" onClick={() => setAdding(true)}>
-          <Fingerprint size={16} /> Aggiungi questo dispositivo
+          <Fingerprint size={16} /> {tr`Aggiungi questo dispositivo`}
         </button>
       ) : (
-        <div className="hint">Da qui non si può aggiungere: apri Posta nel browser. Per proteggere l'app del telefono c'è il suo blocco, nelle impostazioni dell'app.</div>
+        <div className="hint">{tr`Da qui non si può aggiungere: apri Posta nel browser. Per proteggere l'app del telefono c'è il suo blocco, nelle impostazioni dell'app.`}</div>
       )}
       {(error || list.error) && <div className="error-text">{error ?? (list.error as Error).message}</div>}
     </div>
@@ -291,20 +291,20 @@ function Devices() {
   const altri = list.data?.filter((s) => !s.current).length ?? 0;
   return (
     <div>
-      <label className="label">Dispositivi collegati</label>
+      <label className="label">{tr`Dispositivi collegati`}</label>
       <ul className="device-list">
         {list.data?.map((s) => (
           <li key={s.id}>
             <span className="grow">
               <b>{nomeDispositivo(s.userAgent)}</b>
-              {s.current && <span className="badge-here">questo</span>}
+              {s.current && <span className="badge-here">{tr`questo`}</span>}
               <span className="sub">
-                {s.ip} · usato {new Date(s.lastUsed).toLocaleString(LINGUA, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                {s.ip} · {tr`usato ${new Date(s.lastUsed).toLocaleString(LINGUA, { day: 'numeric', month: 'short', ...ORA })}`}
               </span>
             </span>
             {!s.current && (
               <button className="btn" disabled={busy} onClick={() => change(() => api.closeSession(s.id))}>
-                Scollega
+                {tr`Scollega`}
               </button>
             )}
           </li>
@@ -312,7 +312,7 @@ function Devices() {
       </ul>
       {altri > 1 && (
         <button className="btn danger" disabled={busy} onClick={() => change(api.closeOtherSessions)}>
-          Scollega tutti gli altri
+          {tr`Scollega tutti gli altri`}
         </button>
       )}
       {(error || list.error) && <div className="error-text">{error ?? (list.error as Error).message}</div>}
@@ -321,22 +321,22 @@ function Devices() {
 }
 
 const EVENTI: Record<string, string> = {
-  login: 'Accesso con la password',
-  'passkey-login': 'Accesso con passkey',
-  'recovery-login': 'Accesso con un codice di recupero',
-  registered: 'Utente creato',
-  'wrong-password': 'Password sbagliata',
-  'wrong-code-once': 'Password giusta, codice sbagliato',
-  'wrong-code': 'Password giusta, codice sbagliato più volte',
-  'password-changed': 'Password cambiata',
-  'sessions-closed': 'Altri dispositivi scollegati',
-  '2fa-on': 'Verifica in due passaggi attivata',
-  '2fa-off': 'Verifica in due passaggi disattivata',
-  'passkey-added': 'Passkey aggiunta',
-  'passkey-removed': 'Passkey tolta',
-  'assistant-added': 'Assistente collegato',
-  'assistant-removed': 'Assistente scollegato',
-  reset: 'Accesso reimpostato dal server',
+  login: tr`Accesso con la password`,
+  'passkey-login': tr`Accesso con passkey`,
+  'recovery-login': tr`Accesso con un codice di recupero`,
+  registered: tr`Utente creato`,
+  'wrong-password': tr`Password sbagliata`,
+  'wrong-code-once': tr`Password giusta, codice sbagliato`,
+  'wrong-code': tr`Password giusta, codice sbagliato più volte`,
+  'password-changed': tr`Password cambiata`,
+  'sessions-closed': tr`Altri dispositivi scollegati`,
+  '2fa-on': tr`Verifica in due passaggi attivata`,
+  '2fa-off': tr`Verifica in due passaggi disattivata`,
+  'passkey-added': tr`Passkey aggiunta`,
+  'passkey-removed': tr`Passkey tolta`,
+  'assistant-added': tr`Assistente collegato`,
+  'assistant-removed': tr`Assistente scollegato`,
+  reset: tr`Accesso reimpostato dal server`,
 };
 const POCHI = 6;
 
@@ -346,8 +346,8 @@ function Attivita() {
   const eventi = list.data ?? [];
   return (
     <div>
-      <label className="label">Attività recente</label>
-      <div className="hint" style={{ marginBottom: 8 }}>Accessi e modifiche alla sicurezza. Se una riga non ti torna, cambia la password: scollega tutti gli altri.</div>
+      <label className="label">{tr`Attività recente`}</label>
+      <div className="hint" style={{ marginBottom: 8 }}>{tr`Accessi e modifiche alla sicurezza. Se una riga non ti torna, cambia la password: scollega tutti gli altri.`}</div>
       {eventi.length > 0 && (
         <ul className="device-list">
           {eventi.slice(0, tutti ? undefined : POCHI).map((e) => (
@@ -356,7 +356,7 @@ function Attivita() {
                 <b className={e.failed ? 'error-text' : undefined}>{EVENTI[e.kind] ?? e.kind}</b>
                 {e.detail && ` · ${e.detail}`}
                 <span className="sub">
-                  {new Date(e.at).toLocaleString(LINGUA, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  {new Date(e.at).toLocaleString(LINGUA, { day: 'numeric', month: 'short', ...ORA })}
                   {e.userAgent && ` · ${nomeDispositivo(e.userAgent)}`}
                   {e.ip && ` · ${e.ip}`}
                 </span>
@@ -365,10 +365,10 @@ function Attivita() {
           ))}
         </ul>
       )}
-      {list.isSuccess && eventi.length === 0 && <div className="hint">Ancora niente.</div>}
+      {list.isSuccess && eventi.length === 0 && <div className="hint">{tr`Ancora niente.`}</div>}
       {!tutti && eventi.length > POCHI && (
         <button className="btn" onClick={() => setTutti(true)}>
-          Mostra tutto
+          {tr`Mostra tutto`}
         </button>
       )}
       {list.error && <div className="error-text">{(list.error as Error).message}</div>}
@@ -386,7 +386,7 @@ function ChangePassword() {
 
   const change = () => {
     setDone(false);
-    if (next !== confirm) return setError('Le due password nuove non coincidono');
+    if (next !== confirm) return setError(tr`Le due password nuove non coincidono`);
     void run(async () => {
       await api.changePassword(current, next);
       setCurrent('');
@@ -400,17 +400,17 @@ function ChangePassword() {
 
   return (
     <form className="password-form" onSubmit={submit(change)}>
-      <label className="label">Cambia password</label>
+      <label className="label">{tr`Cambia password`}</label>
       <input type="text" name="username" autoComplete="username" hidden readOnly />
-      <PasswordInput value={current} onChange={setCurrent} label="Password attuale" />
-      <PasswordInput value={next} onChange={setNext} label={`Password nuova (almeno ${MIN_PASSWORD} caratteri)`} nuova />
-      <PasswordInput value={confirm} onChange={setConfirm} label="Ripeti la password nuova" nuova />
+      <PasswordInput value={current} onChange={setCurrent} label={tr`Password attuale`} />
+      <PasswordInput value={next} onChange={setNext} label={tr`Password nuova (almeno ${MIN_PASSWORD} caratteri)`} nuova />
+      <PasswordInput value={confirm} onChange={setConfirm} label={tr`Ripeti la password nuova`} nuova />
       <div>
         <button className="btn" type="submit" disabled={busy}>
-          Cambia password
+          {tr`Cambia password`}
         </button>
       </div>
-      {done && <div className="hint">Password cambiata. Gli altri dispositivi, gli assistenti e le passkey sono stati scollegati.</div>}
+      {done && <div className="hint">{tr`Password cambiata. Gli altri dispositivi, gli assistenti e le passkey sono stati scollegati.`}</div>}
       {error && <div className="error-text">{error}</div>}
     </form>
   );

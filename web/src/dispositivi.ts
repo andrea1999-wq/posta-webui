@@ -1,3 +1,4 @@
+import { tr } from './lingua';
 /** L'app per Android (android/): scarica gli allegati da sola e ha una schermata di impostazioni. */
 export const appAndroid = (ua: string): boolean => /\bPostaApp\//.test(ua) && /Android/.test(ua);
 
@@ -16,7 +17,7 @@ export const cercaDaQui = (versione: string): boolean => !piuNuova('0.3.2', vers
 /** "Chrome su Android" da uno User-Agent: basta a riconoscere i propri dispositivi. */
 export function nomeDispositivo(ua: string): string {
   const browser = /\bPostaApp\//.test(ua) ? 'App' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null;
-  const sistema = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone o iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : null;
-  if (browser && sistema) return `${browser} su ${sistema}`;
-  return browser ?? sistema ?? 'Dispositivo sconosciuto';
+  const sistema = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? tr`iPhone o iPad` : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : null;
+  if (browser && sistema) return tr`${browser} su ${sistema}`;
+  return browser ?? sistema ?? tr`Dispositivo sconosciuto`;
 }

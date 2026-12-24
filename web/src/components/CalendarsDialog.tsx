@@ -5,6 +5,7 @@ import type { AccountView, CalendarSource, CalendarView } from '../../../shared/
 import { api } from '../api';
 import { SERVIZI, type ServizioCalendario } from '../calendario';
 import { useCalendars } from '../hooks';
+import { tr } from '../lingua';
 
 /** I calendari collegati, e come collegarne altri. */
 export function CalendarsDialog({ accounts, onClose }: { accounts: AccountView[]; onClose: () => void }) {
@@ -34,8 +35,8 @@ export function CalendarsDialog({ accounts, onClose }: { accounts: AccountView[]
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true">
         <div className="dialog-head">
-          <h2>{aggiunge || vuoto ? 'Collega un calendario' : 'Calendari'}</h2>
-          <button className="icon-btn" onClick={onClose} title="Chiudi"><X size={17} /></button>
+          <h2>{aggiunge || vuoto ? tr`Collega un calendario` : tr`Calendari`}</h2>
+          <button className="icon-btn" onClick={onClose} title={tr`Chiudi`}><X size={17} /></button>
         </div>
         {aggiunge || vuoto ? (
           <Collega
@@ -54,25 +55,25 @@ export function CalendarsDialog({ accounts, onClose }: { accounts: AccountView[]
                 <fieldset key={f.id}>
                   <legend>{f.name}</legend>
                   <div className="fonte">
-                    <span className="grow sub">{f.host}{f.user && ` · ${f.user}`}{f.kind === 'ics' && ' · sola lettura'}</span>
-                    <button className="icon-btn" title="Cerca calendari nuovi" disabled={busy !== null} onClick={() => void fai(f.id, () => api.refreshCalendarSource(f.id))}><RefreshCw size={16} /></button>
+                    <span className="grow sub">{f.host}{f.user && ` · ${f.user}`}{f.kind === 'ics' && ` · ${tr`sola lettura`}`}</span>
+                    <button className="icon-btn" title={tr`Cerca calendari nuovi`} disabled={busy !== null} onClick={() => void fai(f.id, () => api.refreshCalendarSource(f.id))}><RefreshCw size={16} /></button>
                     <button
                       className="icon-btn"
-                      title="Scollega"
+                      title={tr`Scollega`}
                       disabled={busy !== null}
-                      onClick={() => window.confirm(`Scollegare ${f.name}? Gli eventi restano dove sono, qui non si vedranno più.`) && void fai(f.id, () => api.deleteCalendarSource(f.id))}
+                      onClick={() => window.confirm(tr`Scollegare ${f.name}? Gli eventi restano dove sono, qui non si vedranno più.`) && void fai(f.id, () => api.deleteCalendarSource(f.id))}
                     >
                       <Trash2 size={16} />
                     </button>
                   </div>
                   {f.calendars.map((c) => <Riga key={c.id} c={c} onSalva={(n) => void fai(c.id, () => api.updateCalendar(n))} />)}
-                  {!f.calendars.length && <div className="muted">Nessun calendario.</div>}
+                  {!f.calendars.length && <div className="muted">{tr`Nessun calendario.`}</div>}
                 </fieldset>
               ))}
             </div>
             <div className="dialog-foot">
-              <span className={`grow ${errore ? 'error-text' : 'muted'}`}>{errore || 'Gli eventi restano sul loro servizio: Posta li legge al momento.'}</span>
-              <button className="btn primary" onClick={() => setAggiunge(true)}><Plus size={15} /> Collega</button>
+              <span className={`grow ${errore ? 'error-text' : 'muted'}`}>{errore || tr`Gli eventi restano sul loro servizio: Posta li legge al momento.`}</span>
+              <button className="btn primary" onClick={() => setAggiunge(true)}><Plus size={15} /> {tr`Collega`}</button>
             </div>
           </>
         )}
@@ -91,10 +92,10 @@ function Riga({ c, onSalva }: { c: CalendarView; onSalva: (c: CalendarView) => v
   };
   return (
     <div className="riga-cal">
-      <input type="checkbox" aria-label={`Mostra ${c.name}`} checked={c.visible} onChange={() => onSalva({ ...c, visible: !c.visible })} />
-      <input type="color" aria-label={`Colore di ${c.name}`} value={colore} onChange={(e) => setColore(e.target.value)} onBlur={salva} />
-      <input className="input" aria-label="Nome" maxLength={100} value={nome} onChange={(e) => setNome(e.target.value)} onBlur={salva} />
-      {!c.writable && <Lock size={14} aria-label="Sola lettura" />}
+      <input type="checkbox" aria-label={tr`Mostra ${c.name}`} checked={c.visible} onChange={() => onSalva({ ...c, visible: !c.visible })} />
+      <input type="color" aria-label={tr`Colore di ${c.name}`} value={colore} onChange={(e) => setColore(e.target.value)} onBlur={salva} />
+      <input className="input" aria-label={tr`Nome`} maxLength={100} value={nome} onChange={(e) => setNome(e.target.value)} onBlur={salva} />
+      {!c.writable && <Lock size={14} aria-label={tr`Sola lettura`} />}
     </div>
   );
 }
@@ -138,31 +139,31 @@ function Collega({ accounts, onAnnulla, onFatto }: { accounts: AccountView[]; on
         ) : (
           <>
             <div className="scelto">
-              <button type="button" className="icon-btn" title="Cambia servizio" onClick={() => setS(null)}><ArrowLeft size={17} /></button>
+              <button type="button" className="icon-btn" title={tr`Cambia servizio`} onClick={() => setS(null)}><ArrowLeft size={17} /></button>
               <b>{s.nome}</b>
             </div>
             {s.nota && <div className="hint">{s.nota}</div>}
             {!s.url && (
               <div>
-                <label className="label">{s.kind === 'ics' ? 'Indirizzo del calendario' : 'Indirizzo del server'}</label>
+                <label className="label">{s.kind === 'ics' ? tr`Indirizzo del calendario` : tr`Indirizzo del server`}</label>
                 <input className="input" required autoComplete="off" spellCheck={false} placeholder={s.kind === 'ics' ? 'https://…/basic.ics' : 'https://cloud.example.com'} value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} />
-                {s.kind === 'ics' && <div className="hint">Chi ha questo indirizzo legge il calendario: Posta lo tiene cifrato e non lo mostra più.</div>}
+                {s.kind === 'ics' && <div className="hint">{tr`Chi ha questo indirizzo legge il calendario: Posta lo tiene cifrato e non lo mostra più.`}</div>}
               </div>
             )}
             {s.kind === 'caldav' && (
               <div className="grid2">
                 <div>
-                  <label className="label">Nome utente</label>
+                  <label className="label">{tr`Nome utente`}</label>
                   <input className="input" required autoComplete="off" spellCheck={false} value={v.user} onChange={(e) => setV({ ...v, user: e.target.value })} />
                 </div>
                 <div>
-                  <label className="label">Password</label>
+                  <label className="label">{tr`Password`}</label>
                   <input className="input" type="password" required autoComplete="new-password" value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} />
                 </div>
               </div>
             )}
             <div>
-              <label className="label">Nome (facoltativo)</label>
+              <label className="label">{tr`Nome (facoltativo)`}</label>
               <input className="input" maxLength={100} placeholder={s.nome} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
             </div>
           </>
@@ -170,8 +171,8 @@ function Collega({ accounts, onAnnulla, onFatto }: { accounts: AccountView[]; on
       </div>
       <div className="dialog-foot">
         <span className="grow error-text" role="alert">{errore}</span>
-        <button type="button" className="btn ghost" onClick={onAnnulla}>Annulla</button>
-        {s && <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Mi collego…' : 'Collega'}</button>}
+        <button type="button" className="btn ghost" onClick={onAnnulla}>{tr`Annulla`}</button>
+        {s && <button type="submit" className="btn primary" disabled={busy}>{busy ? tr`Mi collego…` : tr`Collega`}</button>}
       </div>
     </form>
   );

@@ -5,5 +5,4 @@
     <item name="android:windowNoTitle">true</item>
     <item name="android:colorAccent">#0A64F0</item>
   </style>
-  <string name="impostazioni">Impostazioni</string>
 </resources>

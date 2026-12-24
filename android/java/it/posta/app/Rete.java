@@ -75,6 +75,7 @@ final class Rete {
         return c;
     }
 
+    /** `errore` è in italiano: lo traduce chi lo mostra. */
     static final class Esito { boolean ok; String errore, impronta, chiave; }
     /** Prova il server senza mandare nulla di segreto: va bene, oppure c'è un certificato da confermare, oppure un errore. */
     static Esito prova(String base, String chiave) {

@@ -250,7 +250,7 @@ pub async fn pulisci_a_parte(html: &str, fonti: &Fonti) -> Option<Pulito> {
 }
 /// HTML ripulito e versione in solo testo di ciò che sta per partire.
 pub async fn uscita_a_parte(html: &str) -> Esito<(String, String)> {
-    a_parte(&Lavoro::Uscita { html: html.into() }).await.map_err(|e| { tracing::warn!(errore = %e, "testo da spedire non leggibile"); Errore::Dati("Il testo è costruito in modo anomalo, forse nella parte citata: toglila e riprova.".into()) })
+    a_parte(&Lavoro::Uscita { html: html.into() }).await.map_err(|e| { tracing::warn!(errore = %e, "testo da spedire non leggibile"); Errore::Dati(tr!("Il testo è costruito in modo anomalo, forse nella parte citata: toglila e riprova.")) })
 }
 
 #[cfg(test)]

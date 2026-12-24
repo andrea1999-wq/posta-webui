@@ -3,6 +3,7 @@ import type { ComposerInit } from './components/Composer';
 import type { ReplyKind } from './components/Reader';
 import type { MailtoFields } from './mailto';
 import { escapeHtml, formatAddress, formatFullDate, prefixSubject, textToHtml, toRef } from './util';
+import { tr } from './lingua';
 
 const list = (addrs: Address[]) => addrs.map(formatAddress).join(', ');
 
@@ -91,14 +92,14 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
     };
   }
 
-  const who = d.from[0] ? escapeHtml(formatAddress(d.from[0])) : 'qualcuno';
+  const who = d.from[0] ? escapeHtml(formatAddress(d.from[0])) : tr`qualcuno`;
   if (kind === 'forward') {
     const header = [
-      '---------- Messaggio inoltrato ----------',
-      `Da: ${list(d.from)}`,
-      `Data: ${formatFullDate(d.date)}`,
-      `Oggetto: ${d.subject}`,
-      `A: ${list(d.to)}`,
+      `---------- ${tr`Messaggio inoltrato`} ----------`,
+      tr`Da: ${list(d.from)}`,
+      tr`Data: ${formatFullDate(d.date)}`,
+      tr`Oggetto: ${d.subject}`,
+      tr`A: ${list(d.to)}`,
       ...(d.cc.length ? [`Cc: ${list(d.cc)}`] : []),
     ]
       .map(escapeHtml)
@@ -130,7 +131,7 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
     to: list(to),
     cc: list(cc),
     subject: prefixSubject('Re', d.subject),
-    html: `<p><br></p>${firma}<p>${escapeHtml(formatFullDate(d.date))}, ${who} ha scritto:</p><blockquote type="cite">${originalBody(d)}</blockquote>`,
+    html: `<p><br></p>${firma}<p>${tr`${escapeHtml(formatFullDate(d.date))}, ${who} ha scritto:`}</p><blockquote type="cite">${originalBody(d)}</blockquote>`,
     inReplyTo: d.messageId,
     references: d.messageId ? [...d.references, d.messageId] : d.references,
     answering: ref,

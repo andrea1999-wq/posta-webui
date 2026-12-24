@@ -1,4 +1,5 @@
 //! Tipi scambiati con l'interfaccia web (stessi nomi di `shared/types.ts`).
+use crate::lingua::Lingua;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -188,6 +189,8 @@ pub enum Scorri { None, Delete, Archive, ToggleRead, ToggleFlag, Snooze }
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferenze {
     pub theme: String,
+    /// Scelta nelle impostazioni; `None`: quella del dispositivo.
+    pub language: Option<String>,
     pub page_size: u32,
     pub mark_read_on_open: bool,
     pub swipe_left: Scorri,
@@ -205,7 +208,7 @@ pub struct Preferenze {
 impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
-            theme: "system".into(), page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
+            theme: "system".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
             notification_content: "minimal".into(), contact_photos: false, undo_send_seconds: 10, smart_inbox: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
         }
     }
@@ -213,6 +216,7 @@ impl Default for Preferenze {
 impl Preferenze {
     pub fn valide(&self) -> bool {
         ["system", "light", "dark"].contains(&self.theme.as_str())
+            && self.language.as_ref().is_none_or(|l| Lingua::da(l).is_some())
             && (10..=200).contains(&self.page_size)
             && ["preview", "full", "minimal"].contains(&self.notification_content.as_str())
             && self.undo_send_seconds <= 60

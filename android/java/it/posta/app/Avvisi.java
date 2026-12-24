@@ -28,7 +28,8 @@ public final class Avvisi extends Service {
     private Thread filo;
     private ConnectivityManager.NetworkCallback rete;
     private PowerManager.WakeLock blocco;
-    private String detto = "";
+    /** In italiano: si traduce quando si mostra, così segue la lingua se cambia. */
+    private String detto = "Mi collego…";
 
     /** Accende, spegne o ricollega secondo le impostazioni. */
     static void sveglia(Context c) {
@@ -39,10 +40,10 @@ public final class Avvisi extends Service {
     }
     static void canali(Context c) {
         NotificationManager n = c.getSystemService(NotificationManager.class);
-        NotificationChannel s = new NotificationChannel(STATO, "Collegamento al server", NotificationManager.IMPORTANCE_MIN);
-        s.setDescription("Tiene attivi gli avvisi. Si può nascondere: gli avvisi arrivano lo stesso.");
+        NotificationChannel s = new NotificationChannel(STATO, Testi.di(c, "Collegamento al server"), NotificationManager.IMPORTANCE_MIN);
+        s.setDescription(Testi.di(c, "Tiene attivi gli avvisi. Si può nascondere: gli avvisi arrivano lo stesso."));
         s.setShowBadge(false);
-        NotificationChannel p = new NotificationChannel(POSTA, "Posta nuova", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel p = new NotificationChannel(POSTA, Testi.di(c, "Posta nuova"), NotificationManager.IMPORTANCE_HIGH);
         p.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         n.createNotificationChannel(s);
         n.createNotificationChannel(p);
@@ -62,7 +63,7 @@ public final class Avvisi extends Service {
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(rete);
     }
     @Override public int onStartCommand(Intent i, int f, int id) {
-        Notification n = stato(detto.isEmpty() ? "Mi collego…" : detto);
+        Notification n = stato(detto);
         if (Build.VERSION.SDK_INT >= 34) startForeground(N_STATO, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(N_STATO, n);
         if (!vivo) { vivo = true; filo = new Thread(this::gira, "avvisi"); filo.start(); }
         else if (corrente == null || SystemClock.elapsedRealtime() - ultimoSegno > SILENZIO) ricollega();
@@ -98,7 +99,7 @@ public final class Avvisi extends Service {
             corrente = null;
             if (!vivo) break;
             pausa = !accesso ? 10 * 60_000 : SystemClock.elapsedRealtime() - inizio > 60_000 ? 2000 : Math.min(pausa * 2, 5 * 60_000);
-            di(accesso ? "Server non raggiungibile, riprovo da sola" : "Apri Posta ed entra per ricevere gli avvisi");
+            if (accesso) di("Server non raggiungibile, riprovo da sola"); else di("Apri Posta ed entra per ricevere gli avvisi");
             if (blocco.isHeld()) blocco.release();
             synchronized (attesa) { long fine = SystemClock.elapsedRealtime() + pausa; try { for (long r; vivo && !sveglio && (r = fine - SystemClock.elapsedRealtime()) > 0; ) attesa.wait(r); } catch (InterruptedException e) { return; } }
         }
@@ -147,15 +148,15 @@ public final class Avvisi extends Service {
         if (d.optBoolean("preview") && riga > 0) testo.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, riga, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         Intent i = new Intent(this, MainActivity.class).setAction("it.posta.app.APRI").setData(Uri.fromParts("posta", tag, null)).putExtra("apri", url == null ? "/" : url);
         PendingIntent p = PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification coperta = new Notification.Builder(this, POSTA).setSmallIcon(R.drawable.segno).setColor(0xFF0A64F0).setContentTitle("Posta nuova").build();
-        n.notify(tag, N_POSTA, new Notification.Builder(this, POSTA).setSmallIcon(R.drawable.segno).setColor(0xFF0A64F0).setContentTitle(d.optString("title", "Nuova posta")).setContentText(testo)
+        Notification coperta = new Notification.Builder(this, POSTA).setSmallIcon(R.drawable.segno).setColor(0xFF0A64F0).setContentTitle(Testi.di(this, "Posta nuova")).build();
+        n.notify(tag, N_POSTA, new Notification.Builder(this, POSTA).setSmallIcon(R.drawable.segno).setColor(0xFF0A64F0).setContentTitle(d.optString("title", Testi.di(this, "Nuova posta"))).setContentText(testo)
             .setStyle(new Notification.BigTextStyle().bigText(testo)).setCategory(Notification.CATEGORY_EMAIL).setContentIntent(p).setAutoCancel(true).setNumber(Math.max(1, d.optInt("badge"))).setPublicVersion(coperta).build());
     }
     private void di(String t) { if (!t.equals(detto) && vivo) { detto = t; getSystemService(NotificationManager.class).notify(N_STATO, stato(t)); } }
     private Notification stato(String t) {
         PendingIntent p = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent s = PendingIntent.getActivity(this, 1, new Intent(this, Impostazioni.class), PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, STATO).setSmallIcon(R.drawable.segno).setColor(0xFF0A64F0).setContentTitle("Avvisi attivi").setContentText(t).setContentIntent(p).setOngoing(true).setShowWhen(false)
-            .addAction(new Notification.Action.Builder(null, "Impostazioni", s).build()).build();
+        return new Notification.Builder(this, STATO).setSmallIcon(R.drawable.segno).setColor(0xFF0A64F0).setContentTitle(Testi.di(this, "Avvisi attivi")).setContentText(Testi.di(this, t)).setContentIntent(p).setOngoing(true).setShowWhen(false)
+            .addAction(new Notification.Action.Builder(null, Testi.di(this, "Impostazioni"), s).build()).build();
     }
 }

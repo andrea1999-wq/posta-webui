@@ -127,7 +127,7 @@ fn genitori(host: &str) -> Vec<String> {
 }
 
 pub async fn cerca(email: &str, finta: Option<&Url>) -> Esito<Option<Trovati>> {
-    let dom = dominio(email).ok_or_else(|| Errore::Dati("Indirizzo email non valido".into()))?;
+    let dom = dominio(email).ok_or_else(|| Errore::Dati(tr!("Indirizzo email non valido")))?;
     let email = email.trim();
     let http = match finta { Some(_) => reqwest::Client::builder().no_proxy().tls_backend_preconfigured(rete::config_tls()).build().map_err(|e| Errore::Interno(e.to_string()))?, None => rete::client_http() };
     let xml = |u: String, da: &'static str| { let http = &http; async move { da_xml(&scarica(http, finta, u).await?, email, da) } };

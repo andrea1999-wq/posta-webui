@@ -24,6 +24,9 @@ import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, sy
 import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
+import { versioneApp } from './dispositivi';
+import { esito } from './esito';
+import { num, tr, usaLingua } from './lingua';
 import { formatSnoozeTime } from './snooze';
 import { smartSections } from './smart';
 import { formatFullDate, refKey, toRef } from './util';
@@ -55,6 +58,11 @@ export function App() {
   const [lastOpenKey, setLastOpenKey] = useState<string | null>(null);
   const [snoozeSignal, setSnoozeSignal] = useState(0);
   const composerDirty = useRef(false);
+  // La lingua scelta segue l'utente su ogni dispositivo. Cambiarla ricarica la pagina: non mentre si scrive.
+  const lingua = me.data?.preferences.language;
+  useEffect(() => {
+    if (lingua !== undefined && !composer) usaLingua(lingua);
+  }, [lingua, composer]);
   const scartaScrittura = useRef(() => {});
   /** Entries pushed while the (non-modal) composer stayed open on top of them. */
   const composeNavs = useRef(0);
@@ -62,7 +70,7 @@ export function App() {
   // Browser Back/Forward: close the composer when leaving its entry; ignore stale overlay entries.
   const onPop = useCallback((prev: Location, next: Location) => {
     if (prev.state?.overlay === 'compose' && next.state?.overlay !== 'compose' && composerRef.current) {
-      if (composerDirty.current && !window.confirm('Buttare questo messaggio?')) {
+      if (composerDirty.current && !window.confirm(tr`Buttare questo messaggio?`)) {
         // Stay: put the compose entry back.
         router.current.reopen('compose');
         return;
@@ -174,17 +182,17 @@ export function App() {
   // A snoozed message is back: say so while the app is open (phones get a notification instead).
   const onSnoozeEnded = useCallback(
     (ev: SnoozeEndedEvent) => {
-      const text = `È tornato: ${ev.subject || '(senza oggetto)'}${ev.from ? ` (${ev.from})` : ''}`;
+      const text = tr`È tornato: ${`${ev.subject || tr`(senza oggetto)`}${ev.from ? ` (${ev.from})` : ''}`}`;
       const target = ev.uid && ev.uidValidity ? { accountId: ev.accountId, uidValidity: ev.uidValidity, uid: ev.uid } : null;
-      push(text, false, target ? { label: 'Apri', run: () => go({ ...HOME, open: target }) } : undefined);
+      push(text, false, target ? { label: tr`Apri`, run: () => go({ ...HOME, open: target }) } : undefined);
     },
     [push, go],
   );
   const onOutboxEvent = useCallback(
     (ev: OutboxEvent) => {
-      if (ev.assistant) push(`“${ev.assistant}” sta per spedire un messaggio: parte fra un minuto.`, false, { label: 'Vedi', run: () => openOverlay('outbox') }, 30_000);
-      else if (ev.failed) push(`Messaggio non inviato: ${ev.error ?? 'errore'}`, true, { label: 'Vedi', run: () => openOverlay('outbox') }, 12_000);
-      else if (ev.sent && ev.warning) push(`Inviato. ${ev.warning}`, true);
+      if (ev.assistant) push(tr`“${ev.assistant}” sta per spedire un messaggio: parte fra un minuto.`, false, { label: tr`Vedi`, run: () => openOverlay('outbox') }, 30_000);
+      else if (ev.failed) push(tr`Messaggio non inviato: ${ev.error ?? tr`errore`}`, true, { label: tr`Vedi`, run: () => openOverlay('outbox') }, 12_000);
+      else if (ev.sent && ev.warning) push(tr`Inviato. ${ev.warning}`, true);
     },
     [push, openOverlay],
   );
@@ -250,7 +258,7 @@ export function App() {
   useEffect(() => {
     if (accountsQ.isSuccess && route.accountId && !accountMap.has(route.accountId)) {
       navigate(HOME, { replace: true });
-      push('Quella casella non c’è più.');
+      push(tr`Quella casella non c’è più.`);
     }
   }, [accountsQ.isSuccess, route.accountId, accountMap, navigate, push]);
 
@@ -261,7 +269,8 @@ export function App() {
 
   // Le app leggono il titolo: mentre si scrive non si aggiornano, o il messaggio andrebbe perso.
   useEffect(() => {
-    document.title = composer ? 'Posta – scrivi' : 'Posta';
+    // Le app per PC e Android riconoscono da questo titolo che si sta scrivendo: lì non si vede e non si traduce.
+    document.title = !composer ? 'Posta' : versioneApp(navigator.userAgent) ? 'Posta – scrivi' : tr`Posta – scrivi`;
   }, [composer]);
 
   // First run: open the account dialog.
@@ -272,8 +281,8 @@ export function App() {
   const runAction = useMessageAction(useCallback((m: string) => push(m, true), [push]));
 
   const title = effectiveSel.accountId
-    ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? 'Posta in arrivo' : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
-    : 'Tutte le caselle';
+    ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
+    : tr`Tutte le caselle`;
 
   /** Opening a message pushes an entry; switching to another one while open replaces it. */
   const openMessage = (m: MessageSummary) => {
@@ -300,7 +309,7 @@ export function App() {
   const runUndo = useCallback(
     async (steps: UndoStep[]) => {
       for (const step of steps) await runAction(step.refs, step.action);
-      push('Annullato');
+      push(tr`Annullato`);
     },
     [runAction, push],
   );
@@ -324,18 +333,15 @@ export function App() {
       if (!res.ok) return;
       const n = picked.length;
       const conversations = refs.length > picked.length;
-      const what = n === 1 ? (conversations ? 'Conversazione' : 'Messaggio') : `${n} ${conversations ? 'conversazioni' : 'messaggi'}`;
-      // "Messaggio archiviato", "Conversazione archiviata", "3 messaggi archiviati".
-      const end = n === 1 ? (conversations ? 'a' : 'o') : conversations ? 'e' : 'i';
       const label =
-        action.type === 'archive' ? `${what} archiviat${end}` : action.type === 'delete' ? (res.result?.permanent ? `${what} eliminat${end} per sempre` : `${what} nel cestino`)
-          : action.type === 'move' ? `${what} spostat${end} in ${action.destination}`
-          : action.type === 'snooze' ? `${what} posticipat${end}: ${formatSnoozeTime(action.until)}`
-          : action.type === 'unsnooze' ? `${what} di nuovo in arrivo` : null;
-      for (const f of res.result?.createdFolders ?? []) push(`Ho creato la cartella "${f}".`);
+        action.type === 'archive' || action.type === 'unsnooze' ? esito(action.type, n, conversations)
+          : action.type === 'delete' ? esito(res.result?.permanent ? 'forever' : 'delete', n, conversations)
+          : action.type === 'move' ? esito('move', n, conversations, action.destination)
+          : action.type === 'snooze' ? esito('snooze', n, conversations, formatSnoozeTime(action.until)) : null;
+      for (const f of res.result?.createdFolders ?? []) push(tr`Ho creato la cartella "${f}".`);
       const undo = res.undo;
-      if (label) push(label, false, undo ? { label: 'Annulla', run: () => void runUndo(undo) } : undefined);
-      else if (undo && picked.length > 1) push(`${what} aggiornat${end}`, false, { label: 'Annulla', run: () => void runUndo(undo) });
+      if (label) push(label, false, undo ? { label: tr`Annulla§disfa`, run: () => void runUndo(undo) } : undefined);
+      else if (undo && picked.length > 1) push(esito('update', n, conversations), false, { label: tr`Annulla§disfa`, run: () => void runUndo(undo) });
       return undo;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -350,8 +356,8 @@ export function App() {
       const steps: UndoStep[] = [];
       for (let i = 0; i < refs.length; i += 1000) steps.push({ refs: refs.slice(i, i + 1000), action: { type: 'seen', value: false } });
       for (const e of r.errors) push(`${accountMap.get(e.accountId)?.name ?? ''}: ${e.error}`, true);
-      if (refs.length) push(refs.length === 1 ? 'Un messaggio segnato letto' : `${refs.length} messaggi segnati letti`, false, { label: 'Annulla', run: () => void runUndo(steps) }, 12_000);
-      else if (!r.errors.length) push('Non c\'era niente da leggere');
+      if (refs.length) push(refs.length === 1 ? tr`Un messaggio segnato letto` : tr`${refs.length} messaggi segnati letti`, false, { label: tr`Annulla§disfa`, run: () => void runUndo(steps) }, 12_000);
+      else if (!r.errors.length) push(tr`Non c'era niente da leggere`);
     } catch (err) {
       push((err as Error).message, true);
     }
@@ -374,7 +380,7 @@ export function App() {
       push((err as Error).message, true);
     }
     const steps = undoPlan({ type: 'delete' }, [], { undo, permanent: false, createdFolders: [] }, () => undefined);
-    if (moved) push(moved === 1 ? 'Una mail nel cestino' : `${moved.toLocaleString('it')} mail nel cestino`, false, steps ? { label: 'Annulla', run: () => void runUndo(steps).then(rileggi) } : undefined, 15_000);
+    if (moved) push(moved === 1 ? tr`Una mail nel cestino` : tr`${num(moved)} mail nel cestino`, false, steps ? { label: tr`Annulla§disfa`, run: () => void runUndo(steps).then(rileggi) } : undefined, 15_000);
     rileggi();
   };
 
@@ -383,7 +389,7 @@ export function App() {
   const isTrash = (m: MessageRef) =>
     folders.data?.find((f) => f.accountId === m.accountId)?.folders.find((f) => f.path === m.folder)?.specialUse === 'trash';
   /** Dal cestino si elimina per sempre: si chiede prima. */
-  const askDelete = (refs: MessageRef[]) => !refs.some(isTrash) || window.confirm(refs.length === 1 ? 'Eliminare per sempre?' : `Eliminare per sempre ${refs.length} messaggi?`);
+  const askDelete = (refs: MessageRef[]) => !refs.some(isTrash) || window.confirm(refs.length === 1 ? tr`Eliminare per sempre?` : tr`Eliminare per sempre ${refs.length} messaggi?`);
   const actAsked = (refs: MessageRef[], action: MessageAction) => (action.type !== 'delete' || askDelete(refs) ? act(refs, action) : undefined);
   const onSwipe = async (m: MessageSummary, dir: Direction) => {
     const action = swipeToAction(swipeFor(dir), m);
@@ -391,8 +397,8 @@ export function App() {
     const undo = await act([toRef(m)], action);
     if (!removesFromList(action) && undo) {
       const text =
-        action.type === 'seen' ? (action.value ? 'Segnato letto' : 'Segnato da leggere') : action.type === 'flagged' ? (action.value ? 'Segnato importante' : 'Non più importante') : 'Fatto';
-      push(text, false, { label: 'Annulla', run: () => void runUndo(undo) });
+        action.type === 'seen' ? (action.value ? tr`Segnato letto` : tr`Segnato da leggere`) : action.type === 'flagged' ? (action.value ? tr`Segnato importante` : tr`Non più importante`) : tr`Fatto`;
+      push(text, false, { label: tr`Annulla§disfa`, run: () => void runUndo(undo) });
     }
   };
 
@@ -417,7 +423,7 @@ export function App() {
       const fields = parseMailto(mailto);
       const account = (casella && accountMap.get(casella)) || (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
       if (!fields || !account) return;
-      if (composerRef.current && composerDirty.current && !window.confirm('Buttare il messaggio che stai scrivendo?')) return;
+      if (composerRef.current && composerDirty.current && !window.confirm(tr`Buttare il messaggio che stai scrivendo?`)) return;
       if (composerRef.current) scartaScrittura.current();
       startCompose(composerForMailto(fields, account, firma(account.id)));
     },
@@ -466,7 +472,7 @@ export function App() {
       const account = accountMap.get(m.accountId) ?? accounts[0];
       if (!account) return;
       startCompose({ ...m, accountId: account.id, autosave: x.id });
-      if (files.length) push(`Allegati da rimettere: ${files.join(', ')}`, false, undefined, 12_000);
+      if (files.length) push(tr`Allegati da rimettere: ${files.join(', ')}`, false, undefined, 12_000);
       togliRimasto(x);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) togliRimasto(x);
@@ -474,7 +480,7 @@ export function App() {
     }
   };
   const eliminaAMeta = async (x: AutosaveInfo) => {
-    if (!window.confirm('Eliminare questo messaggio non finito?')) return;
+    if (!window.confirm(tr`Eliminare questo messaggio non finito?`)) return;
     await api.deleteAutosave(x.id).then(() => togliRimasto(x), (err: Error) => push(err.message, true));
   };
 
@@ -507,29 +513,29 @@ export function App() {
       const { draft } = await api.cancelSend(id);
       refreshMail();
       const account = accountMap.get(accountId);
-      if (!draft || !account || (composerRef.current && composerDirty.current)) return void push('Invio annullato: il messaggio è in Bozze.');
+      if (!draft || !account || (composerRef.current && composerDirty.current)) return void push(tr`Invio annullato: il messaggio è in Bozze.`);
       const d = await api.message(draft, 'block');
       startCompose({ ...composerFor('editDraft', d, account), answering });
-      push('Invio annullato');
+      push(tr`Invio annullato`);
     });
   const onSent = (res: SendResult, answering: MessageRef | null) => {
     refreshMail();
     const q = res.queued;
-    if (!q) return push(res.warning ? `Inviato. ${res.warning}` : 'Inviato', !!res.warning);
+    if (!q) return push(res.warning ? tr`Inviato. ${res.warning}` : tr`Inviato`, !!res.warning);
     void qc.invalidateQueries({ queryKey: ['outbox'] });
     const from = composer?.accountId;
     const undo = () => {
       const item = qc.getQueryData<OutboxItem[]>(['outbox'])?.find((i) => i.id === q.id);
       void backToDraft(q.id, item?.accountId ?? from ?? accounts[0]!.id, answering);
     };
-    if (q.scheduled) push(`Parte ${formatSnoozeTime(q.sendAt)}`, false, { label: 'Annulla', run: undo });
-    else push('Inviato', false, { label: 'Annulla', run: undo }, Math.max(1000, new Date(q.sendAt).getTime() - Date.now()));
+    if (q.scheduled) push(tr`Parte ${formatSnoozeTime(q.sendAt)}`, false, { label: tr`Annulla§disfa`, run: undo });
+    else push(tr`Inviato`, false, { label: tr`Annulla§disfa`, run: undo }, Math.max(1000, new Date(q.sendAt).getTime() - Date.now()));
   };
 
   const setCategory = async (address: string, category: Category | null) => {
     try {
       await api.setCategory(address, category);
-      push(category ? 'Fatto: vale anche per i prossimi messaggi.' : 'Deciderò dal contenuto dei messaggi.');
+      push(category ? tr`Fatto: vale anche per i prossimi messaggi.` : tr`Deciderò dal contenuto dei messaggi.`);
       await qc.invalidateQueries({ queryKey: ['messages'] });
     } catch (err) {
       push((err as Error).message, true);
@@ -541,7 +547,7 @@ export function App() {
   const onGone = useCallback(
     (stale: boolean) => {
       navigate(listRoute(route), { replace: true, keepOverlay: true });
-      push(stale ? 'La cartella è cambiata sul server: ho ricaricato l’elenco.' : 'Quel messaggio non c’è più.');
+      push(stale ? tr`La cartella è cambiata sul server: ho ricaricato l’elenco.` : tr`Quel messaggio non c’è più.`);
       if (stale) void qc.resetQueries({ queryKey: ['messages'] });
     },
     [navigate, route, push, qc],
@@ -617,7 +623,7 @@ export function App() {
   }
   if (me.error) {
     if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
-    return <div className="center error-text">Server non raggiungibile: {(me.error as Error).message}</div>;
+    return <div className="center error-text">{tr`Server non raggiungibile: ${(me.error as Error).message}`}</div>;
   }
 
   const logout = async () => {
@@ -631,9 +637,9 @@ export function App() {
 
   const notice = me.data!.hasPassword && !me.data!.twoFactor && accounts.length > 0 && (
     <div className="banner">
-      <span className="grow">Proteggi la tua posta con la verifica in due passaggi.</span>
+      <span className="grow">{tr`Proteggi la tua posta con la verifica in due passaggi.`}</span>
       <button className="btn primary" onClick={() => openSettings('sicurezza')}>
-        Attiva
+        {tr`Attiva`}
       </button>
     </div>
   );
@@ -811,8 +817,8 @@ export function App() {
           onEdit={(i) => backToDraft(i.id, i.accountId, null)}
           onSendNow={(i) => outboxAction(() => api.sendNow(i.id))}
           onDiscard={async (i) => {
-            const che = i.subject || '(senza oggetto)';
-            if (window.confirm(i.state === 'sent' ? `“${che}” è già partito. Rinunciare alla copia in Inviati?` : `Eliminare “${che}” senza inviarlo?`)) await outboxAction(() => api.discardSend(i.id));
+            const che = i.subject || tr`(senza oggetto)`;
+            if (window.confirm(i.state === 'sent' ? tr`“${che}” è già partito. Rinunciare alla copia in Inviati?` : tr`Eliminare “${che}” senza inviarlo?`)) await outboxAction(() => api.discardSend(i.id));
           }}
         />
       )}
@@ -820,10 +826,10 @@ export function App() {
         {aMeta && !composer && (
           <div className="toast">
             <span>
-              Non avevi finito di scrivere “{aMeta.subject || aMeta.to || 'senza oggetto'}” ({formatFullDate(aMeta.updatedAt)})
+              {tr`Non avevi finito di scrivere “${aMeta.subject || aMeta.to || tr`senza oggetto`}” (${formatFullDate(aMeta.updatedAt)})`}
             </span>
-            <button onClick={() => void riprendi(aMeta)}>Riprendi</button>
-            <button onClick={() => void eliminaAMeta(aMeta)}>Elimina</button>
+            <button onClick={() => void riprendi(aMeta)}>{tr`Riprendi`}</button>
+            <button onClick={() => void eliminaAMeta(aMeta)}>{tr`Elimina`}</button>
           </div>
         )}
         {toasts.map((t) => (

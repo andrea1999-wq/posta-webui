@@ -25,15 +25,15 @@ public final class Aggiorna extends BroadcastReceiver {
 
     /** Si può chiamare spesso: cerca solo quando è ora. `esito` se lo chiede l'utente. */
     static void cerca(Context c, java.util.function.Consumer<String> esito) {
-        if (Canale.BASE.isEmpty()) { if (esito != null) esito.accept("Questa versione non si aggiorna da sola."); return; }
+        if (Canale.BASE.isEmpty()) { if (esito != null) esito.accept(Testi.di(c, "Questa versione non si aggiorna da sola.")); return; }
         if (esito == null && (SystemClock.elapsedRealtime() < prossima || MainActivity.davanti)) return;
-        if (!gira.compareAndSet(false, true)) { if (esito != null) esito.accept("Sto già cercando."); return; }
+        if (!gira.compareAndSet(false, true)) { if (esito != null) esito.accept(Testi.di(c, "Sto già cercando.")); return; }
         Context a = c.getApplicationContext();
         new Thread(() -> {
             String t;
             prossima = SystemClock.elapsedRealtime() + FUORI;
             try { t = prova(a, esito != null); }
-            catch (IOException | GeneralSecurityException | JSONException | RuntimeException e) { Log.i("Posta", "aggiornamenti: " + e); t = "Non riesco a cercare aggiornamenti: servono la rete di casa o la VPN."; }
+            catch (IOException | GeneralSecurityException | JSONException | RuntimeException e) { Log.i("Posta", "aggiornamenti: " + e); t = Testi.di(a, "Non riesco a cercare aggiornamenti: servono la rete di casa o la VPN."); }
             finally { gira.set(false); }
             if (esito != null) esito.accept(t);
         }, "aggiornamenti").start();
@@ -57,7 +57,7 @@ public final class Aggiorna extends BroadcastReceiver {
         p.versione = a.optString("versione");
         if (x != null) { p.file = x.optString("file"); p.sha256 = x.optString("sha256"); p.misura = x.optLong("misura"); }
         File d = new File(c.getCacheDir(), "aggiornamento");
-        if (!p.buono(Dati.versione(c))) { pulisci(d, null); prossima = SystemClock.elapsedRealtime() + IN_CASA; return "Hai già la versione più recente."; }
+        if (!p.buono(Dati.versione(c))) { pulisci(d, null); prossima = SystemClock.elapsedRealtime() + IN_CASA; return Testi.di(c, "Hai già la versione più recente."); }
         // Già proposta: non si ripete la domanda a ogni giro, basta l'avviso rimasto o il pulsante nelle impostazioni.
         if (!chiesto && p.versione.equals(Dati.di(c).getString("proposta", null))) { prossima = SystemClock.elapsedRealtime() + IN_CASA; return ""; }
         File f = new File(d, "Posta-" + p.versione + ".apk");
@@ -72,7 +72,7 @@ public final class Aggiorna extends BroadcastReceiver {
         }
         if (!chiesto && MainActivity.davanti) return "";
         installa(c, f, p.versione);
-        return "Installo la versione " + p.versione + "…";
+        return Testi.di(c, "Installo la versione {0}…", p.versione);
     }
     private static void pulisci(File d, File tranne) { File[] l = d.listFiles(); if (l != null) for (File x : l) if (!x.equals(tranne)) x.delete(); }
     private static String impronta(File f) throws GeneralSecurityException {
@@ -109,8 +109,8 @@ public final class Aggiorna extends BroadcastReceiver {
         conferma.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (MainActivity.davanti || Impostazioni.davanti) { try { c.startActivity(conferma); return; } catch (RuntimeException e) { Log.i("Posta", "conferma: " + e); } }
         NotificationManager n = c.getSystemService(NotificationManager.class);
-        n.createNotificationChannel(new NotificationChannel(CANALE, "Aggiornamenti", NotificationManager.IMPORTANCE_DEFAULT));
-        n.notify(N, new Notification.Builder(c, CANALE).setSmallIcon(R.drawable.segno).setColor(0xFF0A64F0).setContentTitle("Aggiornamento di Posta").setContentText("La versione " + i.getStringExtra("versione") + " è pronta: tocca per installarla.")
+        n.createNotificationChannel(new NotificationChannel(CANALE, Testi.di(c, "Aggiornamenti"), NotificationManager.IMPORTANCE_DEFAULT));
+        n.notify(N, new Notification.Builder(c, CANALE).setSmallIcon(R.drawable.segno).setColor(0xFF0A64F0).setContentTitle(Testi.di(c, "Aggiornamento di Posta")).setContentText(Testi.di(c, "La versione {0} è pronta: tocca per installarla.", i.getStringExtra("versione")))
             .setContentIntent(PendingIntent.getActivity(c, N, conferma, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).setAutoCancel(true).build());
     }
 }

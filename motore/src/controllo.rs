@@ -54,31 +54,31 @@ fn eta_firme(r: &str, ora: i64) -> Option<i64> {
 }
 /// Le segnalazioni che non sono virus noti ma cose che l'antivirus non può o non sa giudicare.
 fn nota_virus(v: &str, dove: &str) -> Nota {
-    if !v.starts_with("Heuristics.") { return n(Danger, format!("Virus trovato in {dove}: {v}. Non aprirlo.")) }
-    if v.contains("Encrypted") { return n(Warning, format!("{dove} è protetto da password: l'antivirus non può guardarci dentro.")) }
-    if v.contains("Macros") { return n(Warning, format!("{dove} contiene macro, cioè piccoli programmi: aprilo solo se lo aspettavi e non attivarle.")) }
-    if v.contains("Limits") { return n(Warning, format!("{dove} è troppo grande o troppo annidato: l'antivirus non lo ha guardato tutto.")) }
-    if v.contains("Phishing") { return n(Warning, format!("L'antivirus riconosce i tratti di una truffa in {dove}.")) }
-    n(Warning, format!("L'antivirus trova qualcosa di strano in {dove}: {v}."))
+    if !v.starts_with("Heuristics.") { return n(Danger, tr!("Virus trovato in {0}: {1}. Non aprirlo.", dove, v)) }
+    if v.contains("Encrypted") { return n(Warning, tr!("{0} è protetto da password: l'antivirus non può guardarci dentro.", dove)) }
+    if v.contains("Macros") { return n(Warning, tr!("{0} contiene macro, cioè piccoli programmi: aprilo solo se lo aspettavi e non attivarle.", dove)) }
+    if v.contains("Limits") { return n(Warning, tr!("{0} è troppo grande o troppo annidato: l'antivirus non lo ha guardato tutto.", dove)) }
+    if v.contains("Phishing") { return n(Warning, tr!("L'antivirus riconosce i tratti di una truffa in {0}.", dove)) }
+    n(Warning, tr!("L'antivirus trova qualcosa di strano in {0}: {1}.", dove, v))
 }
 async fn virus(via: Option<&Path>, crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
-    let Some(via) = via else { return out.push(n(Info, "Su questo server non c'è un antivirus: ho fatto solo gli altri controlli.")) };
+    let Some(via) = via else { return out.push(n(Info, tr!("Su questo server non c'è un antivirus: ho fatto solo gli altri controlli."))) };
     let (mut trovati, mut nomi, mut guasto) = (vec![], HashSet::new(), false);
     // Prima gli allegati uno per uno, per dire quale; poi il messaggio intero, per ciò che non è un allegato.
     // Un messaggio costruito apposta può averne migliaia: oltre i primi basta il controllo del messaggio intero.
     for (i, a) in m.allegati.iter().enumerate().take(30) {
         match antivirus(via, &a.dati).await {
-            Virus::Trovato(v) => { trovati.push(nota_virus(&v, &format!("«{}»", corto(&msg::nome_allegato(a.nome.as_deref(), &a.tipo, i))))); nomi.insert(v); }
+            Virus::Trovato(v) => { trovati.push(nota_virus(&v, &tr!("«{0}»", corto(&msg::nome_allegato(a.nome.as_deref(), &a.tipo, i))))); nomi.insert(v); }
             Virus::Guasto => { guasto = true; break }
             Virus::Pulito => {}
         }
     }
-    if !guasto { match antivirus(via, crudo).await { Virus::Trovato(v) if !nomi.contains(&v) => trovati.push(nota_virus(&v, "questo messaggio")), Virus::Guasto => guasto = true, _ => {} } }
-    if guasto { out.push(n(Warning, "L'antivirus non risponde: gli allegati non sono stati controllati del tutto.")) }
+    if !guasto { match antivirus(via, crudo).await { Virus::Trovato(v) if !nomi.contains(&v) => trovati.push(nota_virus(&v, &tr!("questo messaggio"))), Virus::Guasto => guasto = true, _ => {} } }
+    if guasto { out.push(n(Warning, tr!("L'antivirus non risponde: gli allegati non sono stati controllati del tutto."))) }
     else {
-        if trovati.is_empty() { out.push(n(Bene, match m.allegati.len() { 0 => "Nessun virus noto nel messaggio.".into(), 1 => "Nessun virus noto nel messaggio e nell'allegato.".into(), k => format!("Nessun virus noto nel messaggio e nei {k} allegati.") })) }
+        if trovati.is_empty() { out.push(n(Bene, match m.allegati.len() { 0 => tr!("Nessun virus noto nel messaggio."), 1 => tr!("Nessun virus noto nel messaggio e nell'allegato."), k => tr!("Nessun virus noto nel messaggio e nei {0} allegati.", k) })) }
         let v = tokio::time::timeout(Duration::from_secs(5), chiedi(via, b"zVERSION\0", None)).await;
-        if let Ok(Ok(r)) = v && let Some(g) = eta_firme(&r, crate::tipi::adesso()) && g > 7 { out.push(n(Warning, format!("L'elenco dei virus noti è fermo da {g} giorni: il controllo vale meno."))) }
+        if let Ok(Ok(r)) = v && let Some(g) = eta_firme(&r, crate::tipi::adesso()) && g > 7 { out.push(n(Warning, tr!("L'elenco dei virus noti è fermo da {0} giorni: il controllo vale meno.", g))) }
     }
     out.append(&mut trovati);
 }
@@ -116,17 +116,17 @@ fn vero(d: &str, veri: &[&str]) -> bool {
 /// Un dominio che si traveste da un altro, spiegato.
 fn travestito(d: &str) -> Option<String> {
     let (e, chi, r) = (etichetta(d), proprietario(d), leggibile(d));
-    if imitazione(d) { return Some(format!("{r} usa lettere di un altro alfabeto che sembrano uguali alle nostre")) }
+    if imitazione(d) { return Some(tr!("{0} usa lettere di un altro alfabeto che sembrano uguali alle nostre", r)) }
     for (nome, parola, veri) in MARCHI {
         if vero(d, veri) { continue }
         let simile: String = e.replace("rn", "m").replace("vv", "w").chars().filter(|c| *c != '-').map(|c| match c { '0' => 'o', '1' => 'l', '3' => 'e', '5' => 's', c => c }).collect();
         // "apple" e "booking" con altre desinenze esistono davvero; gli altri nomi no.
         if e == *parola && ["booking", "apple"].contains(parola) { continue }
-        if simile == *parola { return Some(format!("{r} imita il nome di {nome}")) }
+        if simile == *parola { return Some(tr!("{0} imita il nome di {1}", r, nome)) }
         let sotto = &d[..d.len() - chi.len()];
-        if ["com", "it", "de"].iter().any(|t| sotto.starts_with(&format!("{parola}.{t}.")) || sotto.contains(&format!(".{parola}.{t}."))) { return Some(format!("{r} finge di essere {nome}, ma appartiene a {chi}")) }
+        if ["com", "it", "de"].iter().any(|t| sotto.starts_with(&format!("{parola}.{t}.")) || sotto.contains(&format!(".{parola}.{t}."))) { return Some(tr!("{0} finge di essere {1}, ma appartiene a {2}", r, nome, chi)) }
         // "booking" e "apple" sono anche parole comuni.
-        if !["booking", "apple"].contains(parola) && e.split('-').any(|p| p == *parola) { return Some(format!("{r} contiene il nome di {nome}, ma non è un suo indirizzo")) }
+        if !["booking", "apple"].contains(parola) && e.split('-').any(|p| p == *parola) { return Some(tr!("{0} contiene il nome di {1}, ma non è un suo indirizzo", r, nome)) }
     }
     None
 }
@@ -150,30 +150,30 @@ fn scritto_dalla_casella(intestazioni: &str) -> bool {
     da.iter().any(|h| h.contains('.') && proprietario(h) == proprietario(&chi))
 }
 fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
-    let Some(d) = msg::dominio_mittente(m) else { return out.push(n(Warning, "Il mittente non ha un indirizzo valido.")) };
+    let Some(d) = msg::dominio_mittente(m) else { return out.push(n(Warning, tr!("Il mittente non ha un indirizzo valido."))) };
     let (nome, chi) = (m.da[0].name.trim(), leggibile(&d));
-    if m.da.len() > 1 { out.push(n(Warning, "Il messaggio dichiara più di un mittente: è insolito, e serve anche a confondere i controlli.")) }
+    if m.da.len() > 1 { out.push(n(Warning, tr!("Il messaggio dichiara più di un mittente: è insolito, e serve anche a confondere i controlli."))) }
     let intestazioni = &crudo[..crudo.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(crudo.len()).min(256 * 1024)];
     // Chi passa da una lista di discussione fallisce spesso il controllo senza colpa.
     let nostra = scritto_dalla_casella(&String::from_utf8_lossy(intestazioni));
     let lista = intestazioni.to_ascii_lowercase().windows(10).any(|w| w == b"\r\nlist-id:");
     match msg::esito_verifica(m, "dmarc", &d).as_deref() {
-        Some("pass") if !nostra => out.push(n(Info, format!("Il messaggio dice di essere verificato, ma non risulta che l'abbia scritto la tua casella: non è una prova che arrivi da {chi}."))),
-        Some("pass") => out.push(n(Bene, format!("Il mittente è verificato: secondo la tua casella arriva davvero da {chi}."))),
-        Some("fail") if lista => out.push(n(Warning, format!("Il controllo del mittente è fallito. Può capitare con le liste di discussione, ma non è sicuro che arrivi da {chi}."))),
-        Some("fail") => out.push(n(Danger, format!("Il controllo del mittente è fallito: probabilmente non arriva da {chi}."))),
-        _ if nostra && msg::esito_verifica(m, "dkim", &d).as_deref() == Some("pass") => out.push(n(Info, "Il messaggio è firmato, ma il dominio del mittente non dice come riconoscere i falsi.")),
-        _ => out.push(n(Info, format!("Non si può dire se arrivi davvero da {chi}: la casella non riporta il controllo del mittente."))),
+        Some("pass") if !nostra => out.push(n(Info, tr!("Il messaggio dice di essere verificato, ma non risulta che l'abbia scritto la tua casella: non è una prova che arrivi da {0}.", chi))),
+        Some("pass") => out.push(n(Bene, tr!("Il mittente è verificato: secondo la tua casella arriva davvero da {0}.", chi))),
+        Some("fail") if lista => out.push(n(Warning, tr!("Il controllo del mittente è fallito. Può capitare con le liste di discussione, ma non è sicuro che arrivi da {0}.", chi))),
+        Some("fail") => out.push(n(Danger, tr!("Il controllo del mittente è fallito: probabilmente non arriva da {0}.", chi))),
+        _ if nostra && msg::esito_verifica(m, "dkim", &d).as_deref() == Some("pass") => out.push(n(Info, tr!("Il messaggio è firmato, ma il dominio del mittente non dice come riconoscere i falsi."))),
+        _ => out.push(n(Info, tr!("Non si può dire se arrivi davvero da {0}: la casella non riporta il controllo del mittente.", chi))),
     }
-    if let Some(t) = travestito(&d) { out.push(n(Danger, format!("L'indirizzo del mittente è sospetto: {t}."))) }
+    if let Some(t) = travestito(&d) { out.push(n(Danger, tr!("L'indirizzo del mittente è sospetto: {0}.", t))) }
     static INDIRIZZO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})").unwrap());
     if let Some(x) = INDIRIZZO.captures(nome).and_then(|c| msg::norma_dominio(&c[1])) && proprietario(&x) != proprietario(&d) {
-        out.push(n(Danger, format!("Il nome mostra un indirizzo di {}, ma il messaggio parte da {chi}.", leggibile(&x))));
+        out.push(n(Danger, tr!("Il nome mostra un indirizzo di {0}, ma il messaggio parte da {1}.", leggibile(&x), chi)));
     } else if let Some((marchio, ..)) = MARCHI.iter().find(|(x, _, veri)| !vero(&d, veri) && parola_intera(nome, x)) {
-        out.push(n(Warning, format!("Si presenta come {marchio}, ma scrive da {chi}.")));
+        out.push(n(Warning, tr!("Si presenta come {0}, ma scrive da {1}.", marchio, chi)));
     }
     if let Some(r) = m.rispondi_a.first().and_then(|a| msg::norma_dominio(&a.address)) && proprietario(&r) != proprietario(&d) && LIBERE.contains(&etichetta(&r)) && !LIBERE.contains(&etichetta(&d)) {
-        out.push(n(Warning, format!("Le risposte non vanno a {chi} ma a una casella gratuita: {}.", corto(&m.rispondi_a[0].address))));
+        out.push(n(Warning, tr!("Le risposte non vanno a {0} ma a una casella gratuita: {1}.", chi, corto(&m.rispondi_a[0].address))));
     }
 }
 const LIBERE: &[&str] = &["gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "gmx", "web", "libero", "virgilio", "aol", "proton", "protonmail", "mail", "tutanota", "yandex"];
@@ -198,17 +198,17 @@ fn collegamenti(m: &Letto, p: Option<&Pulito>, out: &mut Vec<Nota>) {
         let Ok(x) = url::Url::parse(u) else { continue };
         let Some(h) = x.host_str().map(|h| h.trim_end_matches('.').to_lowercase()) else { continue };
         quanti.insert(h.clone());
-        if !x.username().is_empty() { di(Danger, format!("Un collegamento è scritto per ingannare: sembra portare a {}, ma porta a {}.", corto(x.username()), leggibile(&h))) }
-        if matches!(x.host(), Some(url::Host::Ipv4(_) | url::Host::Ipv6(_))) { di(Danger, format!("Un collegamento porta a un indirizzo numerico ({h}) invece che a un sito con un nome.")); continue }
-        if let Some(t) = travestito(&h) { di(Danger, format!("Un collegamento è sospetto: {t}.")) }
+        if !x.username().is_empty() { di(Danger, tr!("Un collegamento è scritto per ingannare: sembra portare a {0}, ma porta a {1}.", corto(x.username()), leggibile(&h))) }
+        if matches!(x.host(), Some(url::Host::Ipv4(_) | url::Host::Ipv6(_))) { di(Danger, tr!("Un collegamento porta a un indirizzo numerico ({0}) invece che a un sito con un nome.", h)); continue }
+        if let Some(t) = travestito(&h) { di(Danger, tr!("Un collegamento è sospetto: {0}.", t)) }
         if let Some(c) = VISTO.captures(visto) && let Some(v) = msg::norma_dominio(&c[2])
             && (c.get(1).is_some() || c.get(4).is_some() || ["com", "net", "org", "it", "de", "eu", "info", "fr", "es", "ch", "at", "uk"].contains(&c[3].to_lowercase().as_str()))
             // Chi manda conta spesso i clic con un suo indirizzo: è comune e non è un inganno.
-            && proprietario(&v) != proprietario(&h) && proprietario(&h) != proprietario(&da) { di(Warning, format!("Un collegamento mostra {} ma porta a {}.", leggibile(&v), leggibile(&h))) }
-        if let Some(e) = estensione(x.path()) && PROGRAMMI.contains(&e.as_str()) { di(Warning, format!("Un collegamento scarica un programma (.{e}) da {}.", leggibile(&h))) }
+            && proprietario(&v) != proprietario(&h) && proprietario(&h) != proprietario(&da) { di(Warning, tr!("Un collegamento mostra {0} ma porta a {1}.", leggibile(&v), leggibile(&h))) }
+        if let Some(e) = estensione(x.path()) && PROGRAMMI.contains(&e.as_str()) { di(Warning, tr!("Un collegamento scarica un programma (.{0}) da {1}.", e, leggibile(&h))) }
     }
     let k = quanti.len();
-    if k > 0 && dette.is_empty() { out.push(n(Bene, if k == 1 { "Nessun inganno nei collegamenti: portano a un solo sito.".into() } else { format!("Nessun inganno nei collegamenti: portano a {k} siti.") })) }
+    if k > 0 && dette.is_empty() { out.push(n(Bene, if k == 1 { tr!("Nessun inganno nei collegamenti: portano a un solo sito.") } else { tr!("Nessun inganno nei collegamenti: portano a {0} siti.", k) })) }
 }
 
 // ---- allegati ------------------------------------------------------------------------------------------------------------
@@ -242,19 +242,19 @@ fn allegati(m: &Letto, out: &mut Vec<Nota>) {
         let vero = a.nome.clone().unwrap_or_default();
         let nome = corto(&msg::nome_allegato(a.nome.as_deref(), &a.tipo, i));
         let e = estensione(&vero).unwrap_or_default();
-        if vero.contains(['\u{202e}', '\u{202d}', '\u{2066}', '\u{2067}', '\u{2068}']) { out.push(n(Danger, format!("Il nome di «{nome}» contiene caratteri che ne nascondono il vero tipo."))) }
+        if vero.contains(['\u{202e}', '\u{202d}', '\u{2066}', '\u{2067}', '\u{2068}']) { out.push(n(Danger, tr!("Il nome di «{0}» contiene caratteri che ne nascondono il vero tipo.", nome))) }
         if PROGRAMMI.contains(&e.as_str()) {
             let doppia = estensione(vero.trim_end_matches(['.', ' ']).rsplit_once('.').map_or("", |x| x.0)).is_some_and(|x| ["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png", "txt", "zip"].contains(&x.as_str()));
-            out.push(n(Danger, if doppia { format!("«{nome}» è un programma travestito da documento.") } else { format!("«{nome}» è un programma o può avviarne uno: aprilo solo se sai per certo cos'è.") }));
-        } else if a.dati.starts_with(b"MZ") || a.dati.starts_with(b"\x7fELF") { out.push(n(Danger, format!("«{nome}» è un programma, anche se il nome non lo dice."))) }
-        else if MACRO.contains(&e.as_str()) { out.push(n(Warning, format!("«{nome}» può contenere macro, cioè piccoli programmi: non attivarle se non lo aspettavi."))) }
-        else if ["html", "htm", "shtml", "xhtml", "svg", "mht", "mhtml"].contains(&e.as_str()) { out.push(n(Warning, format!("«{nome}» è una pagina web: le truffe la usano per mostrare un accesso finto. Non scriverci password."))) }
+            out.push(n(Danger, if doppia { tr!("«{0}» è un programma travestito da documento.", nome) } else { tr!("«{0}» è un programma o può avviarne uno: aprilo solo se sai per certo cos'è.", nome) }));
+        } else if a.dati.starts_with(b"MZ") || a.dati.starts_with(b"\x7fELF") { out.push(n(Danger, tr!("«{0}» è un programma, anche se il nome non lo dice.", nome))) }
+        else if MACRO.contains(&e.as_str()) { out.push(n(Warning, tr!("«{0}» può contenere macro, cioè piccoli programmi: non attivarle se non lo aspettavi.", nome))) }
+        else if ["html", "htm", "shtml", "xhtml", "svg", "mht", "mhtml"].contains(&e.as_str()) { out.push(n(Warning, tr!("«{0}» è una pagina web: le truffe la usano per mostrare un accesso finto. Non scriverci password.", nome))) }
         if a.dati.starts_with(b"PK\x03\x04") && let Some((nomi, chiuso)) = dentro_zip(&a.dati) {
-            if let Some(x) = nomi.iter().find(|x| estensione(x).is_some_and(|e| PROGRAMMI.contains(&e.as_str()))) { out.push(n(Danger, format!("Dentro «{nome}» c'è un programma: {}.", corto(x)))) }
-            if chiuso { out.push(n(Warning, format!("«{nome}» è protetto da password: è un modo comune per nascondere un virus all'antivirus."))) }
+            if let Some(x) = nomi.iter().find(|x| estensione(x).is_some_and(|e| PROGRAMMI.contains(&e.as_str()))) { out.push(n(Danger, tr!("Dentro «{0}» c'è un programma: {1}.", nome, corto(x)))) }
+            if chiuso { out.push(n(Warning, tr!("«{0}» è protetto da password: è un modo comune per nascondere un virus all'antivirus.", nome))) }
         }
     }
-    if out.len() == prima && !m.allegati.is_empty() { out.push(n(Bene, if m.allegati.len() == 1 { "L'allegato non è di un tipo pericoloso." } else { "Gli allegati non sono di tipi pericolosi." })) }
+    if out.len() == prima && !m.allegati.is_empty() { out.push(n(Bene, if m.allegati.len() == 1 { tr!("L'allegato non è di un tipo pericoloso.") } else { tr!("Gli allegati non sono di tipi pericolosi.") })) }
 }
 
 // ---- insieme ------------------------------------------------------------------------------------------------------------------
@@ -275,7 +275,7 @@ pub async fn controlla(via: Option<&Path>, crudo: Vec<u8>) -> Referto {
     let m = msg::leggi(&crudo);
     let p = match &m.html { Some(h) => crate::pulizia::pulisci_a_parte(h, &msg::fonti(&m, None, false, Default::default())).await, None => None };
     let mut l = vec![];
-    if m.html.is_some() && p.is_none() { l.push(n(Warning, "Il messaggio è costruito in modo anomalo: non ho potuto controllarne i collegamenti.")) }
+    if m.html.is_some() && p.is_none() { l.push(n(Warning, tr!("Il messaggio è costruito in modo anomalo: non ho potuto controllarne i collegamenti."))) }
     mittente(&crudo, &m, &mut l);
     collegamenti(&m, p.as_ref(), &mut l);
     allegati(&m, &mut l);

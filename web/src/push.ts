@@ -1,5 +1,6 @@
 import type { MessageAction, MessageRef } from '../../shared/types';
 import { api } from './api';
+import { tr } from './lingua';
 
 /**
  * Web Push on this device: registering the service worker (web/public/sw.js), subscribing and
@@ -108,7 +109,7 @@ async function save(sub: PushSubscription) {
 /** Ask for permission and subscribe. Must be called from a tap/click (iOS requires it). */
 export async function enablePush(): Promise<void> {
   const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error(permission === 'denied' ? 'Le notifiche per questo sito sono bloccate nelle impostazioni del browser.' : 'Permesso non concesso.');
+  if (permission !== 'granted') throw new Error(permission === 'denied' ? tr`Le notifiche per questo sito sono bloccate nelle impostazioni del browser.` : tr`Permesso non concesso.`);
   registerServiceWorker();
   const reg = await navigator.serviceWorker.ready;
   const { publicKey } = await api.pushKey();

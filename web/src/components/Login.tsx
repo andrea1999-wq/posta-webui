@@ -3,6 +3,7 @@ import { Fingerprint, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { entraConPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
+import { tr } from '../lingua';
 
 export const MIN_PASSWORD = 12;
 
@@ -28,7 +29,7 @@ export function Login() {
   const registering = mode === 'register' && !!m?.registration;
 
   const submit = async () => {
-    if (registering && password !== confirm) return setError('Le due password non coincidono');
+    if (registering && password !== confirm) return setError(tr`Le due password non coincidono`);
     setBusy(true);
     setError(null);
     try {
@@ -72,9 +73,9 @@ export function Login() {
       <div className="login-card">
         <img className="brand-mark" src="/favicon.svg" alt="" />
         <h1>Posta</h1>
-        <div className="muted">{registering ? 'Crea il tuo accesso.' : 'La tua posta, sul tuo server.'}</div>
-        {methods.isLoading && <div className="muted">Carico…</div>}
-        {methods.error && <div className="error-text">Server non raggiungibile: {(methods.error as Error).message}</div>}
+        <div className="muted">{registering ? tr`Crea il tuo accesso.` : tr`La tua posta, sul tuo server.`}</div>
+        {methods.isLoading && <div className="muted">{tr`Carico…`}</div>}
+        {methods.error && <div className="error-text">{tr`Server non raggiungibile: ${(methods.error as Error).message}`}</div>}
         {m?.password && (
           <form
             className="login-form"
@@ -86,7 +87,7 @@ export function Login() {
             {second ? (
               <>
                 <div className="login-second">
-                  <ShieldCheck size={18} /> Scrivi il codice dell'app di verifica, oppure un codice di recupero.
+                  <ShieldCheck size={18} /> {tr`Scrivi il codice dell'app di verifica, oppure un codice di recupero.`}
                 </div>
                 <input
                   className="input code"
@@ -95,7 +96,7 @@ export function Login() {
                   autoCapitalize="none"
                   spellCheck={false}
                   placeholder="123456"
-                  aria-label="Codice di verifica"
+                  aria-label={tr`Codice di verifica`}
                   required
                   autoFocus
                   maxLength={40}
@@ -111,8 +112,8 @@ export function Login() {
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
-                  placeholder="Nome utente"
-                  aria-label="Nome utente"
+                  placeholder={tr`Nome utente`}
+                  aria-label={tr`Nome utente`}
                   required
                   maxLength={100}
                   value={username}
@@ -123,8 +124,8 @@ export function Login() {
                   type="password"
                   name="password"
                   autoComplete={registering ? 'new-password' : 'current-password'}
-                  placeholder="Password"
-                  aria-label="Password"
+                  placeholder={tr`Password`}
+                  aria-label={tr`Password`}
                   required
                   minLength={registering ? MIN_PASSWORD : undefined}
                   maxLength={256}
@@ -140,14 +141,14 @@ export function Login() {
                   type="password"
                   name="confirm"
                   autoComplete="new-password"
-                  placeholder="Ripeti la password"
-                  aria-label="Ripeti la password"
+                  placeholder={tr`Ripeti la password`}
+                  aria-label={tr`Ripeti la password`}
                   required
                   maxLength={256}
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                 />
-                <div className="hint">Almeno {MIN_PASSWORD} caratteri.</div>
+                <div className="hint">{tr`Almeno ${MIN_PASSWORD} caratteri.`}</div>
                 {m.registrationCode && (
                   <>
                     <input
@@ -156,14 +157,14 @@ export function Login() {
                       autoComplete="off"
                       autoCapitalize="none"
                       spellCheck={false}
-                      placeholder="Codice di avvio"
-                      aria-label="Codice di avvio"
+                      placeholder={tr`Codice di avvio`}
+                      aria-label={tr`Codice di avvio`}
                       required
                       maxLength={100}
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
                     />
-                    <div className="hint">È scritto nel registro del server: così solo chi lo gestisce può creare il primo utente.</div>
+                    <div className="hint">{tr`È scritto nel registro del server: così solo chi lo gestisce può creare il primo utente.`}</div>
                   </>
                 )}
               </>
@@ -174,28 +175,28 @@ export function Login() {
               </div>
             )}
             <button className="btn primary" type="submit" disabled={busy}>
-              {registering ? 'Crea utente' : second ? 'Verifica' : 'Entra'}
+              {registering ? tr`Crea utente` : second ? tr`Verifica` : tr`Entra`}
             </button>
             {m.passkey && !second && !registering && passkeyPossibili() && (
               <button type="button" className="btn" disabled={busy} onClick={() => void conPasskey()}>
-                <Fingerprint size={17} /> Entra con impronta, volto o PIN
+                <Fingerprint size={17} /> {tr`Entra con impronta, volto o PIN`}
               </button>
             )}
             {second && (
               <button type="button" className="btn ghost" onClick={() => switchMode('login')}>
-                Indietro
+                {tr`Indietro`}
               </button>
             )}
             {m.registration && !second && (
               <button type="button" className="btn ghost" onClick={() => switchMode(registering ? 'login' : 'register')}>
-                {registering ? 'Ho già un utente' : 'Crea un utente'}
+                {registering ? tr`Ho già un utente` : tr`Crea un utente`}
               </button>
             )}
           </form>
         )}
         {m?.dev && (
           <a className="btn" href="/auth/dev-login">
-            Accesso di prova
+            {tr`Accesso di prova`}
           </a>
         )}
       </div>

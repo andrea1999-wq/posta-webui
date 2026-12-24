@@ -42,11 +42,11 @@ pub fn client(chiave: Option<&str>) -> Result<(reqwest::Client, Visto), String> 
 /// "posta.example.com:8443/x" -> https://posta.example.com:8443/ . Senza cifratura solo verso questo stesso computer.
 pub fn indirizzo(s: &str) -> Result<Url, String> {
     let s = s.trim();
-    let u = Url::parse(&if s.contains("://") { s.to_string() } else { format!("https://{s}") }).map_err(|_| "Indirizzo non valido".to_string())?;
+    let u = Url::parse(&if s.contains("://") { s.to_string() } else { format!("https://{s}") }).map_err(|_| tr!("Indirizzo non valido"))?;
     let casa = matches!(u.host_str(), Some("localhost" | "127.0.0.1"));
-    if u.host_str().is_none_or(str::is_empty) || !u.username().is_empty() || u.password().is_some() { return Err("Indirizzo non valido".into()) }
-    if u.scheme() != "https" && !(u.scheme() == "http" && casa) { return Err("L'indirizzo deve iniziare con https://: senza cifratura password e posta viaggerebbero in chiaro".into()) }
-    Url::parse(&format!("{}/", u.origin().ascii_serialization())).map_err(|_| "Indirizzo non valido".into())
+    if u.host_str().is_none_or(str::is_empty) || !u.username().is_empty() || u.password().is_some() { return Err(tr!("Indirizzo non valido")) }
+    if u.scheme() != "https" && !(u.scheme() == "http" && casa) { return Err(tr!("L'indirizzo deve iniziare con https://: senza cifratura password e posta viaggerebbero in chiaro")) }
+    Url::parse(&format!("{}/", u.origin().ascii_serialization())).map_err(|_| tr!("Indirizzo non valido"))
 }
 
 #[derive(serde::Serialize, Debug)]
@@ -57,12 +57,12 @@ pub async fn prova(u: &Url, chiave: Option<&str>) -> Result<Option<Certificato>,
     match http.get(u.join("auth/methods").unwrap()).timeout(Duration::from_secs(20)).send().await {
         Ok(r) => {
             let v: serde_json::Value = r.text().await.ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-            if v["password"].is_boolean() && !v["registration"].is_null() { Ok(None) } else { Err("A questo indirizzo risponde qualcosa che non è Posta".into()) }
+            if v["password"].is_boolean() && !v["registration"].is_null() { Ok(None) } else { Err(tr!("A questo indirizzo risponde qualcosa che non è Posta")) }
         }
         Err(_) => match visto.lock().unwrap().as_ref() {
-            Some(_) if chiave.is_some() => Err("Il certificato è cambiato rispetto a quello che hai confermato. Riprova da capo e confronta l'impronta.".into()),
-            Some(c) => Ok(Some(Certificato { impronta: impronta_di(c), chiave: chiave_di(c).ok_or("Il certificato del server non è leggibile")? })),
-            None => Err("Il server non risponde. Controlla l'indirizzo e, se serve, che la VPN sia accesa.".into()),
+            Some(_) if chiave.is_some() => Err(tr!("Il certificato è cambiato rispetto a quello che hai confermato. Riprova da capo e confronta l'impronta.")),
+            Some(c) => Ok(Some(Certificato { impronta: impronta_di(c), chiave: chiave_di(c).ok_or_else(|| tr!("Il certificato del server non è leggibile"))? })),
+            None => Err(tr!("Il server non risponde. Controlla l'indirizzo e, se serve, che la VPN sia accesa.")),
         },
     }
 }

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { AttachmentView, MessageDetail, MessageRef } from '../../shared/types';
 import { api, ApiError } from './api';
 import { refKey } from './util';
+import { tr } from './lingua';
 
 /**
  * Inline images of large messages.
@@ -55,8 +56,8 @@ export function inlineTargets(d: Pick<MessageDetail, 'html' | 'attachments' | 'p
   if (!d.partial || !d.html) return { load, skip };
   for (const part of pendingParts(d.html)) {
     const a = d.attachments.find((x) => x.part === part);
-    if (!a || !RASTER.test(a.mimeType)) skip.set(part, 'Not an image');
-    else if (a.size > MAX_INLINE_IMAGE_BYTES) skip.set(part, 'Too large to show here; download it from the attachments');
+    if (!a || !RASTER.test(a.mimeType)) skip.set(part, tr`Non è un’immagine`);
+    else if (a.size > MAX_INLINE_IMAGE_BYTES) skip.set(part, tr`Troppo grande da mostrare qui: scaricala dagli allegati`);
     else load.push(a);
   }
   return { load, skip };
@@ -89,7 +90,7 @@ export async function loadInlineImage(
   opts: { fetch?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<string> {
   const type = mimeType.toLowerCase();
-  if (!RASTER.test(type)) throw new Error('Not an image');
+  if (!RASTER.test(type)) throw new Error(tr`Non è un’immagine`);
   const doFetch = opts.fetch ?? fetch;
   const signal = AbortSignal.timeout(opts.timeoutMs ?? INLINE_IMAGE_TIMEOUT_MS);
   try {
@@ -106,7 +107,7 @@ export async function loadInlineImage(
     const bytes = new Uint8Array(await res.arrayBuffer());
     return `data:${type === 'image/jpg' ? 'image/jpeg' : type};base64,${base64(bytes)}`;
   } catch (err) {
-    if (signal.aborted) throw new Error('The image took too long to load');
+    if (signal.aborted) throw new Error(tr`L’immagine ci ha messo troppo a caricarsi`);
     throw err;
   }
 }

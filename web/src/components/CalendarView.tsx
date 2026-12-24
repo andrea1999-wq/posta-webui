@@ -5,9 +5,10 @@ import type { CalendarEvent, CalendarSource, CalendarView as Calendario, EventRe
 import { api } from '../api';
 import { bersaglio, conInizio, daModulo, eventiDelGiorno, FUSO, giorniMese, giorniSettimana, giornoDi, moduloDi, moduloNuovo, nomeGiorno, ora, piuGiorni, piuMesi, posti, quando, dataDi, type Modulo } from '../calendario';
 import { useCalendars, useEvents } from '../hooks';
+import { tr } from '../lingua';
 
 type Vista = 'mese' | 'settimana' | 'elenco';
-const VISTE: [Vista, string][] = [['mese', 'Mese'], ['settimana', 'Settimana'], ['elenco', 'Elenco']];
+const VISTE: [Vista, string][] = [['mese', tr`Mese`], ['settimana', tr`Settimana`], ['elenco', tr`Elenco`]];
 const GIORNI_ELENCO = 42;
 const ALTEZZA_ORA = 46;
 
@@ -29,7 +30,7 @@ function Voce({ e, colore, onApri }: { e: CalendarEvent; colore: string | undefi
     <button className={`voce ${e.tentative ? 'forse' : ''}`} style={tinta(colore)} onClick={() => onApri(e)}>
       <span className="voce-ora">{quando(e)}</span>
       <span className="voce-titolo">
-        {e.title || '(senza titolo)'} {e.recurring && <Repeat size={12} aria-label="Si ripete" />} {!e.editable && <Lock size={12} aria-label="Sola lettura" />}
+        {e.title || tr`(senza titolo)`} {e.recurring && <Repeat size={12} aria-label={tr`Si ripete`} />} {!e.editable && <Lock size={12} aria-label={tr`Sola lettura`} />}
       </span>
       {e.location && (
         <span className="voce-dove">
@@ -63,7 +64,7 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
 
   const sposta = (n: number) => setGiorno((g) => (vista === 'mese' ? piuMesi(g, n) : piuGiorni(g, n * (vista === 'settimana' ? 7 : GIORNI_ELENCO))));
   const nuovo = (g: string, alle?: number) => {
-    if (!scrivibili.length) return onToast(calendari.size ? 'I calendari collegati si possono solo leggere.' : 'Prima collega un calendario.', true);
+    if (!scrivibili.length) return onToast(calendari.size ? tr`I calendari collegati si possono solo leggere.` : tr`Prima collega un calendario.`, true);
     const ultimo = localStorage.getItem('ultimoCalendario');
     const c = scrivibili.find((x) => x.id === ultimo) ?? scrivibili.find((x) => x.visible) ?? scrivibili[0]!;
     setAperto({ nuovo: moduloNuovo(g, c.id, new Date(), alle) });
@@ -77,7 +78,7 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
     }
   };
 
-  const titolo = vista === 'mese' ? nomeGiorno(giorno, { month: 'long', year: 'numeric' }) : vista === 'settimana' ? `${nomeGiorno(giorni[0]!, { day: 'numeric', month: 'short' })} – ${nomeGiorno(giorni[6]!, { day: 'numeric', month: 'short', year: 'numeric' })}` : `Dal ${nomeGiorno(giorno, { day: 'numeric', month: 'long' })}`;
+  const titolo = vista === 'mese' ? nomeGiorno(giorno, { month: 'long', year: 'numeric' }) : vista === 'settimana' ? `${nomeGiorno(giorni[0]!, { day: 'numeric', month: 'short' })} – ${nomeGiorno(giorni[6]!, { day: 'numeric', month: 'short', year: 'numeric' })}` : tr`Dal ${nomeGiorno(giorno, { day: 'numeric', month: 'long' })}`;
   const delGiorno = eventiDelGiorno(lista, giorno);
 
   return (
@@ -85,15 +86,15 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
       <div className="cal-testa">
         <h1>{maiuscola(titolo)}</h1>
         {eventi.isFetching && <div className="spinner" />}
-        <button className="btn" onClick={() => setGiorno(oggi)}>Oggi</button>
-        <button className="icon-btn" title="Indietro" onClick={() => sposta(-1)}><ChevronLeft size={19} /></button>
-        <button className="icon-btn" title="Avanti" onClick={() => sposta(1)}><ChevronRight size={19} /></button>
+        <button className="btn" onClick={() => setGiorno(oggi)}>{tr`Oggi`}</button>
+        <button className="icon-btn" title={tr`Indietro`} onClick={() => sposta(-1)}><ChevronLeft size={19} /></button>
+        <button className="icon-btn" title={tr`Avanti`} onClick={() => sposta(1)}><ChevronRight size={19} /></button>
         <div className="segmented cal-viste">
           {VISTE.map(([v, nome]) => (
             <button key={v} className={vista === v ? 'on' : ''} aria-pressed={vista === v} onClick={() => setVista(v)}>{nome}</button>
           ))}
         </div>
-        <button className="btn primary desktop-only" onClick={() => nuovo(giorno)}><Plus size={15} /> Evento</button>
+        <button className="btn primary desktop-only" onClick={() => nuovo(giorno)}><Plus size={15} /> {tr`Evento`}</button>
       </div>
       {(fonti.error || eventi.error) && <div className="banner error">{((fonti.error ?? eventi.error) as Error).message}</div>}
       {eventi.data?.errors.map((e) => <div className="banner error" key={e.calendarId}>{e.name}: {e.error}</div>)}
@@ -101,8 +102,8 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
         <div className="empty-reader">
           <div>
             <CalendarPlus size={40} />
-            <p>Ancora nessun calendario.</p>
-            <button className="btn primary" onClick={onManage}>Collega un calendario</button>
+            <p>{tr`Ancora nessun calendario.`}</p>
+            <button className="btn primary" onClick={onManage}>{tr`Collega un calendario`}</button>
           </div>
         </div>
       ) : (
@@ -115,7 +116,7 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
                 const mostrati = l.length > 4 ? l.slice(0, 3) : l;
                 return (
                   <div key={g} className={`casella ${g.slice(0, 7) === giorno.slice(0, 7) ? '' : 'fuori'} ${g === giorno ? 'scelta' : ''}`} onClick={() => setGiorno(g)} onDoubleClick={() => nuovo(g)}>
-                    <button className={`numero ${g === oggi ? 'oggi' : ''}`} aria-label={`${nomeGiorno(g)}, ${l.length === 1 ? '1 evento' : `${l.length} eventi`}`} aria-pressed={g === giorno}>{Number(g.slice(8))}</button>
+                    <button className={`numero ${g === oggi ? 'oggi' : ''}`} aria-label={`${nomeGiorno(g)}, ${l.length === 1 ? tr`1 evento` : tr`${l.length} eventi`}`} aria-pressed={g === giorno}>{Number(g.slice(8))}</button>
                     <div className="casella-eventi">
                       {mostrati.map((e) => (
                         <button
@@ -129,10 +130,10 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
                           }}
                           onDoubleClick={(x) => x.stopPropagation()}
                         >
-                          {!e.allDay && <span>{ora(e.start)}</span>} {e.title || '(senza titolo)'}
+                          {!e.allDay && <span>{ora(e.start)}</span>} {e.title || tr`(senza titolo)`}
                         </button>
                       ))}
-                      {l.length > mostrati.length && <span className="altri">altri {l.length - mostrati.length}</span>}
+                      {l.length > mostrati.length && <span className="altri">{tr`altri ${l.length - mostrati.length}`}</span>}
                     </div>
                     <div className="puntini" aria-hidden>{l.slice(0, 4).map((e, i) => <i key={i} style={tinta(colore(e))} />)}</div>
                   </div>
@@ -147,38 +148,38 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
                 const l = eventiDelGiorno(lista, g);
                 return l.length ? (
                   <section key={g}>
-                    <h2 className={g === oggi ? 'oggi' : ''}>{g === oggi ? `Oggi, ${nomeGiorno(g)}` : maiuscola(nomeGiorno(g))}</h2>
+                    <h2 className={g === oggi ? 'oggi' : ''}>{g === oggi ? tr`Oggi, ${nomeGiorno(g)}` : maiuscola(nomeGiorno(g))}</h2>
                     {l.map((e) => <Voce key={`${e.calendarId}${e.href}${e.start}`} e={e} colore={colore(e)} onApri={(evento) => setAperto({ evento })} />)}
                   </section>
                 ) : null;
               })}
-              {!lista.length && !eventi.isFetching && <div className="muted">Niente in programma nelle prossime sei settimane.</div>}
+              {!lista.length && !eventi.isFetching && <div className="muted">{tr`Niente in programma nelle prossime sei settimane.`}</div>}
             </div>
           )}
           <aside className="cal-lato">
             {vista !== 'elenco' && (
               <section>
-                <h2>{giorno === oggi ? `Oggi, ${nomeGiorno(giorno)}` : maiuscola(nomeGiorno(giorno))}</h2>
+                <h2>{giorno === oggi ? tr`Oggi, ${nomeGiorno(giorno)}` : maiuscola(nomeGiorno(giorno))}</h2>
                 {delGiorno.map((e) => <Voce key={`${e.calendarId}${e.href}${e.start}`} e={e} colore={colore(e)} onApri={(evento) => setAperto({ evento })} />)}
-                {!delGiorno.length && <div className="muted">Niente in programma.</div>}
+                {!delGiorno.length && <div className="muted">{tr`Niente in programma.`}</div>}
               </section>
             )}
             <section>
               <h2>
-                Calendari
-                <button className="icon-btn" title="Gestisci i calendari" onClick={onManage}><Settings2 size={16} /></button>
+                {tr`Calendari`}
+                <button className="icon-btn" title={tr`Gestisci i calendari`} onClick={onManage}><Settings2 size={16} /></button>
               </h2>
               {[...calendari.values()].map((c) => (
                 <label className="check cal-scelta" key={c.id} style={tinta(c.color)}>
                   <input type="checkbox" checked={c.visible} onChange={() => void accendi(c)} /> <span>{c.name}</span>
-                  {!c.writable && <Lock size={12} aria-label="Sola lettura" />}
+                  {!c.writable && <Lock size={12} aria-label={tr`Sola lettura`} />}
                 </label>
               ))}
             </section>
           </aside>
         </div>
       )}
-      {calendari.size > 0 && <button className="fab mobile-only" title="Nuovo evento" onClick={() => nuovo(giorno)}><Plus size={24} /></button>}
+      {calendari.size > 0 && <button className="fab mobile-only" title={tr`Nuovo evento`} onClick={() => nuovo(giorno)}><Plus size={24} /></button>}
       {aperto && (
         <FinestraEvento
           key={'evento' in aperto ? aperto.evento.href + aperto.evento.start : 'nuovo'}
@@ -217,7 +218,7 @@ function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onA
           <div key={g} className={g === scelto ? 'scelta' : ''}>
             <button className={`sett-giorno ${g === oggi ? 'oggi' : ''}`} aria-pressed={g === scelto} onClick={() => onGiorno(g)}>{nomeGiorno(g, { weekday: 'short', day: 'numeric' })}</button>
             {eventiDelGiorno(lista, g).filter((e) => e.allDay).map((e) => (
-              <button key={e.calendarId + e.href + e.start} className="pillola piena" style={tinta(colore(e))} title={e.title} onClick={() => onApri(e)}>{e.title || '(senza titolo)'}</button>
+              <button key={e.calendarId + e.href + e.start} className="pillola piena" style={tinta(colore(e))} title={e.title} onClick={() => onApri(e)}>{e.title || tr`(senza titolo)`}</button>
             ))}
           </div>
         ))}
@@ -234,7 +235,7 @@ function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onA
                 title={`${quando(p.evento)} ${p.evento.title}`}
                 onClick={() => onApri(p.evento)}
               >
-                <b>{p.evento.title || '(senza titolo)'}</b> {ora(p.evento.start)}
+                <b>{p.evento.title || tr`(senza titolo)`}</b> {ora(p.evento.start)}
               </button>
             ))}
             {g === oggi && <div className="adesso" style={{ top: ((adesso.getHours() * 60 + adesso.getMinutes()) / 60) * ALTEZZA_ORA }} />}
@@ -245,7 +246,7 @@ function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onA
   );
 }
 
-const RIPETI: [EventRepeat, string][] = [['daily', 'Ogni giorno'], ['weekly', 'Ogni settimana'], ['monthly', 'Ogni mese'], ['yearly', 'Ogni anno']];
+const RIPETI: [EventRepeat, string][] = [['daily', tr`Ogni giorno`], ['weekly', tr`Ogni settimana`], ['monthly', tr`Ogni mese`], ['yearly', tr`Ogni anno`]];
 
 function FinestraEvento({ evento, iniziale, calendari, onClose, onFatto }: { evento: CalendarEvent | null; iniziale: Modulo; calendari: Calendario[]; onClose: () => void; onFatto: (testo: string, giorno?: string) => void }) {
   const [m, setM] = useState(iniziale);
@@ -274,16 +275,16 @@ function FinestraEvento({ evento, iniziale, calendari, onClose, onFatto }: { eve
         await api.createEvent(m.calendarId, r.evento);
         localStorage.setItem('ultimoCalendario', m.calendarId);
       }
-      onFatto(evento ? 'Evento aggiornato' : 'Evento creato', m.dal);
+      onFatto(evento ? tr`Evento aggiornato` : tr`Evento creato`, m.dal);
     });
   };
   const elimina = (uno: boolean) =>
     void fai(async () => {
       await api.deleteEvent(bersaglio(evento!), uno, FUSO);
-      onFatto('Evento eliminato');
+      onFatto(tr`Evento eliminato`);
     });
   const chiudi = () => {
-    if (JSON.stringify(m) === JSON.stringify(iniziale) || window.confirm('Buttare le modifiche?')) onClose();
+    if (JSON.stringify(m) === JSON.stringify(iniziale) || window.confirm(tr`Buttare le modifiche?`)) onClose();
   };
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && chiudi();
@@ -303,61 +304,61 @@ function FinestraEvento({ evento, iniziale, calendari, onClose, onFatto }: { eve
         }}
       >
         <div className="dialog-head">
-          <h2>{legge ? evento.title || '(senza titolo)' : evento ? 'Modifica evento' : 'Nuovo evento'}</h2>
-          <button type="button" className="icon-btn" onClick={chiudi} title="Chiudi"><X size={17} /></button>
+          <h2>{legge ? evento.title || tr`(senza titolo)` : evento ? tr`Modifica evento` : tr`Nuovo evento`}</h2>
+          <button type="button" className="icon-btn" onClick={chiudi} title={tr`Chiudi`}><X size={17} /></button>
         </div>
         <div className="dialog-body">
           {legge ? (
             <>
               <div>{maiuscola(nomeGiorno(m.dal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}<br />{quando(evento)}</div>
-              {evento.location && <div><span className="label">Luogo</span>{evento.location}</div>}
-              {evento.description && <div><span className="label">Note</span><div className="evento-note">{evento.description}</div></div>}
-              <div className="hint">{calendari[0]?.name}: questo calendario si può solo leggere.</div>
+              {evento.location && <div><span className="label">{tr`Luogo`}</span>{evento.location}</div>}
+              {evento.description && <div><span className="label">{tr`Note`}</span><div className="evento-note">{evento.description}</div></div>}
+              <div className="hint">{tr`${calendari[0]?.name}: questo calendario si può solo leggere.`}</div>
             </>
           ) : (
             <>
-              {daSerie && <div className="banner">Fa parte di una serie: le modifiche valgono per tutte le volte.</div>}
-              {evento?.recurrenceId && <div className="banner">È una volta cambiata a mano: le modifiche valgono solo per questa.</div>}
-              {!!evento?.attendees.length && <div className="banner">Ci sono invitati: Posta non li avvisa dei cambiamenti. Il servizio del calendario potrebbe farlo da solo.</div>}
-              <input className="input grande" aria-label="Titolo" placeholder="Titolo" autoFocus={!evento} maxLength={500} value={m.title} onChange={(e) => cambia({ title: e.target.value })} />
-              <label className="check"><input type="checkbox" checked={m.allDay} onChange={(e) => cambia({ allDay: e.target.checked })} /> Tutto il giorno</label>
+              {daSerie && <div className="banner">{tr`Fa parte di una serie: le modifiche valgono per tutte le volte.`}</div>}
+              {evento?.recurrenceId && <div className="banner">{tr`È una volta cambiata a mano: le modifiche valgono solo per questa.`}</div>}
+              {!!evento?.attendees.length && <div className="banner">{tr`Ci sono invitati: Posta non li avvisa dei cambiamenti. Il servizio del calendario potrebbe farlo da solo.`}</div>}
+              <input className="input grande" aria-label={tr`Titolo`} placeholder={tr`Titolo`} autoFocus={!evento} maxLength={500} value={m.title} onChange={(e) => cambia({ title: e.target.value })} />
+              <label className="check"><input type="checkbox" checked={m.allDay} onChange={(e) => cambia({ allDay: e.target.checked })} /> {tr`Tutto il giorno`}</label>
               <div className="grid2">
                 <div>
-                  <label className="label">Inizio</label>
+                  <label className="label">{tr`Inizio`}</label>
                   <div className="data-ora">
-                    <input className="input" type="date" aria-label="Giorno di inizio" required value={m.dal} onChange={(e) => setM(conInizio(m, e.target.value, m.alleDa))} />
-                    {!m.allDay && <input className="input" type="time" aria-label="Ora di inizio" required value={m.alleDa} onChange={(e) => setM(conInizio(m, m.dal, e.target.value))} />}
+                    <input className="input" type="date" aria-label={tr`Giorno di inizio`} required value={m.dal} onChange={(e) => setM(conInizio(m, e.target.value, m.alleDa))} />
+                    {!m.allDay && <input className="input" type="time" aria-label={tr`Ora di inizio`} required value={m.alleDa} onChange={(e) => setM(conInizio(m, m.dal, e.target.value))} />}
                   </div>
                 </div>
                 <div>
-                  <label className="label">Fine</label>
+                  <label className="label">{tr`Fine`}</label>
                   <div className="data-ora">
-                    <input className="input" type="date" aria-label="Giorno di fine" required value={m.al} onChange={(e) => cambia({ al: e.target.value })} />
-                    {!m.allDay && <input className="input" type="time" aria-label="Ora di fine" required value={m.alleA} onChange={(e) => cambia({ alleA: e.target.value })} />}
+                    <input className="input" type="date" aria-label={tr`Giorno di fine`} required value={m.al} onChange={(e) => cambia({ al: e.target.value })} />
+                    {!m.allDay && <input className="input" type="time" aria-label={tr`Ora di fine`} required value={m.alleA} onChange={(e) => cambia({ alleA: e.target.value })} />}
                   </div>
                 </div>
               </div>
               {!evento?.recurrenceId && (
                 <div className="grid2">
                   <div>
-                    <label className="label">Si ripete</label>
-                    <select className="select" aria-label="Si ripete" value={m.repeat} onChange={(e) => cambia({ repeat: e.target.value as Modulo['repeat'] })}>
-                      <option value="">Mai</option>
-                      {iniziale.repeat === 'custom' && <option value="custom">Come ora (regola particolare)</option>}
+                    <label className="label">{tr`Si ripete`}</label>
+                    <select className="select" aria-label={tr`Si ripete`} value={m.repeat} onChange={(e) => cambia({ repeat: e.target.value as Modulo['repeat'] })}>
+                      <option value="">{tr`Mai`}</option>
+                      {iniziale.repeat === 'custom' && <option value="custom">{tr`Come ora (regola particolare)`}</option>}
                       {RIPETI.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
                     </select>
                   </div>
                   {m.repeat && m.repeat !== 'custom' && (
                     <div>
-                      <label className="label">Fino al (facoltativo)</label>
-                      <input className="input" type="date" aria-label="Fino al" min={daSerie ? undefined : m.dal} value={m.repeatUntil} onChange={(e) => cambia({ repeatUntil: e.target.value })} />
+                      <label className="label">{tr`Fino al (facoltativo)`}</label>
+                      <input className="input" type="date" aria-label={tr`Fino al`} min={daSerie ? undefined : m.dal} value={m.repeatUntil} onChange={(e) => cambia({ repeatUntil: e.target.value })} />
                     </div>
                   )}
                 </div>
               )}
-              {daSerie && !m.repeat && <div className="hint">Resta solo questo appuntamento: le altre volte, anche quelle passate, spariscono.</div>}
+              {daSerie && !m.repeat && <div className="hint">{tr`Resta solo questo appuntamento: le altre volte, anche quelle passate, spariscono.`}</div>}
               <div>
-                <label className="label">Calendario</label>
+                <label className="label">{tr`Calendario`}</label>
                 {evento ? <div>{calendari[0]?.name}</div> : (
                   <select className="select" value={m.calendarId} onChange={(e) => cambia({ calendarId: e.target.value })}>
                     {calendari.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -365,37 +366,37 @@ function FinestraEvento({ evento, iniziale, calendari, onClose, onFatto }: { eve
                 )}
               </div>
               <div>
-                <label className="label">Luogo</label>
+                <label className="label">{tr`Luogo`}</label>
                 <input className="input" maxLength={1000} value={m.location} onChange={(e) => cambia({ location: e.target.value })} />
               </div>
               <div>
-                <label className="label">Note</label>
+                <label className="label">{tr`Note`}</label>
                 <textarea className="input area" rows={4} value={m.description} onChange={(e) => cambia({ description: e.target.value })} />
               </div>
             </>
           )}
           {!!evento?.attendees.length && (
             <div>
-              <span className="label">Invitati</span>
+              <span className="label">{tr`Invitati`}</span>
               <div className="evento-note">{evento.attendees.join(', ')}</div>
-              {evento.organizer && <div className="hint">Organizza {evento.organizer}</div>}
+              {evento.organizer && <div className="hint">{tr`Organizza ${evento.organizer}`}</div>}
             </div>
           )}
         </div>
         <div className="dialog-foot">
           {chiede ? (
             <>
-              <span className="grow">{daSerie || evento?.recurring ? 'Eliminare…' : 'Eliminare questo evento?'}</span>
-              <button type="button" className="btn ghost" onClick={() => setChiede(false)}>No</button>
-              {evento?.recurring && <button type="button" className="btn danger" disabled={busy} onClick={() => elimina(true)}>Solo questa volta</button>}
-              <button type="button" className="btn danger" disabled={busy} onClick={() => elimina(false)}>{evento?.recurring ? 'Tutta la serie' : 'Elimina'}</button>
+              <span className="grow">{daSerie || evento?.recurring ? tr`Eliminare…` : tr`Eliminare questo evento?`}</span>
+              <button type="button" className="btn ghost" onClick={() => setChiede(false)}>{tr`No`}</button>
+              {evento?.recurring && <button type="button" className="btn danger" disabled={busy} onClick={() => elimina(true)}>{tr`Solo questa volta`}</button>}
+              <button type="button" className="btn danger" disabled={busy} onClick={() => elimina(false)}>{evento?.recurring ? tr`Tutta la serie` : tr`Elimina`}</button>
             </>
           ) : (
             <>
               <span className="grow error-text" role="alert">{errore}</span>
-              {evento?.editable && <button type="button" className="btn danger" disabled={busy} onClick={() => setChiede(true)}>Elimina</button>}
-              <button type="button" className="btn ghost" onClick={chiudi}>{legge ? 'Chiudi' : 'Annulla'}</button>
-              {!legge && <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Salvo…' : 'Salva'}</button>}
+              {evento?.editable && <button type="button" className="btn danger" disabled={busy} onClick={() => setChiede(true)}>{tr`Elimina`}</button>}
+              <button type="button" className="btn ghost" onClick={chiudi}>{legge ? tr`Chiudi` : tr`Annulla`}</button>
+              {!legge && <button type="submit" className="btn primary" disabled={busy}>{busy ? tr`Salvo…` : tr`Salva`}</button>}
             </>
           )}
         </div>

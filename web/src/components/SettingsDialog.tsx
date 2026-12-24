@@ -9,23 +9,24 @@ import { handlerTemplate } from '../mailto';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { currentEnvironment, currentSubscription, disablePush, enablePush, pushAvailability, type PushAvailability } from '../push';
+import { type Lingua, NOMI_LINGUE, tr, trn } from '../lingua';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
-  ['none', 'Niente'],
-  ['archive', 'Archivia'],
-  ['delete', 'Elimina'],
-  ['toggleRead', 'Letto / da leggere'],
-  ['toggleFlag', 'Importante'],
-  ['snooze', 'Posticipa a domani'],
+  ['none', tr`Niente`],
+  ['archive', tr`Archivia`],
+  ['delete', tr`Elimina`],
+  ['toggleRead', tr`Letto / da leggere`],
+  ['toggleFlag', tr`Importante`],
+  ['snooze', tr`Posticipa a domani`],
 ];
 
 type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti';
 const TABS: [Tab, string][] = [
-  ['aspetto', 'Aspetto'],
-  ['posta', 'Posta'],
-  ['notifiche', 'Notifiche'],
-  ['sicurezza', 'Sicurezza'],
-  ['assistenti', 'Assistenti'],
+  ['aspetto', tr`Aspetto`],
+  ['posta', tr`Posta`],
+  ['notifiche', tr`Notifiche`],
+  ['sicurezza', tr`Sicurezza`],
+  ['assistenti', tr`Assistenti`],
 ];
 
 /** Solo dentro le app per PC e Android: si aggiornano dal proprio GitLab. */
@@ -35,15 +36,15 @@ function VersioneApp({ server }: { server: string }) {
   if (!app) return null;
   return (
     <div>
-      <label className="label">Aggiornamenti dell'app</label>
+      <label className="label">{tr`Aggiornamenti dell'app`}</label>
       <div className="notify-row">
         <span className="hint grow">
-          {piuNuova(server, app) ? `Hai la ${app}, è pronta la ${server}.` : `Hai la ${app}, la più recente.`} Si aggiorna da sola quando sei in casa o in VPN.
-          {!cercaDaQui(app) && !appAndroid(ua) && <> Per farlo subito: tasto destro sull'icona di Posta vicino all'orologio, “Cerca aggiornamenti”.</>}
+          {piuNuova(server, app) ? tr`Hai la ${app}, è pronta la ${server}.` : tr`Hai la ${app}, la più recente.`} {tr`Si aggiorna da sola quando sei in casa o in VPN.`}{' '}
+          {!cercaDaQui(app) && !appAndroid(ua) && tr`Per farlo subito: tasto destro sull'icona di Posta vicino all'orologio, “Cerca aggiornamenti”.`}
         </span>
         {(cercaDaQui(app) || appAndroid(ua)) && (
           <a className="btn" href="posta-app:aggiorna">
-            Cerca aggiornamenti
+            {tr`Cerca aggiornamenti`}
           </a>
         )}
       </div>
@@ -70,15 +71,15 @@ function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => 
   return (
     <div>
       <label className="label" htmlFor="firma">
-        Firma
+        {tr`Firma`}
       </label>
       {caselle.length > 1 && (
-        <select className="select" style={{ marginBottom: 8 }} aria-label="Casella della firma" value={casella} onChange={(e) => scegli(e.target.value)}>
-          <option value="">Tutte le caselle</option>
+        <select className="select" style={{ marginBottom: 8 }} aria-label={tr`Casella della firma`} value={casella} onChange={(e) => scegli(e.target.value)}>
+          <option value="">{tr`Tutte le caselle`}</option>
           {caselle.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
-              {prefs.signatures[c.id] !== undefined && ' (diversa)'}
+              {prefs.signatures[c.id] !== undefined && ` ${tr`(diversa)`}`}
             </option>
           ))}
         </select>
@@ -93,11 +94,11 @@ function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => 
               void metti(e.target.checked ? prefs.signature : undefined);
             }}
           />{' '}
-          Firma diversa per questa casella
+          {tr`Firma diversa per questa casella`}
         </label>
       )}
       {(!casella || sua !== undefined) && (
-        <textarea id="firma" className="input area" rows={3} maxLength={2000} placeholder="Nessuna firma" value={testo} onChange={(e) => setTesto(e.target.value)} onBlur={() => testo !== salvata && void metti(testo)} />
+        <textarea id="firma" className="input area" rows={3} maxLength={2000} placeholder={tr`Nessuna firma`} value={testo} onChange={(e) => setTesto(e.target.value)} onBlur={() => testo !== salvata && void metti(testo)} />
       )}
     </div>
   );
@@ -125,8 +126,8 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog settings" role="dialog" aria-modal="true">
         <div className="dialog-head">
-          <h2>Impostazioni</h2>
-          <button className="icon-btn" onClick={onClose} title="Chiudi">
+          <h2>{tr`Impostazioni`}</h2>
+          <button className="icon-btn" onClick={onClose} title={tr`Chiudi`}>
             <X size={17} />
           </button>
         </div>
@@ -141,35 +142,42 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
           {tab === 'aspetto' && (
             <>
               <div>
-                <label className="label">Tema</label>
+                <label className="label">{tr`Tema`}</label>
                 <div className="segmented wide">
                   {(['system', 'light', 'dark'] as const).map((t) => (
                     <button key={t} className={v.theme === t ? 'on' : ''} onClick={() => void save({ ...v, theme: t })}>
-                      {t === 'system' ? 'Automatico' : t === 'light' ? 'Chiaro' : 'Scuro'}
+                      {t === 'system' ? tr`Automatico` : t === 'light' ? tr`Chiaro` : tr`Scuro`}
                     </button>
                   ))}
                 </div>
               </div>
               <div>
+                <label className="label" htmlFor="lingua">{tr`Lingua`}</label>
+                <select id="lingua" className="select" value={v.language ?? ''} onChange={(e) => void save({ ...v, language: (e.target.value || null) as Lingua | null })}>
+                  <option value="">{tr`Come il dispositivo`}</option>
+                  {NOMI_LINGUE.map(([l, nome]) => <option key={l} value={l} lang={l}>{nome}</option>)}
+                </select>
+              </div>
+              <div>
                 <label className="check">
                   <input type="checkbox" checked={v.smartInbox} onChange={(e) => void save({ ...v, smartInbox: e.target.checked })} />
-                  Posta smart
+                  {tr`Posta smart`}
                 </label>
-                <div className="hint">Divide la posta nuova in Persone, Notifiche e Newsletter. Il gruppo di un mittente si corregge dal messaggio aperto.</div>
+                <div className="hint">{tr`Divide la posta nuova in Persone, Notifiche e Newsletter. Il gruppo di un mittente si corregge dal messaggio aperto.`}</div>
               </div>
               <div>
                 <label className="check">
                   <input type="checkbox" checked={v.contactPhotos} onChange={(e) => void save({ ...v, contactPhotos: e.target.checked })} />
-                  Foto dei mittenti
+                  {tr`Foto dei mittenti`}
                 </label>
                 <div className="hint">
-                  Il server le cerca su Gravatar, Libravatar o sul sito del mittente: quei servizi vedono di chi si chiede la foto, mai il tuo indirizzo IP. Spenta, si vedono le iniziali.
+                  {tr`Il server le cerca su Gravatar, Libravatar o sul sito del mittente: quei servizi vedono di chi si chiede la foto, mai il tuo indirizzo IP. Spenta, si vedono le iniziali.`}
                 </div>
               </div>
               <div className="grid2">
                 {(['swipeRight', 'swipeLeft'] as const).map((key) => (
                   <div key={key}>
-                    <label className="label">{key === 'swipeRight' ? 'Scorri a destra' : 'Scorri a sinistra'}</label>
+                    <label className="label">{key === 'swipeRight' ? tr`Scorri a destra` : tr`Scorri a sinistra`}</label>
                     <select className="select" value={v[key]} onChange={(e) => void save({ ...v, [key]: e.target.value as SwipeAction })}>
                       {SWIPE_OPTIONS.map(([value, label]) => (
                         <option key={value} value={value}>
@@ -181,7 +189,7 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                 ))}
               </div>
               <div>
-                <label className="label">Messaggi per pagina</label>
+                <label className="label">{tr`Messaggi per pagina`}</label>
                 <select className="select" value={v.pageSize} onChange={(e) => void save({ ...v, pageSize: Number(e.target.value) })}>
                   {[25, 50, 100].map((n) => (
                     <option key={n} value={n}>
@@ -192,11 +200,9 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
               </div>
               <VersioneApp server={version} />
               <div className="hint">
-                Posta è software libero (AGPL-3.0), derivato da{' '}
-                <a href="https://github.com/magnuspihl/Ratatoskr" target="_blank" rel="noopener noreferrer">
+                {trn`Posta è software libero (AGPL-3.0), derivato da ${<a href="https://github.com/magnuspihl/Ratatoskr" target="_blank" rel="noopener noreferrer">
                   Ratatoskr
-                </a>
-                .
+                </a>}.`}
               </div>
             </>
           )}
@@ -204,14 +210,14 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
             <>
               <label className="check">
                 <input type="checkbox" checked={v.markReadOnOpen} onChange={(e) => void save({ ...v, markReadOnOpen: e.target.checked })} />
-                Segna come letti i messaggi aperti
+                {tr`Segna come letti i messaggi aperti`}
               </label>
               <div>
-                <label className="label">Annulla invio</label>
+                <label className="label">{tr`Annulla invio`}</label>
                 <select className="select" value={v.undoSendSeconds} onChange={(e) => void save({ ...v, undoSendSeconds: Number(e.target.value) })}>
                   {[...new Set([0, 5, 10, 20, 30, v.undoSendSeconds])].sort((a, b) => a - b).map((n) => (
                     <option key={n} value={n}>
-                      {n === 0 ? 'No, parte subito' : `Entro ${n} secondi`}
+                      {n === 0 ? tr`No, parte subito` : tr`Entro ${n} secondi`}
                     </option>
                   ))}
                 </select>
@@ -260,20 +266,20 @@ function ImageDomains() {
 
   return (
     <div>
-      <label className="label">Mostra sempre le immagini di</label>
+      <label className="label">{tr`Mostra sempre le immagini di`}</label>
       {domains.data && domains.data.length > 0 ? (
         <ul className="domain-list">
           {domains.data.map((d) => (
             <li key={d.domain}>
               <span title={d.display !== d.domain ? d.domain : undefined}>{d.display}</span>
-              <button className="icon-btn" disabled={busy} title={`Togli ${d.display}`} onClick={() => void change(() => api.removeImageDomain(d.domain))}>
+              <button className="icon-btn" disabled={busy} title={tr`Togli ${d.display}`} onClick={() => void change(() => api.removeImageDomain(d.domain))}>
                 <X size={15} />
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="hint">{domains.isLoading ? 'Carico…' : 'Nessuno: le immagini restano bloccate finché non le chiedi tu.'}</div>
+        <div className="hint">{domains.isLoading ? tr`Carico…` : tr`Nessuno: le immagini restano bloccate finché non le chiedi tu.`}</div>
       )}
       <form
         className="domain-add"
@@ -282,12 +288,12 @@ function ImageDomains() {
           void add();
         }}
       >
-        <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder="example.com" aria-label="Dominio da ammettere" maxLength={300} />
+        <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder="example.com" aria-label={tr`Dominio da ammettere`} maxLength={300} />
         <button className="btn" type="submit" disabled={busy || !input.trim()}>
-          Aggiungi
+          {tr`Aggiungi`}
         </button>
       </form>
-      <div className="hint">Vale anche per i sottodomini, mai per i messaggi che falliscono il controllo del mittente (DMARC).</div>
+      <div className="hint">{tr`Vale anche per i sottodomini, mai per i messaggi che falliscono il controllo del mittente (DMARC).`}</div>
       {(error || domains.error) && <div className="error-text">{error ?? (domains.error as Error).message}</div>}
     </div>
   );
@@ -311,23 +317,23 @@ function EmailLinks() {
 
   return (
     <div>
-      <label className="label">Link agli indirizzi email</label>
+      <label className="label">{tr`Link agli indirizzi email`}</label>
       {supported ? (
         <>
           <button className="btn" onClick={register}>
-            Aprili con Posta
+            {tr`Aprili con Posta`}
           </button>
           <div className="hint">
             {asked
-              ? 'Conferma la richiesta del browser (a volte è un’icona nella barra degli indirizzi). Si annulla dalle impostazioni del browser.'
-              : 'Un clic su un indirizzo email in qualsiasi sito apre un nuovo messaggio qui.'}
+              ? tr`Conferma la richiesta del browser (a volte è un’icona nella barra degli indirizzi). Si annulla dalle impostazioni del browser.`
+              : tr`Un clic su un indirizzo email in qualsiasi sito apre un nuovo messaggio qui.`}
           </div>
         </>
       ) : (
         <div className="hint">
           {window.isSecureContext
-            ? 'Questo browser non sa aprire con Posta gli indirizzi degli altri siti.'
-            : 'Serve una connessione HTTPS.'}
+            ? tr`Questo browser non sa aprire con Posta gli indirizzi degli altri siti.`
+            : tr`Serve una connessione HTTPS.`}
         </div>
       )}
       {error && <div className="error-text">{error}</div>}
@@ -374,53 +380,53 @@ function Notifications({ prefs, save }: { prefs: Preferences; save: (p: Preferen
   const test = () =>
     run(async () => {
       const { delivered } = await api.testPush();
-      setInfo(delivered > 0 ? `Inviata a ${delivered} dispositiv${delivered === 1 ? 'o' : 'i'}.` : 'Nessun dispositivo ha accettato la notifica.');
+      setInfo(delivered > 1 ? tr`Inviata a ${delivered} dispositivi.` : delivered ? tr`Inviata a un dispositivo.` : tr`Nessun dispositivo ha accettato la notifica.`);
     });
 
   return (
     <div>
-      <label className="label">Su questo dispositivo</label>
+      <label className="label">{tr`Su questo dispositivo`}</label>
       {availability === 'app' && (
         <div className="notify-row">
-          <span className="hint grow">Gli avvisi li mostra l'app, collegata direttamente al tuo server. {appAndroid(navigator.userAgent) ? <>Si accendono e spengono dalle <a href="posta-app:impostazioni">impostazioni dell'app</a>.</> : <>Si accendono e spengono dalla sua icona vicino all'orologio.</>}</span>
+          <span className="hint grow">{tr`Gli avvisi li mostra l'app, collegata direttamente al tuo server.`} {appAndroid(navigator.userAgent) ? trn`Si accendono e spengono dalle ${<a href="posta-app:impostazioni">{tr`impostazioni dell'app`}</a>}.` : tr`Si accendono e spengono dalla sua icona vicino all'orologio.`}</span>
           <button className="btn" disabled={busy} onClick={() => void test()}>
-            Prova
+            {tr`Prova`}
           </button>
         </div>
       )}
       {availability === 'needs-install' && (
         <div className="hint">
-          Su iPhone e iPad le notifiche funzionano solo con Posta nella schermata Home: tocca Condividi, “Aggiungi alla schermata Home”, poi aprila da lì.
+          {tr`Su iPhone e iPad le notifiche funzionano solo con Posta nella schermata Home: tocca Condividi, “Aggiungi alla schermata Home”, poi aprila da lì.`}
         </div>
       )}
       {availability === 'denied' && (
-        <div className="hint">Le notifiche sono bloccate per questo sito: permettile nelle impostazioni del browser e riapri questa finestra.</div>
+        <div className="hint">{tr`Le notifiche sono bloccate per questo sito: permettile nelle impostazioni del browser e riapri questa finestra.`}</div>
       )}
       {availability === 'unsupported' && (
         <div className="hint">
-          {window.isSecureContext ? 'Questo browser non supporta le notifiche.' : 'Per le notifiche serve una connessione HTTPS.'}
+          {window.isSecureContext ? tr`Questo browser non supporta le notifiche.` : tr`Per le notifiche serve una connessione HTTPS.`}
         </div>
       )}
       {availability === 'available' && (
         <div className="notify-row">
           <label className="check">
             <input type="checkbox" checked={!!enabled} disabled={busy || enabled === null} onChange={(e) => void toggle(e.target.checked)} />
-            Avvisami della posta nuova
+            {tr`Avvisami della posta nuova`}
           </label>
           {enabled && (
             <button className="btn" disabled={busy} onClick={() => void test()}>
-              Prova
+              {tr`Prova`}
             </button>
           )}
         </div>
       )}
       <label className="check" style={{ marginTop: 12 }}>
         <input type="checkbox" checked={prefs.notifyPeopleOnly} onChange={(e) => void save({ ...prefs, notifyPeopleOnly: e.target.checked })} />
-        Solo per i messaggi di persone
+        {tr`Solo per i messaggi di persone`}
       </label>
       <div style={{ marginTop: 12 }}>
         <label className="label" htmlFor="notify-content">
-          Cosa mostrano
+          {tr`Cosa mostrano`}
         </label>
         <select
           id="notify-content"
@@ -428,13 +434,13 @@ function Notifications({ prefs, save }: { prefs: Preferences; save: (p: Preferen
           value={prefs.notificationContent}
           onChange={(e) => void save({ ...prefs, notificationContent: e.target.value as NotificationContent })}
         >
-          <option value="preview">Mittente, oggetto e inizio del messaggio</option>
-          <option value="full">Mittente e oggetto</option>
-          <option value="minimal">Solo “Nuovo messaggio” e la casella</option>
+          <option value="preview">{tr`Mittente, oggetto e inizio del messaggio`}</option>
+          <option value="full">{tr`Mittente e oggetto`}</option>
+          <option value="minimal">{tr`Solo “Nuovo messaggio” e la casella`}</option>
         </select>
       </div>
       <div className="hint">
-        Arrivano quando Posta non è aperta davanti a te. {availability !== 'app' && <>Passano dal servizio di Google, Mozilla o Apple, cifrate: le legge solo il tuo dispositivo.</>}
+        {tr`Arrivano quando Posta non è aperta davanti a te.`}{' '}{availability !== 'app' && <>{tr`Passano dal servizio di Google, Mozilla o Apple, cifrate: le legge solo il tuo dispositivo.`}</>}
       </div>
       {info && <div className="hint">{info}</div>}
       {error && <div className="error-text">{error}</div>}

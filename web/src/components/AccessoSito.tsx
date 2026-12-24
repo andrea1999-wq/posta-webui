@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { OauthProvider } from '../../../shared/types';
 import { indirizzoIntero, NOMI } from '../accountForm';
 import { api } from '../api';
+import { tr } from '../lingua';
 
 function Marchio({ chi }: { chi: OauthProvider }) {
   return chi === 'google' ? (
@@ -50,7 +51,7 @@ export function AccessoSito({
   const fine = useRef(onDone);
   fine.current = onDone;
   const indirizzo = indirizzoIntero(email) ? email.trim() : '';
-  const testo = `${ricollega ? 'Ricollega' : 'Continua'} con ${NOMI[chi]}`;
+  const testo = ricollega ? tr`Ricollega con ${NOMI[chi]}` : tr`Continua con ${NOMI[chi]}`;
 
   useEffect(() => {
     if (attesa) return;
@@ -80,7 +81,7 @@ export function AccessoSito({
       if (via) return;
       if (s?.state === 'done') return fine.current(s.warning);
       if (s?.state === 'error') {
-        setErrore(s.error ?? 'Accesso non riuscito.');
+        setErrore(s.error ?? tr`Accesso non riuscito.`);
         setAttesa(null);
         return;
       }
@@ -97,8 +98,8 @@ export function AccessoSito({
     <div className="accesso-sito" aria-live="polite">
       {attesa ? (
         <div className="hint">
-          Ti aspetto: finisci l'accesso nella pagina di {NOMI[chi]}.{chi === 'google' && ' Se avvisa che l’app non è verificata: «Avanzate», poi «Apri». Lascia tutte le spunte.'}{' '}
-          <button type="button" className="link-btn" onClick={() => setAttesa(null)}>Ricomincia</button>
+          {tr`Ti aspetto: finisci l'accesso nella pagina di ${NOMI[chi]}.`} {chi === 'google' && tr`Se avvisa che l’app non è verificata: «Avanzate», poi «Apri». Lascia tutte le spunte.`}{' '}
+          <button type="button" className="link-btn" onClick={() => setAttesa(null)}>{tr`Ricomincia`}</button>
         </div>
       ) : (
         <a
@@ -118,14 +119,14 @@ export function AccessoSito({
       )}
       {errore && (
         <div className="error-text">
-          {errore} {!attesa && !pronta && <button type="button" className="link-btn" onClick={() => (setErrore(''), setGiro(giro + 1))}>Riprova</button>}
+          {errore} {!attesa && !pronta && <button type="button" className="link-btn" onClick={() => (setErrore(''), setGiro(giro + 1))}>{tr`Riprova`}</button>}
         </div>
       )}
       {!breve && (
         <div className="hint">
           {chi === 'google'
-            ? 'Si apre il sito di Google: Posta non vede la tua password. Avvisa che l’app non è verificata perché questo server è privato: «Avanzate», poi «Apri». Lascia tutte le spunte.'
-            : 'Si apre il sito di Microsoft: Posta non vede la tua password. Con una casella di lavoro può servire il via libera di chi gestisce l’azienda.'}
+            ? tr`Si apre il sito di Google: Posta non vede la tua password. Avvisa che l’app non è verificata perché questo server è privato: «Avanzate», poi «Apri». Lascia tutte le spunte.`
+            : tr`Si apre il sito di Microsoft: Posta non vede la tua password. Con una casella di lavoro può servire il via libera di chi gestisce l’azienda.`}
         </div>
       )}
     </div>

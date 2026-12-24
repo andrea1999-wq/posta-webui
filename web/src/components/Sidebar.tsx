@@ -24,6 +24,7 @@ import {
 import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import type { AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
+import { tr } from '../lingua';
 
 const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
   inbox: <Inbox size={16} />,
@@ -38,13 +39,13 @@ const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
 };
 /** Nome italiano delle cartelle speciali, comunque le chiami il server. */
 export const FOLDER_LABEL: Partial<Record<SpecialUse, string>> = {
-  inbox: 'Posta in arrivo',
-  sent: 'Inviati',
-  drafts: 'Bozze',
-  trash: 'Cestino',
-  archive: 'Archivio',
-  junk: 'Spam',
-  snoozed: 'Posticipati',
+  inbox: tr`Posta in arrivo`,
+  sent: tr`Inviati`,
+  drafts: tr`Bozze`,
+  trash: tr`Cestino`,
+  archive: tr`Archivio`,
+  junk: tr`Spam`,
+  snoozed: tr`Posticipati`,
 };
 const SPECIAL_ORDER: SpecialUse[] = ['inbox', 'snoozed', 'drafts', 'sent', 'archive', 'junk', 'trash'];
 
@@ -114,10 +115,10 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
       <div className="brand">
         <img className="brand-mark" src="/favicon.svg" alt="" />
         <span className="name desktop-only" style={{ flex: 1 }}>Posta</span>
-        <span className="mobile-only">Cartelle</span>
+        <span className="mobile-only">{tr`Cartelle`}</span>
       </div>
-      <button className="btn primary compose-btn" onClick={onCompose} disabled={accounts.length === 0} title="Scrivi">
-        <PenSquare size={16} /> <span className="name">Scrivi</span>
+      <button className="btn primary compose-btn" onClick={onCompose} disabled={accounts.length === 0} title={tr`Scrivi`}>
+        <PenSquare size={16} /> <span className="name">{tr`Scrivi`}</span>
       </button>
       <nav className="nav">
         <div className="nav-gruppo">
@@ -126,25 +127,25 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
             className={`nav-item ${!calendar && sel.accountId === null ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
             onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
             onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
-            title="Tutte le caselle"
+            title={tr`Tutte le caselle`}
           >
             <Layers size={16} />
-            <span className="name">Tutte le caselle</span>
+            <span className="name">{tr`Tutte le caselle`}</span>
             {totalUnread > 0 && <span className="count">{totalUnread}</span>}
           </button>
         )}
-        <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title="Calendario">
+        <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>
           <CalendarDays size={16} />
-          <span className="name">Calendario</span>
+          <span className="name">{tr`Calendario`}</span>
         </button>
-        <button className="nav-item" onClick={onSubscriptions} disabled={accounts.length === 0} title="Iscrizioni a newsletter e liste">
+        <button className="nav-item" onClick={onSubscriptions} disabled={accounts.length === 0} title={tr`Iscrizioni a newsletter e liste`}>
           <MailX size={16} />
-          <span className="name">Iscrizioni</span>
+          <span className="name">{tr`Iscrizioni`}</span>
         </button>
         {outbox.count > 0 && (
-          <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title="Posta in uscita">
+          <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title={tr`Posta in uscita`}>
             <Clock size={16} />
-            <span className="name">In uscita</span>
+            <span className="name">{tr`In uscita§posta`}</span>
             <span className="count">{outbox.count}</span>
           </button>
         )}
@@ -167,7 +168,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
               {!isCollapsed && (
                 <div className="nav-gruppo">
                   {!af && (
-                    <div className="nav-loading" role="status" aria-label="Carico le cartelle" title="Carico le cartelle">
+                    <div className="nav-loading" role="status" aria-label={tr`Carico le cartelle`} title={tr`Carico le cartelle`}>
                       <div className="spinner" />
                     </div>
                   )}
@@ -202,18 +203,18 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         <span className="who name" title={userLabel}>
           {userLabel}
         </span>
-        <button className="icon-btn" title="Caselle" onClick={onAccounts}>
+        <button className="icon-btn" title={tr`Caselle`} onClick={onAccounts}>
           <UserCog size={17} />
         </button>
-        <button className="icon-btn" title="Impostazioni" onClick={onSettings}>
+        <button className="icon-btn" title={tr`Impostazioni`} onClick={onSettings}>
           <Settings size={17} />
         </button>
-        <button className="icon-btn" title="Esci" onClick={onLogout}>
+        <button className="icon-btn" title={tr`Esci`} onClick={onLogout}>
           <LogOut size={17} />
         </button>
         <button
           className="icon-btn rail-toggle desktop-only"
-          title={rail ? 'Allarga la barra' : 'Stringi la barra'}
+          title={rail ? tr`Allarga la barra` : tr`Stringi la barra`}
           onClick={() => setRail((r) => !r)}
         >
           {rail ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
@@ -228,7 +229,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
               onReadAll(menu.sel);
             }}
           >
-            <CheckCheck size={16} /> Segna tutto come letto
+            <CheckCheck size={16} /> {tr`Segna tutto come letto`}
           </button>
         </div>
       )}

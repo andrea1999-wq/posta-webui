@@ -18,11 +18,11 @@ fn punto(k: &PublicKey) -> Vec<u8> { k.to_sec1_point(false).as_bytes().to_vec() 
 /// L'indirizzo arriva dal browser: solo HTTPS, porta normale, nomi veri. Che porti a un indirizzo
 /// pubblico lo verifica di nuovo ogni collegamento.
 pub fn indirizzo(e: &str) -> Esito<Url> {
-    let no = |m: &str| Errore::Dati(format!("Servizio di notifiche non supportato{m}"));
+    let no = |m: &str| Errore::Dati(format!("{}{m}", tr!("Servizio di notifiche non supportato")));
     let u = Url::parse(e).map_err(|_| no(""))?;
-    let Some(Host::Domain(h)) = u.host() else { return Err(no(&format!(" ({})", u.host_str().unwrap_or("nessun nome")))) };
+    let Some(Host::Domain(h)) = u.host() else { return Err(no(&format!(" ({})", u.host_str().unwrap_or("?")))) };
     let h = h.to_lowercase();
-    if h.ends_with(".invalid") { return Err(Errore::Dati("Questo browser non ha un servizio di notifiche funzionante: provane un altro.".into())) }
+    if h.ends_with(".invalid") { return Err(Errore::Dati(tr!("Questo browser non ha un servizio di notifiche funzionante: provane un altro."))) }
     if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || u.port().is_some() || !h.contains('.')
         || [".localhost", ".local", ".internal", ".home.arpa", ".test", ".example"].iter().any(|s| h.ends_with(s)) { return Err(no(&format!(" ({h})"))) }
     Ok(u)

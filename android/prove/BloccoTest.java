@@ -16,7 +16,7 @@ import org.robolectric.annotation.*;
 import org.robolectric.shadows.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {29, 30, 33, 35}, shadows = BloccoTest.Finta.class)
+@Config(sdk = {29, 30, 33, 35}, qualifiers = "it", shadows = BloccoTest.Finta.class)
 public class BloccoTest {
     /** La richiesta del sistema: si annota chi risponde e decide la prova. */
     @Implements(BiometricPrompt.class) public static class Finta {

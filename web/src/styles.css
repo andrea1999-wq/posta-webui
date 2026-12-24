@@ -434,6 +434,7 @@ a.btn { text-decoration: none; }
 .overlay { position: fixed; inset: 0; z-index: 40; background: rgba(10, 12, 20, 0.42); display: grid; place-items: center; padding: 16px; animation: sfuma 0.2s ease-out; }
 .dialog { width: min(640px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--surface); border-radius: 30px; box-shadow: var(--shadow-lg); overflow: hidden; animation: apre 0.28s var(--posa); }
 .dialog.settings { width: min(540px, 100%); height: min(720px, calc(100dvh - 32px)); }
+.dialog.settings:lang(de) { width: min(640px, 100%); }
 .dialog-head { display: flex; align-items: center; gap: 8px; padding: 18px 16px 10px 24px; }
 .dialog-head h2 { flex: 1; margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
 .dialog-head .icon-btn { background: var(--fill); }
@@ -577,6 +578,8 @@ legend + * { clear: both; }
 /* Barra in basso sul telefono: sospesa sopra l'elenco. */
 .barra { display: none; }
 .reply-bar { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+/* In tedesco le parole sono più lunghe: ogni pulsante prende lo spazio che gli serve. */
+.reply-bar:lang(de) { grid-auto-columns: auto; }
 .reply-bar .btn { height: 50px; padding: 0 6px; background: var(--surface); box-shadow: var(--shadow); font-size: 15px; }
 .reply-bar .btn:first-child { background: var(--accent-fill); color: var(--accent-text); }
 

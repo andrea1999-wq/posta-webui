@@ -27,7 +27,7 @@
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/scorciatoie" />
     </activity>
     <!-- Aperta anche dalla scorciatoia dell'icona, che passa dal sistema: non serve esporla ad altre app. -->
-    <activity android:name=".Impostazioni" android:exported="false" android:label="Impostazioni di Posta" android:windowSoftInputMode="adjustResize" />
+    <activity android:name=".Impostazioni" android:exported="false" android:label="@string/impostazioni_di_posta" android:windowSoftInputMode="adjustResize" />
     <service android:name=".Avvisi" android:exported="false" android:foregroundServiceType="specialUse">
       <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Resta collegata al server di posta dell'utente per avvisarlo dei messaggi nuovi" />
     </service>

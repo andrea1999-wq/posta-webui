@@ -65,7 +65,7 @@ describe('inline images of large messages', () => {
     const { load, skip } = inlineTargets(d);
     expect(load.map((a) => a.part)).toEqual(['1.2']);
     expect([...skip.keys()]).toEqual(['1.3', '1.4', '1.5']);
-    expect(skip.get('1.3')).toMatch(/too large/i);
+    expect(skip.get('1.3')).toMatch(/troppo grande/i);
   });
 
   it('has nothing to load for messages that were downloaded whole', () => {
@@ -91,11 +91,11 @@ describe('inline images of large messages', () => {
   it('gives up on an image that takes too long', async () => {
     const fetch = ((_url: string, init: RequestInit) =>
       new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))) as unknown as typeof globalThis.fetch;
-    await expect(loadInlineImage('/x', 'image/png', { fetch, timeoutMs: 20 })).rejects.toThrow('The image took too long to load');
+    await expect(loadInlineImage('/x', 'image/png', { fetch, timeoutMs: 20 })).rejects.toThrow('L’immagine ci ha messo troppo a caricarsi');
   });
 
   it('refuses to load non-raster types such as SVG', async () => {
-    await expect(loadInlineImage('/x', 'image/svg+xml', { fetch: (() => {}) as unknown as typeof fetch })).rejects.toThrow('Not an image');
+    await expect(loadInlineImage('/x', 'image/svg+xml', { fetch: (() => {}) as unknown as typeof fetch })).rejects.toThrow('Non è un’immagine');
   });
 });
 

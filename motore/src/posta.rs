@@ -171,10 +171,10 @@ async fn apri_valida(i: &mut Imap, cartella: &str, validita: &str) -> Esito<Aper
     if a.validita == validita { Ok(a) } else { Err(Errore::Scaduto) }
 }
 async fn uno(i: &mut Imap, uid: u32, cosa: &str) -> Esito<Preso> {
-    i.prendi(&uid.to_string(), cosa, true).await?.into_iter().find(|p| p.uid == uid).ok_or_else(|| Errore::Assente("Il messaggio non c'è più".into()))
+    i.prendi(&uid.to_string(), cosa, true).await?.into_iter().find(|p| p.uid == uid).ok_or_else(|| Errore::Assente(tr!("Il messaggio non c'è più")))
 }
 async fn sezione(i: &mut Imap, uid: u32, quale: &str) -> Esito<Vec<u8>> {
-    uno(i, uid, &format!("UID BODY.PEEK{quale}")).await?.sezioni.into_iter().next().ok_or_else(|| Errore::Assente("Il messaggio non c'è più".into()))
+    uno(i, uid, &format!("UID BODY.PEEK{quale}")).await?.sezioni.into_iter().next().ok_or_else(|| Errore::Assente(tr!("Il messaggio non c'è più")))
 }
 async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
     Ok(i.cerca(&[P::C("HEADER MESSAGE-ID "), P::S(id)], true).await?.into_iter().max())
@@ -192,7 +192,7 @@ impl Posta {
     pub async fn presa_su(&self, utente: &str, casella: &str, linea: &str) -> Esito<Presa> {
         self.db.possiede(utente, casella)?;
         let l = self.linea(linea);
-        let mut g = timeout(Duration::from_secs(60), l.imap.clone().lock_owned()).await.map_err(|_| Errore::Tempo("La casella è occupata, riprova tra poco.".into()))?;
+        let mut g = timeout(Duration::from_secs(60), l.imap.clone().lock_owned()).await.map_err(|_| Errore::Tempo(tr!("La casella è occupata, riprova tra poco.")))?;
         // Ferma da un po': potrebbe essere caduta senza dirlo.
         if let Some((i, t)) = g.as_mut() && t.elapsed() > Duration::from_secs(20) && !matches!(timeout(Duration::from_secs(4), i.noop()).await, Ok(Ok(()))) { *g = None }
         if g.is_none() {
@@ -267,7 +267,7 @@ impl Posta {
         // Gmail non ha un archivio: archiviare vuol dire lasciare il messaggio in "Tutti i messaggi".
         if uso == Uso::Archive && let Some(p) = self.speciale(utente, casella, Uso::All).await? { return Ok((p, false)) }
         let nome = if uso == Uso::Archive { "Archive" } else { "Snoozed" };
-        let p = self.presa(utente, casella).await?.crea(nome).await.map_err(|e| Errore::Server(format!("In questa casella manca la cartella {nome} e non si è potuta creare: {e}")))?;
+        let p = self.presa(utente, casella).await?.crea(nome).await.map_err(|e| Errore::Server(tr!("In questa casella manca la cartella {0} e non si è potuta creare: {1}", nome, e)))?;
         let _ = self.voci(utente, casella, true).await;
         Ok((p, true))
     }
@@ -566,7 +566,7 @@ impl Posta {
     // ---- un messaggio ------------------------------------------------------------------------------
 
     fn troppo_grande(&self, m: u64) -> Esito<()> {
-        if m as usize > self.max_messaggio { return Err(Errore::Server(format!("Il messaggio è troppo grande per essere mostrato ({} MB)", m / 1048576))) }
+        if m as usize > self.max_messaggio { return Err(Errore::Server(tr!("Il messaggio è troppo grande per essere mostrato ({0} MB)", m / 1048576))) }
         Ok(())
     }
     /// Come disiscriversi e da chi, letto dalle sole intestazioni. Niente se il mittente risulta falso.
@@ -624,7 +624,7 @@ impl Posta {
         let p = match &m.html { Some(h) => pulisci_a_parte(h, &msg::fonti(&m, parti.as_deref(), carica, scaricate)).await, None => None };
         let allegati = msg::allegati(&m, parti.as_deref(), p.as_ref());
         // Senza versione leggibile si dice perché, invece di mostrare una pagina vuota.
-        let testo = m.testo.or_else(|| (m.html.is_some() && p.is_none()).then(|| "Questo messaggio non si può mostrare: è costruito in modo anomalo, forse apposta per bloccare i programmi di posta.".into()));
+        let testo = m.testo.or_else(|| (m.html.is_some() && p.is_none()).then(|| tr!("Questo messaggio non si può mostrare: è costruito in modo anomalo, forse apposta per bloccare i programmi di posta.")));
         let mut v = json!({
             "accountId": r.account_id, "folder": r.folder, "uid": r.uid, "uidValidity": r.uid_validity,
             "messageId": m.filo.message_id, "inReplyTo": m.filo.in_reply_to, "references": m.filo.references, "subject": m.oggetto,
@@ -641,12 +641,12 @@ impl Posta {
         Ok(v)
     }
     pub async fn allegato(&self, utente: &str, r: &Rif, indice: usize) -> Esito<crate::scrivi::File> {
-        let a = msg::leggi(&self.crudo(utente, r).await?).allegati.into_iter().nth(indice).ok_or_else(|| Errore::Assente("Allegato non trovato".into()))?;
+        let a = msg::leggi(&self.crudo(utente, r).await?).allegati.into_iter().nth(indice).ok_or_else(|| Errore::Assente(tr!("Allegato non trovato")))?;
         Ok(crate::scrivi::File { nome: msg::nome_allegato(a.nome.as_deref(), &a.tipo, indice), tipo: a.tipo, dati: a.dati })
     }
     pub async fn allegato_parte(&self, utente: &str, r: &Rif, parte: &str) -> Esito<crate::scrivi::File> {
-        let assente = || Errore::Assente("Allegato non trovato".into());
-        if !crate::pulizia::parte_valida(parte) { return Err(Errore::Dati("Allegato non valido".into())) }
+        let assente = || Errore::Assente(tr!("Allegato non trovato"));
+        if !crate::pulizia::parte_valida(parte) { return Err(Errore::Dati(tr!("Allegato non valido"))) }
         let mut i = self.presa(utente, &r.account_id).await?;
         apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
         let s = uno(&mut i, r.uid, "UID BODYSTRUCTURE").await?.struttura.ok_or_else(assente)?;
@@ -677,7 +677,7 @@ impl Posta {
                 p
             }
             Azione::Delete => {
-                let c = self.speciale(utente, casella, Uso::Trash).await?.ok_or_else(|| Errore::Server("In questa casella non c'è un cestino".into()))?;
+                let c = self.speciale(utente, casella, Uso::Trash).await?.ok_or_else(|| Errore::Server(tr!("In questa casella non c'è un cestino")))?;
                 // Si elimina davvero solo ciò che è già nel cestino.
                 if c == r.folder {
                     let mut i = self.presa(utente, casella).await?;
@@ -816,7 +816,7 @@ async fn cerca_con_ripieghi(i: &mut Imap, f: &Filtro, sotto: Option<u32>) -> Esi
         match i.cerca(&c, true).await { Err(e @ Errore::Server(_)) => rifiuto = Some(e), r => return r }
     }
     // Rifiutate tutte: dire "nessun risultato" farebbe credere che il messaggio non esista.
-    Err(rifiuto.unwrap_or_else(|| Errore::Server("ricerca rifiutata".into())))
+    Err(rifiuto.unwrap_or_else(|| Errore::Server(tr!("ricerca rifiutata"))))
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 import { AlarmClock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultCustomTime, formatSnoozeTime, fromLocalInput, snoozePresets, toLocalInput } from '../snooze';
+import { tr } from '../lingua';
 
 interface Props {
   disabled?: boolean;
@@ -19,7 +20,7 @@ interface Props {
 }
 
 /** Scelta di un momento: proposte rapide più data e ora. */
-export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = 'Posticipa (b)', heading = 'Posticipa a', confirmLabel = 'Posticipa', icon, buttonClass = 'icon-btn', up }: Props) {
+export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = tr`Posticipa (b)`, heading = tr`Posticipa a`, confirmLabel = tr`Posticipa`, icon, buttonClass = 'icon-btn', up }: Props) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');
   const [now, setNow] = useState(() => new Date());
@@ -81,8 +82,8 @@ export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = '
               if (customOk) pick(customDate);
             }}
           >
-            <div className="menu-label">Scegli data e ora</div>
-            <input className="input" type="datetime-local" value={custom} min={toLocalInput(now)} onChange={(e) => setCustom(e.target.value)} aria-label="Data e ora" />
+            <div className="menu-label">{tr`Scegli data e ora`}</div>
+            <input className="input" type="datetime-local" value={custom} min={toLocalInput(now)} onChange={(e) => setCustom(e.target.value)} aria-label={tr`Data e ora`} />
             <button type="submit" className="btn primary" disabled={!customOk}>
               {confirmLabel}
             </button>

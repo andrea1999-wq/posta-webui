@@ -7,6 +7,7 @@ import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, F
 import { api } from '../api';
 import { ACCOUNT_COLORS } from '../util';
 import { AccessoSito } from './AccessoSito';
+import { tr, trn } from '../lingua';
 
 function fromView(a: AccountView): AccountInput {
   return {
@@ -36,14 +37,14 @@ function ServerFields({
 }) {
   return (
     <fieldset>
-      <legend>{kind === 'imap' ? 'In arrivo (IMAP)' : 'In uscita (SMTP)'}</legend>
+      <legend>{kind === 'imap' ? tr`In arrivo (IMAP)` : tr`In uscita (SMTP)`}</legend>
       <div className="grid3">
         <div>
-          <label className="label">Server</label>
+          <label className="label">{tr`Server`}</label>
           <input className="input" value={value.host} placeholder={`${kind}.example.com`} onChange={(e) => onChange({ ...value, host: e.target.value })} />
         </div>
         <div>
-          <label className="label">Cifratura</label>
+          <label className="label">{tr`Cifratura`}</label>
           <select
             className="select"
             value={value.tls}
@@ -54,32 +55,32 @@ function ServerFields({
           >
             <option value="tls">SSL/TLS</option>
             <option value="starttls">STARTTLS</option>
-            <option value="none">Nessuna (non sicura)</option>
+            <option value="none">{tr`Nessuna (non sicura)`}</option>
           </select>
         </div>
         <div>
-          <label className="label">Porta</label>
+          <label className="label">{tr`Porta`}</label>
           <input className="input" type="number" value={value.port} onChange={(e) => onChange({ ...value, port: Number(e.target.value) })} />
         </div>
       </div>
       <div className="grid2">
         <div>
-          <label className="label">Nome utente</label>
+          <label className="label">{tr`Nome utente`}</label>
           <input className="input" value={value.user} autoComplete="off" onChange={(e) => onChange({ ...value, user: e.target.value })} />
         </div>
         <div>
-          <label className="label">Password</label>
+          <label className="label">{tr`Password`}</label>
           <input
             className="input"
             type="password"
             value={value.password ?? ''}
             autoComplete="new-password"
-            placeholder={editing ? 'Non cambiata' : passwordHint}
+            placeholder={editing ? tr`Non cambiata` : passwordHint}
             onChange={(e) => onChange({ ...value, password: e.target.value })}
           />
         </div>
       </div>
-      {value.tls === 'none' && <div className="error-text" style={{ fontSize: 12 }}>Senza cifratura password e posta viaggiano in chiaro.</div>}
+      {value.tls === 'none' && <div className="error-text" style={{ fontSize: 12 }}>{tr`Senza cifratura password e posta viaggiano in chiaro.`}</div>}
     </fieldset>
   );
 }
@@ -169,7 +170,7 @@ function AccountForm({
 
   /** Dal solo indirizzo ai server. La password non serve e non viene mandata. */
   const continua = async () => {
-    if (!indirizzoIntero(email)) return setStatus({ ok: false, text: 'Scrivi un indirizzo intero, come nome@example.com.' });
+    if (!indirizzoIntero(email)) return setStatus({ ok: false, text: tr`Scrivi un indirizzo intero, come nome@example.com.` });
     const noto = qui(fornitoreDi(email));
     if (noto) return usa(noto);
     const giro = ++ricerca.current;
@@ -181,7 +182,7 @@ function AccountForm({
       if (giro !== ricerca.current) return;
       if (!found) {
         aMano();
-        return setStatus({ ok: false, text: 'Non ho trovato i server di questo indirizzo: di solito sono nella pagina di aiuto del tuo servizio.' });
+        return setStatus({ ok: false, text: tr`Non ho trovato i server di questo indirizzo: di solito sono nella pagina di aiuto del tuo servizio.` });
       }
       const f = qui(fornitoreDelServer(found.imap.host));
       if (f?.oauth || f?.chiuso) return usa(f);
@@ -205,7 +206,7 @@ function AccountForm({
       const invio: AccountInput = { ...v, smtp: { ...v.smtp, password: v.smtp.password || (id ? '' : v.imap.password) } };
       if (what === 'test') {
         await api.testAccount(invio, id);
-        setStatus({ ok: true, text: 'Collegamento riuscito, in arrivo e in uscita.' });
+        setStatus({ ok: true, text: tr`Collegamento riuscito, in arrivo e in uscita.` });
       } else {
         if (id) await api.updateAccount(id, invio);
         else await api.createAccount(invio);
@@ -243,12 +244,12 @@ function AccountForm({
             </div>
           )}
           <div>
-            <label className="label" htmlFor="indirizzo">{accessi.length ? 'Oppure scrivi' : 'Scrivi'} il tuo indirizzo</label>
-            <input id="indirizzo" className="input grande" type="email" autoComplete="email" placeholder="nome@example.com" value={v.email} onChange={(e) => setEmail(e.target.value)} />
-            <div className="hint">Il servizio lo riconosco io. Se il dominio è tuo cerco i server chiedendo solo del dominio, mai dell'indirizzo intero.</div>
+            <label className="label" htmlFor="indirizzo">{accessi.length ? tr`Oppure scrivi il tuo indirizzo` : tr`Scrivi il tuo indirizzo`}</label>
+            <input id="indirizzo" className="input grande" type="email" autoComplete="email" placeholder={tr`nome@example.com`} value={v.email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="hint">{tr`Il servizio lo riconosco io. Se il dominio è tuo cerco i server chiedendo solo del dominio, mai dell'indirizzo intero.`}</div>
           </div>
           <div>
-            <div className="label">O scegli il servizio</div>
+            <div className="label">{tr`O scegli il servizio`}</div>
             <div className="servizi">
               {servizi.filter((f) => f.principale).map((f) => (
                 <button type="button" className="servizio" key={f.id} onClick={() => usa(f)}>
@@ -257,7 +258,7 @@ function AccountForm({
               ))}
               <select
                 className="servizio"
-                aria-label="Altri servizi"
+                aria-label={tr`Altri servizi`}
                 value=""
                 onChange={(e) => {
                   const f = servizi.find((x) => x.id === e.target.value);
@@ -265,20 +266,20 @@ function AccountForm({
                   else aMano();
                 }}
               >
-                <option value="" disabled>Altri…</option>
+                <option value="" disabled>{tr`Altri…`}</option>
                 {servizi.filter((f) => !f.principale).map((f) => (
                   <option key={f.id} value={f.id}>{f.nome}</option>
                 ))}
-                <option value="mano">Scrivo i server a mano</option>
+                <option value="mano">{tr`Scrivo i server a mano`}</option>
               </select>
             </div>
           </div>
         </div>
         <div className="dialog-foot">
           {piede}
-          <button type="button" className="btn ghost" onClick={onCancel}>Annulla</button>
+          <button type="button" className="btn ghost" onClick={onCancel}>{tr`Annulla`}</button>
           <button type="submit" className="btn primary" disabled={busy !== null || !email}>
-            {busy === 'cerca' ? 'Cerco…' : 'Continua'}
+            {busy === 'cerca' ? tr`Cerco…` : tr`Continua`}
           </button>
         </div>
       </form>
@@ -288,15 +289,15 @@ function AccountForm({
   const dettagli = (
     <div className="grid2">
       <div>
-        <label className="label">Il tuo nome (lo vede chi riceve)</label>
+        <label className="label">{tr`Il tuo nome (lo vede chi riceve)`}</label>
         <input className="input" value={v.displayName} autoComplete="name" onChange={(e) => setV({ ...v, displayName: e.target.value })} />
       </div>
       <div>
-        <label className="label">Nome della casella</label>
-        <input className="input" value={v.name} placeholder="Lavoro" onChange={(e) => setV({ ...v, name: e.target.value })} />
+        <label className="label">{tr`Nome della casella`}</label>
+        <input className="input" value={v.name} placeholder={tr`Lavoro`} onChange={(e) => setV({ ...v, name: e.target.value })} />
       </div>
       <div>
-        <label className="label">Colore</label>
+        <label className="label">{tr`Colore`}</label>
         <div className="swatches">
           {ACCOUNT_COLORS.map((c) => (
             <button type="button" key={c} className={`swatch ${v.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setV({ ...v, color: c })} title={c} />
@@ -318,10 +319,10 @@ function AccountForm({
       <div className="dialog-body">
         {!id && (
           <div className="scelto">
-            <button type="button" className="icon-btn" title="Cambia servizio" onClick={indietro}>
+            <button type="button" className="icon-btn" title={tr`Cambia servizio`} onClick={indietro}>
               <ArrowLeft size={17} />
             </button>
-            <b>{servizio?.nome ?? (trovati ? email.split('@')[1] : 'Server a mano')}</b>
+            <b>{servizio?.nome ?? (trovati ? email.split('@')[1] : tr`Server a mano`)}</b>
           </div>
         )}
         {servizio?.chiuso ? (
@@ -329,30 +330,30 @@ function AccountForm({
         ) : (
           <>
             <div>
-              <label className="label">Indirizzo email</label>
-              <input className="input" value={v.email} type="email" autoComplete="off" placeholder={sito && !id ? `Facoltativo: lo dice ${NOMI[sito]}` : 'nome@example.com'} onChange={(e) => setEmail(e.target.value)} />
+              <label className="label">{tr`Indirizzo email`}</label>
+              <input className="input" value={v.email} type="email" autoComplete="off" placeholder={sito && !id ? tr`Facoltativo: lo dice ${NOMI[sito]}` : tr`nome@example.com`} onChange={(e) => setEmail(e.target.value)} />
             </div>
             {trovati?.check && !confermati && (
               <div className="error-text">
-                Il dominio {email.split('@')[1]} indica il server <b>{trovati.imap.host}</b>, che è di qualcun altro: la password andrà lì. Continua solo se riconosci il tuo servizio di posta.{' '}
-                <button type="button" className="btn" onClick={() => setConfermati(true)}>Lo riconosco</button>
+                {trn`Il dominio ${email.split('@')[1]} indica il server ${<b>{trovati.imap.host}</b>}, che è di qualcun altro: la password andrà lì. Continua solo se riconosci il tuo servizio di posta.`}{' '}
+                <button type="button" className="btn" onClick={() => setConfermati(true)}>{tr`Lo riconosco`}</button>
               </div>
             )}
             {sito ? (
               <>
                 <AccessoSito key={sito} chi={sito} email={v.email} displayName={v.displayName} color={v.color} ricollega={!!oauth} onDone={onDone} />
-                {!oauth && servizio?.imap && <button type="button" className="link-btn" onClick={() => setConPassword(true)}>{id ? 'Resta con la password per le app' : 'Usa una password per le app'}</button>}
+                {!oauth && servizio?.imap && <button type="button" className="link-btn" onClick={() => setConPassword(true)}>{id ? tr`Resta con la password per le app` : tr`Usa una password per le app`}</button>}
               </>
             ) : (
               !manuale && (
                 <div>
-                  <label className="label">{servizio?.perApp ? 'Password per le app' : 'Password'}</label>
+                  <label className="label">{servizio?.perApp ? tr`Password per le app` : tr`Password`}</label>
                   <input
                     className="input"
                     type="password"
                     value={v.imap.password ?? ''}
                     autoComplete="new-password"
-                    placeholder={id ? 'Non cambiata' : ''}
+                    placeholder={id ? tr`Non cambiata` : ''}
                     onChange={(e) => {
                       // Google la mostra a gruppi di quattro lettere: gli spazi non ne fanno parte.
                       const password = servizio?.id === 'gmail' ? e.target.value.replace(/\s/g, '') : e.target.value;
@@ -361,12 +362,12 @@ function AccountForm({
                   />
                   {(servizio?.nota || trovati?.oauthOnly) && (
                     <div className="hint">
-                      {servizio?.nota ?? 'Questo servizio non accetta la password normale: creane una “per le app” sul suo sito.'}{' '}
-                      {servizio?.link && <a href={servizio.link} target="_blank" rel="noreferrer">Creala qui</a>}
+                      {servizio?.nota ?? tr`Questo servizio non accetta la password normale: creane una “per le app” sul suo sito.`}{' '}
+                      {servizio?.link && <a href={servizio.link} target="_blank" rel="noreferrer">{tr`Creala qui`}</a>}
                     </div>
                   )}
                   {servizio?.oauth && (
-                    <button type="button" className="link-btn" onClick={() => setConPassword(false)}>Continua con {NOMI[servizio.oauth]}, senza password</button>
+                    <button type="button" className="link-btn" onClick={() => setConPassword(false)}>{tr`Continua con ${NOMI[servizio.oauth]}, senza password`}</button>
                   )}
                 </div>
               )
@@ -374,24 +375,24 @@ function AccountForm({
             {manuale && (
               <>
                 <ServerFields kind="imap" value={v.imap} editing={!!id} passwordHint="" onChange={(imap) => setV({ ...v, imap })} />
-                <ServerFields kind="smtp" value={v.smtp} editing={!!id} passwordHint="Come in arrivo" onChange={(smtp) => setV({ ...v, smtp })} />
+                <ServerFields kind="smtp" value={v.smtp} editing={!!id} passwordHint={tr`Come in arrivo`} onChange={(smtp) => setV({ ...v, smtp })} />
               </>
             )}
             <details className="altro" open={!!id || manuale}>
-              <summary>Nome, colore{sito ? '' : ' e server'}</summary>
+              <summary>{sito ? tr`Nome, colore` : tr`Nome, colore e server`}</summary>
               {dettagli}
               {!sito && (
                 <>
                   <label className="check">
                     <input type="checkbox" checked={v.appendSent} onChange={(e) => setV({ ...v, appendSent: e.target.checked })} />
-                    Salva una copia in Inviati
-                    <span className="muted">(spegnila se lo fa già il servizio)</span>
+                    {tr`Salva una copia in Inviati`}
+                    <span className="muted">{tr`(spegnila se lo fa già il servizio)`}</span>
                   </label>
                   {!manuale && v.imap.host && (
                     <div className="trovati">
-                      <b>In arrivo</b> <span>{v.imap.host}:{v.imap.port}</span>
-                      <b>In uscita</b> <span>{v.smtp.host}:{v.smtp.port}</span>
-                      <button type="button" className="link-btn" onClick={() => setServer(true)}>Cambia</button>
+                      <b>{tr`In arrivo`}</b> <span>{v.imap.host}:{v.imap.port}</span>
+                      <b>{tr`In uscita`}</b> <span>{v.smtp.host}:{v.smtp.port}</span>
+                      <button type="button" className="link-btn" onClick={() => setServer(true)}>{tr`Cambia`}</button>
                     </div>
                   )}
                 </>
@@ -402,15 +403,15 @@ function AccountForm({
       </div>
       <div className="dialog-foot">
         {piede}
-        <button type="button" className="btn ghost" onClick={onCancel}>Annulla</button>
+        <button type="button" className="btn ghost" onClick={onCancel}>{tr`Annulla`}</button>
         {!sito && !servizio?.chiuso && (
           <button type="button" className="btn" onClick={() => void run('test')} disabled={!pronta}>
-            {busy === 'test' ? 'Provo…' : 'Prova'}
+            {busy === 'test' ? tr`Provo…` : tr`Prova`}
           </button>
         )}
         {(!sito || id) && !servizio?.chiuso && (
           <button type="submit" className="btn primary" disabled={!pronta}>
-            {busy === 'save' ? 'Mi collego…' : id ? 'Salva' : 'Collega'}
+            {busy === 'save' ? tr`Mi collego…` : id ? tr`Salva` : tr`Collega`}
           </button>
         )}
       </div>
@@ -447,8 +448,8 @@ export function AccountsDialog({
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true">
         <div className="dialog-head">
-          <h2>{editing ? (editing.id ? 'Modifica casella' : 'Nuova casella') : 'Caselle'}</h2>
-          <button className="icon-btn" onClick={onClose} title="Chiudi">
+          <h2>{editing ? (editing.id ? tr`Modifica casella` : tr`Nuova casella`) : tr`Caselle`}</h2>
+          <button className="icon-btn" onClick={onClose} title={tr`Chiudi`}>
             <X size={17} />
           </button>
         </div>
@@ -469,7 +470,7 @@ export function AccountsDialog({
           <>
             <div className="dialog-body">
               {avviso && <div className="banner" role="status">{avviso}</div>}
-              {accounts.length === 0 && <div className="muted">Ancora nessuna casella.</div>}
+              {accounts.length === 0 && <div className="muted">{tr`Ancora nessuna casella.`}</div>}
               {accounts.map((a) => (
                 <div className="account-card" key={a.id}>
                   <span className="swatch" style={{ background: a.color, cursor: 'default' }} />
@@ -479,14 +480,14 @@ export function AccountsDialog({
                       {a.email} · {a.imap.host}
                     </div>
                   </div>
-                  <button className="icon-btn" title="Modifica" onClick={() => setEditing({ id: a.id, oauth: a.oauth, input: fromView(a) })}>
+                  <button className="icon-btn" title={tr`Modifica`} onClick={() => setEditing({ id: a.id, oauth: a.oauth, input: fromView(a) })}>
                     <Pencil size={16} />
                   </button>
                   <button
                     className="icon-btn"
-                    title="Togli"
+                    title={tr`Togli`}
                     onClick={async () => {
-                      if (!window.confirm(`Togliere ${a.name}? La posta sul server resta dov'è.`)) return;
+                      if (!window.confirm(tr`Togliere ${a.name}? La posta sul server resta dov'è.`)) return;
                       setAvviso(null);
                       // Con posta ancora in uscita il server rifiuta e dice che cosa fare.
                       await api.deleteAccount(a.id).then(refresh, (err: Error) => setAvviso(err.message));
@@ -498,9 +499,9 @@ export function AccountsDialog({
               ))}
             </div>
             <div className="dialog-foot">
-              <span className="grow muted">Password e accessi restano cifrati sul server e non tornano mai al browser.</span>
+              <span className="grow muted">{tr`Password e accessi restano cifrati sul server e non tornano mai al browser.`}</span>
               <button className="btn primary" onClick={() => setEditing({ input: newAccountInput(accounts.length, defaults) })}>
-                <Plus size={15} /> Aggiungi casella
+                <Plus size={15} /> {tr`Aggiungi casella`}
               </button>
             </div>
           </>

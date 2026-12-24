@@ -1,5 +1,5 @@
 //! Rotte HTTP e WebSocket.
-use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, messaggio as msg, oauth::{self, Chi}, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
+use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, lingua::{self, Lingua}, messaggio as msg, oauth::{self, Chi}, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -46,19 +46,19 @@ pub fn rotte(a: App) -> Router {
         let conferma = move |State(a): State<App>, Ip(ip): Ip, h: HeaderMap, axum::Form(d): axum::Form<RitornoOauth>| ritorno(a, chi, ip, h, d, true);
         r = r.route(&format!("/auth/{}/ritorno", chi.sigla()), get(torna).post(conferma));
     }
-    for p in ["/api/{*resto}", "/auth/{*resto}"] { r = r.route(p, axum::routing::any(|| async { Errore::Assente("Non trovato".into()) })) }
+    for p in ["/api/{*resto}", "/auth/{*resto}"] { r = r.route(p, axum::routing::any(|| async { Errore::Assente(tr!("Non trovato")) })) }
     // Le pagine dell'app sono tutte index.html; un file mancante chiesto da un programma resta un 404.
     let r = if web.join("index.html").exists() {
         let indice = ServeFile::new(web.join("index.html"));
         r.fallback_service(ServeDir::new(&web).append_index_html_on_directories(true).fallback(tower_fallback(indice)))
-    } else { r.fallback(|| async { Errore::Assente("Non trovato".into()) }) };
+    } else { r.fallback(|| async { Errore::Assente(tr!("Non trovato")) }) };
     let https = a.c.cfg.base.scheme() == "https";
-    r.layer(middleware::from_fn_with_state(a.clone(), pronto)).layer(middleware::from_fn(move |r, n| intestazioni(r, n, https))).layer(CompressionLayer::new()).with_state(a)
+    r.layer(middleware::from_fn_with_state(a.clone(), pronto)).layer(middleware::from_fn(move |r, n| intestazioni(r, n, https))).layer(middleware::from_fn(lingua::richiesta)).layer(CompressionLayer::new()).with_state(a)
 }
 /// Durante la prova di un aggiornamento risponde solo a chi controlla se è viva, e serve le pagine.
 async fn pronto(State(a): State<App>, r: Request, avanti: Next) -> Response {
     let p = r.uri().path();
-    if a.c.in_prova() && (p.starts_with("/api/") || p.starts_with("/auth/") || p == "/mcp") { return Errore::Codice(503, "Posta si sta aggiornando: riprova fra qualche secondo".into()).into_response() }
+    if a.c.in_prova() && (p.starts_with("/api/") || p.starts_with("/auth/") || p == "/mcp") { return Errore::Codice(503, tr!("Posta si sta aggiornando: riprova fra qualche secondo")).into_response() }
     avanti.run(r).await
 }
 fn tower_fallback(indice: ServeFile) -> Router {
@@ -66,7 +66,7 @@ fn tower_fallback(indice: ServeFile) -> Router {
         let mut indice = indice.clone();
         async move {
             let pagina = [Method::GET, Method::HEAD].contains(r.method()) && r.headers().get(header::ACCEPT).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("text/html"));
-            if !pagina { return Errore::Assente("Non trovato".into()).into_response() }
+            if !pagina { return Errore::Assente(tr!("Non trovato")).into_response() }
             match indice.try_call(r).await { Ok(x) => x.map(Body::new).into_response(), Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response() }
         }
     })
@@ -77,7 +77,7 @@ async fn intestazioni(r: Request, avanti: Next, https: bool) -> Response {
     // ancora: qui si ferma. Da Google e Microsoft si torna per forza da fuori, e lì chi ha cominciato lo dice `state`.
     let altrove = r.headers().get("sec-fetch-site").is_some_and(|v| v == "cross-site" || v == "same-site");
     let riservata = (p.starts_with("/api/") || p.starts_with("/auth/")) && !(r.method() == Method::GET && ["/auth/google/ritorno", "/auth/microsoft/ritorno"].contains(&p.as_str()));
-    let mut x = if altrove && riservata { Errore::Codice(403, "Richiesta rifiutata: arriva da un altro sito".into()).into_response() } else { avanti.run(r).await };
+    let mut x = if altrove && riservata { Errore::Codice(403, tr!("Richiesta rifiutata: arriva da un altro sito")).into_response() } else { avanti.run(r).await };
     let html = x.headers().get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"text/html"));
     let ok = x.status().is_success();
     let h = x.headers_mut();
@@ -105,38 +105,40 @@ pub struct Corpo<T>(pub T);
 impl<T: DeserializeOwned> FromRequest<App> for Corpo<T> {
     type Rejection = Errore;
     async fn from_request(r: Request, a: &App) -> Esito<Self> {
-        Json::<T>::from_request(r, a).await.map(|j| Corpo(j.0)).map_err(|e| Errore::Dati(format!("Richiesta non valida: {}", e.body_text())))
+        Json::<T>::from_request(r, a).await.map(|j| Corpo(j.0)).map_err(|e| Errore::Dati(tr!("Richiesta non valida: {0}", e.body_text())))
     }
 }
 struct Domanda<T>(T);
 impl<T: DeserializeOwned> FromRequestParts<App> for Domanda<T> {
     type Rejection = Errore;
     async fn from_request_parts(p: &mut Parts, a: &App) -> Esito<Self> {
-        Query::<T>::from_request_parts(p, a).await.map(|q| Domanda(q.0)).map_err(|e| Errore::Dati(format!("Richiesta non valida: {}", e.body_text())))
+        Query::<T>::from_request_parts(p, a).await.map(|q| Domanda(q.0)).map_err(|e| Errore::Dati(tr!("Richiesta non valida: {0}", e.body_text())))
     }
 }
 pub fn rif_valido(r: &Rif) -> Esito<()> {
     let ok = r.uid > 0 && !r.folder.is_empty() && r.folder.len() <= 1000 && !r.uid_validity.is_empty() && r.uid_validity.bytes().all(|c| c.is_ascii_digit());
-    ok.then_some(()).ok_or_else(|| Errore::Dati("Messaggio non valido".into()))
+    ok.then_some(()).ok_or_else(|| Errore::Dati(tr!("Messaggio non valido")))
 }
 
 // ---- io e preferenze ----------------------------------------------------------------------------------
 
-async fn io(State(a): State<App>, io: Io) -> Risposta {
+async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
+    // Gli avvisi parlano la lingua dell'ultimo dispositivo da cui si è aperta Posta.
+    if let Some(l) = Lingua::detta(&h).filter(|l| *l != io.u.lingua) { a.c.db.salva_lingua(&io.u.id, l)?; }
     let s = |porta: u16, tls: &str| json!({"host": "", "port": porta, "tls": tls, "user": ""});
     Ok(Json(json!({"id": io.u.id, "name": io.u.username, "email": "", "preferences": io.u.preferenze, "hasPassword": a.c.db.hash_utente(&io.u.id)?.is_some(), "twoFactor": io.u.totp, "version": env!("CARGO_PKG_VERSION"),
         "oauth": Vec::from_iter([Chi::Google, Chi::Microsoft].into_iter().filter(|c| a.c.db.oauth.contains_key(c))),
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }
 async fn preferenze(State(a): State<App>, io: Io, Corpo(p): Corpo<Preferenze>) -> Esito<Json<Preferenze>> {
-    if !p.valide() { return Err(Errore::Dati("Preferenze non valide".into())) }
+    if !p.valide() { return Err(Errore::Dati(tr!("Preferenze non valide"))) }
     a.c.db.salva_preferenze(&io.u.id, &p)?;
     Ok(Json(p))
 }
 #[derive(Deserialize)]
 struct Correzione { address: String, category: Option<Categoria> }
 async fn categoria(State(a): State<App>, io: Io, Corpo(c): Corpo<Correzione>) -> Risposta {
-    if !scrivi::indirizzo_valido(&c.address) { return Err(Errore::Dati("Indirizzo non valido".into())) }
+    if !scrivi::indirizzo_valido(&c.address) { return Err(Errore::Dati(tr!("Indirizzo non valido"))) }
     a.c.db.imposta_categoria(&io.u.id, &c.address.to_lowercase(), c.category)?;
     Ok(Json(json!({"ok": true})))
 }
@@ -146,8 +148,8 @@ async fn categoria(State(a): State<App>, io: Io, Corpo(c): Corpo<Correzione>) ->
 async fn chiave_push(State(a): State<App>, _: Io) -> Json<Value> { Json(json!({"publicKey": a.c.push.pubblica})) }
 async fn iscrivi(State(a): State<App>, io: Io, Corpo(i): Corpo<Iscrizione>) -> Risposta {
     let u = push::indirizzo(&i.endpoint)?;
-    if i.endpoint.len() > 2000 || !push::chiavi_valide(&i.keys) { return Err(Errore::Dati("Iscrizione alle notifiche non valida".into())) }
-    if a.c.cfg.push_finto.is_none() { crate::rete::risolvi(u.host_str().unwrap_or(""), 443, false).await.map_err(|_| Errore::Dati("Servizio di notifiche non raggiungibile".into()))?; }
+    if i.endpoint.len() > 2000 || !push::chiavi_valide(&i.keys) { return Err(Errore::Dati(tr!("Iscrizione alle notifiche non valida"))) }
+    if a.c.cfg.push_finto.is_none() { crate::rete::risolvi(u.host_str().unwrap_or(""), 443, false).await.map_err(|_| Errore::Dati(tr!("Servizio di notifiche non raggiungibile")))?; }
     // La prima iscrizione parte da adesso: niente avvisi per la posta già arrivata.
     if a.c.db.iscrizioni(&io.u.id)?.is_empty() { a.c.db.dimentica_segni(&io.u.id)? }
     a.c.db.aggiungi_iscrizione(&io.u.id, &io.sessione, &i)?;
@@ -163,24 +165,24 @@ async fn disiscrivi(State(a): State<App>, io: Io, Corpo(p): Corpo<Punto>) -> Ris
     Ok(Json(json!({"ok": true})))
 }
 async fn prova_push(State(a): State<App>, io: Io) -> Json<Value> {
-    Json(json!({"delivered": a.c.spingi(&io.u.id, &json!({"title": "Posta", "body": "Le notifiche funzionano su questo dispositivo.", "tag": "test", "url": "/"}), 300, true).await}))
+    Json(json!({"delivered": a.c.spingi(&io.u.id, &json!({"title": "Posta", "body": tr!("Le notifiche funzionano su questo dispositivo."), "tag": "test", "url": "/"}), 300, true).await}))
 }
 
 // ---- domini fidati per le immagini ------------------------------------------------------------------------
 
 fn elenco_domini(a: &App, u: &str) -> Risposta { Ok(Json(a.c.db.domini(u)?.iter().map(|d| msg::vista_dominio(d)).collect())) }
-fn dominio_buono(s: &str) -> Esito<String> { msg::norma_dominio(s).ok_or_else(|| Errore::Dati("Dominio non valido".into())) }
+fn dominio_buono(s: &str) -> Esito<String> { msg::norma_dominio(s).ok_or_else(|| Errore::Dati(tr!("Dominio non valido"))) }
 async fn domini(State(a): State<App>, io: Io) -> Risposta { elenco_domini(&a, &io.u.id) }
 #[derive(Deserialize)]
 struct Dominio { domain: String }
 async fn aggiungi_dominio(State(a): State<App>, io: Io, Corpo(d): Corpo<Dominio>) -> Risposta {
     let d = dominio_buono(&d.domain)?;
-    if a.c.db.domini(&io.u.id)?.len() >= 500 { return Err(Errore::Dati("Al massimo 500 domini".into())) }
+    if a.c.db.domini(&io.u.id)?.len() >= 500 { return Err(Errore::Dati(tr!("Al massimo 500 domini"))) }
     a.c.db.aggiungi_dominio(&io.u.id, &d)?;
     elenco_domini(&a, &io.u.id)
 }
 async fn togli_dominio(State(a): State<App>, io: Io, Path(d): Path<String>) -> Risposta {
-    if !a.c.db.togli_dominio(&io.u.id, &dominio_buono(&d)?)? { return Err(Errore::Assente("Dominio non in elenco".into())) }
+    if !a.c.db.togli_dominio(&io.u.id, &dominio_buono(&d)?)? { return Err(Errore::Assente(tr!("Dominio non in elenco"))) }
     elenco_domini(&a, &io.u.id)
 }
 
@@ -191,13 +193,13 @@ fn controlla_casella(a: &mut Account) -> Esito<()> {
     static HOST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-zA-Z0-9.\-:\[\]]{1,253}$").unwrap());
     let no = |m: &str| Err(Errore::Dati(m.into()));
     for s in [&mut a.name, &mut a.display_name, &mut a.email, &mut a.imap.host, &mut a.smtp.host] { *s = s.trim().to_string() }
-    if a.name.is_empty() || a.name.chars().count() > 100 { return no("Dai un nome alla casella") }
-    if a.display_name.chars().count() > 200 || a.display_name.chars().any(char::is_control) { return no("Nome del mittente non valido") }
-    if !scrivi::indirizzo_valido(&a.email) && !a.email.ends_with("@localhost") { return no("Indirizzo email non valido") }
-    if !COLORE.is_match(&a.color) { return no("Colore non valido") }
+    if a.name.is_empty() || a.name.chars().count() > 100 { return no(&tr!("Dai un nome alla casella")) }
+    if a.display_name.chars().count() > 200 || a.display_name.chars().any(char::is_control) { return no(&tr!("Nome del mittente non valido")) }
+    if !scrivi::indirizzo_valido(&a.email) && !a.email.ends_with("@localhost") { return no(&tr!("Indirizzo email non valido")) }
+    if !COLORE.is_match(&a.color) { return no(&tr!("Colore non valido")) }
     for s in [&a.imap, &a.smtp] {
-        if !HOST.is_match(&s.host) { return no("Nome del server non valido") }
-        if s.port == 0 || s.user.len() > 320 || s.password.len() > 1024 { return no("Dati del server non validi") }
+        if !HOST.is_match(&s.host) { return no(&tr!("Nome del server non valido")) }
+        if s.port == 0 || s.user.len() > 320 || s.password.len() > 1024 { return no(&tr!("Dati del server non validi")) }
     }
     Ok(())
 }
@@ -205,7 +207,7 @@ async fn verifica(a: &App, n: &mut Account, vecchia: Option<&Account>) -> Esito<
     controlla_casella(n)?;
     if n.imap.password.is_empty() { n.imap.password = vecchia.map_or(String::new(), |v| v.imap.password.clone()) }
     if n.smtp.password.is_empty() { n.smtp.password = vecchia.map_or(n.imap.password.clone(), |v| v.smtp.password.clone()) }
-    if n.imap.password.is_empty() { return Err(Errore::Dati("Serve la password IMAP".into())) }
+    if n.imap.password.is_empty() { return Err(Errore::Dati(tr!("Serve la password IMAP"))) }
     // Una password già salvata non deve finire a un server diverso da quello per cui è stata data.
     Imap::collega(&n.imap, a.c.cfg.host_interni).await?.esci().await;
     // Con Microsoft l'invio può essere spento dall'azienda: lo dice il collegamento, non deve bloccare il resto.
@@ -219,8 +221,8 @@ fn tieni_oauth(n: &mut Account, v: &Account) {
 /// La password salvata si riusa solo verso lo stesso server: altrimenti va scritta di nuovo.
 fn stessa_destinazione(n: &Account, v: &Account) -> Esito<()> {
     for (n, v) in [(&n.imap, &v.imap), (&n.smtp, &v.smtp)] {
-        if n.password.is_empty() && !n.host.trim().eq_ignore_ascii_case(&v.host) { return Err(Errore::Dati("Hai cambiato server: scrivi di nuovo la password".into())) }
-        if n.password.is_empty() && v.tls != Tls::None && n.tls == Tls::None { return Err(Errore::Dati("Senza cifratura la password va scritta di nuovo".into())) }
+        if n.password.is_empty() && !n.host.trim().eq_ignore_ascii_case(&v.host) { return Err(Errore::Dati(tr!("Hai cambiato server: scrivi di nuovo la password"))) }
+        if n.password.is_empty() && v.tls != Tls::None && n.tls == Tls::None { return Err(Errore::Dati(tr!("Senza cifratura la password va scritta di nuovo"))) }
     }
     Ok(())
 }
@@ -237,12 +239,12 @@ async fn prova_casella(State(a): State<App>, io: Io, Corpo(mut p): Corpo<Prova>)
 struct DaCercare { email: String }
 /// Trova i server dal solo indirizzo. Il limite evita che il server faccia da sonda verso altri.
 async fn cerca_casella(State(a): State<App>, io: Io, Corpo(d): Corpo<DaCercare>) -> Risposta {
-    if !scrivi::indirizzo_valido(d.email.trim()) || d.email.len() > 320 { return Err(Errore::Dati("Indirizzo email non valido".into())) }
-    a.limiti.prova(&[(&format!("cerca:{}", io.u.id), 40)]).map_err(|_| Errore::Codice(429, "Troppe ricerche. Riprova fra qualche minuto o scrivi i server a mano.".into()))?;
+    if !scrivi::indirizzo_valido(d.email.trim()) || d.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo email non valido"))) }
+    a.limiti.prova(&[(&format!("cerca:{}", io.u.id), 40)]).map_err(|_| Errore::Codice(429, tr!("Troppe ricerche. Riprova fra qualche minuto o scrivi i server a mano.")))?;
     Ok(Json(json!({"found": crate::ricerca::cerca(&d.email, a.c.cfg.ricerca_finta.as_ref()).await?})))
 }
 async fn crea_casella(State(a): State<App>, io: Io, Corpo(mut n): Corpo<Account>) -> Esito<Json<Account>> {
-    if a.c.db.caselle(&io.u.id)?.len() >= 50 { return Err(Errore::Dati("Al massimo 50 caselle".into())) }
+    if a.c.db.caselle(&io.u.id)?.len() >= 50 { return Err(Errore::Dati(tr!("Al massimo 50 caselle"))) }
     verifica(&a, &mut n, None).await?;
     let n = a.c.db.salva_casella(&io.u.id, &n)?;
     a.c.guardie(&io.u.id);
@@ -261,7 +263,7 @@ async fn cambia_casella(State(a): State<App>, io: Io, Path(id): Path<String>, Co
 
 // ---- caselle Google e Microsoft ------------------------------------------------------------------------------
 
-fn servizio(s: &str) -> Esito<Chi> { Chi::da(s).ok_or_else(|| Errore::Assente("Non trovato".into())) }
+fn servizio(s: &str) -> Esito<Chi> { Chi::da(s).ok_or_else(|| Errore::Assente(tr!("Non trovato"))) }
 fn indirizzo_ritorno(a: &App, chi: Chi) -> String { a.c.cfg.base.join(&format!("/auth/{}/ritorno", chi.sigla())).expect("indirizzo").into() }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -269,8 +271,8 @@ struct InizioOauth { #[serde(default)] email: String, #[serde(default)] display_
 async fn accesso_oauth(State(a): State<App>, io: Io, Path(chi): Path<String>, Corpo(d): Corpo<InizioOauth>) -> Risposta {
     let chi = servizio(&chi)?;
     let c = a.c.db.cliente(chi)?;
-    if d.email.len() > 320 { return Err(Errore::Dati("Indirizzo email non valido".into())) }
-    if d.display_name.len() > 400 || !COLORE.is_match(&d.color) { return Err(Errore::Dati("Nome o colore non validi".into())) }
+    if d.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo email non valido"))) }
+    if d.display_name.len() > 400 || !COLORE.is_match(&d.color) { return Err(Errore::Dati(tr!("Nome o colore non validi"))) }
     let (id, verifica) = a.oauth.nuova(chi, &io.u.id, &d.color, d.display_name.trim());
     Ok(Json(json!({"id": id, "url": oauth::indirizzo_accesso(&c, &indirizzo_ritorno(&a, chi), &id, &verifica, d.email.trim())})))
 }
@@ -279,12 +281,12 @@ async fn stato_oauth(State(a): State<App>, io: Io, Path((chi, id)): Path<(String
         Some(oauth::Stato::Attesa) => json!({"state": "wait"}),
         Some(oauth::Stato::Fatto(c, avviso)) => json!({"state": "done", "accountId": c, "warning": avviso}),
         Some(oauth::Stato::Errore(e)) => json!({"state": "error", "error": e}),
-        None => json!({"state": "error", "error": "È passato troppo tempo: ricomincia"}),
+        None => json!({"state": "error", "error": tr!("È passato troppo tempo: ricomincia")}),
     }))
 }
 /// `corpo` è già HTML: il testo che arriva da fuori va scappato prima.
 fn paginetta(titolo: &str, corpo: &str, codice: StatusCode) -> Response {
-    (codice, axum::response::Html(format!("<!doctype html><html lang=\"it\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><title>Posta</title><body style=\"font:17px/1.5 system-ui;max-width:26em;margin:18vh auto;padding:0 1.5em\"><h1 style=\"font-size:1.5em\">{titolo}</h1>{corpo}</body></html>"))).into_response()
+    (codice, axum::response::Html(format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><title>Posta</title><body style=\"font:17px/1.5 system-ui;max-width:26em;margin:18vh auto;padding:0 1.5em\"><h1 style=\"font-size:1.5em\">{titolo}</h1>{corpo}</body></html>", lingua::adesso().sigla()))).into_response()
 }
 #[derive(Deserialize)]
 struct RitornoOauth { #[serde(default)] state: String, #[serde(default)] code: String, #[serde(default)] error: String, #[serde(default)] error_description: String }
@@ -293,7 +295,7 @@ struct RitornoOauth { #[serde(default)] state: String, #[serde(default)] code: S
 /// `confermato`: ha già risposto alla domanda "di chi è questa Posta?".
 async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, confermato: bool) -> Response {
     let testo = |t: &str| format!("<p>{}</p>", crate::pulizia::scappa(t));
-    let Some(utente) = a.oauth.di(chi, &d.state) else { return paginetta("Accesso non valido", &testo("È scaduto o è già stato usato. Torna in Posta e ricomincia."), StatusCode::BAD_REQUEST) };
+    let Some(utente) = a.oauth.di(chi, &d.state) else { return paginetta(&tr!("Accesso non valido"), &testo(&tr!("È scaduto o è già stato usato. Torna in Posta e ricomincia.")), StatusCode::BAD_REQUEST) };
     let qui = match accesso::da_cookie(&a, &h, &ip) { Ok(q) => q.map(|q| q.1.id), Err(e) => return e.into_response() };
     // Un altro utente di Posta potrebbe aver mandato il suo collegamento a qualcuno per prendersi la sua casella. Se il
     // browser non dice chi è, e sul server non c'è una persona sola, lo si chiede prima di usare il codice.
@@ -301,25 +303,25 @@ async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, co
         let nome = match a.c.db.quanti_utenti() { Ok(1) => None, Ok(_) => match a.c.db.utente(&utente) { Ok(u) => Some(u.map_or(String::new(), |u| u.username)), Err(e) => return e.into_response() }, Err(e) => return e.into_response() };
         if let Some(nome) = nome {
             let s = crate::pulizia::scappa;
-            return paginetta("Di chi è questa Posta?", &format!("<p>Stai per dare la tua casella {} alla Posta di <b>{}</b>, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.</p><form method=\"post\" action=\"/auth/{}/ritorno\"><input type=\"hidden\" name=\"state\" value=\"{}\"><input type=\"hidden\" name=\"code\" value=\"{}\"><button style=\"font:inherit;padding:.6em 1.2em\">Sono io, collega</button></form><p>Se non sei tu, chiudi questa pagina.</p>", chi.nome(), s(&nome), chi.sigla(), s(&d.state), s(&d.code)), StatusCode::OK)
+            return paginetta(&tr!("Di chi è questa Posta?"), &format!("<p>{}</p><form method=\"post\" action=\"/auth/{}/ritorno\"><input type=\"hidden\" name=\"state\" value=\"{}\"><input type=\"hidden\" name=\"code\" value=\"{}\"><button style=\"font:inherit;padding:.6em 1.2em\">{}</button></form><p>{}</p>", tr!("Stai per dare la tua casella {0} alla Posta di {1}, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.", chi.nome(), format!("<b>{}</b>", s(&nome))), chi.sigla(), s(&d.state), s(&d.code), tr!("Sono io, collega"), tr!("Se non sei tu, chiudi questa pagina.")), StatusCode::OK)
         }
     }
-    let Some(r) = a.oauth.consuma(chi, &d.state) else { return paginetta("Accesso non valido", &testo("È già stato usato. Torna in Posta e ricomincia."), StatusCode::BAD_REQUEST) };
+    let Some(r) = a.oauth.consuma(chi, &d.state) else { return paginetta(&tr!("Accesso non valido"), &testo(&tr!("È già stato usato. Torna in Posta e ricomincia.")), StatusCode::BAD_REQUEST) };
     let esito = async {
-        if qui.is_some_and(|q| q != r.utente) { return Err(Errore::Dati("In questo browser è entrato un altro utente di Posta".into())) }
+        if qui.is_some_and(|q| q != r.utente) { return Err(Errore::Dati(tr!("In questo browser è entrato un altro utente di Posta"))) }
         if !d.error.is_empty() || d.code.is_empty() || d.code.len() > 8192 { return Err(Errore::Dati(oauth::spiega(chi, if d.error.is_empty() { "access_denied" } else { &d.error }, &d.error_description))) }
         collega_oauth(&a, chi, &r, &d.code).await
     }.await;
     match esito {
         Ok((id, email, avviso)) => {
-            let t = format!("{email} è in Posta. Puoi chiudere questa pagina.{}", avviso.as_ref().map_or(String::new(), |x| format!(" Attenzione: {x}.")));
+            let t = match &avviso { None => tr!("{0} è in Posta. Puoi chiudere questa pagina.", email), Some(x) => tr!("{0} è in Posta. Puoi chiudere questa pagina. Attenzione: {1}.", email, x) };
             a.oauth.esito(&d.state, oauth::Stato::Fatto(id, avviso));
-            paginetta("Casella collegata", &testo(&t), StatusCode::OK)
+            paginetta(&tr!("Casella collegata"), &testo(&t), StatusCode::OK)
         }
         Err(e) => {
-            let m = if let Errore::Interno(m) = &e { tracing::error!(errore = %m, "accesso con {}", chi.nome()); "Errore interno".into() } else { e.to_string() };
+            let m = if let Errore::Interno(m) = &e { tracing::error!(errore = %m, "accesso con {}", chi.nome()); tr!("Errore interno") } else { e.to_string() };
             a.oauth.esito(&d.state, oauth::Stato::Errore(m.clone()));
-            paginetta("Non è andata", &testo(&format!("{m}. Torna in Posta e riprova.")), StatusCode::BAD_REQUEST)
+            paginetta(&tr!("Non è andata"), &testo(&tr!("{0}. Torna in Posta e riprova.", m)), StatusCode::BAD_REQUEST)
         }
     }
 }
@@ -335,7 +337,7 @@ async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> E
     // uguale: un account Microsoft si può aprire con un indirizzo Gmail, e sono due caselle diverse.
     let vecchia = caselle.iter().find(|x| x.oauth == Some(chi) && x.imap.user.eq_ignore_ascii_case(&g.utente))
         .or(caselle.iter().find(|x| x.oauth.is_none() && x.imap.host.eq_ignore_ascii_case(&imap.host) && [&g.email, &g.utente].iter().any(|e| x.email.eq_ignore_ascii_case(e)))).cloned();
-    if vecchia.is_none() && caselle.len() >= 50 { return Err(Errore::Dati("Al massimo 50 caselle".into())) }
+    if vecchia.is_none() && caselle.len() >= 50 { return Err(Errore::Dati(tr!("Al massimo 50 caselle"))) }
     let gia = vecchia.as_ref().is_some_and(|v| v.oauth == Some(chi));
     let mut n = vecchia.unwrap_or(Account { id: String::new(), name: g.email.clone(), display_name: r.nome.clone(), email: g.email.clone(), color: r.colore.clone(), imap: imap.clone(), smtp: smtp.clone(), append_sent: false, oauth: Some(chi) });
     // Gmail e Outlook.com mettono da soli i messaggi spediti in Inviati, Microsoft 365 no.
@@ -344,7 +346,7 @@ async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> E
     controlla_casella(&mut n)?;
     Imap::collega(&n.imap, a.c.cfg.host_interni).await?.esci().await;
     // Nelle aziende l'invio dai programmi di posta è spesso spento: la casella si legge lo stesso.
-    let avviso = match scrivi::prova_smtp(&n.smtp, a.c.cfg.host_interni).await { Ok(()) => None, Err(e @ Errore::Interno(_)) => return Err(e), Err(e) => Some(format!("per ora si può solo leggere, l'invio non funziona ({e})")) };
+    let avviso = match scrivi::prova_smtp(&n.smtp, a.c.cfg.host_interni).await { Ok(()) => None, Err(e @ Errore::Interno(_)) => return Err(e), Err(e) => Some(tr!("per ora si può solo leggere, l'invio non funziona ({0})", e)) };
     let nuova = n.id.is_empty();
     let n = a.c.db.salva_casella(&r.utente, &n)?;
     if nuova { a.c.guardie(&r.utente) } else { a.c.casella_cambiata(&r.utente, &n.id) }
@@ -356,8 +358,8 @@ async fn elimina_casella(State(a): State<App>, io: Io, Path(id): Path<String>) -
     let v = a.c.db.casella(&io.u.id, &id).ok();
     if !a.c.db.elimina_casella(&io.u.id, &id)? {
         return Err(match a.c.db.quanti_in_uscita(&io.u.id, &id)? {
-            0 => Errore::Assente("Casella non trovata".into()),
-            n => Errore::Codice(409, format!("Questa casella ha ancora {} in uscita. Apri \"In uscita\" e spedisci, riporta in Bozze o elimina, poi riprova.", if n == 1 { "un messaggio".into() } else { format!("{n} messaggi") })),
+            0 => Errore::Assente(tr!("Casella non trovata")),
+            n => Errore::Codice(409, if n == 1 { tr!("Questa casella ha ancora un messaggio in uscita. Apri \"In uscita\" e spedisci, riporta in Bozze o elimina, poi riprova.") } else { tr!("Questa casella ha ancora {0} messaggi in uscita. Apri \"In uscita\" e spedisci, riporta in Bozze o elimina, poi riprova.", n) }),
         })
     }
     a.c.casella_cambiata(&io.u.id, &id);
@@ -381,7 +383,7 @@ struct Elenco { account_id: Option<String>, folder: Option<String>, cursor: Opti
 async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Risposta {
     let u = &io.u.id;
     let testo = q.q.unwrap_or_default().trim().to_string();
-    if testo.len() > 500 || q.folder.as_ref().is_some_and(|f| f.len() > 1000) || q.limit.is_some_and(|l| !(1..=200).contains(&l)) { return Err(Errore::Dati("Richiesta non valida".into())) }
+    if testo.len() > 500 || q.folder.as_ref().is_some_and(|f| f.len() > 1000) || q.limit.is_some_and(|l| !(1..=200).contains(&l)) { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
     let s = match q.account_id.filter(|x| !x.is_empty()) {
         Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente { casella: c, cartella: q.folder.filter(|f| !f.is_empty()).unwrap_or("INBOX".into()) }] }
         // Vista unica: la posta in arrivo di tutte le caselle.
@@ -397,10 +399,10 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
 struct Quale { account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, index: Option<usize>, part: Option<String> }
 impl Quale { fn rif(&self) -> Esito<Rif> { let r = Rif { account_id: self.account_id.clone(), folder: self.folder.clone(), uid: self.uid, uid_validity: self.uid_validity.clone() }; rif_valido(&r).map(|_| r) } }
 async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
-    let remoto = match q.remote.as_deref() { None => None, Some("1") => Some(true), Some("0") => Some(false), _ => return Err(Errore::Dati("Richiesta non valida".into())) };
+    let remoto = match q.remote.as_deref() { None => None, Some("1") => Some(true), Some("0") => Some(false), _ => return Err(Errore::Dati(tr!("Richiesta non valida"))) };
     let r = q.rif()?;
     let v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, &a.c.immagini)).await
-        .map_err(|_| Errore::Tempo("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.".into()))??;
+        .map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))??;
     Ok(Json(v))
 }
 async fn controlla(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Esito<Json<crate::controllo::Referto>> { controlla_messaggio(&a, &io.u.id, &r).await.map(Json) }
@@ -413,13 +415,13 @@ pub async fn controlla_messaggio(a: &App, u: &str, r: &Rif) -> Esito<crate::cont
         let _p = POSTO.acquire().await;
         let crudo = a.c.posta.crudo(u, r).await?;
         Ok(crate::controllo::controlla(a.c.cfg.antivirus.as_deref(), crudo).await)
-    }).await.map_err(|_| Errore::Tempo("Il controllo impiega troppo: il messaggio è molto grande o il server è occupato. Riprova fra poco.".into()))?
+    }).await.map_err(|_| Errore::Tempo(tr!("Il controllo impiega troppo: il messaggio è molto grande o il server è occupato. Riprova fra poco.")))?
 }
 /// Disiscrizione con un clic (RFC 8058). L'indirizzo si rilegge dal messaggio: chi chiama non può sceglierlo.
 async fn disdici(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Risposta {
     rif_valido(&r)?;
-    a.limiti.prova(&[(&format!("disdici:{}", io.u.id), 60)]).map_err(|_| Errore::Codice(429, "Troppe richieste. Riprova fra qualche minuto.".into()))?;
-    let Some((msg::Disdetta::Clic { url, host }, da)) = a.c.posta.disdetta(&io.u.id, &r).await? else { return Err(Errore::Dati("Questo messaggio non permette la disiscrizione con un clic".into())) };
+    a.limiti.prova(&[(&format!("disdici:{}", io.u.id), 60)]).map_err(|_| Errore::Codice(429, tr!("Troppe richieste. Riprova fra qualche minuto.")))?;
+    let Some((msg::Disdetta::Clic { url, host }, da)) = a.c.posta.disdetta(&io.u.id, &r).await? else { return Err(Errore::Dati(tr!("Questo messaggio non permette la disiscrizione con un clic"))) };
     crate::rete::disdici(&url, a.c.cfg.disdette_finte.as_ref()).await?;
     if !da.is_empty() { a.c.db.segna_disdetta(&io.u.id, &r.account_id, &da)? }
     Ok(Json(json!({"ok": true, "host": host})))
@@ -447,7 +449,7 @@ async fn allegato(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> E
     let f = match (q.index, &q.part) {
         (Some(i), None) => a.c.posta.allegato(&io.u.id, &r, i).await?,
         (None, Some(p)) => a.c.posta.allegato_parte(&io.u.id, &r, p).await?,
-        _ => return Err(Errore::Dati("Indica l'allegato".into())),
+        _ => return Err(Errore::Dati(tr!("Indica l'allegato"))),
     };
     let semplice: String = f.nome.chars().map(|c| if c.is_ascii_graphic() && !"\"\\".contains(c) || c == ' ' { c } else { '_' }).collect();
     let nome = percent_encoding::utf8_percent_encode(&f.nome, percent_encoding::NON_ALPHANUMERIC);
@@ -457,11 +459,11 @@ async fn allegato(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> E
 #[derive(Deserialize)]
 struct Indirizzo1 { email: String }
 async fn foto(State(a): State<App>, io: Io, Domanda(q): Domanda<Indirizzo1>) -> Esito<Response> {
-    if !scrivi::indirizzo_valido(q.email.trim()) || q.email.len() > 320 { return Err(Errore::Dati("Indirizzo non valido".into())) }
-    if !io.u.preferenze.contact_photos { return Err(Errore::Assente("Le foto dei contatti sono disattivate".into())) }
+    if !scrivi::indirizzo_valido(q.email.trim()) || q.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo non valido"))) }
+    if !io.u.preferenze.contact_photos { return Err(Errore::Assente(tr!("Le foto dei contatti sono disattivate"))) }
     let mut r = match a.c.immagini.foto(&io.u.id, &q.email).await {
         Some(i) => ([(header::CONTENT_TYPE, i.tipo), (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".into()), (header::CACHE_CONTROL, "private, max-age=86400".into())], i.dati).into_response(),
-        None => Errore::Assente("Nessuna foto".into()).into_response(),
+        None => Errore::Assente(tr!("Nessuna foto")).into_response(),
     };
     // Il browser ricorda anche il "non c'è", così non lo chiede a ogni riga.
     r.headers_mut().entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, max-age=3600"));
@@ -473,7 +475,7 @@ async fn azioni(State(a): State<App>, io: Io, Corpo(x): Corpo<Azioni>) -> Rispos
 /// L'ha fatto un assistente: le finestre aperte non lo sanno e si aggiornano.
 pub fn dopo_azioni(a: &App, u: &str) { a.c.evento(u, json!({"type": "changed"})) }
 pub async fn esegui_azioni(a: &App, u: &str, messages: Vec<Rif>, action: &Azione) -> Esito<Value> {
-    if messages.is_empty() || messages.len() > 1000 { return Err(Errore::Dati("Da 1 a 1000 messaggi per volta".into())) }
+    if messages.is_empty() || messages.len() > 1000 { return Err(Errore::Dati(tr!("Da 1 a 1000 messaggi per volta"))) }
     let mut gruppi: Vec<(Rif, Vec<u32>)> = vec![];
     for m in messages {
         rif_valido(&m)?;
@@ -488,7 +490,7 @@ pub async fn esegui_azioni(a: &App, u: &str, messages: Vec<Rif>, action: &Azione
             Azione::Snooze { until } => a.c.posticipa(u, &r, &uids, until).await?,
             Azione::Unsnooze => a.c.ridesta(u, &r, &uids).await?,
             z => {
-                if let Azione::Move { destination } = z && (destination.is_empty() || destination.len() > 1000) { return Err(Errore::Dati("Cartella non valida".into())) }
+                if let Azione::Move { destination } = z && (destination.is_empty() || destination.len() > 1000) { return Err(Errore::Dati(tr!("Cartella non valida"))) }
                 let e = a.c.posta.azione(u, &r, &uids, z).await?;
                 // Un messaggio posticipato spostato a mano non torna più da solo.
                 if !matches!(z, Azione::Seen { .. } | Azione::Flagged { .. }) { a.c.db.togli_posticipati(&r.account_id, &r.folder, &r.uid_validity, &uids)? }
@@ -508,7 +510,7 @@ struct TuttoLetto { account_id: Option<String>, folder: String }
 /// Una cartella, oppure la posta in arrivo di tutte le caselle. Se una casella non risponde le altre si fanno lo stesso.
 async fn tutto_letto(State(a): State<App>, io: Io, Corpo(x): Corpo<TuttoLetto>) -> Risposta {
     let u = &io.u.id;
-    if x.folder.is_empty() || x.folder.len() > 1000 { return Err(Errore::Dati("Cartella non valida".into())) }
+    if x.folder.is_empty() || x.folder.len() > 1000 { return Err(Errore::Dati(tr!("Cartella non valida"))) }
     let dove: Vec<(String, String)> = match x.account_id {
         Some(c) => { a.c.db.possiede(u, &c)?; vec![(c, x.folder)] }
         None => a.c.db.caselle(u)?.into_iter().map(|c| (c.id, "INBOX".into())).collect(),
@@ -536,21 +538,21 @@ async fn destinatari(State(a): State<App>, io: Io, Domanda(q): Domanda<Cerca>) -
 // ---- scrittura ----------------------------------------------------------------------------------------------------
 
 async fn leggi_bozza(a: &App, u: &str, mut m: Multipart) -> Esito<(Bozza, Vec<File>)> {
-    let guasto = |e: axum::extract::multipart::MultipartError| if e.status() == StatusCode::PAYLOAD_TOO_LARGE { Errore::Codice(413, "Gli allegati sono troppo grandi".into()) } else { Errore::Dati(format!("Richiesta non valida: {}", e.body_text())) };
+    let guasto = |e: axum::extract::multipart::MultipartError| if e.status() == StatusCode::PAYLOAD_TOO_LARGE { Errore::Codice(413, tr!("Gli allegati sono troppo grandi")) } else { Errore::Dati(tr!("Richiesta non valida: {0}", e.body_text())) };
     let (mut b, mut file, mut totale): (Option<Bozza>, Vec<File>, usize) = (None, vec![], 0);
     while let Some(p) = m.next_field().await.map_err(guasto)? {
         if let Some(nome) = p.file_name().map(String::from) {
             let tipo = p.content_type().unwrap_or("application/octet-stream").to_string();
             let dati = p.bytes().await.map_err(guasto)?.to_vec();
             totale += dati.len();
-            if totale > a.c.cfg.max_allegati || file.len() >= 100 { return Err(Errore::Dati(format!("Gli allegati sono troppo grandi (al massimo {} MB)", a.c.cfg.max_allegati / 1048576))) }
+            if totale > a.c.cfg.max_allegati || file.len() >= 100 { return Err(Errore::Dati(tr!("Gli allegati sono troppo grandi (al massimo {0} MB)", a.c.cfg.max_allegati / 1048576))) }
             file.push(File { nome: if nome.is_empty() { "allegato".into() } else { nome }, tipo, dati });
         } else if p.name() == Some("payload") {
-            b = Some(serde_json::from_slice(&p.bytes().await.map_err(guasto)?).map_err(|e| Errore::Dati(format!("Richiesta non valida: {e}")))?);
+            b = Some(serde_json::from_slice(&p.bytes().await.map_err(guasto)?).map_err(|e| Errore::Dati(tr!("Richiesta non valida: {0}", e)))?);
         }
     }
-    let b = b.ok_or_else(|| Errore::Dati("Richiesta non valida: manca il messaggio".into()))?;
-    if b.html.len() > 12_000_000 || b.subject.chars().count() > 1000 || [&b.to, &b.cc, &b.bcc].iter().any(|s| s.len() > 20_000) { return Err(Errore::Dati("Il messaggio è troppo lungo".into())) }
+    let b = b.ok_or_else(|| Errore::Dati(tr!("Richiesta non valida: manca il messaggio")))?;
+    if b.html.len() > 12_000_000 || b.subject.chars().count() > 1000 || [&b.to, &b.cc, &b.bcc].iter().any(|s| s.len() > 20_000) { return Err(Errore::Dati(tr!("Il messaggio è troppo lungo"))) }
     a.c.db.possiede(u, &b.account_id)?;
     for r in [b.forward_from.as_ref().map(|f| &f.rif), b.replace_draft.as_ref(), b.answering.as_ref()].into_iter().flatten() { rif_valido(r)?; a.c.db.possiede(u, &r.account_id)? }
     // Allegati di un messaggio già in casella (inoltro o bozza ripresa).
@@ -569,7 +571,7 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let quando = b.send_at.as_deref().map(ora_futura).transpose()?;
     let casella = a.c.db.casella(u, &b.account_id)?;
     let (p, dest) = scrivi::componi(&casella, &b, uscita_a_parte(&b.html).await?, &file)?;
-    if dest.is_empty() { return Err(Errore::Dati("Aggiungi almeno un destinatario".into())) }
+    if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }
     let attesa = b.undo_seconds.min(60);
     let mut out = json!({"messageId": p.id, "savedToSent": false, "warning": null});
     if quando.is_some() || attesa > 0 {
@@ -588,7 +590,7 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     Ok(Json(out))
 }
 pub async fn in_bozze(a: &App, u: &str, casella: &str, crudo: &[u8]) -> Esito<Value> {
-    let c = a.c.posta.speciale(u, casella, Uso::Drafts).await?.ok_or_else(|| Errore::Server("In questa casella non c'è una cartella Bozze".into()))?;
+    let c = a.c.posta.speciale(u, casella, Uso::Drafts).await?.ok_or_else(|| Errore::Server(tr!("In questa casella non c'è una cartella Bozze")))?;
     let n = a.c.posta.aggiungi(u, casella, &c, crudo, "\\Draft \\Seen").await?;
     Ok(json!({"draft": n.map(|(v, uid)| Rif { account_id: casella.into(), folder: c, uid, uid_validity: v })}))
 }
@@ -609,14 +611,14 @@ async fn a_meta(State(a): State<App>, io: Io) -> Risposta {
     Ok(Json(l.into()))
 }
 async fn uno_a_meta(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
-    let (_, _, c) = a.c.db.a_meta(&io.u.id)?.into_iter().find(|x| x.0 == id).ok_or_else(|| Errore::Assente("Questo messaggio non c'è più".into()))?;
+    let (_, _, c) = a.c.db.a_meta(&io.u.id)?.into_iter().find(|x| x.0 == id).ok_or_else(|| Errore::Assente(tr!("Questo messaggio non c'è più")))?;
     let mut m: AMeta = serde_json::from_slice(&c).map_err(|e| Errore::Interno(e.to_string()))?;
     // Torna dentro una pagina: passa dagli stessi filtri di ciò che si spedisce.
     m.html = uscita_a_parte(&m.html).await?.0;
     Ok(Json(json!(m)))
 }
 async fn salva_a_meta(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(m): Corpo<AMeta>) -> Risposta {
-    if !(8..=64).contains(&id.len()) || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') { return Err(Errore::Dati("Identificativo non valido".into())) }
+    if !(8..=64).contains(&id.len()) || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') { return Err(Errore::Dati(tr!("Identificativo non valido"))) }
     a.c.db.salva_a_meta(&io.u.id, &id, &serde_json::to_vec(&m).map_err(|e| Errore::Interno(e.to_string()))?)?;
     Ok(Json(json!({"updatedAt": iso(adesso())})))
 }
@@ -630,32 +632,32 @@ async fn uscita(State(a): State<App>, io: Io) -> Risposta {
     }
     Ok(Json(l.into()))
 }
-fn mio(a: &App, u: &str, id: &str) -> Esito<crate::db::InUscita> { a.c.db.una_uscita(id)?.filter(|x| x.user_id == u).ok_or_else(|| Errore::Codice(410, "Il messaggio è già partito".into())) }
+fn mio(a: &App, u: &str, id: &str) -> Esito<crate::db::InUscita> { a.c.db.una_uscita(id)?.filter(|x| x.user_id == u).ok_or_else(|| Errore::Codice(410, tr!("Il messaggio è già partito"))) }
 fn via_avviso(a: &App, u: &str, id: &str) { let (c, u, id) = (a.c.clone(), u.to_string(), id.to_string()); tokio::spawn(async move { c.togli_avviso_uscita(&u, &id).await }); }
 /// Ferma l'invio e riporta il messaggio in Bozze.
 async fn annulla_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
     let x = mio(&a, &io.u.id, &id)?;
-    if ["sent", "saving"].contains(&x.state.as_str()) { return Err(Errore::Codice(410, "Il messaggio è già partito: manca solo la copia in Inviati".into())) }
-    if x.state == "sending" || !a.c.db.stato_uscita(&id, &x.state, "sending", None, None)? { return Err(Errore::Codice(410, "Il messaggio sta già partendo".into())) }
+    if ["sent", "saving"].contains(&x.state.as_str()) { return Err(Errore::Codice(410, tr!("Il messaggio è già partito: manca solo la copia in Inviati"))) }
+    if x.state == "sending" || !a.c.db.stato_uscita(&id, &x.state, "sending", None, None)? { return Err(Errore::Codice(410, tr!("Il messaggio sta già partendo"))) }
     let esito = async { let (crudo, _) = a.c.busta(&x)?; in_bozze(&a, &io.u.id, &x.account_id, &crudo).await }.await;
     match esito {
         Ok(v) => { a.c.db.togli_uscita(&id)?; a.c.evento(&io.u.id, json!({"type": "outbox"})); via_avviso(&a, &io.u.id, &id); Ok(Json(v)) }
         // Non parte e non si perde: resta in attesa di una decisione.
-        Err(e) => { a.c.db.stato_uscita(&id, "sending", "failed", None, Some("Invio annullato, ma non è stato possibile salvarlo in Bozze"))?; Err(e) }
+        Err(e) => { a.c.db.stato_uscita(&id, "sending", "failed", None, Some(&tr!("Invio annullato, ma non è stato possibile salvarlo in Bozze")))?; Err(e) }
     }
 }
 async fn uscita_ora(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
     let x = mio(&a, &io.u.id, &id)?;
     // Un messaggio già partito non riparte mai: si riprova solo la copia in Inviati.
     let poi = if x.state == "sent" { "sent" } else { "waiting" };
-    if ["sending", "saving"].contains(&x.state.as_str()) || !a.c.db.stato_uscita(&id, &x.state, poi, Some(adesso()), None)? { return Err(Errore::Codice(410, "Il messaggio sta già partendo".into())) }
+    if ["sending", "saving"].contains(&x.state.as_str()) || !a.c.db.stato_uscita(&id, &x.state, poi, Some(adesso()), None)? { return Err(Errore::Codice(410, tr!("Il messaggio sta già partendo"))) }
     a.c.sveglia();
     Ok(Json(json!({"ok": true})))
 }
 async fn scarta_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
     let x = mio(&a, &io.u.id, &id)?;
     let intanto = if x.state == "sent" { "saving" } else { "sending" };
-    if ["sending", "saving"].contains(&x.state.as_str()) || !a.c.db.stato_uscita(&id, &x.state, intanto, None, None)? { return Err(Errore::Codice(410, "Il messaggio sta già partendo".into())) }
+    if ["sending", "saving"].contains(&x.state.as_str()) || !a.c.db.stato_uscita(&id, &x.state, intanto, None, None)? { return Err(Errore::Codice(410, tr!("Il messaggio sta già partendo"))) }
     a.c.db.togli_uscita(&id)?;
     a.c.evento(&io.u.id, json!({"type": "outbox"}));
     via_avviso(&a, &io.u.id, &id);
@@ -676,12 +678,12 @@ fn elenco_calendari(a: &App, u: &str) -> Risposta {
 #[derive(Deserialize)]
 struct NuovaFonte { kind: String, #[serde(default)] name: String, url: String, #[serde(default)] user: String, #[serde(default)] password: String }
 async fn collega_calendario(State(a): State<App>, io: Io, Corpo(d): Corpo<NuovaFonte>) -> Risposta {
-    a.limiti.prova(&[(&format!("calendario:{}", io.u.id), 40)]).map_err(|_| Errore::Codice(429, "Troppi tentativi. Riprova fra qualche minuto.".into()))?;
+    a.limiti.prova(&[(&format!("calendario:{}", io.u.id), 40)]).map_err(|_| Errore::Codice(429, tr!("Troppi tentativi. Riprova fra qualche minuto.")))?;
     a.c.calendari.collega(&io.u.id, &d.kind, &d.name, &d.url, &d.user, &d.password).await?;
     elenco_calendari(&a, &io.u.id)
 }
 async fn scollega_calendario(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
-    if !a.c.db.elimina_fonte(&io.u.id, &id)? { return Err(Errore::Assente("Calendario non trovato".into())) }
+    if !a.c.db.elimina_fonte(&io.u.id, &id)? { return Err(Errore::Assente(tr!("Calendario non trovato"))) }
     elenco_calendari(&a, &io.u.id)
 }
 async fn rileggi_calendario(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta { a.c.calendari.aggiorna(&io.u.id, &id).await?; elenco_calendari(&a, &io.u.id) }
@@ -689,15 +691,15 @@ async fn rileggi_calendario(State(a): State<App>, io: Io, Path(id): Path<String>
 struct Aspetto { name: String, color: String, visible: bool }
 async fn cambia_calendario(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(d): Corpo<Aspetto>) -> Risposta {
     let n = d.name.trim();
-    if n.is_empty() || n.chars().count() > 100 || n.chars().any(char::is_control) { return Err(Errore::Dati("Dai un nome al calendario".into())) }
-    if d.color.len() != 7 || !d.color.starts_with('#') || !d.color[1..].bytes().all(|b| b.is_ascii_hexdigit()) { return Err(Errore::Dati("Colore non valido".into())) }
-    if !a.c.db.cambia_calendario(&io.u.id, &id, n, &d.color, d.visible)? { return Err(Errore::Assente("Calendario non trovato".into())) }
+    if n.is_empty() || n.chars().count() > 100 || n.chars().any(char::is_control) { return Err(Errore::Dati(tr!("Dai un nome al calendario"))) }
+    if d.color.len() != 7 || !d.color.starts_with('#') || !d.color[1..].bytes().all(|b| b.is_ascii_hexdigit()) { return Err(Errore::Dati(tr!("Colore non valido"))) }
+    if !a.c.db.cambia_calendario(&io.u.id, &id, n, &d.color, d.visible)? { return Err(Errore::Assente(tr!("Calendario non trovato"))) }
     elenco_calendari(&a, &io.u.id)
 }
 #[derive(Deserialize)]
 struct Periodo { from: String, to: String, tz: String }
 async fn eventi(State(a): State<App>, io: Io, Domanda(q): Domanda<Periodo>) -> Risposta {
-    let t = |s: &str| da_iso(s).map(|t| t / 1000).ok_or_else(|| Errore::Dati("Periodo non valido".into()));
+    let t = |s: &str| da_iso(s).map(|t| t / 1000).ok_or_else(|| Errore::Dati(tr!("Periodo non valido")));
     Ok(Json(a.c.calendari.eventi(&io.u.id, None, t(&q.from)?, t(&q.to)?, &q.tz).await?))
 }
 #[derive(Deserialize)]
@@ -753,7 +755,7 @@ impl Drop for Collegata { fn drop(&mut self) { self.c.esce(&self.utente, self.n)
 struct DaDove { da: Option<i64>, battito: Option<u64> }
 async fn avvisi(State(a): State<App>, io: Io, h: HeaderMap, Domanda(d): Domanda<DaDove>) -> Esito<Response> {
     // Un altro sito non deve poter aprire canali con i cookie dell'utente.
-    if h.get("x-posta").is_none_or(|v| v != "1") { return Err(Errore::Codice(403, "Richiesta rifiutata: manca l'intestazione di sicurezza".into())) }
+    if h.get("x-posta").is_none_or(|v| v != "1") { return Err(Errore::Codice(403, tr!("Richiesta rifiutata: manca l'intestazione di sicurezza"))) }
     let (n, ricevi) = a.c.entra_dispositivo(&io.u.id, &io.sessione, d.da)?;
     let qui = Collegata { c: a.c.clone(), utente: io.u.id, n };
     let primo = futures::stream::once(async { Ok::<_, std::convert::Infallible>(Event::default().event("pronto").data(adesso().to_string())) });

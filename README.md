@@ -5,14 +5,15 @@
 Personal email for desktop and phone, with the comforts of Spark but on your own server.
 Use it in the browser or install it as an app; it works with any IMAP/SMTP mailbox.
 
-> The interface, the code comments and the log messages are in Italian only.
+> In English, German and Italian: pages, error messages, notifications and both apps follow the language of the device, and you can
+> choose another one in the settings. Code comments, log messages and command line are in Italian only.
 
 [Installation](#installation) · [Security](#security) · [Apps](#windows-and-android-apps) · [Development](#development)
 
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
 - **Undo send**, **scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
-- **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page (Iscrizioni) lists who sends them to any of
+- **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page lists who sends them to any of
   your mailboxes and how many, and moves everything a sender sent to the bin.
 - Encrypted push notifications; by default they don't say who wrote or what, optionally they show sender, subject and the first lines.
 - **Continue with Google** and **Continue with Microsoft**: you sign in on their site, with no app passwords.
@@ -20,7 +21,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
 - **Calendars**: CalDAV (iCloud, Infomaniak, Nextcloud, GMX…) to read and edit, iCal addresses (Google, Outlook) read-only.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
-- **Check** ("Controlla"): a button on every message looks for viruses (ClamAV, on your own server) and signs of fraud.
+- **Check**: a button on every message looks for viruses (ClamAV, on your own server) and signs of fraud.
 - **Fingerprint or face**: passkeys in the browser, app lock on Android, Windows Hello on Windows.
 - Windows and Android apps, with notifications taken directly from your own server.
 - The same settings everywhere: they live on the server. Your mail stays in its original mailbox.
@@ -92,7 +93,7 @@ The first run compiles everything: it takes a few minutes and a few GB of RAM, a
        sudo docker compose logs posta | grep 'codice di avvio'
 
 3. **Mailboxes**: add them from the interface. Gmail, iCloud, Yahoo and others require an "app password".
-4. **Sign-in**: turn on two-step verification or a passkey right away in the settings ("Impostazioni").
+4. **Sign-in**: turn on two-step verification or a passkey right away in the settings.
 
 **Backups**: you need the database and `segreti/chiave`, kept in two different places. Without the key the mailbox passwords
 can't be opened any more; anyone who has both can read everything. This makes a complete copy while Posta is running (the file
@@ -125,12 +126,12 @@ from the rest of the network: only the proxy can reach it. `prova.sh`, run insid
 
 In the Proxmox container, or on any Debian with the same service, `antivirus.sh` adds ClamAV without network or privileges:
 it needs about 2.5 GB of RAM (`pct set <id> --memory 2560`). With Docker, mount the socket of your own `clamd` and set
-`POSTA_ANTIVIRUS`. Without an antivirus the "Controlla" button only looks for signs of fraud.
+`POSTA_ANTIVIRUS`. Without an antivirus the check only looks for signs of fraud.
 
 ### Google and Microsoft sign-in (optional)
 
 Whoever runs the server does this once, with their own Google or Microsoft account; it's free. Users then only see the
-"Continua con Google" and "Continua con Microsoft" buttons. In the steps, replace `posta.example.com` with your address.
+"Continue with Google" and "Continue with Microsoft" buttons. In the steps, replace `posta.example.com` with your address.
 
 **Google**
 
@@ -198,7 +199,7 @@ Whoever runs the server does this once, with their own Google or Microsoft accou
 
 Then delete the file you downloaded.
 
-**Signing in**: Caselle, new mailbox, "Continua con Google". Google warns that the app isn't verified, because it's yours: "Advanced",
+**Signing in**: Mailboxes, "Add mailbox", "Continue with Google". Google warns that the app isn't verified, because it's yours: "Advanced",
 then "Go to Posta". Leave every box ticked. It happens once per mailbox, and again if you change your Google password.
 
 **If Posta says it isn't set up properly**, or Google or Microsoft stop you:
@@ -229,7 +230,7 @@ then "Go to Posta". Leave every box ticked. It happens once per mailbox, and aga
 
 ## Assistants (MCP)
 
-The address is `https://…/mcp`; create the key in Impostazioni, Assistenti, and send it as `Authorization: Bearer posta_…`.
+The address is `https://…/mcp`; create the key in Settings, Assistants, and send it as `Authorization: Bearer posta_…`.
 To use it from claude.ai the proxy must let in [Anthropic's addresses](https://platform.claude.com/docs/en/api/ip-addresses),
 on that path only. From Claude Code:
 
@@ -268,6 +269,9 @@ If you run your own GitLab, server and apps can update themselves with packages 
 `cargo test` the parts of the server, `npm run test:server` the whole program against a fake mail server
 (variables `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` for calendars), attacks included (`attacchi.test.ts`).
 
+The texts in the code are in Italian and are the keys of their translations, in `web/src/testi/`, `motore/src/testi.json`,
+`app/src/testi.json` and `android/java/it/posta/app/Testi.java`; the tests fail if one is missing.
+
 ## License
 
 AGPL-3.0: you may use, change and redistribute it, also commercially, under the same license. Whoever offers a modified version
@@ -283,6 +287,9 @@ Derived from [Ratatoskr](https://github.com/magnuspihl/Ratatoskr): the interface
 
 Posta elettronica personale per PC e telefono, con le comodità di Spark ma sul proprio server.
 Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/SMTP.
+
+> In italiano, inglese e tedesco: pagine, errori, avvisi e app seguono la lingua del dispositivo, e nelle impostazioni se ne può
+> scegliere un'altra. Commenti del codice, registro e riga di comando sono solo in italiano.
 
 [Installazione](#installazione) · [Sicurezza](#sicurezza) · [App](#app-per-windows-e-android) · [Sviluppo](#sviluppo)
 
@@ -546,6 +553,9 @@ Chi ha un proprio GitLab può far aggiornare da soli server e app, con pacchetti
 `motore/` è il server in Rust, `web/` l'interfaccia, `shared/` i tipi comuni. `npm test` prova l'interfaccia,
 `cargo test` le parti del server, `npm run test:server` il programma intero contro un server di posta finto
 (variabili `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` per i calendari), attacchi compresi (`attacchi.test.ts`).
+
+I testi nel codice sono in italiano e fanno da chiave per le traduzioni, in `web/src/testi/`, `motore/src/testi.json`,
+`app/src/testi.json` e `android/java/it/posta/app/Testi.java`; se ne manca una, le prove non passano.
 
 ## Licenza
 

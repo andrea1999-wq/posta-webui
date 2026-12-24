@@ -1,6 +1,9 @@
 //! Posta per PC: una finestra sul proprio server, l'icona vicino all'orologio e gli avvisi di posta nuova.
 //! La finestra mostra pagine che arrivano dalla rete, quindi non può chiamare nulla di questo programma.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Per primo: gli altri usano la sua macro `tr!`.
+#[macro_use]
+mod lingua;
 mod aggiorna;
 mod avvisi;
 mod blocco;
@@ -9,7 +12,7 @@ mod rete;
 
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}};
-use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, image::Image, menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, webview::NewWindowResponse};
+use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, image::Image, menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, webview::{NewWindowResponse, PageLoadEvent}};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
@@ -27,8 +30,10 @@ pub struct Impostazioni {
     pub ultimo: i64,
     /// Chiede Windows Hello per aprire la posta.
     pub blocco: bool,
+    /// Quella scelta in Posta; `None`: quella del PC.
+    pub lingua: Option<String>,
 }
-impl Default for Impostazioni { fn default() -> Self { Impostazioni { indirizzo: String::new(), chiave: None, avvisi: true, ultimo: 0, blocco: false } } }
+impl Default for Impostazioni { fn default() -> Self { Impostazioni { indirizzo: String::new(), chiave: None, avvisi: true, ultimo: 0, blocco: false, lingua: None } } }
 impl Impostazioni { pub fn url(&self) -> Option<Url> { rete::indirizzo(&self.indirizzo).ok() } }
 
 pub struct Stato { file: PathBuf, i: Mutex<Impostazioni>, pub sveglia: Notify, /** L'utente chiede di cercare aggiornamenti. */ pub cerca: Notify, /** Sta scrivendo un messaggio: lo dice il titolo della pagina. */ pub scrive: AtomicBool }
@@ -102,6 +107,7 @@ fn finestra_posta(h: &AppHandle, visibile: bool) -> tauri::Result<Option<Webview
             ok
         })
         .on_document_title_changed(|w, t| w.state::<Arc<Stato>>().scrive.store(t.ends_with("scrivi"), Ordering::Relaxed))
+        .on_page_load(|w, p| if p.event() == PageLoadEvent::Finished { tauri::async_runtime::spawn(segui_lingua(w.app_handle().clone())); })
         // Una scheda nuova di Posta (un indirizzo toccato in un messaggio) si apre in questa stessa finestra.
         .on_new_window(move |v, _| { if v.origin() == casa2 { apri(&h2, Some(&match v.query() { Some(q) => format!("{}?{q}", v.path()), None => v.path().into() })) } else { fuori(&h2, &v) } NewWindowResponse::Deny });
     if cfg!(windows) {
@@ -133,7 +139,7 @@ fn finestra_posta(h: &AppHandle, visibile: bool) -> tauri::Result<Option<Webview
 }
 pub fn finestra_collega(h: &AppHandle) {
     if let Some(w) = h.get_webview_window("collega") { let _ = w.show(); let _ = w.set_focus(); return }
-    if let Err(e) = WebviewWindowBuilder::new(h, "collega", WebviewUrl::default()).title("Posta – collega il server").inner_size(560.0, 640.0).center().on_navigation(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost")).on_new_window(|_, _| NewWindowResponse::Deny).build().map(|w| barra(&w)) { eprintln!("finestra: {e}") }
+    if let Err(e) = WebviewWindowBuilder::new(h, "collega", WebviewUrl::default()).title(tr!("Posta – collega il server")).initialization_script(lingua::per_pagine()).inner_size(560.0, 640.0).center().on_navigation(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost")).on_new_window(|_, _| NewWindowResponse::Deny).build().map(|w| barra(&w)) { eprintln!("finestra: {e}") }
 }
 /// Mostra la posta e, se serve, il messaggio di un avviso. Si può chiamare da qualunque filo.
 pub fn apri(h: &AppHandle, url: Option<&str>) { if blocco::chiuso(h) { blocco::mostra(h, blocco::Poi::Apri(url.map(String::from))) } else { mostra_posta(h, url) } }
@@ -155,7 +161,7 @@ fn icona(nuova: bool) -> Image<'static> { Image::from_bytes(if nuova { include_b
 pub fn da_leggere(h: &AppHandle, n: u64) {
     let Some(t) = h.tray_by_id("posta") else { return };
     let _ = t.set_icon(Some(icona(n > 0)));
-    let _ = t.set_tooltip(Some(match n { 0 => "Posta".into(), 1 => "Posta: un messaggio da leggere".into(), n => format!("Posta: {n} messaggi da leggere") }));
+    let _ = t.set_tooltip(Some(match n { 0 => "Posta".into(), 1 => tr!("Posta: un messaggio da leggere"), n => tr!("Posta: {0} messaggi da leggere", n) }));
 }
 
 #[tauri::command]
@@ -163,11 +169,11 @@ fn indirizzo_attuale(w: WebviewWindow, s: State<'_, Arc<Stato>>) -> String { if 
 #[tauri::command]
 async fn collega(w: WebviewWindow, h: AppHandle, s: State<'_, Arc<Stato>>, indirizzo: String, chiave: Option<String>) -> Result<Option<rete::Certificato>, String> {
     // Doppia protezione: i permessi di Tauri escludono già la finestra della posta.
-    if w.label() != "collega" { return Err("Non permesso".into()) }
+    if w.label() != "collega" { return Err(tr!("Non permesso")) }
     let u = rete::indirizzo(&indirizzo)?;
-    if chiave.as_ref().is_some_and(|k| !rete::chiave_valida(k)) { return Err("Impronta non valida".into()) }
+    if chiave.as_ref().is_some_and(|k| !rete::chiave_valida(k)) { return Err(tr!("Impronta non valida")) }
     if let Some(c) = rete::prova(&u, chiave.as_deref()).await? { return Ok(Some(c)) }
-    s.cambia(|i| if i.indirizzo != u.as_str() || i.chiave != chiave { *i = Impostazioni { indirizzo: u.to_string(), chiave, avvisi: i.avvisi, ultimo: 0, blocco: i.blocco } });
+    s.cambia(|i| if i.indirizzo != u.as_str() || i.chiave != chiave { *i = Impostazioni { indirizzo: u.to_string(), chiave, avvisi: i.avvisi, ultimo: 0, blocco: i.blocco, lingua: i.lingua.take() } });
     if let Some(p) = h.get_webview_window("posta") { let _ = p.destroy(); }
     // La finestra nuova si apre quando la vecchia è davvero sparita.
     let h2 = h.clone();
@@ -175,14 +181,34 @@ async fn collega(w: WebviewWindow, h: AppHandle, s: State<'_, Arc<Stato>>, indir
     Ok(None)
 }
 
+/// La lingua si sceglie nelle impostazioni di Posta: quando la pagina si ricarica, l'app la segue.
+async fn segui_lingua(h: AppHandle) {
+    let s = h.state::<Arc<Stato>>().inner().clone();
+    let Some(u) = s.leggi().url() else { return };
+    let Some(l) = avvisi::biscotti(&h, &u).await else { return };
+    let scelta = l.into_iter().find(|(n, v)| n == "posta_lingua" && lingua::nota(v)).map(|(_, v)| v);
+    if s.leggi().lingua != scelta { s.cambia(|i| i.lingua = scelta.clone()) }
+    if lingua::usa(scelta.as_deref()) && let Some(x) = h.try_state::<Scritte>() { x.0() }
+}
+/// Riscrive le voci del menu nella lingua di adesso.
+struct Scritte(Box<dyn Fn() + Send + Sync>);
+
 fn vassoio(h: &AppHandle) -> tauri::Result<()> {
     let s = h.state::<Arc<Stato>>().inner().clone();
-    let voce = |id: &str, t: &str| MenuItem::with_id(h, id, t, true, None::<&str>);
-    let avvisi = CheckMenuItem::with_id(h, "avvisi", "Avvisi di posta nuova", true, s.leggi().avvisi, None::<&str>)?;
-    let avvio = CheckMenuItem::with_id(h, "avvio", "Avvia insieme al PC", true, h.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
-    let hello = CheckMenuItem::with_id(h, "blocco", "Chiedi Windows Hello per aprire", cfg!(windows), s.leggi().blocco && cfg!(windows), None::<&str>)?;
+    let voce = |id: &str| MenuItem::with_id(h, id, "", true, None::<&str>);
+    let (apri_, server, aggiorna, esci) = (voce("apri")?, voce("server")?, voce("aggiorna")?, voce("esci")?);
+    let avvisi = CheckMenuItem::with_id(h, "avvisi", "", true, s.leggi().avvisi, None::<&str>)?;
+    let avvio = CheckMenuItem::with_id(h, "avvio", "", true, h.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
+    let hello = CheckMenuItem::with_id(h, "blocco", "", cfg!(windows), s.leggi().blocco && cfg!(windows), None::<&str>)?;
     h.manage(blocco::Voce(hello.clone()));
-    let menu = Menu::with_items(h, &[&voce("apri", "Apri Posta")?, &PredefinedMenuItem::separator(h)?, &avvisi, &avvio, &hello, &voce("server", "Cambia server…")?, &voce("aggiorna", &format!("Cerca aggiornamenti ({})", env!("CARGO_PKG_VERSION")))?, &PredefinedMenuItem::separator(h)?, &voce("esci", "Esci")?])?;
+    let menu = Menu::with_items(h, &[&apri_, &PredefinedMenuItem::separator(h)?, &avvisi, &avvio, &hello, &server, &aggiorna, &PredefinedMenuItem::separator(h)?, &esci])?;
+    let (avvisi2, avvio2, hello2) = (avvisi.clone(), avvio.clone(), hello.clone());
+    let scritte = Scritte(Box::new(move || {
+        for (v, t) in [(&apri_, tr!("Apri Posta")), (&server, tr!("Cambia server…")), (&aggiorna, tr!("Cerca aggiornamenti ({0})", env!("CARGO_PKG_VERSION"))), (&esci, tr!("Esci"))] { let _ = v.set_text(t); }
+        for (v, t) in [(&avvisi2, tr!("Avvisi di posta nuova")), (&avvio2, tr!("Avvia insieme al PC")), (&hello2, tr!("Chiedi Windows Hello per aprire"))] { let _ = v.set_text(t); }
+    }));
+    scritte.0();
+    h.manage(scritte);
     TrayIconBuilder::with_id("posta").icon(icona(false)).tooltip("Posta").menu(&menu).show_menu_on_left_click(false)
         .on_tray_icon_event(|t, e| if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { apri(t.app_handle(), None) })
         .on_menu_event(move |h, e| match e.id().as_ref() {
@@ -212,6 +238,7 @@ fn main() {
             let h = app.handle().clone();
             let dir = app.path().app_config_dir()?;
             let s = Arc::new(Stato::apri(dir.clone()));
+            lingua::usa(s.leggi().lingua.as_deref());
             app.manage(s.clone());
             app.manage(blocco::Blocco::default());
             let ico = dir.join("posta.png");

@@ -1,9 +1,7 @@
 {
   "name": "Posta",
   "short_name": "Posta",
-  "description": "La tua posta, sul tuo server",
   "id": "/",
-  "lang": "it",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

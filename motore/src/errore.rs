@@ -26,7 +26,7 @@ pub type Esito<T> = Result<T, Errore>;
 impl std::fmt::Display for Errore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Errore::Scaduto => f.write_str("La cartella è cambiata sul server. Ricarica l'elenco."),
+            Errore::Scaduto => f.write_str(&tr!("La cartella è cambiata sul server. Ricarica l'elenco.")),
             Errore::Dati(m) | Errore::Assente(m) | Errore::Server(m) | Errore::Rete(m) | Errore::Tempo(m) | Errore::Codice(_, m) | Errore::Interno(m) => f.write_str(m),
         }
     }
@@ -44,7 +44,7 @@ impl IntoResponse for Errore {
             Errore::Codice(c, _) => *c,
             Errore::Interno(m) => {
                 tracing::error!(errore = %m, "richiesta fallita");
-                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Errore interno"}))).into_response();
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": tr!("Errore interno")}))).into_response();
             }
         };
         let mut corpo = json!({"error": self.to_string()});

@@ -4,7 +4,7 @@ const chiama = (comando, dati) => window.__TAURI_INTERNALS__.invoke(comando, dat
 let visto = null;
 
 chiama('indirizzo_attuale').then((x) => { if (x) $('indirizzo').value = x; });
-const pulisci = () => { visto = null; $('certificato').hidden = true; $('esito').textContent = ''; $('ok').textContent = 'Collega'; };
+const pulisci = () => { visto = null; $('certificato').hidden = true; $('esito').textContent = ''; $('ok').textContent = tr('Collega'); };
 $('indirizzo').addEventListener('input', pulisci);
 $('modulo').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -18,7 +18,7 @@ $('modulo').addEventListener('submit', async (e) => {
       visto = { indirizzo, chiave: r.chiave };
       $('impronta').textContent = r.impronta;
       $('certificato').hidden = false;
-      $('ok').textContent = "È il mio server, collega";
+      $('ok').textContent = tr('È il mio server, collega');
     }
   } catch (x) {
     pulisci();

@@ -1,4 +1,5 @@
 import { ApiError } from './api';
+import { tr } from './lingua';
 
 /** How far along an attachment download is: shown on its chip while it runs. */
 export type DownloadState =
@@ -19,15 +20,15 @@ export function downloadPercent(s: DownloadState): number | null {
 export function downloadLabel(s: DownloadState): string | null {
   switch (s.status) {
     case 'preparing':
-      return 'Preparo…';
+      return tr`Preparo…`;
     case 'receiving': {
       const pct = downloadPercent(s);
-      return pct === null ? 'Scarico…' : `${pct}%`;
+      return pct === null ? tr`Scarico…` : `${pct}%`;
     }
     case 'done':
-      return 'Salvato';
+      return tr`Salvato`;
     case 'error':
-      return 'Non riuscito';
+      return tr`Non riuscito`;
     default:
       return null;
   }
@@ -97,6 +98,6 @@ export async function downloadFile(
       onState({ status: 'idle' });
       return;
     }
-    onState({ status: 'error', message: (err as Error).message || 'Scaricamento non riuscito' });
+    onState({ status: 'error', message: (err as Error).message || tr`Scaricamento non riuscito` });
   }
 }

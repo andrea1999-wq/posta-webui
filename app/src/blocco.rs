@@ -47,7 +47,7 @@ pub fn mostra(h: &AppHandle, poi: Poi) {
     let h2 = h.clone();
     let _ = h.run_on_main_thread(move || {
         if let Some(w) = h2.get_webview_window("blocco") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); let _ = w.eval("prova()"); return }
-        if let Err(e) = WebviewWindowBuilder::new(&h2, "blocco", WebviewUrl::App("blocco.html".into())).title("Posta").inner_size(420.0, 360.0).resizable(false).center().on_navigation(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost")).on_new_window(|_, _| NewWindowResponse::Deny).build().map(|w| crate::barra(&w)) { eprintln!("finestra: {e}") }
+        if let Err(e) = WebviewWindowBuilder::new(&h2, "blocco", WebviewUrl::App("blocco.html".into())).title("Posta").initialization_script(crate::lingua::per_pagine()).inner_size(420.0, 360.0).resizable(false).center().on_navigation(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost")).on_new_window(|_, _| NewWindowResponse::Deny).build().map(|w| crate::barra(&w)) { eprintln!("finestra: {e}") }
     });
 }
 
@@ -55,7 +55,7 @@ pub fn mostra(h: &AppHandle, poi: Poi) {
 #[tauri::command]
 pub async fn sblocca(w: WebviewWindow, h: AppHandle, s: State<'_, Arc<Stato>>) -> Result<String, String> {
     // Doppia protezione: i permessi di Tauri escludono già la finestra della posta.
-    if w.label() != "blocco" { return Err("Non permesso".into()) }
+    if w.label() != "blocco" { return Err(tr!("Non permesso")) }
     let b = h.state::<Blocco>();
     let poi = { let mut d = b.0.lock().unwrap(); if d.chiede { return Ok(String::new()) } d.chiede = true; d.poi.clone() };
     let esito = chiedi(&w, matches!(poi, Some(Poi::Cambia(true)))).await;
@@ -81,24 +81,24 @@ async fn chiedi(w: &WebviewWindow, accende: bool) -> Result<(), String> {
 #[cfg(windows)]
 fn hello(finestra: isize, accende: bool) -> Result<(), String> {
     use windows::{Security::Credentials::UI::{UserConsentVerificationResult as R, UserConsentVerifier, UserConsentVerifierAvailability as D}, Win32::{Foundation::HWND, System::WinRT::IUserConsentVerifierInterop}, core::{HSTRING, factory}};
-    let guasto = |e: windows::core::Error| format!("Windows Hello non risponde: {}", e.message());
+    let guasto = |e: windows::core::Error| tr!("Windows Hello non risponde: {0}", e.message());
     let c = UserConsentVerifier::CheckAvailabilityAsync().and_then(|x| x.join()).map_err(guasto)?;
     // Per togliere il PIN da Windows serve il PIN: senza più nulla da verificare non si resta chiusi fuori.
-    if c == D::NotConfiguredForUser { return if accende { Err("Prima imposta Windows Hello: Impostazioni di Windows → Account → Opzioni di accesso.".into()) } else { Ok(()) } }
-    if c == D::DisabledByPolicy { return Err("Windows Hello è disattivato dai criteri di questo PC. Puoi aprire Posta nel browser.".into()) }
-    if c == D::DeviceNotPresent { return Err("Qui Windows Hello non è disponibile (succede col desktop remoto). Puoi aprire Posta nel browser.".into()) }
-    let testo = HSTRING::from(if accende { "Attiva il blocco di Posta" } else { "Conferma che sei tu per aprire Posta" });
+    if c == D::NotConfiguredForUser { return if accende { Err(tr!("Prima imposta Windows Hello: Impostazioni di Windows → Account → Opzioni di accesso.")) } else { Ok(()) } }
+    if c == D::DisabledByPolicy { return Err(tr!("Windows Hello è disattivato dai criteri di questo PC. Puoi aprire Posta nel browser.")) }
+    if c == D::DeviceNotPresent { return Err(tr!("Qui Windows Hello non è disponibile (succede col desktop remoto). Puoi aprire Posta nel browser.")) }
+    let testo = HSTRING::from(if accende { tr!("Attiva il blocco di Posta") } else { tr!("Conferma che sei tu per aprire Posta") });
     let r = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()
         .and_then(|i| unsafe { i.RequestVerificationForWindowAsync::<windows_future::IAsyncOperation<R>>(HWND(finestra as *mut _), &testo) }).and_then(|x| x.join()).map_err(guasto)?;
     match r {
         R::Verified => Ok(()),
-        R::RetriesExhausted => Err("Troppi tentativi: riprova fra poco.".into()),
-        R::DeviceBusy => Err("Il lettore è occupato: riprova.".into()),
-        _ => Err("Non sbloccata.".into()),
+        R::RetriesExhausted => Err(tr!("Troppi tentativi: riprova fra poco.")),
+        R::DeviceBusy => Err(tr!("Il lettore è occupato: riprova.")),
+        _ => Err(tr!("Non sbloccata.")),
     }
 }
 #[cfg(not(windows))]
-async fn chiedi(_: &WebviewWindow, _: bool) -> Result<(), String> { Err("Disponibile solo su Windows".into()) }
+async fn chiedi(_: &WebviewWindow, _: bool) -> Result<(), String> { Err(tr!("Disponibile solo su Windows")) }
 
 #[cfg(test)]
 mod prove {

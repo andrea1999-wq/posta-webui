@@ -1,5 +1,6 @@
 import type { ConversationRow } from '../../shared/threads';
 import type { Category } from '../../shared/types';
+import { tr } from './lingua';
 
 /** Posta smart: i messaggi nuovi divisi in schede, quelli già letti sotto. Funzioni pure, senza DOM. */
 
@@ -11,8 +12,8 @@ export interface Section {
 }
 
 export const CATEGORIES: Category[] = ['person', 'notification', 'newsletter'];
-export const CATEGORY_LABEL: Record<Category, string> = { person: 'Persone', notification: 'Notifiche', newsletter: 'Newsletter' };
-export const sectionTitle = (id: SectionId) => (id === 'seen' ? 'Già letti' : CATEGORY_LABEL[id]);
+export const CATEGORY_LABEL: Record<Category, string> = { person: tr`Persone`, notification: tr`Notifiche`, newsletter: tr`Newsletter` };
+export const sectionTitle = (id: SectionId) => (id === 'seen' ? tr`Già letti` : CATEGORY_LABEL[id]);
 
 /** Una conversazione a cui hai risposto è di persone, chiunque scriva. */
 export function rowCategory(row: ConversationRow): Category {

@@ -1,7 +1,7 @@
 //! Stato salvato: utenti, sessioni, caselle (password cifrate), preferenze, posta in uscita (cifrata).
 //! Il contenuto dei messaggi ricevuti non viene mai scritto su disco. Ogni ricerca è legata
 //! all'utente: non esiste una funzione che legga una casella senza dire di chi è.
-use crate::{cifra::{self, Chiavi}, errore::{Errore, Esito}, oauth::{Chi, Cliente}, tipi::*};
+use crate::{cifra::{self, Chiavi}, errore::{Errore, Esito}, lingua::{self, LINGUE, Lingua}, oauth::{Chi, Cliente}, tipi::*};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::{collections::HashMap, path::Path, sync::{Arc, Mutex, MutexGuard}};
 
@@ -90,6 +90,8 @@ UPDATE accounts SET oauth = 'microsoft' WHERE microsoft = 1;
 ALTER TABLE accounts DROP COLUMN microsoft;
 ", "
 DROP TABLE oauth_clients;
+", "
+ALTER TABLE users ADD COLUMN lingua TEXT NOT NULL DEFAULT 'it';
 "];
 
 /// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
@@ -108,7 +110,7 @@ const MAX_SALVATI: i64 = 20;
 const DURATA_SALVATI: i64 = 30 * 86_400_000;
 
 #[derive(Clone, Debug)]
-pub struct Utente { pub id: String, pub username: String, pub preferenze: Preferenze, pub totp: bool }
+pub struct Utente { pub id: String, pub username: String, pub preferenze: Preferenze, pub totp: bool, /** Di avvisi e lavori in secondo piano: quella dell'interfaccia, l'ultima volta che l'ha aperta. */ pub lingua: Lingua }
 
 #[derive(Clone, Debug)]
 pub struct Sospeso { pub user_id: String, pub account_id: String, pub folder: String, pub uid_validity: String, pub uid: u32 }
@@ -170,10 +172,12 @@ impl Archivio {
         Ok((n > 0).then_some(id))
     }
     pub fn utente(&self, id: &str) -> Esito<Option<Utente>> {
-        Ok(self.db().query_row("SELECT id, username, preferences, totp_attivo FROM users WHERE id = ?", [id], |r| {
-            Ok(Utente { id: r.get(0)?, username: r.get(1)?, preferenze: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(), totp: r.get(3)? })
+        Ok(self.db().query_row("SELECT id, username, preferences, totp_attivo, lingua FROM users WHERE id = ?", [id], |r| {
+            Ok(Utente { id: r.get(0)?, username: r.get(1)?, preferenze: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(), totp: r.get(3)?, lingua: Lingua::da(&r.get::<_, String>(4)?).unwrap_or_default() })
         }).optional()?)
     }
+    pub fn lingua(&self, id: &str) -> Lingua { self.utente(id).ok().flatten().map_or_else(Lingua::default, |u| u.lingua) }
+    pub fn salva_lingua(&self, id: &str, l: Lingua) -> Esito<()> { self.esegui("UPDATE users SET lingua = ? WHERE id = ?", [l.sigla(), id]).map(drop) }
     pub fn utente_per_nome(&self, username: &str) -> Esito<Option<(String, Option<String>)>> {
         Ok(self.db().query_row("SELECT id, password_hash FROM users WHERE username = ?", [username], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
     }
@@ -296,12 +300,12 @@ impl Archivio {
     }
     pub fn possiede(&self, utente: &str, casella: &str) -> Esito<()> {
         let c: bool = self.db().query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id = ? AND id = ?)", [utente, casella], |r| r.get(0))?;
-        c.then_some(()).ok_or_else(|| Errore::Assente("Casella non trovata".into()))
+        c.then_some(()).ok_or_else(|| Errore::Assente(tr!("Casella non trovata")))
     }
     /// Con le password in chiaro: solo per collegarsi.
     pub fn casella(&self, utente: &str, id: &str) -> Esito<Account> {
         let r = self.db().query_row(&format!("{} AND id = ?", Self::CASELLA), [utente, id], Self::riga_casella).optional()?;
-        let (mut a, i, s) = r.ok_or_else(|| Errore::Assente("Casella non trovata".into()))?;
+        let (mut a, i, s) = r.ok_or_else(|| Errore::Assente(tr!("Casella non trovata")))?;
         let apri = |b: &[u8], t| cifra::decifra(&self.chiavi.credenziali, b, &Self::contesto(utente, id, t)).map(|v| String::from_utf8_lossy(&v).into_owned());
         a.imap.password = apri(&i, "imap")?;
         a.smtp.password = apri(&s, "smtp")?;
@@ -348,7 +352,7 @@ impl Archivio {
 
     // ---- Google e Microsoft ---------------------------------------------------------------------
     pub fn cliente(&self, chi: Chi) -> Esito<Cliente> {
-        self.oauth.get(&chi).cloned().ok_or_else(|| Errore::Server(format!("Su questo server l'accesso con {} non è acceso", chi.nome())))
+        self.oauth.get(&chi).cloned().ok_or_else(|| Errore::Server(tr!("Su questo server l'accesso con {0} non è acceso", chi.nome())))
     }
     /// C'è un'altra casella, di chiunque, entrata con lo stesso indirizzo? Revocando un gettone Google li chiude tutti.
     pub fn stesso_accesso(&self, casella: &str, chi: Chi, email: &str) -> Esito<bool> {
@@ -362,7 +366,7 @@ impl Archivio {
         self.elenco("SELECT id, kind, name, url, username, password FROM calendar_sources WHERE user_id = ? ORDER BY created_at", [utente], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get::<_, Vec<u8>>(3)?, r.get(4)?, r.get::<_, Vec<u8>>(5)?)))?
             .into_iter().map(|(id, tipo, nome, u, n, p)| Ok(Fonte { url: self.apri_cal(utente, &id, "url", &u)?, password: self.apri_cal(utente, &id, "password", &p)?, id, tipo, nome, utente: n })).collect()
     }
-    pub fn fonte(&self, utente: &str, id: &str) -> Esito<Fonte> { self.fonti(utente)?.into_iter().find(|f| f.id == id).ok_or_else(|| Errore::Assente("Calendario non trovato".into())) }
+    pub fn fonte(&self, utente: &str, id: &str) -> Esito<Fonte> { self.fonti(utente)?.into_iter().find(|f| f.id == id).ok_or_else(|| Errore::Assente(tr!("Calendario non trovato"))) }
     pub fn calendari(&self, utente: &str) -> Esito<Vec<(Calendario, Fonte)>> {
         let fonti = self.fonti(utente)?;
         let l = self.elenco("SELECT c.id, c.source_id, c.url, c.name, c.color, c.visible, c.writable FROM calendars c JOIN calendar_sources s ON s.id = c.source_id WHERE s.user_id = ? ORDER BY s.created_at, c.position", [utente],
@@ -585,12 +589,14 @@ impl Archivio {
     }
     /// I dati sono tornati indietro nel tempo (copia ripristinata, aggiornamento annullato): ciò che aspettava di partire
     /// può essere già partito dopo la copia, quindi non riparte da solo. `tutti`: anche ciò che era previsto per dopo.
-    pub fn uscita_dopo_ritorno(&self, perche: &str, tutti: bool) -> Esito<usize> {
+    pub fn uscita_dopo_ritorno(&self, perche: fn() -> String, tutti: bool) -> Esito<usize> {
+        self.incerti(perche, |motivo, copia, l| self.esegui("UPDATE outbox SET state = 'failed', error = ?1 WHERE state = 'waiting' AND (?2 OR due <= ?3) AND account_id IN (SELECT a.id FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.append_sent = ?4 AND u.lingua = ?5)",
+            params![motivo, tutti, adesso(), copia, l]))
+    }
+    /// Il motivo scritto accanto a un messaggio di cui non si sa se è partito, nella lingua di ogni utente.
+    fn incerti(&self, perche: fn() -> String, segna: impl Fn(String, bool, &str) -> Esito<usize>) -> Esito<usize> {
         let mut n = 0;
-        for copia in [true, false] {
-            n += self.esegui("UPDATE outbox SET state = 'failed', error = ?1 WHERE state = 'waiting' AND (?2 OR due <= ?3) AND account_id IN (SELECT id FROM accounts WHERE append_sent = ?4)",
-                params![format!("{perche} {}", crate::scrivi::incerto(copia)), tutti, adesso(), copia])?;
-        }
+        for l in LINGUE { for copia in [true, false] { n += segna(lingua::qui(l, || format!("{} {}", perche(), crate::scrivi::incerto(copia))), copia, l.sigla())?; } }
         Ok(n)
     }
 
@@ -645,12 +651,8 @@ impl Archivio {
     /// Inviati rimasta a metà invece si riprende.
     pub fn uscita_interrotta(&self) -> Esito<usize> {
         self.esegui("UPDATE outbox SET state = 'sent', due = ? WHERE state = 'saving'", [adesso()])?;
-        let mut n = 0;
-        for copia in [true, false] {
-            n += self.esegui("UPDATE outbox SET state = 'failed', error = ?1 WHERE state = 'sending' AND account_id IN (SELECT id FROM accounts WHERE append_sent = ?2)",
-                params![format!("Il server si è fermato durante l'invio. {}", crate::scrivi::incerto(copia)), copia])?;
-        }
-        Ok(n)
+        self.incerti(|| tr!("Il server si è fermato durante l'invio."), |motivo, copia, l| self.esegui("UPDATE outbox SET state = 'failed', error = ?1 WHERE state = 'sending' AND account_id IN (SELECT a.id FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.append_sent = ?2 AND u.lingua = ?3)",
+            params![motivo, copia, l]))
     }
 }
 
@@ -731,7 +733,7 @@ pub fn ripristina(dati: &Path, copia: &Path, chiavi: Arc<Chiavi>) -> Result<(Con
     let (ora, prova) = (dati.join("posta.db"), dati.join(format!(".ripristino-{}.db", cifra::nuovo_id())));
     let esito = (|| {
         let (a, c) = prepara_copia(copia, &prova, chiavi)?;
-        let fermi = a.uscita_dopo_ritorno("I dati vengono da una copia ripristinata.", true).map_err(|e| e.to_string())?;
+        let fermi = a.uscita_dopo_ritorno(|| tr!("I dati vengono da una copia ripristinata."), true).map_err(|e| e.to_string())?;
         // Un file solo, senza code da portarsi dietro.
         a.db().query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(())).map_err(|e| e.to_string())?;
         drop(a);

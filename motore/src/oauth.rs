@@ -126,26 +126,26 @@ pub fn spiega(chi: Chi, errore: &str, descrizione: &str) -> String {
     let c = if chi == Chi::Microsoft { codice(descrizione).unwrap_or_default() } else { String::new() };
     let n = chi.nome();
     match (chi, errore, c.as_str()) {
-        (_, _, "AADSTS65001" | "AADSTS90094" | "AADSTS90095" | "AADSTS900941") => format!("Serve l'approvazione dell'amministratore dell'organizzazione ({c})"),
+        (_, _, "AADSTS65001" | "AADSTS90094" | "AADSTS90095" | "AADSTS900941") => tr!("Serve l'approvazione dell'amministratore dell'organizzazione ({0})", c),
         // L'app è registrata male: chi usa Posta non può farci nulla, chi gestisce il server trova il codice nel README.
-        (Chi::Microsoft, _, "AADSTS7000218" | "AADSTS50011" | "AADSTS700016") | (_, "invalid_client" | "unauthorized_client" | "deleted_client" | "redirect_uri_mismatch", _) => format!("Su questo server l'accesso con {n} non è impostato bene: avvisa chi lo gestisce ({})", if c.is_empty() { errore } else { &c }),
-        (Chi::Google, "admin_policy_enforced", _) => "L'amministratore dell'organizzazione non permette a Posta di entrare".into(),
-        (_, "access_denied", "") => format!("Hai annullato l'accesso con {n}"),
-        (_, "invalid_grant" | "interaction_required" | "consent_required", _) => format!("{n} ha chiuso l'accesso a questa casella: ricollegala da Caselle con \"Continua con {n}\"{}", if c.is_empty() { String::new() } else { format!(" ({c})") }),
-        (_, e, _) => format!("{n} ha rifiutato la richiesta ({})", if c.is_empty() { e.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect() } else { c }),
+        (Chi::Microsoft, _, "AADSTS7000218" | "AADSTS50011" | "AADSTS700016") | (_, "invalid_client" | "unauthorized_client" | "deleted_client" | "redirect_uri_mismatch", _) => tr!("Su questo server l'accesso con {0} non è impostato bene: avvisa chi lo gestisce ({1})", n, if c.is_empty() { errore } else { &c }),
+        (Chi::Google, "admin_policy_enforced", _) => tr!("L'amministratore dell'organizzazione non permette a Posta di entrare"),
+        (_, "access_denied", "") => tr!("Hai annullato l'accesso con {0}", n),
+        (_, "invalid_grant" | "interaction_required" | "consent_required", _) => tr!("{0} ha chiuso l'accesso a questa casella: ricollegala da Caselle con \"Continua con {0}\"{1}", n, if c.is_empty() { String::new() } else { format!(" ({c})") }),
+        (_, e, _) => tr!("{0} ha rifiutato la richiesta ({1})", n, if c.is_empty() { e.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect() } else { c }),
     }
 }
 /// Il server di posta non ha accettato il gettone.
 pub fn rifiuto_imap(chi: Chi) -> String {
     match chi {
-        Chi::Google => "Google ha rifiutato l'accesso IMAP: ricollega la casella con \"Continua con Google\"".into(),
-        Chi::Microsoft => "Microsoft ha rifiutato l'accesso IMAP: ricollega la casella con \"Continua con Microsoft\" oppure chiedi all'amministratore se IMAP è acceso".into(),
+        Chi::Google => tr!("Google ha rifiutato l'accesso IMAP: ricollega la casella con \"Continua con Google\""),
+        Chi::Microsoft => tr!("Microsoft ha rifiutato l'accesso IMAP: ricollega la casella con \"Continua con Microsoft\" oppure chiedi all'amministratore se IMAP è acceso"),
     }
 }
 async fn manda(c: &Cliente, dove: Dove, campi: &[(&str, &str)]) -> Esito<(reqwest::StatusCode, Value)> {
     static HTTP: LazyLock<reqwest::Client> = LazyLock::new(crate::rete::client_http);
     let http = if c.finto.is_some() { reqwest::Client::builder().tls_backend_preconfigured(crate::rete::config_tls()).no_proxy().build().expect("client HTTP") } else { HTTP.clone() };
-    let muto = || Errore::Rete(format!("{} in questo momento non risponde", c.chi.nome()));
+    let muto = || Errore::Rete(tr!("{0} in questo momento non risponde", c.chi.nome()));
     let corpo = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(campi).finish();
     let r = http.post(indirizzo(c, dove)).header("content-type", "application/x-www-form-urlencoded").body(corpo).send().await.map_err(|_| muto())?;
     let (stato, testo) = (r.status(), r.text().await.map_err(|_| muto())?);
@@ -164,18 +164,18 @@ pub struct Accesso { /** Nome con cui si entra. */ pub utente: String, pub email
 pub async fn scambia(c: &Cliente, codice: &str, verifica: &str, ritorno: &str) -> Esito<Accesso> {
     let n = c.chi.nome();
     let v = chiedi(c, &[("grant_type", "authorization_code"), ("code", codice), ("code_verifier", verifica), ("redirect_uri", ritorno)]).await?;
-    if !c.chi.bastano(v["scope"].as_str().unwrap_or_default()) { return Err(Errore::Dati("Non hai dato a Posta il permesso di leggere e inviare la posta: riprova e lascia tutte le spunte".into())) }
+    if !c.chi.bastano(v["scope"].as_str().unwrap_or_default()) { return Err(Errore::Dati(tr!("Non hai dato a Posta il permesso di leggere e inviare la posta: riprova e lascia tutte le spunte"))) }
     // Arriva direttamente da Google o Microsoft via TLS: la firma del gettone non aggiunge nulla.
     let id: Value = v["id_token"].as_str().and_then(|t| t.split('.').nth(1)).and_then(da_b64u).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let campo = |k: &str| id[k].as_str().filter(|e| id["aud"] == c.id.as_str() && crate::scrivi::indirizzo_valido(e)).map(String::from);
-    let ignoto = || Errore::Server(format!("{n} non ha detto di chi è la casella"));
+    let ignoto = || Errore::Server(tr!("{0} non ha detto di chi è la casella", n));
     let (utente, email) = match c.chi {
         Chi::Google => { let e = campo("email").filter(|_| id["email_verified"] == true).ok_or_else(ignoto)?; (e.clone(), e) }
         // Con Microsoft "email" la può scrivere l'amministratore di un'altra organizzazione: si mostra, ma si entra con l'altro nome.
         Chi::Microsoft => { let u = campo("preferred_username").or_else(|| campo("email")).ok_or_else(ignoto)?; (u.clone(), campo("email").unwrap_or(u)) }
     };
     let rinnovo = v["refresh_token"].as_str().unwrap_or_default().to_string();
-    if rinnovo.is_empty() { return Err(Errore::Server(format!("{n} non ha dato un accesso duraturo: riprova"))) }
+    if rinnovo.is_empty() { return Err(Errore::Server(tr!("{0} non ha dato un accesso duraturo: riprova", n))) }
     Ok(Accesso { utente, email, personale: id["tid"] == PERSONALI, rinnovo })
 }
 /// Chiude l'accesso anche dal lato di Google. Microsoft non lo permette: il gettone scade da solo se non lo si usa.
@@ -205,7 +205,7 @@ pub async fn pronto(s: &Server) -> Esito<Server> {
             let _turno = turno.lock().await;
             if let Some(g) = leggi() { return Ok(Server { password: g, ..s.clone() }) }
             let v = chiedi(c, &[("grant_type", "refresh_token"), ("refresh_token", &s.password)]).await?;
-            let g = v["access_token"].as_str().filter(|g| !g.is_empty() && g.bytes().all(|b| b.is_ascii_graphic())).ok_or_else(|| Errore::Server(format!("{} non ha dato l'accesso", c.chi.nome())))?.to_string();
+            let g = v["access_token"].as_str().filter(|g| !g.is_empty() && g.bytes().all(|b| b.is_ascii_graphic())).ok_or_else(|| Errore::Server(tr!("{0} non ha dato l'accesso", c.chi.nome())))?.to_string();
             if let (Some(n), Some(salva)) = (v["refresh_token"].as_str().filter(|n| !n.is_empty() && *n != s.password), &c.salva) { salva(&s.password, n) }
             let vale = Duration::from_secs(v["expires_in"].as_u64().unwrap_or(300).clamp(120, 86_400) - 90);
             let mut m = GETTONI.lock().unwrap_or_else(|e| e.into_inner());

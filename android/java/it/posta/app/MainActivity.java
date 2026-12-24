@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     static volatile boolean davanti;
     private WebView web; private LinearLayout guasto, chiusa; private String base, chiave; private ValueCallback<Uri[]> scelta; private boolean pronta;
 
+    private String tr(String chiave, Object... valori) { return Testi.di(this, chiave, valori); }
     @Override protected void onCreate(Bundle b) { super.onCreate(b); Avvisi.canali(this); apri(getIntent()); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); apri(i); }
 
@@ -73,21 +74,26 @@ public final class MainActivity extends Activity {
         guasto = Vista.colonna(this);
         guasto.setGravity(Gravity.CENTER_VERTICAL);
         guasto.setBackgroundColor(Vista.fondo(this));
-        guasto.addView(Vista.testo(this, "Il server non risponde", 22, true));
-        guasto.addView(Vista.testo(this, base + "\n\nControlla la rete e, se serve, che la VPN sia accesa.", 15, false));
-        guasto.addView(Vista.bottone(this, "Riprova", v -> { guasto.setVisibility(View.GONE); web.reload(); }));
-        guasto.addView(Vista.bottone(this, "Cambia server", v -> startActivity(new Intent(this, Impostazioni.class))));
         guasto.setVisibility(View.GONE);
         f.addView(guasto, new FrameLayout.LayoutParams(-1, -1));
         chiusa = Vista.colonna(this);
         chiusa.setGravity(Gravity.CENTER);
         chiusa.setBackgroundColor(Vista.fondo(this));
         chiusa.setClickable(true);
-        chiusa.addView(Vista.testo(this, "Posta è bloccata", 22, true));
-        chiusa.addView(Vista.bottone(this, "Sblocca", v -> sblocca()));
         f.addView(chiusa, new FrameLayout.LayoutParams(-1, -1));
+        scritte();
         Vista.radice(this, f);
         copri();
+    }
+    private void scritte() {
+        guasto.removeAllViews();
+        guasto.addView(Vista.testo(this, tr("Il server non risponde"), 22, true));
+        guasto.addView(Vista.testo(this, base + "\n\n" + tr("Controlla la rete e, se serve, che la VPN sia accesa."), 15, false));
+        guasto.addView(Vista.bottone(this, tr("Riprova"), v -> { guasto.setVisibility(View.GONE); web.reload(); }));
+        guasto.addView(Vista.bottone(this, tr("Cambia server"), v -> startActivity(new Intent(this, Impostazioni.class))));
+        chiusa.removeAllViews();
+        chiusa.addView(Vista.testo(this, tr("Posta è bloccata"), 22, true));
+        chiusa.addView(Vista.bottone(this, tr("Sblocca"), v -> sblocca()));
     }
     /** Copre la posta finché chi ha in mano il telefono non dimostra di essere il proprietario. */
     private boolean copri() {
@@ -98,16 +104,16 @@ public final class MainActivity extends Activity {
         web.setVisibility(si ? View.INVISIBLE : View.VISIBLE);
         return si;
     }
-    private void sblocca() { Blocco.chiedi(this, "Apri Posta", this::copri, this::copri); }
+    private void sblocca() { Blocco.chiedi(this, tr("Apri Posta"), this::copri, this::copri); }
 
     /** I collegamenti escono nel browser; quelli del nostro server restano qui; tutto il resto si ignora. */
     private void collegamento(Uri u) {
         String s = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
-        if (u.toString().equals("posta-app:aggiorna")) { avviso("Cerco aggiornamenti…"); Aggiorna.cerca(this, t -> runOnUiThread(() -> { if (!isDestroyed()) avviso(t); })); return; }
+        if (u.toString().equals("posta-app:aggiorna")) { avviso(tr("Cerco aggiornamenti…")); Aggiorna.cerca(this, t -> runOnUiThread(() -> { if (!isDestroyed()) avviso(t); })); return; }
         if (s.equals("posta-app")) { startActivity(new Intent(this, Impostazioni.class)); return; }
         if (Rete.nostro(u.toString(), base)) { String p = Rete.percorso((u.getEncodedPath() == null || u.getEncodedPath().isEmpty() ? "/" : u.getEncodedPath()) + (u.getEncodedQuery() == null ? "" : "?" + u.getEncodedQuery())); if (p != null) vai(p); return; }
         if (!s.equals("http") && !s.equals("https") && !s.equals("tel") && !s.equals("mailto")) return;
-        try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (ActivityNotFoundException e) { avviso("Nessuna app per aprire questo collegamento"); }
+        try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (ActivityNotFoundException e) { avviso(tr("Nessuna app per aprire questo collegamento")); }
     }
     private void avviso(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
 
@@ -123,11 +129,15 @@ public final class MainActivity extends Activity {
             String u = e.getUrl() == null ? "" : e.getUrl().replaceFirst("^wss://", "https://");
             if (chiave != null && c != null && Rete.nostro(u, base) && chiave.equals(Rete.chiaveDi(c))) { h.proceed(); return; }
             h.cancel();
-            avviso("Il certificato del server non è quello confermato: collegamento bloccato");
+            avviso(tr("Il certificato del server non è quello confermato: collegamento bloccato"));
             guasto.setVisibility(View.VISIBLE);
         }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) { pronta = false; guasto.setVisibility(View.VISIBLE); } }
-        @Override public void onPageFinished(WebView v, String url) { if (guasto.getVisibility() != View.VISIBLE && Rete.nostro(url, base)) pronta = true; }
+        @Override public void onPageFinished(WebView v, String url) {
+            if (guasto.getVisibility() == View.VISIBLE || !Rete.nostro(url, base)) return;
+            pronta = true;
+            if (Testi.segui(MainActivity.this, CookieManager.getInstance().getCookie(base))) { scritte(); Avvisi.canali(MainActivity.this); }
+        }
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == web) { web = null; ((ViewGroup) v.getParent()).removeView(v); v.destroy(); crea(); web.loadUrl(base + "/"); } return true; }
     }
     private static X509Certificate certificato(SslCertificate c) {
@@ -179,9 +189,9 @@ public final class MainActivity extends Activity {
 
     /** Gli allegati finiscono in Download. Solo dal nostro server, con lo stesso accesso della pagina. */
     private void scarica(String url, String disposizione, String tipo) {
-        if (!Rete.nostro(url, base)) { avviso("Non posso scaricare questo file"); return; }
+        if (!Rete.nostro(url, base)) { avviso(tr("Non posso scaricare questo file")); return; }
         String nome = URLUtil.guessFileName(url, disposizione, tipo).replaceAll("[\\p{Cntrl}/\\\\:*?\"<>|]", "_"), b = Dati.biscotto(base), k = chiave;
-        avviso("Scarico " + nome);
+        avviso(tr("Scarico {0}", nome));
         Context c = getApplicationContext();
         new Thread(() -> {
             ContentResolver r = c.getContentResolver();
@@ -201,12 +211,12 @@ public final class MainActivity extends Activity {
                 ok = true;
             } catch (IOException | java.security.GeneralSecurityException | RuntimeException e) { android.util.Log.w("Posta", "scaricamento non riuscito: " + e); if (u != null) r.delete(u, null, null); }
             Uri file = u; String mime = t; boolean bene = ok;
-            runOnUiThread(() -> { if (!bene) { avviso("Non sono riuscita a scaricare " + nome); return; } if (!isDestroyed() && hasWindowFocus()) chiediApri(nome, file, mime); else avviso(nome + " è in Download"); });
+            runOnUiThread(() -> { if (!bene) { avviso(tr("Non sono riuscita a scaricare {0}", nome)); return; } if (!isDestroyed() && hasWindowFocus()) chiediApri(nome, file, mime); else avviso(tr("{0} è in Download", nome)); });
         }).start();
     }
     private void chiediApri(String nome, Uri u, String tipo) {
-        new AlertDialog.Builder(this).setTitle("Scaricato").setMessage(nome + " è nella cartella Download.").setNegativeButton("Chiudi", null).setPositiveButton("Apri", (d, w) -> {
-            try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, tipo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (ActivityNotFoundException e) { avviso("Nessuna app per aprire questo file"); }
+        new AlertDialog.Builder(this).setTitle(tr("Scaricato")).setMessage(tr("{0} è nella cartella Download.", nome)).setNegativeButton(tr("Chiudi"), null).setPositiveButton(tr("Apri"), (d, w) -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, tipo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (ActivityNotFoundException e) { avviso(tr("Nessuna app per aprire questo file")); }
         }).show();
     }
 

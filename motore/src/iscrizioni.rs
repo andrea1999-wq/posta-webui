@@ -1,7 +1,7 @@
 //! Chi manda newsletter e liste, casella per casella. Si ricava dalle intestazioni della posta in arrivo, un pezzo per
 //! volta dalla più recente e su un collegamento a parte, così chi legge non aspetta. Resta solo in memoria: dopo un
 //! riavvio si rilegge, poi ogni volta si guarda soltanto ciò che è cambiato.
-use crate::{errore::{Errore, Esito}, imap::{P, valori::compatta}, messaggio::{self as msg, Disdetta}, posta::Posta, tipi::*};
+use crate::{errore::{Errore, Esito}, imap::{P, valori::compatta}, lingua, messaggio::{self as msg, Disdetta}, posta::Posta, tipi::*};
 use futures::future::join_all;
 use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex, MutexGuard}, time::{Duration, Instant}};
@@ -88,11 +88,11 @@ impl Posta {
             r.in_corso = true;
         }
         let (io, utente, casella) = (self.clone(), utente.to_string(), casella.to_string());
-        Some(tokio::spawn(async move {
+        Some(lingua::avvia(async move {
             let ora = Instant::now();
             let (io2, u, c) = (io.clone(), utente, casella.clone());
             // In un compito suo: anche se un messaggio lo facesse cadere, qui si arriva comunque in fondo.
-            let r = tokio::spawn(async move { timeout(TEMPO, io2.leggi_liste(&u, &c)).await.unwrap_or_else(|_| Err(Errore::Tempo("La casella è troppo lenta: riprova più tardi.".into()))) }).await
+            let r = lingua::avvia(async move { timeout(TEMPO, io2.leggi_liste(&u, &c)).await.unwrap_or_else(|_| Err(Errore::Tempo(tr!("La casella è troppo lenta: riprova più tardi.")))) }).await
                 .unwrap_or_else(|e| Err(Errore::Interno(format!("iscrizioni: {e}"))));
             let ms = ora.elapsed().as_millis() as u64;
             match &r {
@@ -138,7 +138,7 @@ impl Posta {
     pub fn messaggi_lista(&self, utente: &str, casella: &str, indirizzo: &str) -> Esito<Vec<Rif>> {
         self.db.possiede(utente, casella)?;
         let l = self.iscrizioni.blocca();
-        let Some(r) = l.get(casella).filter(|r| r.completa) else { return Err(Errore::Dati("Sto ancora leggendo questa casella: riprova fra poco.".into())) };
+        let Some(r) = l.get(casella).filter(|r| r.completa) else { return Err(Errore::Dati(tr!("Sto ancora leggendo questa casella: riprova fra poco."))) };
         let mut u: Vec<u32> = r.voci.iter().filter(|(_, v)| v.da.address.eq_ignore_ascii_case(indirizzo)).map(|(u, _)| *u).collect();
         u.sort_unstable_by(|a, b| b.cmp(a));
         Ok(u.into_iter().map(|uid| Rif { account_id: casella.into(), folder: "INBOX".into(), uid, uid_validity: r.validita.clone() }).collect())

@@ -1,5 +1,6 @@
 import type { CalendarEvent, EventInput, EventTarget } from '../../shared/types';
 import { LINGUA } from './util';
+import { ORA, tr } from './lingua';
 
 /** Conti del calendario, senza DOM. I giorni sono "AAAA-MM-GG" nel fuso di chi guarda. */
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
@@ -98,11 +99,11 @@ export function posti(l: CalendarEvent[], g: string): Posto[] {
   return tutti;
 }
 
-export const ora = (iso: string) => new Date(iso).toLocaleTimeString(LINGUA, { hour: '2-digit', minute: '2-digit' });
+export const ora = (iso: string) => new Date(iso).toLocaleTimeString(LINGUA, ORA);
 export const nomeGiorno = (g: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => dataDi(g).toLocaleDateString(LINGUA, o);
 export function quando(e: CalendarEvent): string {
   const [p, u] = giorniEvento(e);
-  if (e.allDay) return p === u ? 'Tutto il giorno' : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })}`;
+  if (e.allDay) return p === u ? tr`Tutto il giorno` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })}`;
   return p === u ? `${ora(e.start)} – ${ora(e.end)}` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} ${ora(e.start)} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })} ${ora(e.end)}`;
 }
 
@@ -140,13 +141,13 @@ export function moduloDi(e: CalendarEvent): Modulo {
 }
 /** Quello da mandare al server, o che cosa non va. `prima`: com'era, se l'evento c'è già. */
 export function daModulo(m: Modulo, prima?: Modulo): { evento: EventInput } | { errore: string } {
-  if (!m.title.trim()) return { errore: 'Dai un titolo all’evento.' };
-  if (!m.dal || !m.al || (!m.allDay && (!m.alleDa || !m.alleA))) return { errore: 'Mancano la data o l’ora.' };
+  if (!m.title.trim()) return { errore: tr`Dai un titolo all’evento.` };
+  if (!m.dal || !m.al || (!m.allDay && (!m.alleDa || !m.alleA))) return { errore: tr`Mancano la data o l’ora.` };
   const start = m.allDay ? m.dal : new Date(`${m.dal}T${m.alleDa}`).toISOString();
   const end = m.allDay ? piuGiorni(m.al, 1) : new Date(`${m.al}T${m.alleA}`).toISOString();
-  if (m.allDay ? m.al < m.dal : end < start) return { errore: 'La fine viene prima dell’inizio.' };
+  if (m.allDay ? m.al < m.dal : end < start) return { errore: tr`La fine viene prima dell’inizio.` };
   // Di una serie si può aprire una volta qualunque: se la fine viene prima dell'inizio vero lo dice il server.
-  if (!prima?.repeat && m.repeat && m.repeatUntil && m.repeatUntil < m.dal) return { errore: 'La ripetizione finisce prima di cominciare.' };
+  if (!prima?.repeat && m.repeat && m.repeatUntil && m.repeatUntil < m.dal) return { errore: tr`La ripetizione finisce prima di cominciare.` };
   const cambiata = !!prima && (m.repeat !== prima.repeat || (!!m.repeat && m.repeatUntil !== prima.repeatUntil));
   const regola = m.repeat === 'custom' ? '' : m.repeat;
   return { evento: { title: m.title.trim(), start, end, allDay: m.allDay, tz: FUSO, location: m.location.trim(), description: m.description.trim(), repeat: regola || null, repeatUntil: (regola && m.repeatUntil) || null, ...(cambiata && m.repeat !== 'custom' && { changeRepeat: true }) } };
@@ -172,17 +173,17 @@ export interface ServizioCalendario {
   nota?: string;
 }
 export const SERVIZI: ServizioCalendario[] = [
-  { id: 'icloud', nome: 'iCloud', kind: 'caldav', url: 'https://caldav.icloud.com/', domini: ['icloud.com', 'me.com', 'mac.com'], nota: 'Serve una password specifica per le app, da creare su account.apple.com.' },
-  { id: 'google', nome: 'Google', kind: 'ics', domini: ['gmail.com', 'googlemail.com'], nota: 'Sola lettura. In Google Calendar, dal computer: Impostazioni del calendario, «Integra calendario», copia l’«Indirizzo segreto in formato iCal».' },
-  { id: 'microsoft', nome: 'Outlook e Microsoft 365', kind: 'ics', domini: ['outlook.com', 'outlook.it', 'hotmail.com', 'hotmail.it', 'live.com', 'live.it', 'msn.com'], nota: 'Sola lettura. In Outlook sul web: Impostazioni, Calendario, «Calendari condivisi», «Pubblica un calendario», copia il collegamento ICS. L’azienda può averlo disattivato.' },
-  { id: 'infomaniak', nome: 'Infomaniak', kind: 'caldav', url: 'https://sync.infomaniak.com/', domini: ['ik.me', 'ikmail.com', 'etik.com'], nota: 'Il nome utente e la password per le app sono nella pagina «Sincronizza» del calendario Infomaniak.' },
-  { id: 'nextcloud', nome: 'Nextcloud', kind: 'caldav', nota: 'Scrivi l’indirizzo del tuo Nextcloud; serve una password per le app, da Impostazioni, Sicurezza.' },
-  { id: 'fastmail', nome: 'Fastmail', kind: 'caldav', url: 'https://caldav.fastmail.com/dav/calendars', domini: ['fastmail.com', 'fastmail.fm'], nota: 'Serve una password per le app.' },
+  { id: 'icloud', nome: 'iCloud', kind: 'caldav', url: 'https://caldav.icloud.com/', domini: ['icloud.com', 'me.com', 'mac.com'], nota: tr`Serve una password specifica per le app, da creare su account.apple.com.` },
+  { id: 'google', nome: 'Google', kind: 'ics', domini: ['gmail.com', 'googlemail.com'], nota: tr`Sola lettura. In Google Calendar, dal computer: Impostazioni del calendario, «Integra calendario», copia l’«Indirizzo segreto in formato iCal».` },
+  { id: 'microsoft', nome: tr`Outlook e Microsoft 365`, kind: 'ics', domini: ['outlook.com', 'outlook.it', 'hotmail.com', 'hotmail.it', 'live.com', 'live.it', 'msn.com'], nota: tr`Sola lettura. In Outlook sul web: Impostazioni, Calendario, «Calendari condivisi», «Pubblica un calendario», copia il collegamento ICS. L’azienda può averlo disattivato.` },
+  { id: 'infomaniak', nome: 'Infomaniak', kind: 'caldav', url: 'https://sync.infomaniak.com/', domini: ['ik.me', 'ikmail.com', 'etik.com'], nota: tr`Il nome utente e la password per le app sono nella pagina «Sincronizza» del calendario Infomaniak.` },
+  { id: 'nextcloud', nome: 'Nextcloud', kind: 'caldav', nota: tr`Scrivi l’indirizzo del tuo Nextcloud; serve una password per le app, da Impostazioni, Sicurezza.` },
+  { id: 'fastmail', nome: 'Fastmail', kind: 'caldav', url: 'https://caldav.fastmail.com/dav/calendars', domini: ['fastmail.com', 'fastmail.fm'], nota: tr`Serve una password per le app.` },
   { id: 'gmx', nome: 'GMX', kind: 'caldav', url: 'https://caldav.gmx.net/begenda/dav/users/', domini: ['gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch'] },
   { id: 'webde', nome: 'WEB.DE', kind: 'caldav', url: 'https://caldav.web.de/begenda/dav/users/', domini: ['web.de'] },
   { id: 'posteo', nome: 'Posteo', kind: 'caldav', url: 'https://posteo.de:8443/', domini: ['posteo.de', 'posteo.net'] },
   { id: 'aruba', nome: 'Aruba', kind: 'caldav', url: 'https://syncdav.aruba.it/' },
   { id: 'aol', nome: 'AOL', kind: 'caldav', url: 'https://caldav.aol.com/', domini: ['aol.com'] },
-  { id: 'caldav', nome: 'Altro CalDAV', kind: 'caldav' },
-  { id: 'ics', nome: 'Indirizzo iCal (.ics)', kind: 'ics', nota: 'Sola lettura: festività, turni, calendari pubblicati.' },
+  { id: 'caldav', nome: tr`Altro CalDAV`, kind: 'caldav' },
+  { id: 'ics', nome: tr`Indirizzo iCal (.ics)`, kind: 'ics', nota: tr`Sola lettura: festività, turni, calendari pubblicati.` },
 ];

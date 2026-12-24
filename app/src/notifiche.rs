@@ -54,7 +54,7 @@ mod sistema {
     fn testo(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
     pub fn mostra(h: &AppHandle, titolo: &str, corpo: &str, tag: &str, url: &str) {
         let mut n = notify_rust::Notification::new();
-        n.appname("Posta").icon("posta").summary(titolo).body(&testo(corpo)).action("default", "Apri");
+        n.appname("Posta").icon("posta").summary(titolo).body(&testo(corpo)).action("default", &tr!("Apri"));
         if let Some(id) = MOSTRATE.lock().unwrap().get(tag) { n.id(*id); }
         let (h, tag, url) = (h.clone(), tag.to_string(), url.to_string());
         std::thread::spawn(move || match n.show() {

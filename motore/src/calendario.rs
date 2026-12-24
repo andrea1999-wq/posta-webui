@@ -43,9 +43,9 @@ pub struct Nuovo {
 }
 
 fn no<T>(m: &str) -> Esito<T> { Err(Errore::Dati(m.into())) }
-pub fn fuso(s: &str) -> Esito<chrono_tz::Tz> { s.parse().map_err(|_| Errore::Dati("Fuso orario non valido".into())) }
-fn data(s: &str) -> Esito<NaiveDate> { NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().filter(|d| (1900..2200).contains(&d.year())).ok_or_else(|| Errore::Dati("Data non valida".into())) }
-fn istante(s: &str) -> Esito<DateTime<chrono::Utc>> { da_iso(s).and_then(DateTime::from_timestamp_millis).filter(|d| (1900..2200).contains(&d.year())).ok_or_else(|| Errore::Dati("Data e ora non valide".into())) }
+pub fn fuso(s: &str) -> Esito<chrono_tz::Tz> { s.parse().map_err(|_| Errore::Dati(tr!("Fuso orario non valido"))) }
+fn data(s: &str) -> Esito<NaiveDate> { NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().filter(|d| (1900..2200).contains(&d.year())).ok_or_else(|| Errore::Dati(tr!("Data non valida"))) }
+fn istante(s: &str) -> Esito<DateTime<chrono::Utc>> { da_iso(s).and_then(DateTime::from_timestamp_millis).filter(|d| (1900..2200).contains(&d.year())).ok_or_else(|| Errore::Dati(tr!("Data e ora non valide"))) }
 /// Un momento detto dal browser: "2026-12-22" oppure un'ora ISO.
 fn momento(s: &str, tz: Tz) -> Esito<NaiveDateTime> { if s.len() == 10 { Ok(data(s)?.and_hms_opt(0, 0, 0).expect("mezzanotte")) } else { Ok(istante(s)?.with_timezone(&tz).naive_local()) } }
 
@@ -58,7 +58,7 @@ fn leggi(testo: &str) -> Esito<Vec<ICalendar>> {
             _ => { storte += 1; if storte > 1000 { break } }
         }
     }
-    if l.is_empty() { return Err(Errore::Server("non è un calendario".into())) }
+    if l.is_empty() { return Err(Errore::Server(tr!("non è un calendario"))) }
     Ok(l)
 }
 fn testo(c: &ICalendarComponent, p: P) -> String { c.property(&p).and_then(|e| e.values.first()).and_then(|v| v.as_text()).unwrap_or_default().trim().chars().filter(|c| !c.is_control() || *c == '\n').collect() }
@@ -109,7 +109,7 @@ pub fn espandi(contenuto: &str, da: i64, a: i64, serie: chrono_tz::Tz) -> Esito<
         for c in cal.components.iter().filter(|c| c.component_type == Tipo::VEvent) { gruppi.entry(c.uid().unwrap_or("")).or_default().push(c) }
         // Un evento per volta: le eccezioni di una serie non devono finire in un'altra alla stessa ora.
         for (uid, parti) in gruppi {
-            if inizio.elapsed() > TEMPO { return Err(Errore::Server("il calendario è troppo grande".into())) }
+            if inizio.elapsed() > TEMPO { return Err(Errore::Server(tr!("il calendario è troppo grande"))) }
             let mut uno = ICalendar { components: fusi.clone() };
             // Una serie in UTC si conta in UTC, non nel fuso di chi guarda.
             let (mut sua, mut ripete) = (base, None);
@@ -139,7 +139,7 @@ pub fn espandi(contenuto: &str, da: i64, a: i64, serie: chrono_tz::Tz) -> Esito<
                 // Senza una fine scritta un appuntamento finisce quando comincia.
                 let f = if !giorno && !c.has_property(&P::Dtend) && !c.has_property(&P::Duration) { i } else { f.max(i) };
                 if i >= a || (f <= da && !(i == f && i >= da)) { continue }
-                if out.len() >= MAX_EVENTI { return Err(Errore::Server(format!("più di {MAX_EVENTI} eventi in questo periodo"))) }
+                if out.len() >= MAX_EVENTI { return Err(Errore::Server(tr!("più di {0} eventi in questo periodo", MAX_EVENTI))) }
                 let (start, end) = if giorno {
                     // Con i giorni interi si contano i giorni, non le ore: al cambio dell'ora non sono 24.
                     let g = match &e.end { TimeOrDelta::Time(t) => (t.naive_local().date() - da_qui.date()).num_days(), TimeOrDelta::Delta(d) => d.num_days() }.max(1);
@@ -173,13 +173,13 @@ fn riga_quando(nome: &str, d: NaiveDateTime, giorno: bool, tz: &str) -> String {
 }
 fn ora_utc() -> String { DateTime::from_timestamp_millis(adesso()).unwrap_or_default().format("%Y%m%dT%H%M%SZ").to_string() }
 fn controlla(n: &Nuovo) -> Esito<(chrono_tz::Tz, NaiveDateTime, NaiveDateTime)> {
-    if n.title.trim().is_empty() || n.title.chars().count() > 500 { return no("Scrivi un titolo") }
-    if n.location.chars().count() > 1000 || n.description.chars().count() > 20_000 { return no("Il testo è troppo lungo") }
+    if n.title.trim().is_empty() || n.title.chars().count() > 500 { return no(&tr!("Scrivi un titolo")) }
+    if n.location.chars().count() > 1000 || n.description.chars().count() > 20_000 { return no(&tr!("Il testo è troppo lungo")) }
     let tz = fuso(&n.tz)?;
-    if n.all_day != (n.start.len() == 10) || n.all_day != (n.end.len() == 10) { return no("Data non valida") }
+    if n.all_day != (n.start.len() == 10) || n.all_day != (n.end.len() == 10) { return no(&tr!("Data non valida")) }
     let (i, f) = (momento(&n.start, tz.into())?, momento(&n.end, tz.into())?);
-    if f < i || n.all_day && f == i { return no("La fine viene prima dell'inizio") }
-    if f - i > TimeDelta::days(3660) { return no("L'evento è troppo lungo") }
+    if f < i || n.all_day && f == i { return no(&tr!("La fine viene prima dell'inizio")) }
+    if f - i > TimeDelta::days(3660) { return no(&tr!("L'evento è troppo lungo")) }
     Ok((tz, i, f))
 }
 /// Le proprietà come le leggerebbe chiunque: scritte come testo e rilette, così il formato è uno solo.
@@ -203,7 +203,7 @@ fn riga_regola(x: Ripeti, fino: Option<&str>, inizio: NaiveDateTime, giorno: boo
     let mut r = format!("RRULE:FREQ={}", x.nome().to_uppercase());
     if let Some(u) = fino {
         let u = data(u)?;
-        if u < inizio.date() { return no("La ripetizione finisce prima di cominciare") }
+        if u < inizio.date() { return no(&tr!("La ripetizione finisce prima di cominciare")) }
         r += &if giorno { format!(";UNTIL={}", u.format("%Y%m%d")) } else {
             let fine = u.and_hms_opt(23, 59, 59).expect("ora");
             format!(";UNTIL={}Z", tz.from_local_datetime(&fine).latest().map_or(fine, |x| x.naive_utc()).format("%Y%m%dT%H%M%S"))
@@ -227,9 +227,9 @@ fn trova(cal: &ICalendar, rid: Option<&str>, serie: Tz) -> Esito<usize> {
         (None, None) => true,
         (Some(r), Some(q)) => { let (t, d) = (fuso_di(cal, Some(q), serie), q.0); d.to_date_time_with_tz(t).is_some_and(|x| scrivi_quando(x.with_timezone(&t).naive_local(), d.hour.is_none(), t) == *r) }
         _ => false,
-    }).ok_or_else(|| Errore::Assente("L'evento non c'è più".into()))
+    }).ok_or_else(|| Errore::Assente(tr!("L'evento non c'è più")))
 }
-fn apri(contenuto: &str) -> Esito<ICalendar> { let mut l = leggi(contenuto)?; if l.len() == 1 { Ok(l.remove(0)) } else { Err(Errore::Server("evento in un formato non previsto".into())) } }
+fn apri(contenuto: &str) -> Esito<ICalendar> { let mut l = leggi(contenuto)?; if l.len() == 1 { Ok(l.remove(0)) } else { Err(Errore::Server(tr!("evento in un formato non previsto"))) } }
 fn versione(c: &ICalendarComponent) -> String {
     let s = c.property(&P::Sequence).and_then(|e| e.values.first()).and_then(|v| v.as_integer()).unwrap_or(0).clamp(0, 1_000_000);
     format!("SEQUENCE:{}\r\nDTSTAMP:{1}\r\nLAST-MODIFIED:{1}\r\n", s + 1, ora_utc())
@@ -246,25 +246,25 @@ pub fn modifica(contenuto: &str, rid: Option<&str>, occorrenza: &str, n: &Nuovo)
     let eccezioni = c.has_property(&P::Exdate) || c.has_property(&P::Rdate) || cal.components.iter().any(|x| x.component_type == Tipo::VEvent && x.has_property(&P::RecurrenceId));
     // Se cambia solo la fine, i giorni cambiati a mano restano al loro posto; con un'altra regola non si saprebbe dove metterli.
     let solo_fine = cambia && c.is_recurrent() && n.repeat.is_some_and(|r| regola(c, tz.into()).0 == r.nome());
-    if cambia && c.is_recurrent() && !solo_fine && eccezioni { return no("Questa serie ha giorni cambiati a mano: per ripeterla in un altro modo creane una nuova") }
+    if cambia && c.is_recurrent() && !solo_fine && eccezioni { return no(&tr!("Questa serie ha giorni cambiati a mano: per ripeterla in un altro modo creane una nuova")) }
     let mut via = vec![P::Summary, P::Location, P::Description, P::Dtstart, P::Dtend, P::Duration];
     let mut oltre = vec![];
     if cambia { via.push(P::Rrule) }
     // Chi sceglie "mai" tiene la volta che stava guardando.
     let righe = if c.is_recurrent() && !(cambia && n.repeat.is_none()) {
-        let (d, z) = quando(c, P::Dtstart).ok_or_else(|| Errore::Server("evento senza inizio".into()))?;
+        let (d, z) = quando(c, P::Dtstart).ok_or_else(|| Errore::Server(tr!("evento senza inizio")))?;
         let suo = fuso_di(&cal, Some((d, z)), tz.into());
         let giorno = d.hour.is_none();
-        if giorno != n.all_day { return no("Per una serie non si può passare da giorno intero a orario: creane una nuova") }
+        if giorno != n.all_day { return no(&tr!("Per una serie non si può passare da giorno intero a orario: creane una nuova")) }
         let (prima, dopo) = (momento(occorrenza, suo)?, momento(&n.start, suo)?);
         let sposta = dopo - prima;
         let durata = if giorno { f - i } else { istante(&n.end)? - istante(&n.start)? };
         if sposta != TimeDelta::zero() {
-            if eccezioni { return no("Questa serie ha giorni cambiati a mano: per spostarla usa il calendario in cui è nata") }
+            if eccezioni { return no(&tr!("Questa serie ha giorni cambiati a mano: per spostarla usa il calendario in cui è nata")) }
             let fissa = c.properties(&P::Rrule).flat_map(|e| &e.values).any(|v| matches!(v, V::RecurrenceRule(r) if !r.byday.is_empty() || !r.bymonthday.is_empty() || !r.bymonth.is_empty() || !r.byhour.is_empty() || !r.byminute.is_empty()));
-            if fissa && !cambia && prima.date() != dopo.date() { return no("Questa serie ha giorni fissi: puoi cambiarne l'ora, non il giorno") }
+            if fissa && !cambia && prima.date() != dopo.date() { return no(&tr!("Questa serie ha giorni fissi: puoi cambiarne l'ora, non il giorno")) }
         }
-        let inizio = d.to_date_time_with_tz(suo).ok_or_else(|| Errore::Server("evento senza inizio".into()))?.with_timezone(&suo).naive_local() + sposta;
+        let inizio = d.to_date_time_with_tz(suo).ok_or_else(|| Errore::Server(tr!("evento senza inizio")))?.with_timezone(&suo).naive_local() + sposta;
         // Un fuso scritto a modo suo dall'altro programma resta quello: la sua definizione è già nel file.
         let nome = if suo == Tz::UTC { "UTC".to_string() } else { z.map_or(tz.name().to_string(), |z| if z.contains([':', ';', ',', ' ']) { format!("\"{}\"", z.replace('"', "")) } else { z.into() }) };
         let mut r = riga_quando("DTSTART", inizio, giorno, &nome) + &riga_quando("DTEND", inizio + durata, giorno, &nome);
@@ -301,8 +301,8 @@ pub fn togli_una(contenuto: &str, rid: Option<&str>, occorrenza: &str, serie: &s
     }
     let k = trova(&cal, None, base)?;
     let c = &cal.components[k];
-    if !c.is_recurrent() { return no("L'evento non si ripete") }
-    let (d, z) = quando(c, P::Dtstart).ok_or_else(|| Errore::Server("evento senza inizio".into()))?;
+    if !c.is_recurrent() { return no(&tr!("L'evento non si ripete")) }
+    let (d, z) = quando(c, P::Dtstart).ok_or_else(|| Errore::Server(tr!("evento senza inizio")))?;
     let suo = fuso_di(&cal, Some((d, z)), base);
     let q = momento(rid.unwrap_or(occorrenza), suo)?;
     let riga = if d.hour.is_none() { riga_quando("EXDATE", q, true, "") } else { riga_quando("EXDATE", suo.from_local_datetime(&q).earliest().map_or(q, |x| x.naive_utc()), false, "UTC") };

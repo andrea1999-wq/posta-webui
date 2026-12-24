@@ -1,6 +1,6 @@
 //! Ciò che lavora da solo: sorveglia la posta in arrivo, avvisa browser e telefoni, spedisce la posta
 //! in attesa e riporta i messaggi posticipati.
-use crate::{caldav::Calendari, cifra, config::Config, db::{Archivio, InUscita, Sospeso}, errore::{Errore, Esito}, imap::Imap, immagini::Immagini, messaggio as msg, posta::{Filtro, Posta, Sorgente}, push::{Consegna, MAX_CONTENUTO, Push}, scrivi, tipi::*};
+use crate::{caldav::Calendari, cifra, config::Config, db::{Archivio, InUscita, Sospeso}, errore::{Errore, Esito}, imap::Imap, immagini::Immagini, lingua, messaggio as msg, posta::{Filtro, Posta, Sorgente}, push::{Consegna, MAX_CONTENUTO, Push}, scrivi, tipi::*};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet, VecDeque}, sync::{Arc, Mutex, MutexGuard, atomic::{AtomicU64, Ordering}}, time::{Duration, Instant}};
@@ -55,9 +55,9 @@ fn taglia(s: &str, n: usize) -> String {
 }
 fn mittente(a: &Option<Indirizzo>) -> String {
     let n = a.as_ref().map_or("", |a| if a.name.is_empty() { &a.address } else { &a.name });
-    if n.is_empty() { "Mittente sconosciuto".into() } else { taglia(n, 80) }
+    if n.is_empty() { tr!("Mittente sconosciuto") } else { taglia(n, 80) }
 }
-fn oggetto(s: &str, n: usize) -> String { let t = taglia(s, n); if t.is_empty() { "(senza oggetto)".into() } else { t } }
+fn oggetto(s: &str, n: usize) -> String { let t = taglia(s, n); if t.is_empty() { tr!("(senza oggetto)") } else { t } }
 
 /// Una notifica per casella. Con contenuto "minimal" non dice mai chi ha scritto né che cosa.
 fn notifica(a: &Account, l: &[Novita], completa: bool, ritorno: bool) -> Value {
@@ -65,11 +65,11 @@ fn notifica(a: &Account, l: &[Novita], completa: bool, ritorno: bool) -> Value {
     if let [m] = l {
         let (tag, url) = m.uid.map_or((format!("{}:snooze", a.id), "/".into()), |u| (format!("{}:{u}", a.id), format!("/?open={}.{}.{u}", a.id, m.validita)));
         let (title, body) = match (ritorno, completa) {
-            (true, c) => ("Di nuovo in arrivo".into(), if c { format!("{}: {}", mittente(&m.da), oggetto(&m.oggetto, 150)) } else { casella }),
+            (true, c) => (tr!("Di nuovo in arrivo"), if c { format!("{}: {}", mittente(&m.da), oggetto(&m.oggetto, 150)) } else { casella }),
             // Su due righe: la prima è l'oggetto, la seconda l'inizio del messaggio.
             (false, true) if !m.anteprima.is_empty() => (mittente(&m.da), format!("{}\n{}", oggetto(&m.oggetto, 200), taglia(&m.anteprima, 180))),
             (false, true) => (mittente(&m.da), oggetto(&m.oggetto, 200)),
-            (false, false) => ("Nuovo messaggio".into(), casella),
+            (false, false) => (tr!("Nuovo messaggio"), casella),
         };
         let mut v = json!({"title": title, "body": body, "tag": tag, "url": url});
         if completa && !ritorno && !m.anteprima.is_empty() { v["preview"] = true.into() }
@@ -77,15 +77,15 @@ fn notifica(a: &Account, l: &[Novita], completa: bool, ritorno: bool) -> Value {
     }
     let n = l.len();
     let mut righe: Vec<String> = l.iter().take(5).map(|m| format!("{}: {}", mittente(&m.da), oggetto(&m.oggetto, 100))).collect();
-    if n > 5 { righe.push(format!("e altri {}", n - 5)) }
-    let title = match (ritorno, completa) { (true, _) => format!("{n} messaggi di nuovo in arrivo"), (_, true) => format!("{n} nuovi messaggi in {casella}"), _ => format!("{n} nuovi messaggi") };
+    if n > 5 { righe.push(tr!("e altri {0}", n - 5)) }
+    let title = match (ritorno, completa) { (true, _) => tr!("{0} messaggi di nuovo in arrivo", n), (_, true) => tr!("{0} nuovi messaggi in {1}", n, casella), _ => tr!("{0} nuovi messaggi", n) };
     json!({"title": title, "body": if completa { righe.join("\n") } else { casella }, "tag": format!("{}:{}", a.id, if ritorno { "snooze" } else { "batch" }), "url": "/"})
 }
 /// Ora futura in formato ISO, non oltre cinque anni.
 pub fn ora_futura(s: &str) -> Esito<i64> {
-    let t = da_iso(s).ok_or_else(|| Errore::Dati("Data e ora non valide".into()))?;
-    if t <= adesso() { return Err(Errore::Dati("Scegli un momento futuro".into())) }
-    if t - adesso() > MAX_FUTURO { return Err(Errore::Dati("Al massimo cinque anni".into())) }
+    let t = da_iso(s).ok_or_else(|| Errore::Dati(tr!("Data e ora non valide")))?;
+    if t <= adesso() { return Err(Errore::Dati(tr!("Scegli un momento futuro"))) }
+    if t - adesso() > MAX_FUTURO { return Err(Errore::Dati(tr!("Al massimo cinque anni"))) }
     Ok(t)
 }
 
@@ -131,7 +131,7 @@ impl Centro {
     }
     fn lavora(self: &Arc<Self>) -> Esito<()> {
         if self.segno("tornata-indietro") {
-            let n = self.db.uscita_dopo_ritorno("Un aggiornamento di Posta è stato annullato mentre questo messaggio partiva.", false)?;
+            let n = self.db.uscita_dopo_ritorno(|| tr!("Un aggiornamento di Posta è stato annullato mentre questo messaggio partiva."), false)?;
             if n > 0 { tracing::warn!(n, "invii da controllare dopo il ritorno alla versione di prima") }
             let _ = std::fs::remove_file(self.cfg.dati.join("tornata-indietro"));
         }
@@ -167,7 +167,7 @@ impl Centro {
             let mut p = b(&self.presenti);
             let r = b(&self.recenti);
             let l = p.entry(utente.into()).or_default();
-            if l.values().filter(|p| p.dispositivo).count() >= MAX_DISPOSITIVI { return Err(Errore::Codice(429, "Troppi dispositivi collegati".into())) }
+            if l.values().filter(|p| p.dispositivo).count() >= MAX_DISPOSITIVI { return Err(Errore::Codice(429, tr!("Troppi dispositivi collegati"))) }
             if let Some(da) = da { for (id, v) in r.get(utente).into_iter().flatten().filter(|x| x.0 > da) { let _ = invia.try_send(Spinta::Evento(json!({"id": id, "data": v}))); } }
             l.insert(n, Presente { invia, sessione: sessione.into(), attivo: false, dispositivo: true });
         }
@@ -314,7 +314,7 @@ impl Centro {
         if l.is_empty() || self.davanti(utente) { return }
         let (Ok(Some(u)), Ok(caselle)) = (self.db.utente(utente), self.db.caselle(utente)) else { return };
         let Some(a) = caselle.iter().find(|a| a.id == casella) else { return };
-        let mut v = notifica(a, &l, u.preferenze.notification_content != "minimal", ritorno);
+        let mut v = lingua::qui(u.lingua, || notifica(a, &l, u.preferenze.notification_content != "minimal", ritorno));
         if let Some(n) = self.posta.da_leggere(utente).await { v["badge"] = n.into() }
         if self.spingi(utente, &v, DURATA_NOTIFICA, true).await == 0 { return }
         let tag = v["tag"].as_str().unwrap_or("").to_string();
@@ -399,7 +399,7 @@ impl Centro {
     // ---- posta in uscita -------------------------------------------------------------------------------
 
     pub fn accoda(&self, utente: &str, casella: &str, quando: i64, programmato: bool, busta: &Busta) -> Esito<String> {
-        let id = self.db.accoda(casella, quando, programmato, &serde_json::to_vec(busta).map_err(|e| Errore::Interno(e.to_string()))?)?.ok_or_else(|| Errore::Dati("Ci sono già troppi messaggi in attesa di partire".into()))?;
+        let id = self.db.accoda(casella, quando, programmato, &serde_json::to_vec(busta).map_err(|e| Errore::Interno(e.to_string()))?)?.ok_or_else(|| Errore::Dati(tr!("Ci sono già troppi messaggi in attesa di partire")))?;
         self.sveglia_uscita.notify_one();
         self.evento(utente, json!({"type": "outbox"}));
         Ok(id)
@@ -413,8 +413,8 @@ impl Centro {
     pub async fn avvisa_assistente(&self, utente: &str, id: &str, nome: &str, a: &str, oggetto_: &str, durata: u32) {
         self.evento(utente, json!({"type": "outbox", "assistant": nome}));
         let minima = self.db.utente(utente).ok().flatten().is_none_or(|u| u.preferenze.notification_content == "minimal");
-        let che = if minima { String::new() } else { format!("\nA {}: {}", taglia(a, 100), oggetto(oggetto_, 100)) };
-        self.spingi(utente, &json!({"title": format!("“{nome}” sta per spedire un messaggio"), "body": format!("Parte fra un minuto: apri per fermarlo.{che}"), "tag": format!("uscita:{id}"), "url": "/?outbox=1"}), durata, true).await;
+        let che = if minima { String::new() } else { format!("\n{}", tr!("A {0}: {1}", taglia(a, 100), oggetto(oggetto_, 100))) };
+        self.spingi(utente, &json!({"title": tr!("“{0}” sta per spedire un messaggio", nome), "body": tr!("Parte fra un minuto: apri per fermarlo.") + &che, "tag": format!("uscita:{id}"), "url": "/?outbox=1"}), durata, true).await;
     }
     /// Il messaggio di un assistente non parte più: via l'avviso.
     pub async fn togli_avviso_uscita(&self, utente: &str, id: &str) { self.spingi(utente, &json!({"type": "clear", "tags": [format!("uscita:{id}")]}), DURATA_NOTIFICA, false).await; }
@@ -430,7 +430,7 @@ impl Centro {
             let (da, a) = if copia { ("sent", "saving") } else { ("waiting", "sending") };
             if !self.db.stato_uscita(&id, da, a, None, None).unwrap_or(false) { continue }
             let s = self.clone();
-            tokio::spawn(async move { let _posto = posto; if copia { s.riprova_copia(u).await } else { s.spedisci_attesa(u).await } });
+            tokio::spawn(lingua::con(self.db.lingua(&u.user_id), async move { let _posto = posto; if copia { s.riprova_copia(u).await } else { s.spedisci_attesa(u).await } }));
         }
         let fra = self.db.prossima_uscita().ok().flatten().map_or(60_000, |t| (t - adesso()).clamp(20, 60_000));
         tokio::select! { _ = sleep(Duration::from_millis(fra as u64)) => {}, _ = self.sveglia_uscita.notified() => {} }
@@ -455,9 +455,9 @@ impl Centro {
     pub async fn spedisci_ora(self: &Arc<Self>, utente: &str, a: Account, busta: Busta, crudo: Vec<u8>) -> Esito<(bool, Option<String>)> {
         let (dillo, esito) = tokio::sync::oneshot::channel();
         let (c, utente) = (self.clone(), utente.to_string());
-        tokio::spawn(async move {
+        lingua::avvia(async move {
             let _posto = c.posto().await;
-            let id = match serde_json::to_vec(&busta).map_err(|e| Errore::Interno(e.to_string())).and_then(|x| c.db.accoda_subito(&a.id, &x)).and_then(|x| x.ok_or_else(|| Errore::Assente("Casella non trovata".into()))) {
+            let id = match serde_json::to_vec(&busta).map_err(|e| Errore::Interno(e.to_string())).and_then(|x| c.db.accoda_subito(&a.id, &x)).and_then(|x| x.ok_or_else(|| Errore::Assente(tr!("Casella non trovata")))) {
                 Ok(id) => id,
                 Err(e) => { let _ = dillo.send(Err(e)); return }
             };
@@ -485,7 +485,7 @@ impl Centro {
                 let (_, avviso) = self.dopo_invio(&u.user_id, &a, &via, busta.answering.as_ref(), &u.id).await;
                 self.evento(&u.user_id, json!({"type": "outbox", "sent": u.id, "warning": avviso}));
                 // Prende il posto dell'avviso di prima: chi non c'era deve sapere che cosa è partito a suo nome.
-                if let Some(n) = busta.assistente { self.spingi(&u.user_id, &json!({"title": format!("“{n}” ha spedito un messaggio"), "body": "Lo trovi in Inviati.", "tag": format!("uscita:{}", u.id), "url": "/"}), DURATA_NOTIFICA, false).await; }
+                if let Some(n) = busta.assistente { self.spingi(&u.user_id, &json!({"title": tr!("“{0}” ha spedito un messaggio", n), "body": tr!("Lo trovi in Inviati."), "tag": format!("uscita:{}", u.id), "url": "/"}), DURATA_NOTIFICA, false).await; }
             }
             Err(Errore::Rete(m)) if u.attempts + 1 < MAX_TENTATIVI => {
                 let fra = (30_000i64 << u.attempts).min(3_600_000);
@@ -497,7 +497,7 @@ impl Centro {
             Err(e) => {
                 let _ = self.insisti(|db| db.stato_uscita(&u.id, "sending", "failed", None, Some(&e.to_string()))).await;
                 self.evento(&u.user_id, json!({"type": "outbox", "failed": u.id, "error": e.to_string()}));
-                if !self.davanti(&u.user_id) { self.spingi(&u.user_id, &json!({"title": "Messaggio non inviato", "body": "Apri Posta per vedere il motivo e riprovare.", "tag": format!("uscita:{}", u.id), "url": "/"}), DURATA_NOTIFICA, true).await; }
+                if !self.davanti(&u.user_id) { self.spingi(&u.user_id, &json!({"title": tr!("Messaggio non inviato"), "body": tr!("Apri Posta per vedere il motivo e riprovare."), "tag": format!("uscita:{}", u.id), "url": "/"}), DURATA_NOTIFICA, true).await; }
             }
         }
     }
@@ -511,12 +511,12 @@ impl Centro {
             match self.salva_copia(utente, &a.id, via, false).await {
                 Ok(c) => {
                     salvato = c;
-                    if !c { avviso = Some("Questa casella non ha una cartella Inviati: la copia non c'è.".into()) }
+                    if !c { avviso = Some(tr!("Questa casella non ha una cartella Inviati: la copia non c'è.")) }
                     let _ = self.insisti(|db| db.togli_uscita(id)).await;
                 }
                 Err(e) => avviso = Some(match scritto {
-                    Ok(()) => { self.rimanda_copia(id, 1, &e).await; format!("La copia in Inviati non è riuscita, ci riprovo da solo: {e}") }
-                    Err(_) => format!("La copia in Inviati non è riuscita: {e}"),
+                    Ok(()) => { self.rimanda_copia(id, 1, &e).await; tr!("La copia in Inviati non è riuscita, ci riprovo da solo: {0}", e) }
+                    Err(_) => tr!("La copia in Inviati non è riuscita: {0}", e),
                 }),
             }
         } else { let _ = self.insisti(|db| db.togli_uscita(id)).await; }
@@ -561,7 +561,7 @@ impl Centro {
             EsitoAzione::default()
         } else {
             let e = self.posta.azione(utente, r, uids, &Azione::Move { destination: dove.clone() }).await?;
-            let u = e.undo.as_ref().ok_or_else(|| Errore::Server(format!("Il server non ha detto dove sono finiti i messaggi in \"{dove}\": non potranno tornare da soli, vanno rimessi a mano.")))?;
+            let u = e.undo.as_ref().ok_or_else(|| Errore::Server(tr!("Il server non ha detto dove sono finiti i messaggi in \"{0}\": non potranno tornare da soli, vanno rimessi a mano.", dove)))?;
             self.db.posticipa(&r.account_id, &u.folder, &u.uid_validity, &u.uids, fino)?;
             e
         };
