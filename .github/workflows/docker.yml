@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - name: Installazione come nel README
         run: |
@@ -24,6 +24,9 @@ jobs:
           curl -sf http://127.0.0.1:8090/healthz | grep -q '"ok":true'
           curl -sf -H 'Host: posta.example.com' http://127.0.0.1:8090/ | grep -qi '<title>'
           sudo docker compose logs posta | grep -c 'codice di avvio'
+          # Il processo isolato che legge i messaggi deve partire anche qui, e la copia dei dati riuscire.
+          if sudo docker compose logs posta | grep 'processo isolato'; then exit 1; fi
+          sudo docker compose exec -T posta /posta copia /dati/copia.db && sudo test -s dati/copia.db
           sudo docker compose ps
       - if: failure()
         run: sudo docker compose logs --tail 50 || true

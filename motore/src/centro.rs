@@ -327,13 +327,18 @@ impl Centro {
         if let Some(n) = self.posta.da_leggere(utente).await { v["badge"] = n.into() }
         self.spingi(utente, &v, DURATA_NOTIFICA, false).await;
     }
-    pub async fn spingi(&self, utente: &str, v: &Value, durata: u32, urgente: bool) -> usize {
+    pub async fn spingi(&self, utente: &str, v: &Value, durata: u32, urgente: bool) -> usize { self.manda(utente, self.imbusta(utente, v), durata, urgente).await }
+    /// Prima metà di `spingi`: consegna alle app e sceglie i destinatari subito, prima che chi chiama li scolleghi.
+    pub fn imbusta(&self, utente: &str, v: &Value) -> (Value, Vec<Iscrizione>, usize) {
         let mut v = v.clone();
         if v.to_string().len() > MAX_CONTENUTO && let Some(c) = v["body"].as_str() { v["body"] = c.chars().take(400).collect::<String>().into() }
         // Apple revoca chi manda notifiche che non mostrano nulla: a lei le chiusure non si mandano.
         let silenziosa = v["type"] == "clear";
         let l: Vec<Iscrizione> = self.db.iscrizioni(utente).unwrap_or_default().into_iter().filter(|i| !(silenziosa && i.endpoint.contains(".push.apple.com/"))).collect();
         let app = self.alle_app(utente, &v);
+        (v, l, app)
+    }
+    pub async fn manda(&self, utente: &str, (v, l, app): (Value, Vec<Iscrizione>, usize), durata: u32, urgente: bool) -> usize {
         let esiti = futures::future::join_all(l.iter().map(|i| self.push.consegna(i, &v, durata, urgente))).await;
         for (i, e) in l.iter().zip(&esiti) { if *e == Consegna::Sparita { let _ = self.db.togli_iscrizione(utente, &i.endpoint); } }
         app + esiti.iter().filter(|e| **e == Consegna::Fatta).count()

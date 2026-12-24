@@ -99,8 +99,9 @@ impl Immagini {
         const PUBBLICI: &[&str] = &["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "yahoo.it", "icloud.com", "me.com", "mac.com", "libero.it", "virgilio.it", "tiscali.it", "alice.it", "tim.it", "proton.me", "protonmail.com", "gmx.de", "gmx.net", "web.de", "t-online.de", "freenet.de", "aol.com"];
         if !PUBBLICI.contains(&dominio.as_str()) {
             let p: Vec<&str> = dominio.split('.').collect();
-            u.push(format!("https://{dominio}/favicon.ico"));
-            if p.len() > 2 { u.push(format!("https://{}/favicon.ico", p[p.len() - 2..].join("."))) }
+            // Mai il nome intero: con "cliente123.negozio.it" chi spedisce saprebbe chi ha visto il messaggio.
+            let n = if p.len() > 2 && p[p.len() - 1].len() == 2 && ["co", "com", "org", "net", "gov", "edu", "ac", "gob", "or", "ne"].contains(&p[p.len() - 2]) { 3 } else { 2 };
+            u.push(format!("https://{}/favicon.ico", p[p.len().saturating_sub(n)..].join(".")));
         }
         let mut i = None;
         for u in u {

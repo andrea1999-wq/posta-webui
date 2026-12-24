@@ -24,8 +24,10 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 
 ## Security
 
-- **Sign-in**: password (scrypt), two-step verification with recovery codes, list of devices with immediate revocation,
-  limits on attempts counted before the check.
+- **Sign-in**: password (scrypt, the obvious ones are refused), two-step verification with recovery codes, limits on
+  attempts counted before the check. A device is signed out after 30 days without use, and after 90 days in any case.
+- **Recent activity**: every sign-in, failed attempt and change to security is listed with device and address. Your devices
+  are notified of new sign-ins, changed passwords and of anyone who has the right password but not the code.
 - **Passkeys** (WebAuthn): valid for this address only, so a look-alike site can't use them. The device has to verify who is
   using it, so they also replace the two steps; creating one takes password and code.
 - **App lock**: after one minute (Android) or five (Windows) without use. It stops someone who picks up an unlocked device,
@@ -37,19 +39,23 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   messages is never written to disk: the last list, shown at once when you reopen the app, is kept in memory only. Anyone who has both
   the data folder and the key can read everything: keep them apart.
 - **Messages**: every mail is treated as hostile. HTML is cleaned in a separate process, without keys and with time and
-  memory limits, then shown in an isolated frame without scripts and without network.
+  memory limits; that process can't open files, use the network or start programs (seccomp). The result is shown in an
+  isolated frame without scripts and without network.
 - **Remote images** are blocked; if you want them, the server downloads them and the sender doesn't see who is reading.
 - **Calendars**: events are not written to disk; passwords and secret addresses are encrypted, and credentials only go to
   the service they were given for.
 - **Assistants**: creating a key takes your password; keys are stored only as hashes and can be revoked one by one (or all at
   once by changing the password). Sending is a separate permission, with one minute to stop it; permanent deletion is not
   possible. Whatever an assistant reads reaches whoever runs it, and a hostile mail can try to give it orders.
-- **Network**: TLS with valid certificates only, no internal addresses, strict CSP, CSRF protection.
+- **Network**: TLS with valid certificates only, no internal addresses, strict CSP, CSRF protection, requests started by
+  other sites refused.
+
+Found a problem? See [SECURITY.md](SECURITY.md).
 
 Known limits: this is a personal project without an external audit; newsletters lose overlapping elements (`position`).
 Gmail, iCloud, Yahoo and others require an "app password". For Microsoft you sign in on its site: this needs your own app
 registered in Microsoft Entra (the steps are in the mailbox window), and a company may not allow it. Calendars have no
-reminders, no invitations, and can't change the recurrence of an existing series.
+reminders and no invitations; rules more complex than "every day, week, month or year" can be kept or replaced, not edited.
 
 ## Installation
 
@@ -83,8 +89,11 @@ The first run compiles everything: it takes a few minutes and a few GB of RAM, a
 3. **Mailboxes**: add them from the interface. Gmail, iCloud, Yahoo and others require an "app password".
 4. **Sign-in**: turn on two-step verification or a passkey right away in the settings ("Impostazioni").
 
-**Backups**: you need `dati/` (with Posta stopped) and `segreti/chiave`, kept in two different places. Without the key the
-mailbox passwords can't be opened any more; anyone who has both can read everything.
+**Backups**: you need the database and `segreti/chiave`, kept in two different places. Without the key the mailbox passwords
+can't be opened any more; anyone who has both can read everything. This makes a complete copy while Posta is running (the file
+must not exist yet); to restore it, put it back as `dati/posta.db` with Posta stopped, after removing `dati/posta.db-*`:
+
+    sudo docker compose exec posta /posta copia /dati/copia.db
 
 **Updating**: `git pull && sudo docker compose up -d --build`, after making a backup.
 
@@ -119,7 +128,8 @@ it needs about 2.5 GB of RAM (`pct set <id> --memory 2560`). With Docker, mount 
 | `POSTA_ANTIVIRUS` | `clamd` socket; without it, the check only looks for signs of fraud | none |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
 
-`posta reimposta <user>` creates a new password and removes the second factor and passkeys for someone who is locked out.
+`posta reimposta <user>` creates a new password and removes the second factor and passkeys for someone who is locked out;
+`posta copia <file>` copies the database.
 
 ## Assistants (MCP)
 
@@ -164,8 +174,10 @@ If you run your own GitLab, server and apps can update themselves with packages 
 
 ## License
 
-AGPL-3.0. Derived from [Ratatoskr](https://github.com/magnuspihl/Ratatoskr): the interface is an adaptation of it, the server
-was rewritten. Anyone who offers this program to others over a network must also offer the modified source code.
+AGPL-3.0: you may use, change and redistribute it, also commercially, under the same license. Whoever offers a modified version
+to others, even just over a network, must also offer its source code.
+
+Derived from [Ratatoskr](https://github.com/magnuspihl/Ratatoskr): the interface is an adaptation of it, the server was rewritten.
 
 ---
 
@@ -194,8 +206,10 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 
 ## Sicurezza
 
-- **Accesso**: password (scrypt), verifica in due passaggi con codici di recupero, elenco dei dispositivi
-  con revoca immediata, limiti ai tentativi contati prima della verifica.
+- **Accesso**: password (scrypt, quelle ovvie sono rifiutate), verifica in due passaggi con codici di recupero, limiti ai
+  tentativi contati prima della verifica. Un dispositivo esce da solo dopo 30 giorni senza uso, e comunque dopo 90.
+- **Attività recente**: ogni accesso, tentativo fallito e modifica alla sicurezza è in elenco, con dispositivo e indirizzo. I
+  propri dispositivi ricevono un avviso per accessi nuovi, password cambiate e per chi ha la password giusta ma non il codice.
 - **Passkey** (WebAuthn): valgono solo per questo indirizzo, quindi un sito che lo imita non le può usare. Il dispositivo
   deve verificare chi lo usa, perciò sostituiscono anche i due passaggi; per crearle servono password e codice.
 - **Blocco delle app**: dopo un minuto (Android) o cinque (Windows) senza usarle. Ferma chi prende in mano un dispositivo già
@@ -207,19 +221,24 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   messaggi ricevuti non viene mai scritto su disco: l'ultimo elenco, mostrato subito alla riapertura, sta solo in memoria. Chi ha sia la cartella dei dati sia la chiave può leggere tutto:
   vanno conservate separate.
 - **Messaggi**: ogni mail è considerata ostile. L'HTML viene ripulito in un processo a parte, senza chiavi e con
-  limiti di tempo e memoria, poi mostrato in un riquadro isolato senza programmi e senza rete.
+  limiti di tempo e memoria; quel processo non può aprire file, usare la rete o avviare programmi (seccomp). Il risultato
+  si vede in un riquadro isolato senza programmi e senza rete.
 - **Immagini remote** bloccate; se le si vuole, le scarica il server e il mittente non vede chi legge.
 - **Calendari**: gli eventi non vengono scritti su disco; password e indirizzi segreti sono cifrati e le credenziali vanno
   solo al servizio per cui sono state date.
 - **Assistenti**: le chiavi si creano con la password, sono salvate solo come impronta e si revocano una per una (tutte,
   cambiando password). Spedire è un permesso a parte, con un minuto per fermare l'invio; eliminare per sempre non è
   possibile. Ciò che un assistente legge arriva a chi lo gestisce, e una mail ostile può provare a dargli ordini.
-- **Rete**: solo TLS con certificati validi, niente indirizzi interni, CSP severa, difese CSRF.
+- **Rete**: solo TLS con certificati validi, niente indirizzi interni, CSP severa, difese CSRF, rifiutate le richieste che
+  partono da altri siti.
+
+Trovato un problema? Vedi [SECURITY.md](SECURITY.md).
 
 Limiti noti: è un progetto personale, senza una revisione esterna; le newsletter perdono gli elementi sovrapposti
 (`position`). Gmail, iCloud, Yahoo e altri vogliono una "password per le app". Per Microsoft si entra dal suo sito: serve
 una propria app registrata su Microsoft Entra (i passi sono nella finestra della casella) e un'azienda può non permetterlo.
-Nei calendari mancano promemoria, inviti e il cambio della ricorrenza di una serie già creata.
+Nei calendari mancano promemoria e inviti; le regole più complesse di "ogni giorno, settimana, mese o anno" si possono tenere o
+sostituire, non modificare.
 
 ## Installazione
 
@@ -253,8 +272,11 @@ La prima volta compila tutto: ci vogliono alcuni minuti e qualche GB di RAM, poi
 3. **Caselle**: si aggiungono dall'interfaccia. Gmail, iCloud, Yahoo e altri vogliono una "password per le app".
 4. **Accesso**: in Impostazioni conviene attivare subito la verifica in due passaggi o una passkey.
 
-**Copie**: servono `dati/` (a Posta ferma) e `segreti/chiave`, conservate in due posti diversi. Senza la chiave le password
-delle caselle non si aprono più; chi ha entrambe può leggere tutto.
+**Copie**: servono il database e `segreti/chiave`, conservati in due posti diversi. Senza la chiave le password delle caselle
+non si aprono più; chi ha entrambi può leggere tutto. Questo comando fa una copia completa mentre Posta è in funzione (il file
+non deve esistere già); per ripristinarla si mette al posto di `dati/posta.db` a Posta ferma, dopo aver tolto `dati/posta.db-*`:
+
+    sudo docker compose exec posta /posta copia /dati/copia.db
 
 **Aggiornare**: `git pull && sudo docker compose up -d --build`, dopo aver fatto una copia.
 
@@ -289,7 +311,8 @@ imposta `POSTA_ANTIVIRUS`. Senza antivirus il pulsante "Controlla" guarda solo i
 | `POSTA_ANTIVIRUS` | socket di `clamd`; senza, il controllo guarda solo i segni di truffa | nessuno |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | misure massime | 50, 25 |
 
-`posta reimposta <utente>` crea una nuova password e toglie secondo fattore e passkey a chi resta chiuso fuori.
+`posta reimposta <utente>` crea una nuova password e toglie secondo fattore e passkey a chi resta chiuso fuori;
+`posta copia <file>` copia il database.
 
 ## Assistenti (MCP)
 
@@ -334,5 +357,7 @@ Chi ha un proprio GitLab può far aggiornare da soli server e app, con pacchetti
 
 ## Licenza
 
-AGPL-3.0. Deriva da [Ratatoskr](https://github.com/magnuspihl/Ratatoskr): l'interfaccia ne è un adattamento, il
-server è stato riscritto. Chi offre questo programma ad altri in rete deve offrire anche il codice modificato.
+AGPL-3.0: si può usare, modificare e ridistribuire, anche a scopo commerciale, con la stessa licenza. Chi offre ad altri una
+versione modificata, anche solo in rete, deve offrirne anche il codice.
+
+Deriva da [Ratatoskr](https://github.com/magnuspihl/Ratatoskr): l'interfaccia ne è un adattamento, il server è stato riscritto.

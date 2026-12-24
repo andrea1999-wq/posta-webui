@@ -107,6 +107,13 @@ describe.skipIf(!RADICALE)('calendari', () => {
     expect((await api('PUT', '/api/events', { target: di(l[2]!), event: ev('Palestra', '2026-06-15T17:00:00Z', '2026-06-15T18:00:00Z') })).status).toBe(200);
     l = (await eventi()).events;
     expect(l.map((e) => e.start.slice(11, 13))).toEqual(['17', '17', '17', '17']);
+    // Una settimana in più, scelta aprendo una volta qualunque.
+    expect(l[1]).toMatchObject({ repeat: 'weekly', repeatUntil: '2026-06-22' });
+    expect((await api('PUT', '/api/events', { target: di(l[1]!), event: ev('Palestra', l[1]!.start, l[1]!.end, { repeat: 'weekly', repeatUntil: '2026-06-29', changeRepeat: true }) })).status).toBe(200);
+    l = (await eventi()).events;
+    expect(l).toHaveLength(5);
+    expect((await api('PUT', '/api/events', { target: di(l[1]!), event: ev('Palestra', l[1]!.start, l[1]!.end, { repeat: 'weekly', repeatUntil: '2026-06-22', changeRepeat: true }) })).status).toBe(200);
+    l = (await eventi()).events;
     expect((await api('POST', '/api/events/delete', { target: di(l[1]!), single: true, tz: TZ })).status).toBe(200);
     expect((await eventi()).events.map((e) => e.start.slice(0, 10))).toEqual(['2026-06-01', '2026-06-15', '2026-06-22']);
     expect((await api('POST', '/api/events/delete', { target: di((await eventi()).events[0]!), tz: TZ })).status).toBe(200);

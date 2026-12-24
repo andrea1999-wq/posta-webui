@@ -436,6 +436,9 @@ export interface CalendarEvent {
   description: string;
   tentative: boolean;
   recurring: boolean;
+  /** Ogni quanto; `custom` se è una regola che qui non si può scegliere. */
+  repeat: EventRepeat | 'custom' | null;
+  repeatUntil: string | null;
   /** Ripetizione cambiata a mano: quale era in origine. */
   recurrenceId: string | null;
   organizer: string | null;
@@ -460,6 +463,19 @@ export interface EventInput {
   repeat?: EventRepeat | null;
   /** Ultimo giorno della ripetizione. */
   repeatUntil?: string | null;
+  /** Su un evento che c'è già: vale la ripetizione scritta qui. Senza, resta quella che ha. */
+  changeRepeat?: boolean;
+}
+
+/** Che cosa è successo all'accesso di chi guarda. */
+export interface SecurityEvent {
+  id: number;
+  at: string;
+  kind: string;
+  failed: boolean;
+  ip: string;
+  userAgent: string;
+  detail: string;
 }
 
 export interface EventTarget {

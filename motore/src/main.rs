@@ -28,18 +28,28 @@ use std::{net::SocketAddr, process::ExitCode};
 
 fn prepara() -> Result<config::Config, String> { config::Config::da_ambiente(|n| std::env::var(n).ok()) }
 
+/// `posta copia <file>`: copia completa del database, anche con il server in funzione.
+fn copia(dove: &str) -> Result<(), String> {
+    let dati = std::path::PathBuf::from(std::env::var("POSTA_DATI").unwrap_or("./dati".into()));
+    db::copia(&dati.join("posta.db"), std::path::Path::new(dove))?;
+    println!("Copia pronta: {dove}\nDa sola non basta a leggere le password: conserva la chiave in un altro posto.");
+    Ok(())
+}
 /// `posta reimposta <utente>`: nuova password casuale e niente doppio fattore, per chi resta chiuso fuori.
 fn reimposta(nome: &str) -> Result<(), String> {
     let c = prepara()?;
     let db = db::Archivio::apri(&c.dati.join("posta.db"), std::sync::Arc::new(cifra::Chiavi::nuove(&c.chiave))).map_err(|e| e.to_string())?;
     let (id, _) = db.utente_per_nome(&nome.to_lowercase()).map_err(|e| e.to_string())?.ok_or("utente non trovato")?;
     let nuova = cifra::b64u(&cifra::casuali::<15>());
-    db.cambia_password(&id, &cifra::hash_password(&nuova)).and_then(|_| db.disattiva_totp(&id)).and_then(|_| db.togli_gettoni(&id)).and_then(|_| db.togli_tutte_passkey(&id)).and_then(|_| db.chiudi_altre(&id, "")).map_err(|e| e.to_string())?;
+    db.cambia_password(&id, &cifra::hash_password(&nuova)).and_then(|_| db.disattiva_totp(&id)).and_then(|_| db.togli_gettoni(&id)).and_then(|_| db.togli_tutte_passkey(&id)).and_then(|_| db.chiudi_altre(&id, "")).and_then(|_| db.segna(&id, "reset", false, "", "", "")).map_err(|e| e.to_string())?;
     println!("Nuova password di {nome}: {nuova}\nLa verifica in due passaggi è disattivata, le passkey sono state tolte e tutti i dispositivi e gli assistenti sono stati scollegati.");
     Ok(())
 }
 async fn servi() -> Result<(), String> {
+    // Chi riuscisse a comandare un altro processo dello stesso utente non deve poter leggere le chiavi da questo.
+    let _ = rustix::process::set_dumpable_behavior(rustix::process::DumpableBehavior::NotDumpable);
     let c = prepara()?;
+    if let Err(e) = pulizia::uscita_a_parte("<p>prova</p>").await { tracing::error!(errore = %e, "il processo isolato che legge i messaggi non parte: i messaggi HTML non si vedranno") }
     let ascolto = c.ascolto;
     let centro = centro::Centro::nuovo(c).map_err(|e| e.to_string())?;
     let app = api::stato(centro.clone()).map_err(|e| e.to_string())?;
@@ -65,7 +75,8 @@ fn main() -> ExitCode {
         // Uso interno: vedi pulizia.rs.
         ["pulisci"] => pulizia::figlio(),
         ["reimposta", nome] => reimposta(nome),
-        _ => Err("uso: posta [reimposta <utente>]".into()),
+        ["copia", dove] => copia(dove),
+        _ => Err("uso: posta [reimposta <utente> | copia <file>]".into()),
     };
     match r { Ok(()) => ExitCode::SUCCESS, Err(e) => { eprintln!("posta: {e}"); ExitCode::FAILURE } }
 }

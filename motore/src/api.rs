@@ -60,11 +60,15 @@ fn tower_fallback(indice: ServeFile) -> Router {
 }
 async fn intestazioni(r: Request, avanti: Next, https: bool) -> Response {
     let p = r.uri().path().to_string();
-    let mut x = avanti.run(r).await;
+    // Il browser dice da dove parte una richiesta. Per un altro nome dello stesso dominio il cookie SameSite varrebbe
+    // ancora: qui si ferma. Da Microsoft si torna per forza da fuori, e lì chi ha cominciato lo dice `state`.
+    let altrove = r.headers().get("sec-fetch-site").is_some_and(|v| v == "cross-site" || v == "same-site");
+    let riservata = (p.starts_with("/api/") || p.starts_with("/auth/")) && p != "/auth/microsoft/ritorno";
+    let mut x = if altrove && riservata { Errore::Codice(403, "Richiesta rifiutata: arriva da un altro sito".into()).into_response() } else { avanti.run(r).await };
     let html = x.headers().get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"text/html"));
     let ok = x.status().is_success();
     let h = x.headers_mut();
-    for (k, v) in [("x-content-type-options", "nosniff"), ("referrer-policy", "no-referrer"), ("x-frame-options", "DENY"), ("permissions-policy", "camera=(), microphone=(), geolocation=()"), ("cross-origin-opener-policy", "same-origin"), ("cross-origin-resource-policy", "same-origin")] { h.insert(k, HeaderValue::from_static(v)); }
+    for (k, v) in [("x-content-type-options", "nosniff"), ("referrer-policy", "no-referrer"), ("x-frame-options", "DENY"), ("permissions-policy", "camera=(), microphone=(), geolocation=(), display-capture=(), midi=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()"), ("cross-origin-opener-policy", "same-origin"), ("cross-origin-resource-policy", "same-origin")] { h.insert(k, HeaderValue::from_static(v)); }
     h.entry(header::CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static(CSP));
     if https { h.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000")); }
     let cache = if p.starts_with("/api") || p.starts_with("/auth") || p == "/mcp" { "private, no-store" } else if p.starts_with("/assets/") && ok && !html { "public, max-age=31536000, immutable" } else { "no-cache" };

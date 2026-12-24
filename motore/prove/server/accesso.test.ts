@@ -75,7 +75,7 @@ describe('server pronto per Internet', () => {
   });
   it('chiede l\'accesso e l\'intestazione anti-CSRF ovunque', async () => {
     const { cookie } = await api('POST', '/auth/password/login', { username: 'anna', password: PW });
-    for (const [m, u] of [['GET', '/api/me'], ['GET', '/api/accounts'], ['GET', '/api/folders'], ['GET', '/api/messages'], ['GET', '/api/outbox'], ['GET', '/api/sessions'], ['GET', '/api/2fa'], ['GET', '/api/push'], ['GET', '/api/recipients'], ['GET', '/api/avatar?email=a@b.it'], ['GET', '/api/image-domains'], ['POST', '/api/send'], ['POST', '/api/drafts'], ['POST', '/api/messages/actions'], ['POST', '/api/outbox/x/cancel'], ['DELETE', '/api/outbox/x'], ['PUT', '/api/password'], ['POST', '/api/accounts/test'], ['POST', '/api/categories'], ['POST', '/api/2fa/disable'], ['DELETE', '/api/sessions/x'], ['GET', '/api/calendars'], ['PUT', '/api/calendars/x'], ['POST', '/api/calendar-sources'], ['DELETE', '/api/calendar-sources/x'], ['POST', '/api/calendar-sources/x/refresh'], ['GET', '/api/events?from=a&to=b'], ['POST', '/api/events'], ['PUT', '/api/events'], ['POST', '/api/events/delete'], ['GET', '/api/assistants'], ['POST', '/api/assistants'], ['DELETE', '/api/assistants/x'], ['GET', '/api/microsoft'], ['PUT', '/api/microsoft'], ['POST', '/api/microsoft/start'], ['GET', '/api/microsoft/start/x'], ['GET', '/api/passkeys'], ['POST', '/api/passkeys'], ['POST', '/api/passkeys/start'], ['DELETE', '/api/passkeys/x'], ['POST', '/api/message/check']] as const) {
+    for (const [m, u] of [['GET', '/api/me'], ['GET', '/api/accounts'], ['GET', '/api/folders'], ['GET', '/api/messages'], ['GET', '/api/outbox'], ['GET', '/api/sessions'], ['GET', '/api/security-events'], ['GET', '/api/2fa'], ['GET', '/api/push'], ['GET', '/api/recipients'], ['GET', '/api/avatar?email=a@b.it'], ['GET', '/api/image-domains'], ['POST', '/api/send'], ['POST', '/api/drafts'], ['POST', '/api/messages/actions'], ['POST', '/api/outbox/x/cancel'], ['DELETE', '/api/outbox/x'], ['PUT', '/api/password'], ['POST', '/api/accounts/test'], ['POST', '/api/categories'], ['POST', '/api/2fa/disable'], ['DELETE', '/api/sessions/x'], ['GET', '/api/calendars'], ['PUT', '/api/calendars/x'], ['POST', '/api/calendar-sources'], ['DELETE', '/api/calendar-sources/x'], ['POST', '/api/calendar-sources/x/refresh'], ['GET', '/api/events?from=a&to=b'], ['POST', '/api/events'], ['PUT', '/api/events'], ['POST', '/api/events/delete'], ['GET', '/api/assistants'], ['POST', '/api/assistants'], ['DELETE', '/api/assistants/x'], ['GET', '/api/microsoft'], ['PUT', '/api/microsoft'], ['POST', '/api/microsoft/start'], ['GET', '/api/microsoft/start/x'], ['GET', '/api/passkeys'], ['POST', '/api/passkeys'], ['POST', '/api/passkeys/start'], ['DELETE', '/api/passkeys/x'], ['POST', '/api/message/check']] as const) {
       expect((await api(m, u, m === 'GET' ? undefined : {})).status, `${m} ${u}`).toBe(401);
       if (m !== 'GET') expect((await ctx.inject({ method: m, url: u, headers: { cookie, 'content-type': 'application/json' }, payload: '{}' })).statusCode, `${m} ${u}`).toBe(403);
     }
@@ -244,6 +244,71 @@ describe('server pronto per Internet', () => {
     };
     const [a, b] = [Math.min(await t('anna'), await t('anna')), Math.min(await t('nessuno'), await t('nessuno'))];
     expect(Math.abs(a - b)).toBeLessThan(Math.max(a, b) * 0.5);
+  });
+});
+
+describe('attività e avvisi', () => {
+  type Evento = { id: number; at: string; kind: string; failed: boolean; ip: string; userAgent: string; detail: string };
+  const eventi = async (cookie: string) => (await api('GET', '/api/security-events', undefined, cookie)).json as unknown as Evento[];
+  const finche = async (ok: () => Promise<boolean> | boolean) => {
+    for (let i = 0; i < 100; i++) {
+      if (await ok()) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error('non è successo');
+  };
+  const titoli = () => ctx.spinte.map((s) => JSON.stringify(s));
+  // In sviluppo, perché solo lì le notifiche vanno al servizio finto.
+  beforeAll(async () => {
+    ctx = new Motore({ POSTA_REGISTRAZIONE: 'aperta', POSTA_PROXY: '1' });
+    await ctx.avvia();
+  });
+  afterAll(() => ctx.close());
+
+  it('rifiuta le password che si provano per prime', async () => {
+    for (const password of ['Password1234', '123456789012', 'aaaaaaaaaaaa', 'bruno-1985-bruno']) expect((await api('POST', '/auth/password/register', { username: 'bruno', password })).status, password).toBe(400);
+  });
+  const k = crypto.createECDH('prime256v1');
+  k.generateKeys();
+  const iscrizione = { endpoint: 'https://fcm.googleapis.com/fcm/send/bruno', keys: { p256dh: k.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') } };
+  it('ognuno vede i propri accessi, riusciti e no, e riceve un avviso di quelli nuovi', async () => {
+    const { cookie } = await api('POST', '/auth/password/register', { username: 'bruno', password: PW }, '', { 'x-forwarded-for': '192.0.2.10' });
+    const altro = (await api('POST', '/auth/password/register', { username: 'carla', password: PW })).cookie;
+    expect((await api('POST', '/api/push/subscriptions', iscrizione, cookie)).status).toBe(200);
+    const da = { 'x-forwarded-for': '203.0.113.7', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36' };
+    expect((await api('POST', '/auth/password/login', { username: 'bruno', password: 'sbagliata' }, '', da)).status).toBe(401);
+    expect(ctx.spinte).toHaveLength(0);
+    expect((await api('POST', '/auth/password/login', { username: 'bruno', password: PW }, '', da)).status).toBe(200);
+    await finche(async () => (await eventi(cookie)).length === 3);
+    const l = await eventi(cookie);
+    expect(l.map((e) => [e.kind, e.failed, e.ip]).sort()).toEqual([['login', false, '203.0.113.7'], ['registered', false, '192.0.2.10'], ['wrong-password', true, '203.0.113.7']]);
+    expect(JSON.stringify(ctx.righe('SELECT * FROM security_events'))).not.toContain('sbagliata');
+    await finche(() => ctx.spinte.length === 1);
+    expect(titoli()[0]).toMatch(/Chrome su Windows · 203\.0\.113\.7.*Nuovo accesso a Posta/);
+    expect((await eventi(altro)).map((e) => e.kind)).toEqual(['registered']);
+    expect((await api('GET', '/api/security-events')).status).toBe(401);
+  });
+  it('avvisa chi ha il secondo fattore se qualcuno ha indovinato la password', async () => {
+    ctx.spinte.length = 0;
+    const { cookie } = await api('POST', '/auth/password/login', { username: 'bruno', password: PW });
+    await finche(() => ctx.spinte.length === 1);
+    const { json } = await api('POST', '/api/2fa/setup', { password: PW }, cookie);
+    expect((await api('POST', '/api/2fa/enable', { code: totp(json.secret as string, -1) }, cookie)).status).toBe(200);
+    // Il dispositivo con le notifiche è stato scollegato, ma l'avviso gli arriva lo stesso: potrebbe non essere stato lui.
+    await finche(() => titoli().some((t) => t.includes('Verifica in due passaggi attivata')));
+    expect((await api('POST', '/api/push/subscriptions', iscrizione, cookie)).status).toBe(200);
+    // Un errore di battitura capita: l'avviso arriva al terzo.
+    for (let i = 0; i < 3; i++) expect((await api('POST', '/auth/password/login', { username: 'bruno', password: PW, code: '000000' }, '', { 'x-forwarded-for': '203.0.113.8' })).status).toBe(401);
+    await finche(() => titoli().some((t) => t.includes('Qualcuno conosce la tua password')));
+    expect(titoli().filter((t) => t.includes('Qualcuno conosce'))).toHaveLength(1);
+    const altra = (await api('POST', '/auth/password/login', { username: 'bruno', password: PW, code: totp(json.secret as string) })).cookie;
+    expect((await api('PUT', '/api/password', { current: PW, next: `${PW}!` }, altra)).status).toBe(200);
+    await finche(() => titoli().some((t) => t.includes('Password di Posta cambiata')));
+  });
+  it('rifiuta le richieste che partono da un altro sito, anche dello stesso dominio', async () => {
+    const chiede = (url: string, da: string) => api('GET', url, undefined, '', { 'sec-fetch-site': da });
+    for (const da of ['cross-site', 'same-site']) for (const u of ['/api/me', '/auth/methods']) expect((await chiede(u, da)).status, `${u} ${da}`).toBe(403);
+    for (const da of ['same-origin', 'none']) expect((await chiede('/auth/methods', da)).status, da).toBe(200);
   });
 });
 

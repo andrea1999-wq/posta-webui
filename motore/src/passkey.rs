@@ -112,11 +112,12 @@ async fn salva(State(a): State<App>, io: Io, Corpo(d): Corpo<Nuova>) -> Esito<Js
     })();
     let Some((id, k, contatore)) = k else { return Err(Errore::Dati("La passkey non è valida o ci è voluto troppo: riprova".into())) };
     if !a.c.db.nuova_passkey(&io.u.id, &id, nome, d.alg, &k, contatore)? { return Err(Errore::Codice(409, "Questa passkey c'è già".into())) }
-    tracing::info!("passkey aggiunta");
+    io.segna(&a, "passkey-added", nome);
     elenco(State(a), io).await
 }
 async fn togli(State(a): State<App>, io: Io, Path(id): Path<String>) -> Esito<Json<Value>> {
     if !a.c.db.togli_passkey(&io.u.id, &id)? { return Err(Errore::Assente("Passkey non trovata".into())) }
+    io.segna(&a, "passkey-removed", "");
     elenco(State(a), io).await
 }
 
@@ -147,7 +148,9 @@ async fn entra(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Corpo(
     })();
     let Some(u) = utente else { return Err(Errore::Codice(401, "Passkey non riconosciuta. Entra con la password.".into())) };
     a.limiti.rendi(&[(&k, 30)]);
-    apri(&a, &u, &h, &ip, json!({"ok": true}))
+    let r = apri(&a, &u, &h, &ip, json!({"ok": true}))?;
+    accesso::segna(&a, &u, "passkey-login", &ip, &accesso::agente(&h), "");
+    Ok(r)
 }
 
 #[cfg(test)]

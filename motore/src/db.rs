@@ -61,9 +61,20 @@ CREATE TABLE passkeys (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL,
   alg INTEGER NOT NULL, public_key BLOB NOT NULL, count INTEGER NOT NULL, created_at INTEGER NOT NULL, last_used INTEGER);
 CREATE INDEX passkeys_user ON passkeys(user_id);
+", "
+CREATE TABLE security_events (
+  id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL,
+  kind TEXT NOT NULL, failed INTEGER NOT NULL, ip TEXT NOT NULL, user_agent TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX security_events_user ON security_events(user_id, failed, id);
 "];
 
+/// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
+/// può restare valido per sempre solo perché qualcuno continua a usarlo.
 pub const DURATA_SESSIONE: i64 = 30 * 86_400_000;
+pub const DURATA_MASSIMA: i64 = 90 * 86_400_000;
+/// Righe del registro degli accessi per utente. I tentativi falliti hanno il loro posto: chi ne fa a migliaia
+/// non deve poter cancellare le tracce del resto.
+const MAX_EVENTI_SICUREZZA: i64 = 200;
 const MAX_ISCRIZIONI: i64 = 20;
 
 #[derive(Clone, Debug)]
@@ -192,23 +203,26 @@ impl Archivio {
     pub fn apri_sessione(&self, utente: &str, agente: &str, ip: &str) -> Esito<String> {
         let gettone = cifra::b64u(&cifra::casuali::<32>());
         let ora = adesso();
-        self.esegui("DELETE FROM sessions WHERE last_used < ?", [ora - DURATA_SESSIONE])?;
+        self.togli_scadute()?;
         self.esegui("INSERT INTO sessions VALUES (?,?,?,?,?,?,?)", params![cifra::nuovo_id(), utente, cifra::sha256(gettone.as_bytes()), ora, ora, agente.chars().take(300).collect::<String>(), ip])?;
         Ok(gettone)
     }
-    /// (id sessione, utente, da rinnovare)
-    pub fn sessione(&self, gettone: &str, ip: &str) -> Esito<Option<(String, Utente, bool)>> {
+    fn togli_scadute(&self) -> Esito<usize> {
+        self.esegui("DELETE FROM sessions WHERE last_used < ? OR created_at < ?", [adesso() - DURATA_SESSIONE, adesso() - DURATA_MASSIMA])
+    }
+    /// (id sessione, utente)
+    pub fn sessione(&self, gettone: &str, ip: &str) -> Esito<Option<(String, Utente)>> {
         let ora = adesso();
-        let r: Option<(String, String, i64)> = self.db().query_row("SELECT id, user_id, last_used FROM sessions WHERE token_hash = ? AND last_used >= ?",
-            params![cifra::sha256(gettone.as_bytes()), ora - DURATA_SESSIONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+        let r: Option<(String, String, i64)> = self.db().query_row("SELECT id, user_id, last_used FROM sessions WHERE token_hash = ? AND last_used >= ? AND created_at >= ?",
+            params![cifra::sha256(gettone.as_bytes()), ora - DURATA_SESSIONE, ora - DURATA_MASSIMA], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
         let Some((id, uid, ultimo)) = r else { return Ok(None) };
-        let rinnova = ora - ultimo > 3_600_000;
-        if rinnova {
+        if ora - ultimo > 3_600_000 {
             self.esegui("UPDATE sessions SET last_used = ?, ip = ? WHERE id = ?", params![ora, ip, id])?;
         }
-        Ok(self.utente(&uid)?.map(|u| (id, u, rinnova)))
+        Ok(self.utente(&uid)?.map(|u| (id, u)))
     }
     pub fn sessioni(&self, utente: &str) -> Esito<Vec<serde_json::Value>> {
+        self.togli_scadute()?;
         self.elenco("SELECT id, created_at, last_used, user_agent, ip FROM sessions WHERE user_id = ? ORDER BY last_used DESC", [utente], |r| {
             Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "createdAt": iso(r.get(1)?), "lastUsed": iso(r.get(2)?), "userAgent": r.get::<_, String>(3)?, "ip": r.get::<_, String>(4)?}))
         })
@@ -222,6 +236,17 @@ impl Archivio {
     }
     pub fn chiudi_altre(&self, utente: &str, tranne: &str) -> Esito<usize> {
         self.esegui("DELETE FROM sessions WHERE user_id = ? AND id <> ?", params![utente, tranne])
+    }
+
+    // ---- registro degli accessi ---------------------------------------------------------------
+    pub fn segna(&self, utente: &str, cosa: &str, fallito: bool, ip: &str, agente: &str, dettaglio: &str) -> Esito<()> {
+        self.esegui("INSERT INTO security_events (user_id, at, kind, failed, ip, user_agent, detail) VALUES (?,?,?,?,?,?,?)", params![utente, adesso(), cosa, fallito, ip, agente.chars().take(300).collect::<String>(), dettaglio.chars().take(100).collect::<String>()])?;
+        self.esegui("DELETE FROM security_events WHERE user_id = ?1 AND failed = ?2 AND id <= (SELECT id FROM security_events WHERE user_id = ?1 AND failed = ?2 ORDER BY id DESC LIMIT 1 OFFSET ?3)", params![utente, fallito, MAX_EVENTI_SICUREZZA]).map(drop)
+    }
+    pub fn segnati(&self, utente: &str) -> Esito<Vec<serde_json::Value>> {
+        self.elenco("SELECT id, at, kind, failed, ip, user_agent, detail FROM security_events WHERE user_id = ? ORDER BY id DESC LIMIT 100", [utente], |r| {
+            Ok(serde_json::json!({"id": r.get::<_, i64>(0)?, "at": iso(r.get(1)?), "kind": r.get::<_, String>(2)?, "failed": r.get::<_, bool>(3)?, "ip": r.get::<_, String>(4)?, "userAgent": r.get::<_, String>(5)?, "detail": r.get::<_, String>(6)?}))
+        })
     }
 
     // ---- caselle ----------------------------------------------------------------------------
@@ -439,8 +464,8 @@ impl Archivio {
             (SELECT endpoint FROM push_subscriptions WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?1) ORDER BY created_at DESC LIMIT ?2)", params![utente, MAX_ISCRIZIONI]).map(drop)
     }
     pub fn iscrizioni(&self, utente: &str) -> Esito<Vec<Iscrizione>> {
-        self.elenco("SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p JOIN sessions s ON s.id = p.session_id WHERE s.user_id = ? AND s.last_used >= ? ORDER BY p.created_at",
-            params![utente, adesso() - DURATA_SESSIONE], |r| Ok(Iscrizione { endpoint: r.get(0)?, keys: ChiaviPush { p256dh: r.get(1)?, auth: r.get(2)? } }))
+        self.elenco("SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p JOIN sessions s ON s.id = p.session_id WHERE s.user_id = ? AND s.last_used >= ? AND s.created_at >= ? ORDER BY p.created_at",
+            params![utente, adesso() - DURATA_SESSIONE, adesso() - DURATA_MASSIMA], |r| Ok(Iscrizione { endpoint: r.get(0)?, keys: ChiaviPush { p256dh: r.get(1)?, auth: r.get(2)? } }))
     }
     pub fn togli_iscrizione(&self, utente: &str, endpoint: &str) -> Esito<bool> {
         Ok(self.esegui("DELETE FROM push_subscriptions WHERE endpoint = ? AND session_id IN (SELECT id FROM sessions WHERE user_id = ?)", [endpoint, utente])? > 0)
@@ -520,9 +545,58 @@ impl Archivio {
     }
 }
 
+/// Copia del database mentre il server è in funzione. Non serve la chiave: ciò che è cifrato resta cifrato.
+pub fn copia(da: &Path, a: &Path) -> Result<(), String> {
+    if !da.is_file() { return Err(format!("{} non c'è", da.display())) }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(a).map_err(|e| format!("{}: {e}", a.display()))?;
+    }
+    let esito = (|| {
+        let c = Connection::open(da)?;
+        c.execute_batch("PRAGMA busy_timeout = 30000;")?;
+        c.execute("VACUUM INTO ?", [a.to_string_lossy()])?;
+        Connection::open(a)?.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0))
+    })();
+    let guasto = match esito { Ok(s) if s == "ok" => return Ok(()), Ok(s) => s, Err(e) => e.to_string() };
+    let _ = std::fs::remove_file(a);
+    Err(format!("copia non riuscita: {guasto}"))
+}
+
 #[cfg(test)]
 mod prove {
     use super::*;
+    fn nuovo() -> Archivio { Archivio::apri(Path::new(":memory:"), Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap() }
+    /// Un cookie usato di continuo smette comunque di valere, e i tentativi falliti non cancellano il resto.
+    #[test]
+    fn sessioni_a_termine_e_registro() {
+        let a = nuovo();
+        let u = a.crea_utente("anna", None).unwrap().unwrap();
+        let g = a.apri_sessione(&u, "x", "192.0.2.1").unwrap();
+        for (nata, vale) in [(DURATA_MASSIMA - 60_000, true), (DURATA_MASSIMA + 60_000, false)] {
+            a.esegui("UPDATE sessions SET created_at = ?, last_used = ?", [adesso() - nata, adesso()]).unwrap();
+            assert_eq!(a.sessione(&g, "192.0.2.1").unwrap().is_some(), vale);
+        }
+        assert!(a.sessioni(&u).unwrap().is_empty());
+        a.segna(&u, "login", false, "192.0.2.1", "x", "").unwrap();
+        for _ in 0..MAX_EVENTI_SICUREZZA + 20 { a.segna(&u, "wrong-password", true, "192.0.2.9", "x", "").unwrap() }
+        let n = |f: bool| a.db().query_row("SELECT count(*) FROM security_events WHERE failed = ?", [f], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((n(false), n(true)), (1, MAX_EVENTI_SICUREZZA));
+    }
+    #[test]
+    fn copia_mentre_gira() {
+        let d = std::env::temp_dir().join(format!("posta-copia-{}", cifra::nuovo_id()));
+        let a = Archivio::apri(&d.join("posta.db"), Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
+        a.crea_utente("anna", None).unwrap();
+        copia(&d.join("posta.db"), &d.join("c.db")).unwrap();
+        assert_eq!(Connection::open(d.join("c.db")).unwrap().query_row("SELECT username FROM users", [], |r| r.get::<_, String>(0)).unwrap(), "anna");
+        assert!(copia(&d.join("posta.db"), &d.join("c.db")).is_err(), "non sovrascrive");
+        assert!(copia(&d.join("nessuno.db"), &d.join("e.db")).is_err() && !d.join("e.db").exists());
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(d.join("c.db")).unwrap().permissions()) & 0o777, 0o600);
+        std::fs::remove_dir_all(d).unwrap();
+    }
     /// Un database della 0.2.0 si apre con la versione nuova senza perdere caselle né password.
     #[test]
     fn dalla_versione_di_prima() {

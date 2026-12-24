@@ -53,6 +53,7 @@ export function SecuritySettings() {
       <TwoFactor />
       <Passkeys />
       <Devices />
+      <Attivita />
       <ChangePassword />
     </>
   );
@@ -315,6 +316,62 @@ function Devices() {
         </button>
       )}
       {(error || list.error) && <div className="error-text">{error ?? (list.error as Error).message}</div>}
+    </div>
+  );
+}
+
+const EVENTI: Record<string, string> = {
+  login: 'Accesso con la password',
+  'passkey-login': 'Accesso con passkey',
+  'recovery-login': 'Accesso con un codice di recupero',
+  registered: 'Utente creato',
+  'wrong-password': 'Password sbagliata',
+  'wrong-code-once': 'Password giusta, codice sbagliato',
+  'wrong-code': 'Password giusta, codice sbagliato più volte',
+  'password-changed': 'Password cambiata',
+  'sessions-closed': 'Altri dispositivi scollegati',
+  '2fa-on': 'Verifica in due passaggi attivata',
+  '2fa-off': 'Verifica in due passaggi disattivata',
+  'passkey-added': 'Passkey aggiunta',
+  'passkey-removed': 'Passkey tolta',
+  'assistant-added': 'Assistente collegato',
+  'assistant-removed': 'Assistente scollegato',
+  reset: 'Accesso reimpostato dal server',
+};
+const POCHI = 6;
+
+function Attivita() {
+  const list = useQuery({ queryKey: ['securityEvents'], queryFn: api.securityEvents, staleTime: 0 });
+  const [tutti, setTutti] = useState(false);
+  const eventi = list.data ?? [];
+  return (
+    <div>
+      <label className="label">Attività recente</label>
+      <div className="hint" style={{ marginBottom: 8 }}>Accessi e modifiche alla sicurezza. Se una riga non ti torna, cambia la password: scollega tutti gli altri.</div>
+      {eventi.length > 0 && (
+        <ul className="device-list">
+          {eventi.slice(0, tutti ? undefined : POCHI).map((e) => (
+            <li key={e.id}>
+              <span className="grow">
+                <b className={e.failed ? 'error-text' : undefined}>{EVENTI[e.kind] ?? e.kind}</b>
+                {e.detail && ` · ${e.detail}`}
+                <span className="sub">
+                  {new Date(e.at).toLocaleString(LINGUA, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  {e.userAgent && ` · ${nomeDispositivo(e.userAgent)}`}
+                  {e.ip && ` · ${e.ip}`}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list.isSuccess && eventi.length === 0 && <div className="hint">Ancora niente.</div>}
+      {!tutti && eventi.length > POCHI && (
+        <button className="btn" onClick={() => setTutti(true)}>
+          Mostra tutto
+        </button>
+      )}
+      {list.error && <div className="error-text">{(list.error as Error).message}</div>}
     </div>
   );
 }

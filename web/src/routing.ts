@@ -77,6 +77,9 @@ export function parseLocation(pathname: string, search: string): Route {
   return { accountId: null, folder: 'INBOX', q, unread, open };
 }
 
+/** L'indirizzo negli avvisi di sicurezza: apre le impostazioni su quella pagina. */
+export const versoSicurezza = (search: string): boolean => new URLSearchParams(search).get('settings') === 'sicurezza';
+
 export function buildUrl(route: Route): string {
   if (route.calendar) return '/calendar';
   const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : '/';

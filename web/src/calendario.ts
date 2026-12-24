@@ -117,7 +117,8 @@ export interface Modulo {
   alleA: string;
   location: string;
   description: string;
-  repeat: '' | NonNullable<EventInput['repeat']>;
+  /** `custom`: una regola nata altrove, che si può solo lasciare com'è o sostituire. */
+  repeat: '' | 'custom' | NonNullable<EventInput['repeat']>;
   repeatUntil: string;
 }
 const oraLocale = (d: Date) => `${due(d.getHours())}:${due(d.getMinutes())}`;
@@ -129,7 +130,7 @@ export function moduloNuovo(g: string, calendarId: string, adesso = new Date(), 
   return { calendarId, title: '', allDay: false, dal: g, alleDa: `${due(h)}:00`, ...fine, location: '', description: '', repeat: '', repeatUntil: '' };
 }
 export function moduloDi(e: CalendarEvent): Modulo {
-  const base = { calendarId: e.calendarId, title: e.title, allDay: e.allDay, location: e.location, description: e.description, repeat: '' as const, repeatUntil: '' };
+  const base = { calendarId: e.calendarId, title: e.title, allDay: e.allDay, location: e.location, description: e.description, repeat: e.repeat ?? ('' as const), repeatUntil: e.repeatUntil ?? '' };
   if (e.allDay) {
     const [dal, al] = giorniEvento(e);
     return { ...base, dal, al, alleDa: '09:00', alleA: '10:00' };
@@ -137,15 +138,18 @@ export function moduloDi(e: CalendarEvent): Modulo {
   const [p, u] = [new Date(e.start), new Date(e.end)];
   return { ...base, dal: giornoDi(p), alleDa: oraLocale(p), al: giornoDi(u), alleA: oraLocale(u) };
 }
-/** Quello da mandare al server, o che cosa non va. */
-export function daModulo(m: Modulo): { evento: EventInput } | { errore: string } {
+/** Quello da mandare al server, o che cosa non va. `prima`: com'era, se l'evento c'è già. */
+export function daModulo(m: Modulo, prima?: Modulo): { evento: EventInput } | { errore: string } {
   if (!m.title.trim()) return { errore: 'Dai un titolo all’evento.' };
   if (!m.dal || !m.al || (!m.allDay && (!m.alleDa || !m.alleA))) return { errore: 'Mancano la data o l’ora.' };
   const start = m.allDay ? m.dal : new Date(`${m.dal}T${m.alleDa}`).toISOString();
   const end = m.allDay ? piuGiorni(m.al, 1) : new Date(`${m.al}T${m.alleA}`).toISOString();
   if (m.allDay ? m.al < m.dal : end < start) return { errore: 'La fine viene prima dell’inizio.' };
-  if (m.repeat && m.repeatUntil && m.repeatUntil < m.dal) return { errore: 'La ripetizione finisce prima di cominciare.' };
-  return { evento: { title: m.title.trim(), start, end, allDay: m.allDay, tz: FUSO, location: m.location.trim(), description: m.description.trim(), repeat: m.repeat || null, repeatUntil: (m.repeat && m.repeatUntil) || null } };
+  // Di una serie si può aprire una volta qualunque: se la fine viene prima dell'inizio vero lo dice il server.
+  if (!prima?.repeat && m.repeat && m.repeatUntil && m.repeatUntil < m.dal) return { errore: 'La ripetizione finisce prima di cominciare.' };
+  const cambiata = !!prima && (m.repeat !== prima.repeat || (!!m.repeat && m.repeatUntil !== prima.repeatUntil));
+  const regola = m.repeat === 'custom' ? '' : m.repeat;
+  return { evento: { title: m.title.trim(), start, end, allDay: m.allDay, tz: FUSO, location: m.location.trim(), description: m.description.trim(), repeat: regola || null, repeatUntil: (regola && m.repeatUntil) || null, ...(cambiata && m.repeat !== 'custom' && { changeRepeat: true }) } };
 }
 /** Spostando l'inizio si sposta anche la fine, così la durata resta. */
 export function conInizio(m: Modulo, dal: string, alleDa: string): Modulo {

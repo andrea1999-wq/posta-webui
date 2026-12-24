@@ -266,7 +266,7 @@ function FinestraEvento({ evento, iniziale, calendari, onClose, onFatto }: { eve
     }
   };
   const salva = () => {
-    const r = daModulo(m);
+    const r = daModulo(m, evento ? iniziale : undefined);
     if ('errore' in r) return setErrore(r.errore);
     void fai(async () => {
       if (evento) await api.updateEvent(bersaglio(evento), r.evento);
@@ -337,23 +337,25 @@ function FinestraEvento({ evento, iniziale, calendari, onClose, onFatto }: { eve
                   </div>
                 </div>
               </div>
-              {!evento && (
+              {!evento?.recurrenceId && (
                 <div className="grid2">
                   <div>
                     <label className="label">Si ripete</label>
-                    <select className="select" value={m.repeat} onChange={(e) => cambia({ repeat: e.target.value as Modulo['repeat'] })}>
+                    <select className="select" aria-label="Si ripete" value={m.repeat} onChange={(e) => cambia({ repeat: e.target.value as Modulo['repeat'] })}>
                       <option value="">Mai</option>
+                      {iniziale.repeat === 'custom' && <option value="custom">Come ora (regola particolare)</option>}
                       {RIPETI.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
                     </select>
                   </div>
-                  {m.repeat && (
+                  {m.repeat && m.repeat !== 'custom' && (
                     <div>
                       <label className="label">Fino al (facoltativo)</label>
-                      <input className="input" type="date" min={m.dal} value={m.repeatUntil} onChange={(e) => cambia({ repeatUntil: e.target.value })} />
+                      <input className="input" type="date" aria-label="Fino al" min={daSerie ? undefined : m.dal} value={m.repeatUntil} onChange={(e) => cambia({ repeatUntil: e.target.value })} />
                     </div>
                   )}
                 </div>
               )}
+              {daSerie && !m.repeat && <div className="hint">Resta solo questo appuntamento: le altre volte, anche quelle passate, spariscono.</div>}
               <div>
                 <label className="label">Calendario</label>
                 {evento ? <div>{calendari[0]?.name}</div> : (

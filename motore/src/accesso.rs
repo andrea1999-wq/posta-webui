@@ -1,5 +1,5 @@
 //! Accesso: password, doppio fattore, sessioni revocabili, limiti ai tentativi.
-use crate::{api::{App, Corpo, Ip}, cifra, config::Registrazione, db::{DURATA_SESSIONE, Utente}, errore::{Errore, Esito}};
+use crate::{api::{App, Corpo, Ip}, cifra, config::Registrazione, db::{DURATA_MASSIMA, Utente}, errore::{Errore, Esito}};
 use axum::{Json, Router, extract::{FromRequestParts, Path, State}, http::{HeaderMap, Method, StatusCode, header, request::Parts}, response::{IntoResponse, Redirect, Response}, routing::{delete, get, post, put}};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,7 +9,7 @@ pub fn rotte() -> Router<App> {
     Router::new()
         .route("/auth/methods", get(metodi)).route("/auth/password/login", post(entra)).route("/auth/password/register", post(registra)).route("/auth/logout", post(esci)).route("/auth/dev-login", get(sviluppo))
         .route("/api/password", put(cambia_password)).route("/api/2fa", get(stato_2fa)).route("/api/2fa/setup", post(prepara_2fa)).route("/api/2fa/enable", post(attiva_2fa)).route("/api/2fa/disable", post(disattiva_2fa))
-        .route("/api/sessions", get(sessioni)).route("/api/sessions/{id}", delete(chiudi_sessione)).route("/api/sessions/revoke-others", post(chiudi_altre))
+        .route("/api/security-events", get(registro)).route("/api/sessions", get(sessioni)).route("/api/sessions/{id}", delete(chiudi_sessione)).route("/api/sessions/revoke-others", post(chiudi_altre))
 }
 
 // ---- limiti ---------------------------------------------------------------------------------------
@@ -32,6 +32,7 @@ impl Limiti {
         }
         Ok(())
     }
+    fn quanti(&self, k: &str) -> u32 { self.0.lock().unwrap_or_else(|e| e.into_inner()).get(k).map_or(0, |v| v.0) }
     /// Il tentativo era giusto: non conta.
     pub fn rendi(&self, chiavi: &[(&str, u32)]) {
         let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -58,10 +59,22 @@ fn nome_utente(s: &str) -> Option<String> {
     let s = s.trim().to_lowercase();
     ((2..=64).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || b"._@-".contains(&c))).then_some(s)
 }
-fn password_nuova(s: &str) -> Esito<()> {
+fn password_nuova(s: &str, nome: &str) -> Esito<()> {
     if s.chars().count() < 12 { return Err(Errore::Dati("La password deve avere almeno 12 caratteri".into())) }
     if s.len() > 1000 { return Err(Errore::Dati("La password è troppo lunga".into())) }
+    if banale(s, nome) { return Err(Errore::Dati("Questa password è fra le prime che si provano: usa per esempio quattro parole a caso".into())) }
     Ok(())
+}
+/// Lunga ma fatta solo di pezzi che chi attacca prova per primi: "Password1234", "qwertyuiop12", il proprio nome.
+fn banale(s: &str, nome: &str) -> bool {
+    let mut r: String = s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+    if r.chars().collect::<std::collections::HashSet<_>>().len() < 5 { return true }
+    for n in nome.split(|c: char| !c.is_ascii_alphanumeric()).filter(|n| n.len() >= 3) { r = r.replace(n, "") }
+    for n in ["password", "passwort", "qwertyuiop", "qwertzuiop", "asdfghjkl", "qwerty", "qwertz", "asdfgh", "zxcvbnm", "letmein", "welcome", "benvenuto", "iloveyou", "tiamo", "admin", "abcdef"] { r = r.replace(n, "") }
+    // Numeri in fila, avanti, indietro o ripetuti.
+    let c: Vec<char> = r.chars().collect();
+    let resta = c.iter().enumerate().filter(|(i, x)| !x.is_ascii_digit() || *i == 0 || !c[i - 1].is_ascii_digit() || (**x as i32 - c[i - 1] as i32).abs() > 1).count();
+    resta < 5
 }
 
 // ---- sessione --------------------------------------------------------------------------------------
@@ -77,7 +90,7 @@ fn gettone(a: &App, h: &HeaderMap) -> Option<String> {
 }
 pub fn da_cookie(a: &App, h: &HeaderMap, ip: &str) -> Esito<Option<(String, Utente)>> {
     let Some(g) = gettone(a, h) else { return Ok(None) };
-    Ok(a.c.db.sessione(&g, ip)?.map(|(s, u, _)| (s, u)))
+    a.c.db.sessione(&g, ip)
 }
 /// Le richieste che cambiano qualcosa devono portare un'intestazione che un altro sito non può aggiungere.
 fn anti_csrf(p: &Method, h: &HeaderMap) -> Esito<()> {
@@ -85,14 +98,14 @@ fn anti_csrf(p: &Method, h: &HeaderMap) -> Esito<()> {
     Err(Errore::Codice(403, "Richiesta rifiutata: manca l'intestazione di sicurezza".into()))
 }
 /// Chi fa la richiesta.
-pub struct Io { pub u: Utente, pub sessione: String }
+pub struct Io { pub u: Utente, pub sessione: String, ip: String, agente: String }
 impl FromRequestParts<App> for Io {
     type Rejection = Errore;
     async fn from_request_parts(p: &mut Parts, a: &App) -> Esito<Self> {
         let Ip(ip) = Ip::from_request_parts(p, a).await?;
         let (sessione, u) = da_cookie(a, &p.headers, &ip)?.ok_or_else(|| Errore::Codice(401, "Accesso non effettuato".into()))?;
         anti_csrf(&p.method, &p.headers)?;
-        Ok(Io { u, sessione })
+        Ok(Io { u, sessione, ip, agente: agente(&p.headers) })
     }
 }
 /// Richieste senza accesso che comunque cambiano qualcosa.
@@ -101,10 +114,45 @@ impl FromRequestParts<App> for Nostra {
     type Rejection = Errore;
     async fn from_request_parts(p: &mut Parts, _: &App) -> Esito<Self> { anti_csrf(&p.method, &p.headers).map(|_| Nostra) }
 }
+pub fn agente(h: &HeaderMap) -> String { h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("").chars().take(300).collect() }
+
+/// Scrive nel registro dell'utente e avvisa i suoi dispositivi di ciò che, se non è stato lui, è un'intrusione.
+/// Fuori dalla richiesta: chi prova una password non deve poter misurare se l'utente esiste, né aspettare le notifiche.
+pub fn segna(a: &App, utente: &str, cosa: &'static str, ip: &str, agente: &str, dettaglio: &str) {
+    let fallito = cosa.starts_with("wrong-");
+    let avviso = match cosa {
+        "login" | "passkey-login" | "recovery-login" => Some("Nuovo accesso a Posta"),
+        "wrong-code" => Some("Qualcuno conosce la tua password"),
+        "password-changed" => Some("Password di Posta cambiata"),
+        "2fa-on" => Some("Verifica in due passaggi attivata"),
+        "2fa-off" => Some("Verifica in due passaggi disattivata"),
+        "passkey-added" => Some("Nuova passkey per Posta"),
+        "assistant-added" => Some("Nuovo assistente collegato a Posta"),
+        _ => None,
+    };
+    // I destinatari si scelgono adesso: chi ruba l'accesso e scollega gli altri non deve poterli tenere all'oscuro.
+    let busta = avviso.map(|titolo| {
+        let che = if dettaglio.is_empty() { String::new() } else { format!("“{dettaglio}”, ") };
+        a.c.imbusta(utente, &json!({"title": titolo, "body": format!("{che}{} · {ip}\nSe non sei tu, apri Sicurezza.", dispositivo(agente)), "tag": format!("sicurezza:{cosa}"), "url": "/?settings=sicurezza"}))
+    });
+    let (c, u, ip, agente, dettaglio) = (a.c.clone(), utente.to_string(), ip.to_string(), agente.to_string(), dettaglio.to_string());
+    tokio::spawn(async move {
+        if let Err(e) = c.db.segna(&u, cosa, fallito, &ip, &agente, &dettaglio) { tracing::error!(errore = %e, "registro degli accessi") }
+        if let Some(b) = busta { c.manda(&u, b, 86_400, true).await; }
+    });
+}
+/// "Chrome su Windows": come `nomeDispositivo` dell'interfaccia.
+fn dispositivo(ua: &str) -> String {
+    let c = |l: &[(&str, &'static str)]| l.iter().find(|x| ua.contains(x.0)).map(|x| x.1);
+    let b = c(&[("PostaApp/", "App"), ("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("FxiOS", "Firefox"), ("Chrome/", "Chrome"), ("CriOS", "Chrome"), ("Safari/", "Safari")]);
+    let s = c(&[("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"), ("Mac OS X", "Mac"), ("Linux", "Linux")]);
+    match (b, s) { (Some(b), Some(s)) => format!("{b} su {s}"), (Some(x), _) | (_, Some(x)) => x.into(), _ => "Dispositivo sconosciuto".into() }
+}
+impl Io { pub fn segna(&self, a: &App, cosa: &'static str, dettaglio: &str) { segna(a, &self.u.id, cosa, &self.ip, &self.agente, dettaglio) } }
+
 pub fn apri(a: &App, id: &str, h: &HeaderMap, ip: &str, corpo: Value) -> Esito<Response> {
-    let ag = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
-    let g = a.c.db.apri_sessione(id, ag, ip)?;
-    Ok(([(header::SET_COOKIE, cookie(a, &g, DURATA_SESSIONE / 1000))], Json(corpo)).into_response())
+    let g = a.c.db.apri_sessione(id, &agente(h), ip)?;
+    Ok(([(header::SET_COOKIE, cookie(a, &g, DURATA_MASSIMA / 1000))], Json(corpo)).into_response())
 }
 fn registrazione_aperta(a: &App) -> Esito<bool> {
     Ok(match a.c.cfg.registrazione { Registrazione::Aperta => true, Registrazione::Primo => a.c.db.quanti_utenti()? == 0, Registrazione::Chiusa => false })
@@ -132,19 +180,30 @@ async fn entra(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Corpo(
     a.limiti.prova(&chiavi)?;
     let trovato = match &nome { Some(n) => a.c.db.utente_per_nome(n)?, None => None };
     let (id, hash) = trovato.map_or((None, None), |(i, h)| (Some(i), h));
-    if c.password.len() > 1000 || !password_giusta(c.password, hash).await? { return Err(sbagliato("Nome utente o password errati")) }
+    if c.password.len() > 1000 || !password_giusta(c.password, hash).await? {
+        if let Some(id) = &id { segna(&a, id, "wrong-password", &ip, &agente(&h), "") }
+        return Err(sbagliato("Nome utente o password errati"));
+    }
     let u = a.c.db.utente(&id.unwrap_or_default())?.ok_or_else(|| Errore::Codice(401, "Nome utente o password errati".into()))?;
+    let mut come = "login";
     if u.totp {
         if c.code.trim().is_empty() { a.limiti.rendi(&chiavi); return Ok((StatusCode::UNAUTHORIZED, Json(json!({"error": "Serve il codice di verifica", "totpRequired": true}))).into_response()) }
         // Qui la password è già giusta: chi l'ha rubata ha pochissimi tentativi, da qualunque indirizzo.
         let kc = format!("codice:{}", u.id);
         a.limiti.prova(&[(&kc, 10)])?;
-        if codice_giusto(&a, &u.id, &c.code, true)? { a.limiti.rendi(&[(&kc, 10)]) } else {
+        if codice_giusto(&a, &u.id, &c.code, true)? {
+            a.limiti.rendi(&[(&kc, 10)]);
+            if c.code.chars().filter(|x| x.is_ascii_alphanumeric()).count() > 6 { come = "recovery-login" }
+        } else {
+            // Una svista capita: si avvisa dalla terza volta di fila. Nel registro ci sono tutte.
+            segna(&a, &u.id, if a.limiti.quanti(&kc) == 3 { "wrong-code" } else { "wrong-code-once" }, &ip, &agente(&h), "");
             return Ok((StatusCode::UNAUTHORIZED, Json(json!({"error": "Codice di verifica errato o già usato", "totpRequired": true}))).into_response());
         }
     }
     a.limiti.rendi(&chiavi);
-    apri(&a, &u.id, &h, &ip, json!({"ok": true}))
+    let r = apri(&a, &u.id, &h, &ip, json!({"ok": true}))?;
+    segna(&a, &u.id, come, &ip, &agente(&h), "");
+    Ok(r)
 }
 /// Codice dell'app oppure, se ammesso, uno dei codici di recupero (vale una volta sola).
 fn codice_giusto(a: &App, id: &str, codice: &str, recupero: bool) -> Esito<bool> {
@@ -162,12 +221,13 @@ async fn registra(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Cor
         return Err(Errore::Codice(403, "Codice di avvio errato: è scritto nel registro del server".into()));
     }
     let nome = nome_utente(&c.username).ok_or_else(|| Errore::Dati("Il nome utente può avere da 2 a 64 lettere senza accenti, numeri e . _ @ -".into()))?;
-    password_nuova(&c.password)?;
+    password_nuova(&c.password, &nome)?;
     let hash = lento(move || cifra::hash_password(&c.password)).await?;
     // Di nuovo dopo il calcolo lento: due primi utenti insieme non devono passare entrambi.
     let _solo_uno = a.registrazione.lock().await;
     if !registrazione_aperta(&a)? { return Err(chiusa()) }
     let id = a.c.db.crea_utente(&nome, Some(&hash))?.ok_or_else(|| Errore::Codice(409, "Questo nome utente è già preso".into()))?;
+    segna(&a, &id, "registered", &ip, &agente(&h), "");
     apri(&a, &id, &h, &ip, json!({"ok": true}))
 }
 async fn esci(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap) -> Esito<Response> {
@@ -192,7 +252,7 @@ pub async fn conferma(a: &App, io: &Io, password: String) -> Esito<()> {
     let k = format!("pw:{}", io.u.id);
     a.limiti.prova(&[(&k, 10)])?;
     let h = a.c.db.hash_utente(&io.u.id)?.ok_or_else(|| Errore::Dati("Questo utente non ha una password".into()))?;
-    if !password_giusta(password, Some(h)).await? { return Err(Errore::Codice(403, "La password attuale è errata".into())) }
+    if !password_giusta(password, Some(h)).await? { io.segna(a, "wrong-password", ""); return Err(Errore::Codice(403, "La password attuale è errata".into())) }
     a.limiti.rendi(&[(&k, 10)]);
     Ok(())
 }
@@ -207,10 +267,11 @@ pub fn conferma_codice(a: &App, io: &Io, codice: &str) -> Esito<()> {
 #[derive(Deserialize)]
 struct CambioPassword { current: String, next: String }
 async fn cambia_password(State(a): State<App>, io: Io, Corpo(c): Corpo<CambioPassword>) -> Esito<Json<Value>> {
-    password_nuova(&c.next)?;
+    password_nuova(&c.next, &io.u.username)?;
     conferma(&a, &io, c.current).await?;
     let h = lento(move || cifra::hash_password(&c.next)).await?;
     a.c.db.cambia_password(&io.u.id, &h)?;
+    io.segna(&a, "password-changed", "");
     via_le_altre(&a, &io)?;
     // Chi cambia la password vuole ripartire da zero: anche assistenti e passkey vanno rimessi.
     a.c.db.togli_gettoni(&io.u.id)?;
@@ -240,6 +301,7 @@ async fn attiva_2fa(State(a): State<App>, io: Io, Corpo(c): Corpo<Conferma>) -> 
     a.limiti.rendi(&[(&k, 10)]);
     let codici: Vec<String> = (0..10).map(|_| cifra::casuali::<8>().iter().map(|b| format!("{b:02x}")).collect()).collect();
     a.c.db.attiva_totp(&io.u.id, &codici.iter().map(|c| cifra::sha256(c.as_bytes())).collect::<Vec<_>>())?;
+    io.segna(&a, "2fa-on", "");
     // Le sessioni aperte senza il secondo fattore non valgono più.
     via_le_altre(&a, &io)?;
     Ok(Json(json!({"recoveryCodes": codici.iter().map(|c| format!("{}-{}-{}-{}", &c[..4], &c[4..8], &c[8..12], &c[12..])).collect::<Vec<_>>()})))
@@ -248,8 +310,10 @@ async fn disattiva_2fa(State(a): State<App>, io: Io, Corpo(c): Corpo<Conferma>) 
     conferma(&a, &io, c.password).await?;
     conferma_codice(&a, &io, &c.code)?;
     a.c.db.disattiva_totp(&io.u.id)?;
+    io.segna(&a, "2fa-off", "");
     Ok(Json(json!({"ok": true})))
 }
+async fn registro(State(a): State<App>, io: Io) -> Esito<Json<Value>> { Ok(Json(a.c.db.segnati(&io.u.id)?.into())) }
 async fn sessioni(State(a): State<App>, io: Io) -> Esito<Json<Value>> {
     let mut l = a.c.db.sessioni(&io.u.id)?;
     for s in &mut l { s["current"] = (s["id"] == io.sessione.as_str()).into() }
@@ -265,4 +329,24 @@ fn via_le_altre(a: &App, io: &Io) -> Esito<usize> {
     a.c.stacca(&io.u.id, |s| s != io.sessione);
     Ok(n)
 }
-async fn chiudi_altre(State(a): State<App>, io: Io) -> Esito<Json<Value>> { Ok(Json(json!({"closed": via_le_altre(&a, &io)?}))) }
+async fn chiudi_altre(State(a): State<App>, io: Io) -> Esito<Json<Value>> {
+    let n = via_le_altre(&a, &io)?;
+    io.segna(&a, "sessions-closed", "");
+    Ok(Json(json!({"closed": n})))
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    #[test]
+    fn password_banali() {
+        for p in ["Password1234", "password123456!", "123456789012", "aaaaaaaaaaaaa", "qwertyuiop12", "Qwertz123456", "anna.rossi-1985", "abababababab", "987654321098"] { assert!(banale(p, "anna.rossi"), "{p}") }
+        for p in ["cavallo batteria graffetta", "la posta di casa mia", "xK9$mPq2vL7z", "7319-8264-0573", "correct horse battery"] { assert!(!banale(p, "anna.rossi"), "{p}") }
+    }
+    #[test]
+    fn nomi_dei_dispositivi() {
+        assert_eq!(dispositivo("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0"), "Edge su Windows");
+        assert_eq!(dispositivo("Mozilla/5.0 (Linux; Android 16) Chrome/140.0 Mobile Safari/537.36 PostaApp/0.6.0"), "App su Android");
+        assert_eq!(dispositivo("curl"), "Dispositivo sconosciuto");
+    }
+}

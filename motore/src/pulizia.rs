@@ -207,6 +207,25 @@ async fn a_parte<T: DeserializeOwned>(l: &Lavoro<'_>) -> Esito<T> {
         Err(_) => Err(guasto(&"tempo scaduto")),
     }
 }
+/// Da qui in poi il processo può solo leggere ciò che gli è stato dato, scrivere il risultato e usare memoria: niente
+/// file, niente rete, niente altri programmi. Anche chi trovasse un difetto in chi legge l'HTML non arriverebbe
+/// né al database né alla chiave. Ciò che non è in elenco non ferma il processo, risponde "vietato".
+fn recinto() -> Result<(), String> {
+    use seccompiler::{BpfProgram, SeccompAction, SeccompFilter};
+    let l = [libc::SYS_read, libc::SYS_readv, libc::SYS_write, libc::SYS_writev, libc::SYS_close, libc::SYS_fstat, libc::SYS_lseek, libc::SYS_mmap, libc::SYS_munmap, libc::SYS_mremap, libc::SYS_madvise, libc::SYS_brk,
+        libc::SYS_futex, libc::SYS_getrandom, libc::SYS_clock_gettime, libc::SYS_sched_yield, libc::SYS_rt_sigreturn, libc::SYS_rt_sigprocmask, libc::SYS_rt_sigaction, libc::SYS_sigaltstack, libc::SYS_exit, libc::SYS_exit_group];
+    let f = SeccompFilter::new(l.iter().map(|n| (*n, vec![])).collect(), SeccompAction::Errno(libc::EPERM as u32), SeccompAction::Allow, std::env::consts::ARCH.try_into().map_err(|e| format!("recinto: {e}"))?).map_err(|e| format!("recinto: {e}"))?;
+    let p: BpfProgram = f.try_into().map_err(|e| format!("recinto: {e}"))?;
+    let sbagliato = || format!("recinto: {}", std::io::Error::last_os_error());
+    let prog = libc::sock_fprog { len: p.len().try_into().map_err(|_| "recinto: troppo lungo")?, filter: p.as_ptr().cast::<libc::sock_filter>().cast_mut() };
+    // Con prctl e non con `seccompiler::apply_filter`: quella usa la chiamata "seccomp", che il servizio di systemd non ammette.
+    // SAFETY: `prog` indica istruzioni vive fino alla fine della chiamata; `seccompiler::sock_filter` ha la stessa forma, in C, di quella di libc.
+    unsafe {
+        if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 { return Err(sbagliato()) }
+        if libc::prctl(libc::PR_SET_SECCOMP, libc::SECCOMP_MODE_FILTER, &raw const prog) != 0 { return Err(sbagliato()) }
+    }
+    Ok(())
+}
 /// Il processo figlio: legge un lavoro, scrive il risultato, finisce.
 pub fn figlio() -> Result<(), String> {
     use rustix::process::{Resource, Rlimit, setrlimit};
@@ -217,6 +236,7 @@ pub fn figlio() -> Result<(), String> {
     limite(Resource::Cpu, TEMPO.as_secs())?;
     limite(Resource::Fsize, 0)?;
     limite(Resource::Core, 0)?;
+    recinto()?;
     let l: Lavoro = serde_json::from_reader(std::io::BufReader::new(std::io::stdin())).map_err(|e| e.to_string())?;
     let out = std::io::BufWriter::new(std::io::stdout());
     match l {
@@ -278,6 +298,26 @@ mod prove {
         assert!(v.html.contains("<p>after</p>") && !v.html.contains("alert") && !v.html.to_lowercase().contains("svg"), "{}", v.html);
         assert!(!giro(&leggi("forms.html"), false, None).html.contains("textarea content"));
         assert!(!giro(&leggi("meta-refresh.html"), false, None).html.contains("Title text"));
+    }
+    /// Il recinto vale per il filo che lo chiede: la prova si fa in un filo a parte.
+    #[test]
+    fn nel_recinto_si_pulisce_e_basta() {
+        std::thread::spawn(|| {
+            let segreto = std::env::temp_dir().join(format!("posta-recinto-{}", cifra::nuovo_id()));
+            std::fs::write(&segreto, "x").unwrap();
+            let ascolta = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let dove = ascolta.local_addr().unwrap();
+            recinto().unwrap();
+            let vietato = |e: std::io::Error| assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
+            vietato(std::fs::read(&segreto).unwrap_err());
+            vietato(std::fs::write(&segreto, "y").unwrap_err());
+            vietato(std::fs::remove_file(&segreto).unwrap_err());
+            vietato(std::net::TcpStream::connect(dove).unwrap_err());
+            vietato(std::process::Command::new("/bin/true").spawn().unwrap_err());
+            vietato(std::fs::read("/proc/self/environ").unwrap_err());
+            let grande = "<table><tr><td style='color:red'>x</td></tr></table>".repeat(20_000);
+            assert!(giro(&grande, false, None).html.contains("color") && pulisci_in_uscita("<p>a</p>").contains("a") && testo_da_html("<p>a</p>").contains('a'));
+        }).join().unwrap();
     }
     #[test]
     fn immagini() {

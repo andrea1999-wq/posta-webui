@@ -20,7 +20,7 @@ import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto } from './replies';
 import { useRouter, type Location } from './router';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
-import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, viewKey, type Route } from './routing';
+import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, viewKey, type Route } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, type Direction, type UndoStep } from './swipe';
 import { formatSnoozeTime } from './snooze';
@@ -186,6 +186,21 @@ export function App() {
   );
   useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent);
 
+  const [settingsTab, setSettingsTab] = useState<'aspetto' | 'sicurezza'>('aspetto');
+  const openSettings = useCallback(
+    (tab: 'aspetto' | 'sicurezza') => {
+      setSettingsTab(tab);
+      openOverlay('settings');
+    },
+    [openOverlay],
+  );
+  // Aperta da un avviso di sicurezza quando la pagina non c'era ancora.
+  useEffect(() => {
+    if (!loggedIn || !versoSicurezza(window.location.search)) return;
+    window.history.replaceState(window.history.state, '', '/');
+    openSettings('sicurezza');
+  }, [loggedIn, openSettings]);
+
   // Notifications: register the service worker, keep this device's subscription current, and
   // follow taps on a notification while the app is already open.
   useEffect(() => {
@@ -197,7 +212,8 @@ export function App() {
       if (!target) return false;
       const u = new URL(target, window.location.origin);
       if (takeMailtoParam(u.search)) return false;
-      go(parseLocation(u.pathname, u.search));
+      if (versoSicurezza(u.search)) openSettings('sicurezza');
+      else go(parseLocation(u.pathname, u.search));
       return true;
     };
     // Dalle app per PC e Android: se nessuno risponde (pagina non pronta) caricano loro l'indirizzo.
@@ -212,7 +228,7 @@ export function App() {
       window.removeEventListener('posta-apri', fromApp);
       navigator.serviceWorker?.removeEventListener('message', onMessage);
     };
-  }, [loggedIn, go]);
+  }, [loggedIn, go, openSettings]);
 
   // Unread count across all inboxes on the app icon (installed app).
   useEffect(() => {
@@ -459,12 +475,6 @@ export function App() {
     } catch (err) {
       push((err as Error).message, true);
     }
-  };
-
-  const [settingsTab, setSettingsTab] = useState<'aspetto' | 'sicurezza'>('aspetto');
-  const openSettings = (tab: 'aspetto' | 'sicurezza') => {
-    setSettingsTab(tab);
-    openOverlay('settings');
   };
 
   // The open message is gone (deleted elsewhere) or its folder's UIDVALIDITY changed: fall back to
@@ -719,7 +729,7 @@ export function App() {
       )}
       {dialog === 'accounts' && <AccountsDialog accounts={accounts} defaults={me.data!.accountDefaults} startWithNew={accounts.length === 0} onClose={() => closeOverlay('accounts')} />}
       {dialog === 'calendars' && <CalendarsDialog accounts={accounts} onClose={() => closeOverlay('calendars')} />}
-      {dialog === 'settings' && <SettingsDialog prefs={me.data!.preferences} hasPassword={me.data!.hasPassword} version={me.data!.version} initialTab={settingsTab} onClose={() => closeOverlay('settings')} />}
+      {dialog === 'settings' && <SettingsDialog key={settingsTab} prefs={me.data!.preferences} hasPassword={me.data!.hasPassword} version={me.data!.version} initialTab={settingsTab} onClose={() => closeOverlay('settings')} />}
       {dialog === 'outbox' && (
         <OutboxDialog
           items={outbox.data ?? []}

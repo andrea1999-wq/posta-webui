@@ -3,7 +3,7 @@ import type { CalendarEvent } from '../../shared/types';
 import { conInizio, daModulo, eventiDelGiorno, giorniEvento, giorniMese, giorniSettimana, lunedi, moduloDi, moduloNuovo, piuGiorni, piuMesi, posti, SERVIZI } from '../src/calendario';
 
 const ev = (title: string, start: string, end: string): CalendarEvent => ({
-  calendarId: 'c', href: `/${title}`, etag: null, editable: true, uid: title, title, start, end, allDay: start.length === 10, location: '', description: '', tentative: false, recurring: false, recurrenceId: null, organizer: null, attendees: [],
+  calendarId: 'c', href: `/${title}`, etag: null, editable: true, uid: title, title, start, end, allDay: start.length === 10, location: '', description: '', tentative: false, recurring: false, repeat: null, repeatUntil: null, recurrenceId: null, organizer: null, attendees: [],
 });
 /** Un'ora locale, qualunque sia il fuso di chi lancia le prove. */
 const l = (s: string) => new Date(s).toISOString();
@@ -47,6 +47,14 @@ describe('calendario', () => {
     expect(daModulo(n)).toEqual({ errore: 'Dai un titolo all’evento.' });
     expect(daModulo({ ...n, title: 'x', al: '2026-08-09' })).toHaveProperty('errore');
     expect(daModulo({ ...n, title: 'x', repeat: 'weekly', repeatUntil: '2026-08-01' })).toHaveProperty('errore');
+    // La ripetizione si manda solo se è cambiata; la fine può venire prima della volta aperta.
+    const serie = moduloDi({ ...ora, recurring: true, repeat: 'weekly', repeatUntil: null });
+    expect(daModulo({ ...serie, title: 'y' }, serie)).not.toHaveProperty('evento.changeRepeat');
+    expect(daModulo({ ...serie, repeatUntil: '2026-01-01' }, serie)).toMatchObject({ evento: { repeat: 'weekly', repeatUntil: '2026-01-01', changeRepeat: true } });
+    expect(daModulo({ ...serie, repeat: '' }, serie)).toMatchObject({ evento: { repeat: null, changeRepeat: true } });
+    const sua = moduloDi({ ...ora, recurring: true, repeat: 'custom' });
+    expect(daModulo(sua, sua)).toMatchObject({ evento: { repeat: null } });
+    expect(daModulo(sua, sua)).not.toHaveProperty('evento.changeRepeat');
   });
   it('spostando l’inizio la durata resta', () => {
     const m = moduloDi(ev('Cena', l('2026-08-10T20:00'), l('2026-08-10T22:30')));

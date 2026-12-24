@@ -1,7 +1,7 @@
 //! Il formato iCalendar: legge gli eventi, apre le ricorrenze, crea e modifica. Qui non c'è rete.
 //! Le modifiche toccano solo ciò che è cambiato: il resto dell'evento resta come l'ha scritto l'altro programma.
 use crate::{cifra, errore::{Errore, Esito}, tipi::*};
-use calcard::{Entry, Parser, common::{PartialDateTime, timezone::Tz}, icalendar::{ICalendar, ICalendarComponent, ICalendarComponentType as Tipo, ICalendarEntry, ICalendarProperty as P, ICalendarStatus, ICalendarValue as V, dates::TimeOrDelta}};
+use calcard::{Entry, Parser, common::{PartialDateTime, timezone::Tz}, icalendar::{ICalendar, ICalendarComponent, ICalendarComponentType as Tipo, ICalendarEntry, ICalendarFrequency, ICalendarProperty as P, ICalendarStatus, ICalendarValue as V, dates::TimeOrDelta}};
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeDelta, TimeZone, Timelike};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, time::{Duration, Instant}};
@@ -20,6 +20,8 @@ pub struct Evento {
     pub location: String, pub description: String, pub tentative: bool,
     /// Fa parte di una serie che si ripete.
     pub recurring: bool,
+    /// Ogni quanto, se è una delle ripetizioni che si possono scegliere qui; altrimenti "custom".
+    pub repeat: Option<&'static str>, pub repeat_until: Option<String>,
     /// È una ripetizione cambiata a mano: dice quale era in origine.
     pub recurrence_id: Option<String>,
     pub organizer: Option<String>, pub attendees: Vec<String>,
@@ -27,6 +29,7 @@ pub struct Evento {
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ripeti { Daily, Weekly, Monthly, Yearly }
+impl Ripeti { fn nome(self) -> &'static str { match self { Self::Daily => "daily", Self::Weekly => "weekly", Self::Monthly => "monthly", Self::Yearly => "yearly" } } }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Nuovo {
@@ -35,6 +38,8 @@ pub struct Nuovo {
     pub tz: String,
     #[serde(default)] pub location: String, #[serde(default)] pub description: String,
     pub repeat: Option<Ripeti>, /** Ultimo giorno della ripetizione. */ pub repeat_until: Option<String>,
+    /// Modificando un evento che c'è già: vale la ripetizione scritta qui, anche "mai". Senza, resta quella che ha.
+    #[serde(default)] pub change_repeat: bool,
 }
 
 fn no<T>(m: &str) -> Esito<T> { Err(Errore::Dati(m.into())) }
@@ -78,6 +83,21 @@ fn persona(e: &ICalendarEntry) -> Option<String> {
     Some(i.chars().filter(|c| !c.is_control()).take(320).collect::<String>()).filter(|s| !s.is_empty())
 }
 
+/// Quando finisce la serie, nell'ora dell'evento: la fine è scritta in UTC o come solo giorno.
+fn ultimo(u: &PartialDateTime, tz: Tz) -> Option<NaiveDateTime> {
+    if u.hour.is_none() { u.to_date_time().map(|d| d.date_time + TimeDelta::seconds(86_399)) } else { u.to_date_time_with_tz(tz).map(|d| d.with_timezone(&tz).naive_local()) }
+}
+/// Come si ripete la serie (vedi `Evento::repeat`) e l'ultimo giorno.
+fn regola(c: &ICalendarComponent, tz: Tz) -> (&'static str, Option<NaiveDate>) {
+    let l: Vec<&V> = c.properties(&P::Rrule).flat_map(|e| &e.values).collect();
+    let [V::RecurrenceRule(r)] = l.as_slice() else { return ("custom", None) };
+    // Molti programmi scrivono "ogni settimana, di lunedì" anche quando l'evento è già di lunedì: è la stessa cosa.
+    let suo_giorno = || quando(c, P::Dtstart).and_then(|q| q.0.to_date_time()).is_some_and(|d| matches!(r.byday.as_slice(), [g] if g.ordwk.is_none() && g.weekday as u32 == d.date_time.weekday().num_days_from_sunday()));
+    let semplice = r.count.is_none() && r.interval.unwrap_or(1) == 1 && r.bysecond.is_empty() && r.byminute.is_empty() && r.byhour.is_empty() && r.bymonthday.is_empty() && r.byyearday.is_empty() && r.byweekno.is_empty() && r.bymonth.is_empty() && r.bysetpos.is_empty()
+        && (r.byday.is_empty() || r.freq == ICalendarFrequency::Weekly && suo_giorno()) && !c.has_property(&P::Rdate);
+    let nome = match r.freq { _ if !semplice => "custom", ICalendarFrequency::Daily => "daily", ICalendarFrequency::Weekly => "weekly", ICalendarFrequency::Monthly => "monthly", ICalendarFrequency::Yearly => "yearly", _ => "custom" };
+    (nome, r.until.as_ref().and_then(|u| ultimo(u, tz)).map(|d| d.date()))
+}
 /// Gli eventi fra `da` e `a` (secondi), ricorrenze comprese. `serie` è il fuso di chi guarda.
 pub fn espandi(contenuto: &str, da: i64, a: i64, serie: chrono_tz::Tz) -> Esito<Vec<Evento>> {
     let inizio = Instant::now();
@@ -92,7 +112,7 @@ pub fn espandi(contenuto: &str, da: i64, a: i64, serie: chrono_tz::Tz) -> Esito<
             if inizio.elapsed() > TEMPO { return Err(Errore::Server("il calendario è troppo grande".into())) }
             let mut uno = ICalendar { components: fusi.clone() };
             // Una serie in UTC si conta in UTC, non nel fuso di chi guarda.
-            let mut sua = base;
+            let (mut sua, mut ripete) = (base, None);
             for c in parti {
                 let mut c = c.clone();
                 c.component_ids.clear();
@@ -100,11 +120,12 @@ pub fn espandi(contenuto: &str, da: i64, a: i64, serie: chrono_tz::Tz) -> Esito<
                 c.entries.retain(|e| e.name != P::Sequence);
                 let tz = fuso_di(&cal, quando(&c, P::Dtstart), base);
                 if c.is_recurrent() && quando(&c, P::Dtstart).is_some_and(|q| q.1.is_none()) { sua = tz }
+                if c.is_recurrent() { ripete = Some(regola(&c, tz)) }
                 let fine = DateTime::from_timestamp(a, 0).unwrap_or_default().with_timezone(&tz).naive_local();
                 for v in c.entries.iter_mut().filter(|e| e.name == P::Rrule).flat_map(|e| e.values.iter_mut()) {
                     let V::RecurrenceRule(r) = v else { continue };
                     // La fine della serie, detta in UTC, va letta nell'ora dell'evento; dopo la finestra non serve contare.
-                    let ultimo = r.until.as_ref().and_then(|u| if u.hour.is_none() { u.to_date_time().map(|d| d.date_time + TimeDelta::seconds(86_399)) } else { u.to_date_time_with_tz(tz).map(|d| d.with_timezone(&tz).naive_local()) });
+                    let ultimo = r.until.as_ref().and_then(|u| ultimo(u, tz));
                     r.until = Some(parziale(ultimo.map_or(fine, |u| u.min(fine))));
                 }
                 uno.components.push(c);
@@ -127,6 +148,7 @@ pub fn espandi(contenuto: &str, da: i64, a: i64, serie: chrono_tz::Tz) -> Esito<
                 out.push(Evento {
                     uid: uid.into(), title: testo(c, P::Summary), start, end, all_day: giorno, location: testo(c, P::Location), description: testo(c, P::Description).chars().take(20_000).collect(),
                     tentative: c.status() == Some(&ICalendarStatus::Tentative), recurring: c.is_recurrent_or_override(),
+                    repeat: ripete.map(|r| r.0), repeat_until: ripete.and_then(|r| r.1).map(|d| d.to_string()),
                     recurrence_id: quando(c, P::RecurrenceId).and_then(|q| { let t = fuso_di(&cal, Some(q), base); Some(scrivi_quando(q.0.to_date_time_with_tz(t)?.with_timezone(&t).naive_local(), q.0.hour.is_none(), t)) }),
                     organizer: c.property(&P::Organizer).and_then(persona), attendees: c.properties(&P::Attendee).filter_map(persona).take(100).collect(),
                 });
@@ -177,23 +199,24 @@ fn testi(n: &Nuovo) -> String {
 }
 fn finisci(mut c: ICalendar) -> String { c.add_missing_timezones(); c.to_string() }
 
+fn riga_regola(x: Ripeti, fino: Option<&str>, inizio: NaiveDateTime, giorno: bool, tz: Tz) -> Esito<String> {
+    let mut r = format!("RRULE:FREQ={}", x.nome().to_uppercase());
+    if let Some(u) = fino {
+        let u = data(u)?;
+        if u < inizio.date() { return no("La ripetizione finisce prima di cominciare") }
+        r += &if giorno { format!(";UNTIL={}", u.format("%Y%m%d")) } else {
+            let fine = u.and_hms_opt(23, 59, 59).expect("ora");
+            format!(";UNTIL={}Z", tz.from_local_datetime(&fine).latest().map_or(fine, |x| x.naive_utc()).format("%Y%m%dT%H%M%S"))
+        };
+    }
+    Ok(r + "\r\n")
+}
 /// (uid, contenuto)
 pub fn crea(n: &Nuovo) -> Esito<(String, String)> {
     let (tz, i, f) = controlla(n)?;
     let uid = cifra::nuovo_id();
     let mut r = format!("UID:{uid}\r\nDTSTAMP:{0}\r\nCREATED:{0}\r\nSEQUENCE:0\r\n{1}{2}{3}", ora_utc(), testi(n), riga_quando("DTSTART", i, n.all_day, tz.name()), riga_quando("DTEND", f, n.all_day, tz.name()));
-    if let Some(x) = n.repeat {
-        r += &format!("RRULE:FREQ={}", match x { Ripeti::Daily => "DAILY", Ripeti::Weekly => "WEEKLY", Ripeti::Monthly => "MONTHLY", Ripeti::Yearly => "YEARLY" });
-        if let Some(u) = &n.repeat_until {
-            let u = data(u)?;
-            if u < i.date() { return no("La ripetizione finisce prima di cominciare") }
-            r += &if n.all_day { format!(";UNTIL={}", u.format("%Y%m%d")) } else {
-                let fine = tz.from_local_datetime(&u.and_hms_opt(23, 59, 59).expect("ora")).latest().map_or_else(|| u.and_hms_opt(23, 59, 59).expect("ora"), |x| x.naive_utc());
-                format!(";UNTIL={}Z", fine.format("%Y%m%dT%H%M%S"))
-            };
-        }
-        r += "\r\n";
-    }
+    if let Some(x) = n.repeat { r += &riga_regola(x, n.repeat_until.as_deref(), i, n.all_day, tz.into())? }
     let c = leggi(&format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Posta//IT\r\nBEGIN:VEVENT\r\n{r}END:VEVENT\r\nEND:VCALENDAR\r\n"))?.remove(0);
     Ok((uid, finisci(c)))
 }
@@ -219,8 +242,16 @@ pub fn modifica(contenuto: &str, rid: Option<&str>, occorrenza: &str, n: &Nuovo)
     let mut cal = apri(contenuto)?;
     let k = trova(&cal, rid, tz.into())?;
     let c = &cal.components[k];
-    let ripete = c.is_recurrent();
-    let righe = if ripete {
+    let cambia = n.change_repeat && rid.is_none();
+    let eccezioni = c.has_property(&P::Exdate) || c.has_property(&P::Rdate) || cal.components.iter().any(|x| x.component_type == Tipo::VEvent && x.has_property(&P::RecurrenceId));
+    // Se cambia solo la fine, i giorni cambiati a mano restano al loro posto; con un'altra regola non si saprebbe dove metterli.
+    let solo_fine = cambia && c.is_recurrent() && n.repeat.is_some_and(|r| regola(c, tz.into()).0 == r.nome());
+    if cambia && c.is_recurrent() && !solo_fine && eccezioni { return no("Questa serie ha giorni cambiati a mano: per ripeterla in un altro modo creane una nuova") }
+    let mut via = vec![P::Summary, P::Location, P::Description, P::Dtstart, P::Dtend, P::Duration];
+    let mut oltre = vec![];
+    if cambia { via.push(P::Rrule) }
+    // Chi sceglie "mai" tiene la volta che stava guardando.
+    let righe = if c.is_recurrent() && !(cambia && n.repeat.is_none()) {
         let (d, z) = quando(c, P::Dtstart).ok_or_else(|| Errore::Server("evento senza inizio".into()))?;
         let suo = fuso_di(&cal, Some((d, z)), tz.into());
         let giorno = d.hour.is_none();
@@ -229,21 +260,36 @@ pub fn modifica(contenuto: &str, rid: Option<&str>, occorrenza: &str, n: &Nuovo)
         let sposta = dopo - prima;
         let durata = if giorno { f - i } else { istante(&n.end)? - istante(&n.start)? };
         if sposta != TimeDelta::zero() {
-            let eccezioni = c.has_property(&P::Exdate) || c.has_property(&P::Rdate) || cal.components.iter().any(|x| x.component_type == Tipo::VEvent && x.has_property(&P::RecurrenceId));
             if eccezioni { return no("Questa serie ha giorni cambiati a mano: per spostarla usa il calendario in cui è nata") }
             let fissa = c.properties(&P::Rrule).flat_map(|e| &e.values).any(|v| matches!(v, V::RecurrenceRule(r) if !r.byday.is_empty() || !r.bymonthday.is_empty() || !r.bymonth.is_empty() || !r.byhour.is_empty() || !r.byminute.is_empty()));
-            if fissa && prima.date() != dopo.date() { return no("Questa serie ha giorni fissi: puoi cambiarne l'ora, non il giorno") }
+            if fissa && !cambia && prima.date() != dopo.date() { return no("Questa serie ha giorni fissi: puoi cambiarne l'ora, non il giorno") }
         }
         let inizio = d.to_date_time_with_tz(suo).ok_or_else(|| Errore::Server("evento senza inizio".into()))?.with_timezone(&suo).naive_local() + sposta;
         // Un fuso scritto a modo suo dall'altro programma resta quello: la sua definizione è già nel file.
         let nome = if suo == Tz::UTC { "UTC".to_string() } else { z.map_or(tz.name().to_string(), |z| if z.contains([':', ';', ',', ' ']) { format!("\"{}\"", z.replace('"', "")) } else { z.into() }) };
-        riga_quando("DTSTART", inizio, giorno, &nome) + &riga_quando("DTEND", inizio + durata, giorno, &nome)
-    } else { riga_quando("DTSTART", i, n.all_day, tz.name()) + &riga_quando("DTEND", f, n.all_day, tz.name()) };
+        let mut r = riga_quando("DTSTART", inizio, giorno, &nome) + &riga_quando("DTEND", inizio + durata, giorno, &nome);
+        if let Some(x) = n.repeat.filter(|_| cambia) { r += &riga_regola(x, n.repeat_until.as_deref(), inizio, giorno, suo)? }
+        // Le volte cambiate a mano dopo la nuova fine non fanno più parte della serie.
+        if let Some(u) = n.repeat_until.as_deref().filter(|_| solo_fine) {
+            let u = data(u)?;
+            oltre = cal.components.iter().enumerate().filter(|(_, x)| x.component_type == Tipo::VEvent && quando(x, P::RecurrenceId).and_then(|q| { let t = fuso_di(&cal, Some(q), suo); q.0.to_date_time_with_tz(t).map(|d| d.with_timezone(&suo).date_naive()) }).is_some_and(|d| d > u)).map(|(k, _)| k).collect();
+        }
+        r
+    } else {
+        let mut r = riga_quando("DTSTART", i, n.all_day, tz.name()) + &riga_quando("DTEND", f, n.all_day, tz.name());
+        if let Some(x) = n.repeat.filter(|_| cambia) { r += &riga_regola(x, n.repeat_until.as_deref(), i, n.all_day, tz.into())? }
+        r
+    };
     let righe = format!("{}{}{righe}", testi(n), versione(c));
-    let mut via = vec![P::Summary, P::Location, P::Description, P::Dtstart, P::Dtend, P::Duration];
     via.extend(VERSIONE);
     metti(&mut cal.components[k], &via, &righe)?;
+    for k in oltre { leva(&mut cal, k) }
     Ok(finisci(cal))
+}
+/// Il posto resta, così gli altri numeri di componente non cambiano; chi scrive non lo vede più.
+fn leva(cal: &mut ICalendar, k: usize) {
+    for c in &mut cal.components { c.component_ids.retain(|x| *x as usize != k) }
+    cal.components[k] = ICalendarComponent { component_type: Tipo::VJournal, entries: vec![], component_ids: vec![] };
 }
 /// Toglie una sola ripetizione. Per togliere tutto l'evento si cancella il file.
 pub fn togli_una(contenuto: &str, rid: Option<&str>, occorrenza: &str, serie: &str) -> Esito<String> {
@@ -251,9 +297,7 @@ pub fn togli_una(contenuto: &str, rid: Option<&str>, occorrenza: &str, serie: &s
     let mut cal = apri(contenuto)?;
     if rid.is_some() {
         let k = trova(&cal, rid, base)?;
-        // Il posto resta, così gli altri numeri di componente non cambiano; chi scrive non lo vede più.
-        for c in &mut cal.components { c.component_ids.retain(|x| *x as usize != k) }
-        cal.components[k] = ICalendarComponent { component_type: Tipo::VJournal, entries: vec![], component_ids: vec![] };
+        leva(&mut cal, k);
     }
     let k = trova(&cal, None, base)?;
     let c = &cal.components[k];
@@ -274,7 +318,7 @@ mod prove {
     fn t(s: &str) -> i64 { da_iso(s).unwrap() / 1000 }
     fn cal(eventi: &str) -> String { format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\n{}END:VCALENDAR\r\n", eventi.trim_start().lines().map(|l| format!("{}\r\n", l.trim())).collect::<String>()) }
     fn anno(s: &str) -> Vec<(String, String)> { espandi(s, t("2026-01-01T00:00:00Z"), t("2027-01-01T00:00:00Z"), TZ).unwrap().into_iter().map(|e| (e.start, e.title)).collect() }
-    fn nuovo(start: &str, end: &str) -> Nuovo { Nuovo { title: "Città, a; b\\c".into(), start: start.into(), end: end.into(), all_day: start.len() == 10, tz: "Europe/Berlin".into(), location: String::new(), description: "uno\ndue".into(), repeat: None, repeat_until: None } }
+    fn nuovo(start: &str, end: &str) -> Nuovo { Nuovo { title: "Città, a; b\\c".into(), start: start.into(), end: end.into(), all_day: start.len() == 10, tz: "Europe/Berlin".into(), location: String::new(), description: "uno\ndue".into(), repeat: None, repeat_until: None, change_repeat: false } }
 
     #[test]
     fn eccezioni_fine_serie_e_ora_legale() {
@@ -330,6 +374,37 @@ mod prove {
         let e = espandi(&g, t("2026-01-01T00:00:00Z"), t("2027-01-01T00:00:00Z"), TZ).unwrap();
         assert_eq!((e[0].start.as_str(), e[0].end.as_str()), ("2026-10-26", "2026-10-28"));
         for (a, b) in [("2026-10-26", "2026-10-26"), ("2026-10-26T10:00:00Z", "2026-10-26T09:00:00Z"), ("2026-13-01", "2026-13-02"), ("2026-10-26", "2026-10-27T10:00:00Z")] { assert!(crea(&nuovo(a, b)).is_err(), "{a}") }
+    }
+    #[test]
+    fn cambia_la_ripetizione() {
+        let come = |r: Option<Ripeti>, fino: Option<&str>, i: &str, f: &str| Nuovo { repeat: r, repeat_until: fino.map(String::from), change_repeat: true, ..nuovo(i, f) };
+        let volte = |s: &str| espandi(s, t("2026-01-01T00:00:00Z"), t("2027-01-01T00:00:00Z"), TZ).unwrap();
+        // Da una volta sola a ogni settimana, poi con una fine, poi ogni giorno, poi di nuovo una volta sola.
+        let (_, s) = crea(&nuovo("2026-03-02T09:00:00Z", "2026-03-02T10:00:00Z")).unwrap();
+        assert_eq!((volte(&s)[0].repeat, volte(&s)[0].recurring), (None, false));
+        let s = modifica(&s, None, "2026-03-02T09:00:00Z", &come(Some(Ripeti::Weekly), None, "2026-03-02T09:00:00Z", "2026-03-02T10:00:00Z")).unwrap();
+        let e = volte(&s);
+        assert_eq!((e.len(), e[0].repeat, e[0].repeat_until.as_deref()), (44, Some("weekly"), None), "{s}");
+        let s = modifica(&s, None, &e[2].start, &come(Some(Ripeti::Weekly), Some("2026-03-30"), &e[2].start, "2026-03-16T10:00:00Z")).unwrap();
+        let e = volte(&s);
+        assert_eq!((e.len(), e[4].start.as_str(), e[4].repeat_until.as_deref(), s.matches("FREQ=WEEKLY").count()), (5, "2026-03-30T08:00:00.000Z", Some("2026-03-30"), 1), "{s}");
+        let s = modifica(&s, None, &e[1].start, &come(Some(Ripeti::Daily), Some("2026-03-05"), &e[1].start, "2026-03-09T10:00:00Z")).unwrap();
+        assert_eq!((volte(&s).len(), volte(&s)[0].repeat), (4, Some("daily")), "{s}");
+        assert!(modifica(&s, None, "2026-03-02T09:00:00Z", &come(Some(Ripeti::Daily), Some("2026-03-01"), "2026-03-02T09:00:00Z", "2026-03-02T10:00:00Z")).is_err());
+        let s = modifica(&s, None, "2026-03-04T09:00:00Z", &come(None, None, "2026-03-04T09:00:00Z", "2026-03-04T10:00:00Z")).unwrap();
+        assert!(!s.contains("FREQ=DAILY") && volte(&s).len() == 1 && volte(&s)[0].start == "2026-03-04T09:00:00.000Z", "{s}");
+        // Senza chiederlo la regola non si tocca, nemmeno una che qui non si può scegliere.
+        let sua = cal("BEGIN:VEVENT\nUID:a\nSUMMARY:x\nDTSTART:20260302T100000Z\nDTEND:20260302T110000Z\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH\nEND:VEVENT");
+        assert_eq!(volte(&sua)[0].repeat, Some("custom"));
+        assert!(modifica(&sua, None, "2026-03-02T10:00:00Z", &nuovo("2026-03-02T10:00:00Z", "2026-03-02T11:00:00Z")).unwrap().contains("INTERVAL=2"));
+        assert_eq!(volte(&sua.replace("INTERVAL=2;BYDAY=MO,TH", "BYDAY=MO"))[0].repeat, Some("weekly"));
+        assert_eq!(volte(&sua.replace("INTERVAL=2;BYDAY=MO,TH", "BYDAY=TU"))[0].repeat, Some("custom"));
+        // Con giorni cambiati a mano si può solo accorciare o allungare; quelli oltre la fine se ne vanno.
+        let s = cal("BEGIN:VEVENT\nUID:a\nSUMMARY:Serie\nDTSTART:20260302T100000Z\nDTEND:20260302T110000Z\nRRULE:FREQ=WEEKLY\nEND:VEVENT\nBEGIN:VEVENT\nUID:a\nSUMMARY:Presto\nRECURRENCE-ID:20260309T100000Z\nDTSTART:20260309T120000Z\nDTEND:20260309T130000Z\nEND:VEVENT\nBEGIN:VEVENT\nUID:a\nSUMMARY:Tardi\nRECURRENCE-ID:20260406T100000Z\nDTSTART:20260406T120000Z\nDTEND:20260406T130000Z\nEND:VEVENT");
+        let chiedi = |r| modifica(&s, None, "2026-03-02T10:00:00Z", &come(r, Some("2026-03-23"), "2026-03-02T10:00:00Z", "2026-03-02T11:00:00Z"));
+        assert!(chiedi(Some(Ripeti::Daily)).is_err() && chiedi(None).is_err());
+        let m = chiedi(Some(Ripeti::Weekly)).unwrap();
+        assert!(volte(&m).len() == 4 && m.contains("Presto") && !m.contains("Tardi") && !m.contains("JOURNAL"), "{m}");
     }
     #[test]
     fn ripetizione_cambiata_a_mano() {

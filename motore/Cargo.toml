@@ -1,6 +1,6 @@
 [package]
 name = "posta"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Posta: server della webmail personale"
@@ -49,6 +49,8 @@ url = "2"
 webpki-roots = "1"
 roxmltree = "0.21.3"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
+seccompiler = "0.5.0"
+libc = "0.2.192"
 
 [profile.dev]
 debug = 0
