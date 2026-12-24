@@ -61,6 +61,7 @@ pub struct Posta {
     noti: Mutex<Noti>, in_coda: Mutex<HashMap<String, usize>>, riposo: Mutex<HashMap<String, Instant>>, pronti: Mutex<HashMap<String, Pronto>>,
     /// Chiamato quando il resto delle conversazioni arriva dopo l'elenco.
     pub avviso: OnceLock<Avviso>,
+    pub iscrizioni: crate::iscrizioni::Iscrizioni,
 }
 
 /// I server chiudono quando vogliono i collegamenti tenuti aperti: chi legge ci riprova una volta con uno nuovo.
@@ -181,14 +182,14 @@ async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
 
 impl Posta {
     pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize) -> Self {
-        Posta { db, interni, max_messaggio, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), avviso: OnceLock::new() }
+        Posta { db, interni, max_messaggio, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default() }
     }
     fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
 
     /// La connessione della casella, dopo aver verificato che appartenga all'utente.
     pub async fn presa(&self, utente: &str, casella: &str) -> Esito<Presa> { self.presa_su(utente, casella, casella).await }
     /// `linea` distingue i collegamenti della stessa casella: quello di chi legge e quello delle conversazioni.
-    async fn presa_su(&self, utente: &str, casella: &str, linea: &str) -> Esito<Presa> {
+    pub async fn presa_su(&self, utente: &str, casella: &str, linea: &str) -> Esito<Presa> {
         self.db.possiede(utente, casella)?;
         let l = self.linea(linea);
         let mut g = timeout(Duration::from_secs(60), l.imap.clone().lock_owned()).await.map_err(|_| Errore::Tempo("La casella è occupata, riprova tra poco.".into()))?;
@@ -202,7 +203,8 @@ impl Posta {
     }
     /// Casella modificata o eliminata: via la connessione e tutto ciò che se ne ricorda.
     pub fn dimentica(&self, casella: &str) {
-        { let mut l = blocca(&self.linee); l.remove(casella); l.remove(&linea_fili(casella)); }
+        { let mut l = blocca(&self.linee); l.remove(casella); l.remove(&linea_fili(casella)); l.remove(&crate::iscrizioni::linea(casella)); }
+        self.iscrizioni.dimentica(casella);
         blocca(&self.noti).retain(|k, _| k.0 != casella);
         blocca(&self.riposo).remove(casella);
         self.scorda_pronti(casella);
@@ -222,6 +224,7 @@ impl Posta {
         };
         for p in blocca(&self.pronti).values_mut() { p.messaggi.retain_mut(resta) }
         for n in blocca(&self.noti).values_mut() { n.retain(|_, m| resta(m)) }
+        if cartella == "INBOX" && matches!(c, Cambio::Via) { self.iscrizioni.togli(casella, uids) }
     }
     pub async fn chiudi_ferme(&self, ferma: Duration) {
         let l: Vec<_> = blocca(&self.linee).values().cloned().collect();
@@ -566,12 +569,14 @@ impl Posta {
         if m as usize > self.max_messaggio { return Err(Errore::Server(format!("Il messaggio è troppo grande per essere mostrato ({} MB)", m / 1048576))) }
         Ok(())
     }
-    /// Come disiscriversi, letto dalle sole intestazioni. Niente se il mittente risulta falso.
-    pub async fn disdetta(&self, utente: &str, r: &Rif) -> Esito<Option<msg::Disdetta>> {
+    /// Come disiscriversi e da chi, letto dalle sole intestazioni. Niente se il mittente risulta falso.
+    pub async fn disdetta(&self, utente: &str, r: &Rif) -> Esito<Option<(msg::Disdetta, String)>> {
         let mut i = self.presa(utente, &r.account_id).await?;
         apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
         let m = msg::leggi(&sezione(&mut i, r.uid, "[HEADER]").await?);
-        Ok(if msg::dominio_mittente(&m).is_some_and(|d| msg::dmarc_fallito(&m, &d)) { None } else { m.disdetta })
+        if msg::dominio_mittente(&m).is_some_and(|d| msg::dmarc_fallito(&m, &d)) { return Ok(None) }
+        let da = m.da.first().map(|a| a.address.to_lowercase()).unwrap_or_default();
+        Ok(m.disdetta.map(|d| (d, da)))
     }
     pub async fn crudo(&self, utente: &str, r: &Rif) -> Esito<Vec<u8>> {
         let mut i = self.presa(utente, &r.account_id).await?;
@@ -703,6 +708,7 @@ impl Posta {
             }
         };
         self.corregge(casella, &r.folder, uids, Cambio::Via);
+        if dove == "INBOX" { self.iscrizioni.invecchia(casella) }
         if !nuovi.1.is_empty() { e.undo = Some(Annulla { account_id: casella.clone(), folder: dove, uid_validity: nuovi.0, uids: nuovi.1, restore_to: r.folder.clone() }) }
         Ok(e)
     }

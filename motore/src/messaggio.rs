@@ -41,6 +41,9 @@ fn data(m: &Message) -> Option<i64> {
 
 pub const INTESTAZIONI: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE PRECEDENCE AUTO-SUBMITTED)]";
 
+/// Ciò che serve per riconoscere una lista e sapere come uscirne.
+pub const INTESTAZIONI_LISTE: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS)]";
+
 /// Persone, notifiche o newsletter: si decide dalle intestazioni che i mittenti automatici devono mettere.
 fn categoria(m: &Message, da: Option<&Indirizzo>) -> Categoria {
     static ROBOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(^|[._+-])(no-?_?reply|do-?_?not-?_?reply|non-?rispondere|nicht-?antworten|notifications?|notify|notifiche|alerts?|mailer-daemon|postmaster|bounces?|automated|system|service|security|billing|account-?update|updates?|info-?noreply)([._+-]|@|$)").unwrap());

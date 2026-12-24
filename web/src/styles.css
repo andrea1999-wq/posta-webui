@@ -550,6 +550,25 @@ legend + * { clear: both; }
 .outbox-item .sub { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .outbox-subject { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .outbox-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
+.dialog.iscrizioni { height: min(760px, calc(100dvh - 32px)); }
+.iscrizioni-filtri { padding: 0 24px 4px; }
+.iscrizioni-filtri .search .input { background: var(--fill); box-shadow: none; }
+.iscrizioni-filtri .tabs { padding: 10px 0 2px; }
+.iscrizioni-filtri .tabs button:not(.on) { background: var(--fill); }
+.iscrizioni .dialog-body { gap: 8px; }
+.iscrizioni .dialog-body > * { flex: none; }
+.iscrizioni .hint { font-size: 13px; }
+.iscrizioni-stato { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.iscrizione { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 6px; background: var(--fill); border-radius: 20px; }
+.iscrizione-chi { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 8px; border: 0; border-radius: 16px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.iscrizione-chi:hover { background: var(--hover); }
+.iscrizione-chi .grow { flex: 1; min-width: 0; }
+.iscrizione-chi .grow > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iscrizione-chi .sub { font-size: 12.5px; color: var(--muted); }
+.iscrizione-chi .sub.error-text { color: var(--danger); }
+.iscrizione-chi .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.iscrizione-azioni { flex: none; display: flex; align-items: center; gap: 4px; font-size: 13px; }
+.iscrizione-fatto { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; color: var(--text-2); }
 .nav-item.alert, .nav-item.alert svg, .nav-item.alert .name, .nav-item.alert .count { color: var(--danger); }
 .send-group { display: flex; gap: 1px; }
 .send-group > .btn { border-radius: 999px 0 0 999px; padding-right: 13px; }
@@ -685,7 +704,12 @@ legend + * { clear: both; }
   .msg-head.open .msg-date { order: 9; flex-basis: 100%; }
   .overlay { padding: 0; place-items: end center; }
   .dialog, .dialog.settings { width: 100%; max-height: 94dvh; border-radius: 32px 32px 0 0; animation: sale 0.36s var(--posa); }
-  .dialog.settings { height: 94dvh; }
+  .dialog.settings, .dialog.iscrizioni { height: 94dvh; }
+  /* I pulsanti sotto: di fianco non resta posto per il nome. */
+  .iscrizione { flex-wrap: wrap; gap: 0; padding-bottom: 8px; }
+  .iscrizione-chi { flex-basis: 100%; }
+  .iscrizione-azioni { width: 100%; padding-left: 62px; justify-content: space-between; }
+  .iscrizione-azioni > .muted, .iscrizione-fatto { padding: 0; }
   .dialog-head { position: relative; padding: 26px 16px 10px 24px; }
   .dialog-head::before { content: ''; position: absolute; top: 9px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 9px; background: var(--border-strong); }
   .dialog-foot { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
@@ -718,12 +742,15 @@ legend + * { clear: both; }
 .password-form { display: flex; flex-direction: column; gap: 8px; }
 .password-form .label { margin: 0; }
 
-/* Accesso con Microsoft */
-.accesso-ms { display: grid; gap: 8px; justify-items: start; }
-.accesso-ms a.spento { opacity: .55; pointer-events: none; }
-.passi { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; }
-.da-copiare { display: flex; align-items: center; gap: 4px; }
-.da-copiare code { overflow-wrap: anywhere; user-select: all; }
+/* Accesso dal sito di Google o Microsoft */
+.accesso-sito { display: grid; gap: 8px; justify-items: start; }
+.siti { display: grid; gap: 8px; }
+.accesso-sito + .link-btn { justify-self: start; align-self: flex-start; font-size: 13px; }
+.btn.sito { justify-content: center; gap: 10px; min-height: 44px; background: var(--surface); color: inherit; box-shadow: inset 0 0 0 1px var(--border); text-decoration: none; }
+.btn.sito:hover { background: var(--surface-2); }
+.siti .btn.sito { width: 100%; }
+.siti .accesso-sito { justify-items: stretch; }
+.btn.sito.spento { opacity: .55; pointer-events: none; }
 
 /* Aggiunta di una casella o di un calendario */
 .dialog-form { display: flex; flex-direction: column; min-height: 0; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput } from '../src/accountForm';
+import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput } from '../src/accountForm';
 
 const server = (port: number) => ({ host: '', port, tls: 'tls' as const, user: '' });
 const defaults = { name: '', displayName: '', email: '', imap: server(993), smtp: server(465), password: false };
@@ -23,10 +23,25 @@ describe('nuova casella', () => {
     expect(new Set(domini).size).toBe(domini.length);
     for (const f of FORNITORI) {
       for (const s of [f.imap, f.smtp]) expect(s?.tls, f.id).not.toBe('none');
-      expect([!!(f.imap && f.smtp), !!f.microsoft, !!f.chiuso].filter(Boolean), f.id).toHaveLength(1);
+      expect(!!f.imap, f.id).toBe(!!f.smtp);
+      // O si entra (dal sito, con la password o in tutti e due i modi) o si dice perché no.
+      expect(!!(f.imap || f.oauth), f.id).toBe(!f.chiuso);
       if (f.link) expect(f.link).toMatch(/^https:\/\//);
     }
     expect(FORNITORI.find((f) => f.id === 'gmail')!.appendSent).toBe(false);
+    expect(FORNITORI.filter((f) => f.oauth).map((f) => [f.id, f.oauth])).toEqual([['gmail', 'google'], ['outlook', 'microsoft'], ['m365', 'microsoft']]);
+  });
+
+  it("senza l'accesso dal sito Gmail resta con la password e Outlook dice perché non si può", () => {
+    const con = (id: string, a: ('google' | 'microsoft')[]) => conAccessi(FORNITORI.find((f) => f.id === id)!, a);
+    expect(con('gmail', ['google']).oauth).toBe('google');
+    expect(con('gmail', ['microsoft'])).toMatchObject({ principale: true, perApp: true, imap: { host: 'imap.gmail.com' } });
+    expect([con('gmail', []).oauth, con('gmail', []).chiuso]).toEqual([undefined, undefined]);
+    for (const id of ['outlook', 'm365']) {
+      expect(con(id, ['microsoft'])).toBe(FORNITORI.find((f) => f.id === id));
+      expect(con(id, ['google'])).toMatchObject({ principale: false, chiuso: expect.stringContaining('sito di Microsoft') });
+    }
+    expect(con('libero', [])).toBe(FORNITORI.find((f) => f.id === 'libero'));
   });
 
   it('usa i server trovati, con il loro nome utente, senza portarsi dietro la password di un altro servizio', () => {

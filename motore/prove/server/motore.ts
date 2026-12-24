@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -88,6 +88,11 @@ export class Motore {
       });
     }
   }
+  /** Un comando del programma (`copia`, `verifica`, `ripristina`…) sugli stessi dati. */
+  comando(args: string[], env: Record<string, string> = {}): { codice: number | null; testo: string } {
+    const r = spawnSync(process.env.POSTA_BIN!, args, { env: { POSTA_CHIAVE: this.chiave, POSTA_DATI: this.dati, ...env }, encoding: 'utf8' });
+    return { codice: r.status, testo: r.stdout + r.stderr };
+  }
   /** Ferma e cancella tutto. */
   async close() {
     if (process.env.POSTA_DIARIO_PROVE) console.log(this.diario);
@@ -112,6 +117,15 @@ export class Motore {
     const r = await this.inject({ method: 'GET', url: `/auth/dev-login?user=${utente}` });
     return r.cookies[0]!.split(';')[0]!;
   }
+  /** Prepara il database a server fermo. */
+  scrivi(sql: string) {
+    const db = new DatabaseSync(path.join(this.dati, 'posta.db'));
+    try {
+      db.exec(sql);
+    } finally {
+      db.close();
+    }
+  }
   /** Righe del database, lette dall'esterno. */
   righe(sql: string, ...p: string[]): Record<string, unknown>[] {
     const db = new DatabaseSync(path.join(this.dati, 'posta.db'), { readOnly: true });
@@ -121,4 +135,33 @@ export class Motore {
       db.close();
     }
   }
+}
+
+/** Server SMTP finto: tiene il conto di chi c'è insieme, e risponde alla fine del messaggio dopo un po'. */
+export async function smtpFinto(attesa: number, risposta = '250 preso') {
+  const o = { arrivati: 0, insieme: 0, massimo: 0, chiudi: () => void s.close(), porta: 0 };
+  const s = net.createServer((k) => {
+    let dati = false;
+    let coda = '';
+    o.massimo = Math.max(o.massimo, ++o.insieme);
+    k.on('error', () => {}).on('close', () => o.insieme--).write('220 finto\r\n');
+    k.on('data', (b) => {
+      const t = b.toString('latin1');
+      if (dati) {
+        // La fine può arrivare spezzata.
+        coda = (coda + t).slice(-5);
+        if (coda !== '\r\n.\r\n') return;
+        dati = false;
+        o.arrivati++;
+        return void setTimeout(() => k.writable && k.write(`${risposta}\r\n`), attesa);
+      }
+      for (const r of t.split('\r\n').filter(Boolean)) {
+        if (/^DATA/i.test(r)) dati = true;
+        k.write(/^EHLO/i.test(r) ? '250-finto\r\n250 AUTH PLAIN LOGIN\r\n' : /^AUTH/i.test(r) ? '235 ok\r\n' : dati ? '354 dimmi\r\n' : '250 ok\r\n');
+      }
+    });
+  });
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok));
+  o.porta = (s.address() as net.AddressInfo).port;
+  return o;
 }

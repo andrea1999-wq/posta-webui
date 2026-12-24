@@ -6,7 +6,8 @@ L'ultimo file caricato è un avviso firmato (ECDSA P-256): server e app installa
 corrisponde all'impronta ed è più nuovo. GitLab non deve essere esposto in rete: se non si raggiunge, non succede nulla.
 
 - **Server**: gira sull'host Proxmox, così il contenitore non vede la rete interna. Se la versione nuova non risponde tornano
-  da soli programma e dati di prima.
+  da soli programma e dati di prima. Finché non è confermata la versione nuova non spedisce e non accetta richieste, così
+  tornare indietro non fa partire due volte un messaggio.
 - **Windows**: cerca ogni mezz'ora e si installa da sola quando la finestra è chiusa e non c'è un messaggio a metà.
 - **Android**: la prima volta chiede conferma, poi fa da sola quando l'app non è in uso.
 - Per farlo subito: Impostazioni, Aspetto, "Cerca aggiornamenti" (si vede solo dentro le app).

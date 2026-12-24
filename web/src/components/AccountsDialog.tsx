@@ -2,11 +2,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { DEFAULT_PORTS } from '../../../shared/mailPorts';
-import type { AccountDefaults, AccountInput, AccountView, DiscoveredServers, TlsMode } from '../../../shared/types';
-import { conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, type Fornitore } from '../accountForm';
+import type { AccountDefaults, AccountInput, AccountView, DiscoveredServers, OauthProvider, TlsMode } from '../../../shared/types';
+import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, NOMI, type Fornitore } from '../accountForm';
 import { api } from '../api';
 import { ACCOUNT_COLORS } from '../util';
-import { AccessoMicrosoft } from './AccessoMicrosoft';
+import { AccessoSito } from './AccessoSito';
 
 function fromView(a: AccountView): AccountInput {
   return {
@@ -87,23 +87,27 @@ function ServerFields({
 function AccountForm({
   initial,
   id,
-  microsoft,
+  oauth,
+  accessi,
   onDone,
   onCancel,
 }: {
   initial: AccountInput;
   id?: string;
-  /** Casella già collegata con Microsoft: niente server né password. */
-  microsoft?: boolean;
+  /** Casella già collegata dal sito di Google o Microsoft: niente server né password. */
+  oauth?: OauthProvider | null;
+  /** Da dove si può entrare senza password su questo server. */
+  accessi: OauthProvider[];
   onDone: (avviso?: string | null) => void;
   onCancel: () => void;
 }) {
+  const qui = (f: Fornitore | null) => f && conAccessi(f, accessi);
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   /** Prima solo l'indirizzo; poi, secondo il servizio, la password o l'accesso dal suo sito. */
   const [passo, setPasso] = useState<'indirizzo' | 'accesso'>(id ? 'accesso' : 'indirizzo');
-  const [servizio, setServizio] = useState<Fornitore | null>(() => (id ? fornitoreDelServer(initial.imap.host) : null));
+  const [servizio, setServizio] = useState<Fornitore | null>(() => (id ? qui(fornitoreDelServer(initial.imap.host)) : null));
   /** I server si scrivono a mano (o si vogliono vedere). */
   const [server, setServer] = useState(false);
   /** Trovati cercando il dominio; `check` = li indica solo il DNS e vanno riconosciuti. */
@@ -111,7 +115,9 @@ function AccountForm({
   const [confermati, setConfermati] = useState(false);
   const ricerca = useRef(0);
   const email = v.email.trim();
-  const daMicrosoft = microsoft || !!servizio?.microsoft;
+  /** Con Gmail si può ancora usare la password per le app: chi ce l'ha già la tiene finché non cambia. */
+  const [conPassword, setConPassword] = useState(!!id && !oauth && !!servizio?.imap);
+  const sito = oauth ?? (conPassword ? null : servizio?.oauth) ?? null;
 
   /** Il nome della casella segue l'indirizzo finché non lo si cambia. */
   const conEmail = (cur: AccountInput, email: string): AccountInput => {
@@ -134,6 +140,7 @@ function AccountForm({
     setBusy(null);
     setStatus(null);
     setServizio(f);
+    setConPassword(false);
     setTrovati(null);
     setServer(false);
     setV((cur) => conFornitore(cur, f));
@@ -163,7 +170,7 @@ function AccountForm({
   /** Dal solo indirizzo ai server. La password non serve e non viene mandata. */
   const continua = async () => {
     if (!indirizzoIntero(email)) return setStatus({ ok: false, text: 'Scrivi un indirizzo intero, come nome@example.com.' });
-    const noto = fornitoreDi(email);
+    const noto = qui(fornitoreDi(email));
     if (noto) return usa(noto);
     const giro = ++ricerca.current;
     setBusy('cerca');
@@ -176,8 +183,8 @@ function AccountForm({
         aMano();
         return setStatus({ ok: false, text: 'Non ho trovato i server di questo indirizzo: di solito sono nella pagina di aiuto del tuo servizio.' });
       }
-      const f = fornitoreDelServer(found.imap.host);
-      if (f?.microsoft) return usa(f);
+      const f = qui(fornitoreDelServer(found.imap.host));
+      if (f?.oauth || f?.chiuso) return usa(f);
       setServizio(f);
       setTrovati(found);
       setConfermati(!found.check);
@@ -217,6 +224,7 @@ function AccountForm({
     </span>
   );
 
+  const servizi = FORNITORI.map((f) => conAccessi(f, accessi));
   if (passo === 'indirizzo')
     return (
       <form
@@ -227,15 +235,22 @@ function AccountForm({
         }}
       >
         <div className="dialog-body">
+          {accessi.length > 0 && (
+            <div className="siti">
+              {accessi.map((chi) => (
+                <AccessoSito key={chi} chi={chi} email="" displayName={v.displayName} color={v.color} breve onDone={onDone} />
+              ))}
+            </div>
+          )}
           <div>
-            <label className="label" htmlFor="indirizzo">Aggiungi il tuo indirizzo</label>
-            <input id="indirizzo" className="input grande" type="email" autoFocus autoComplete="email" placeholder="nome@example.com" value={v.email} onChange={(e) => setEmail(e.target.value)} />
+            <label className="label" htmlFor="indirizzo">{accessi.length ? 'Oppure scrivi' : 'Scrivi'} il tuo indirizzo</label>
+            <input id="indirizzo" className="input grande" type="email" autoComplete="email" placeholder="nome@example.com" value={v.email} onChange={(e) => setEmail(e.target.value)} />
             <div className="hint">Il servizio lo riconosco io. Se il dominio è tuo cerco i server chiedendo solo del dominio, mai dell'indirizzo intero.</div>
           </div>
           <div>
-            <div className="label">Oppure scegli il servizio</div>
+            <div className="label">O scegli il servizio</div>
             <div className="servizi">
-              {FORNITORI.filter((f) => f.principale).map((f) => (
+              {servizi.filter((f) => f.principale).map((f) => (
                 <button type="button" className="servizio" key={f.id} onClick={() => usa(f)}>
                   {f.nome}
                 </button>
@@ -245,13 +260,13 @@ function AccountForm({
                 aria-label="Altri servizi"
                 value=""
                 onChange={(e) => {
-                  const f = FORNITORI.find((x) => x.id === e.target.value);
+                  const f = servizi.find((x) => x.id === e.target.value);
                   if (f) usa(f);
                   else aMano();
                 }}
               >
                 <option value="" disabled>Altri…</option>
-                {FORNITORI.filter((f) => !f.principale).map((f) => (
+                {servizi.filter((f) => !f.principale).map((f) => (
                   <option key={f.id} value={f.id}>{f.nome}</option>
                 ))}
                 <option value="mano">Scrivo i server a mano</option>
@@ -269,7 +284,7 @@ function AccountForm({
       </form>
     );
 
-  const manuale = server && !daMicrosoft;
+  const manuale = server && !sito;
   const dettagli = (
     <div className="grid2">
       <div>
@@ -297,7 +312,7 @@ function AccountForm({
       className="dialog-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (pronta && (!daMicrosoft || id)) void run('save');
+        if (pronta && (!sito || id)) void run('save');
       }}
     >
       <div className="dialog-body">
@@ -315,7 +330,7 @@ function AccountForm({
           <>
             <div>
               <label className="label">Indirizzo email</label>
-              <input className="input" value={v.email} type="email" autoComplete="off" placeholder={daMicrosoft && !id ? 'Facoltativo: lo dice Microsoft' : 'nome@example.com'} onChange={(e) => setEmail(e.target.value)} />
+              <input className="input" value={v.email} type="email" autoComplete="off" placeholder={sito && !id ? `Facoltativo: lo dice ${NOMI[sito]}` : 'nome@example.com'} onChange={(e) => setEmail(e.target.value)} />
             </div>
             {trovati?.check && !confermati && (
               <div className="error-text">
@@ -323,8 +338,11 @@ function AccountForm({
                 <button type="button" className="btn" onClick={() => setConfermati(true)}>Lo riconosco</button>
               </div>
             )}
-            {daMicrosoft ? (
-              <AccessoMicrosoft email={v.email} displayName={v.displayName} color={v.color} ricollega={!!id} onDone={onDone} />
+            {sito ? (
+              <>
+                <AccessoSito key={sito} chi={sito} email={v.email} displayName={v.displayName} color={v.color} ricollega={!!oauth} onDone={onDone} />
+                {!oauth && servizio?.imap && <button type="button" className="link-btn" onClick={() => setConPassword(true)}>{id ? 'Resta con la password per le app' : 'Usa una password per le app'}</button>}
+              </>
             ) : (
               !manuale && (
                 <div>
@@ -347,6 +365,9 @@ function AccountForm({
                       {servizio?.link && <a href={servizio.link} target="_blank" rel="noreferrer">Creala qui</a>}
                     </div>
                   )}
+                  {servizio?.oauth && (
+                    <button type="button" className="link-btn" onClick={() => setConPassword(false)}>Continua con {NOMI[servizio.oauth]}, senza password</button>
+                  )}
                 </div>
               )
             )}
@@ -357,9 +378,9 @@ function AccountForm({
               </>
             )}
             <details className="altro" open={!!id || manuale}>
-              <summary>Nome, colore{daMicrosoft ? '' : ' e server'}</summary>
+              <summary>Nome, colore{sito ? '' : ' e server'}</summary>
               {dettagli}
-              {!daMicrosoft && (
+              {!sito && (
                 <>
                   <label className="check">
                     <input type="checkbox" checked={v.appendSent} onChange={(e) => setV({ ...v, appendSent: e.target.checked })} />
@@ -382,12 +403,12 @@ function AccountForm({
       <div className="dialog-foot">
         {piede}
         <button type="button" className="btn ghost" onClick={onCancel}>Annulla</button>
-        {!daMicrosoft && !servizio?.chiuso && (
+        {!sito && !servizio?.chiuso && (
           <button type="button" className="btn" onClick={() => void run('test')} disabled={!pronta}>
             {busy === 'test' ? 'Provo…' : 'Prova'}
           </button>
         )}
-        {(!daMicrosoft || id) && !servizio?.chiuso && (
+        {(!sito || id) && !servizio?.chiuso && (
           <button type="submit" className="btn primary" disabled={!pronta}>
             {busy === 'save' ? 'Mi collego…' : id ? 'Salva' : 'Collega'}
           </button>
@@ -401,16 +422,18 @@ const VUOTI: AccountDefaults = { name: '', displayName: '', email: '', imap: { h
 export function AccountsDialog({
   accounts,
   defaults,
+  accessi,
   onClose,
   startWithNew,
 }: {
   accounts: AccountView[];
   defaults: AccountDefaults;
+  accessi: OauthProvider[];
   onClose: () => void;
   startWithNew?: boolean;
 }) {
   const qc = useQueryClient();
-  const [editing, setEditing] = useState<{ id?: string; microsoft?: boolean; input: AccountInput } | null>(
+  const [editing, setEditing] = useState<{ id?: string; oauth?: OauthProvider | null; input: AccountInput } | null>(
     startWithNew ? { input: newAccountInput(accounts.length, defaults) } : null,
   );
   const [avviso, setAvviso] = useState<string | null>(null);
@@ -433,7 +456,8 @@ export function AccountsDialog({
           <AccountForm
             initial={editing.input}
             id={editing.id}
-            microsoft={editing.microsoft}
+            oauth={editing.oauth}
+            accessi={accessi}
             onCancel={() => (accounts.length ? setEditing(null) : onClose())}
             onDone={(a) => {
               setAvviso(a ?? null);
@@ -455,7 +479,7 @@ export function AccountsDialog({
                       {a.email} · {a.imap.host}
                     </div>
                   </div>
-                  <button className="icon-btn" title="Modifica" onClick={() => setEditing({ id: a.id, microsoft: a.microsoft, input: fromView(a) })}>
+                  <button className="icon-btn" title="Modifica" onClick={() => setEditing({ id: a.id, oauth: a.oauth, input: fromView(a) })}>
                     <Pencil size={16} />
                   </button>
                   <button

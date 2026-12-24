@@ -7,14 +7,16 @@ import type {
   AssistantEvent,
   AssistantScope,
   AssistantView,
+  Autosave,
+  AutosaveInfo,
   CalendarSource,
   CalendarSourceInput,
   CalendarView,
   EventInput,
   EventsResponse,
   EventTarget,
-  MicrosoftConfig,
-  MicrosoftState,
+  OauthProvider,
+  OauthState,
   ReadAllResult,
   DiscoveredServers,
   AuthMethods,
@@ -35,6 +37,8 @@ import type {
   Preferences,
   PushSubscriptionInput,
   SendResult,
+  SubscriptionsResponse,
+  UndoInfo,
 } from '../../shared/types';
 
 export class ApiError extends Error {
@@ -55,7 +59,7 @@ export const MESSAGE_TIMEOUT_MS = 75_000;
 /** Evento lanciato quando il server non riconosce più la sessione. */
 export const SCADUTA = 'posta:scaduta';
 
-async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number } = {}): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = { 'x-posta': '1' };
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
@@ -66,7 +70,7 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
   const signal = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
   let res: Response;
   try {
-    res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal });
+    res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal, keepalive: opts.keepalive });
   } catch (err) {
     // 408: not retried automatically; the user decides whether to try again.
     if (signal?.aborted) throw new ApiError('Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.', 408);
@@ -135,10 +139,8 @@ export const api = {
   updateAccount: (id: string, a: AccountInput) => request<AccountView>('PUT', `/api/accounts/${encodeURIComponent(id)}`, a),
   deleteAccount: (id: string) => request<{ ok: true }>('DELETE', `/api/accounts/${encodeURIComponent(id)}`),
 
-  microsoft: () => request<MicrosoftConfig>('GET', '/api/microsoft'),
-  saveMicrosoft: (clientId: string) => request<unknown>('PUT', '/api/microsoft', { clientId }),
-  startMicrosoft: (a: { email: string; displayName: string; color: string }) => request<{ id: string; url: string }>('POST', '/api/microsoft/start', a),
-  microsoftState: (id: string) => request<MicrosoftState>('GET', `/api/microsoft/start/${encodeURIComponent(id)}`),
+  startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
+  oauthState: (chi: OauthProvider, id: string) => request<OauthState>('GET', `/api/oauth/${chi}/start/${encodeURIComponent(id)}`),
 
   calendars: () => request<CalendarSource[]>('GET', '/api/calendars'),
   updateCalendar: (c: CalendarView) => request<CalendarSource[]>('PUT', `/api/calendars/${encodeURIComponent(c.id)}`, { name: c.name, color: c.color, visible: c.visible }),
@@ -188,6 +190,9 @@ export const api = {
   /** By part for messages that were opened without downloading them whole, else by index. */
   attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>) =>
     `/api/attachment?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}`,
+  subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
+  /** Un po' per volta: si richiama finché `remaining` non è zero. */
+  trashSubscription: (accountId: string, address: string) => request<{ undo: UndoInfo[]; moved: number; remaining: number }>('POST', '/api/subscriptions/trash', { accountId, address }, { timeoutMs: 120_000 }),
   readAll: (sel: MailboxSel) => request<ReadAllResult>('POST', '/api/folders/read', sel),
   action: (messages: MessageRef[], action: MessageAction) => request<ActionResult>('POST', '/api/messages/actions', { messages, action }),
 
@@ -196,6 +201,11 @@ export const api = {
   outbox: () => request<OutboxItem[]>('GET', '/api/outbox'),
   /** Ferma l'invio: il messaggio torna in Bozze. */
   cancelSend: (id: string) => request<DraftResult>('POST', `/api/outbox/${encodeURIComponent(id)}/cancel`),
+  autosaves: () => request<AutosaveInfo[]>('GET', '/api/autosaves'),
+  autosave: (id: string) => request<Autosave>('GET', `/api/autosaves/${encodeURIComponent(id)}`),
+  /** Anche mentre la pagina si chiude, se il messaggio è abbastanza corto per i browser (64 KB). */
+  putAutosave: (id: string, a: Autosave) => request<{ updatedAt: string }>('PUT', `/api/autosaves/${encodeURIComponent(id)}`, a, { timeoutMs: 30_000, keepalive: a.html.length < 15_000 }),
+  deleteAutosave: (id: string) => request<{ ok: true }>('DELETE', `/api/autosaves/${encodeURIComponent(id)}`),
   sendNow: (id: string) => request<{ ok: true }>('POST', `/api/outbox/${encodeURIComponent(id)}/send-now`),
   discardSend: (id: string) => request<{ ok: true }>('DELETE', `/api/outbox/${encodeURIComponent(id)}`),
   /** Corregge il gruppo di un mittente nella posta smart; null = di nuovo automatico. */

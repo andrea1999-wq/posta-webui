@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
-import net, { type AddressInfo } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { AccountView } from '../../../shared/types.js';
 import { Motore } from './motore.js';
+import { ascolta, finto, imapFinto, smtpFinto } from './oauth-finto.js';
 
 /** Accesso alle caselle Microsoft dal loro sito, contro un Microsoft finto. */
 const gm = inject('greenmail');
@@ -15,77 +16,28 @@ const PERSONALI = '9188040d-6c67-4c5b-b112-36a304b66dad';
 let ctx: Motore;
 let cookie = '';
 const chieste: Record<string, string>[] = [];
-const accessi: { dove: string; user: string; token: string }[] = [];
-let buono = 'gettone-1';
+const f = finto();
+const { accessi } = f;
 let ambito = PERMESSI;
 let revocato = false;
-let smtpSpento = false;
 let org = 'una-azienda';
 let chi = GINA;
-const vicini: net.Server[] = [];
 let microsoft: http.Server;
 
-const ascolta = (s: net.Server) => new Promise<number>((ok) => s.listen(0, '127.0.0.1', () => ok((s.address() as AddressInfo).port)));
-const leggiX = (b64: string) => /^user=(.*?)\x01auth=Bearer (.*?)\x01\x01$/.exec(Buffer.from(b64, 'base64').toString())!;
-
-/** Davanti a GreenMail: capisce XOAUTH2 e per il resto passa tutto. */
-function imapFinto() {
-  const s = net.createServer((c) => {
-    const d = net.connect(gm.imapPort, gm.host);
-    let tag = '';
-    let dentro = false;
-    d.pipe(c);
-    for (const x of [c, d]) x.on('error', () => {}).on('close', () => (c.destroy(), d.destroy()));
-    c.on('data', (b) => {
-      const r = b.toString('latin1');
-      const m = /^(\S+) AUTHENTICATE XOAUTH2\r\n$/.exec(r);
-      if (dentro) return void d.write(b);
-      if (m) return void ((tag = m[1]!), c.write('+ \r\n'));
-      if (tag && r === '\r\n') return void (c.write(`${tag} NO Invalid credentials\r\n`), (tag = ''));
-      if (tag) {
-        const [, user, token] = leggiX(r.trim())!;
-        accessi.push({ dove: 'imap', user: user!, token: token! });
-        if (token !== buono) return void c.write(`+ ${Buffer.from('{"status":"400"}').toString('base64')}\r\n`);
-        dentro = true;
-        return void d.write(`${tag} LOGIN "${user}" "x"\r\n`);
-      }
-      if (/ LOGIN /.test(r)) return void c.write(`${r.split(' ')[0]} NO niente password\r\n`);
-      d.write(b);
-    });
-  });
-  vicini.push(s);
-  return ascolta(s);
-}
-function smtpFinto() {
-  const s = net.createServer((c) => {
-    const d = net.connect(gm.smtpPort, gm.host);
-    d.on('data', (b) => c.write(b.toString('latin1').replace(/^250[ -](.*)\r\n/, (r) => (/^250[ -]\S*\s?hello|localhost|127/i.test(r) ? `250-finto\r\n250 AUTH XOAUTH2\r\n` : r)), 'latin1'));
-    for (const x of [c, d]) x.on('error', () => {}).on('close', () => (c.destroy(), d.destroy()));
-    c.on('data', (b) => {
-      const m = /^AUTH XOAUTH2 (\S+)\r\n$/.exec(b.toString('latin1'));
-      if (!m) return void d.write(b);
-      const [, user, token] = leggiX(m[1]!)!;
-      accessi.push({ dove: 'smtp', user: user!, token: token! });
-      c.write(smtpSpento ? '535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant.\r\n' : token === buono ? '235 ok\r\n' : '535 no\r\n');
-    });
-  });
-  vicini.push(s);
-  return ascolta(s);
-}
 const api = async (method: string, url: string, body?: unknown, c = cookie) => {
   const r = await ctx.inject({ method, url, headers: { cookie: c, 'x-posta': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, payload: body === undefined ? undefined : JSON.stringify(body) });
   return { status: r.statusCode, json: JSON.parse(r.body) };
 };
 const comincia = async (c = cookie) => {
-  const { json } = await api('POST', '/api/microsoft/start', { color: '#112233', displayName: 'Gina', email: '' }, c);
+  const { json } = await api('POST', '/api/oauth/microsoft/start', { color: '#112233', displayName: 'Gina', email: '' }, c);
   return { id: json.id as string, u: new URL(json.url) };
 };
 /** Senza cookie: è il browser di sistema aperto dalle app. */
 const torna = (q: Record<string, string>, headers: Record<string, string> = {}) => ctx.inject({ method: 'GET', url: `/auth/microsoft/ritorno?${new URLSearchParams(q)}`, headers });
-const stato = async (id: string) => (await api('GET', `/api/microsoft/start/${id}`)).json;
+const stato = async (id: string) => (await api('GET', `/api/oauth/microsoft/start/${id}`)).json;
 
 beforeAll(async () => {
-  const [i, s] = [await imapFinto(), await smtpFinto()];
+  const [i, s] = [await imapFinto(gm, f), await smtpFinto(gm, f)];
   microsoft = http.createServer((req, res) => {
     let b = '';
     req.on('data', (d) => (b += d)).on('end', () => {
@@ -93,30 +45,28 @@ beforeAll(async () => {
       chieste.push(q);
       const di = (codice: number, v: unknown) => res.writeHead(codice, { 'content-type': 'application/json' }).end(JSON.stringify(v));
       if (q.client_id !== ID) return di(400, { error: 'unauthorized_client', error_description: 'AADSTS700016: x' });
-      if (q.grant_type === 'refresh_token') return revocato ? di(400, { error: 'invalid_grant', error_description: 'AADSTS700082: scaduto' }) : di(200, { access_token: buono, refresh_token: `rinnovo-${chieste.length}`, expires_in: 3600 });
+      if (q.grant_type === 'refresh_token') return revocato ? di(400, { error: 'invalid_grant', error_description: 'AADSTS700082: scaduto' }) : di(200, { access_token: f.buono, refresh_token: `rinnovo-${chieste.length}`, expires_in: 3600 });
       const id = Buffer.from(JSON.stringify({ aud: ID, preferred_username: chi, tid: org })).toString('base64url');
-      di(200, { access_token: buono, refresh_token: `rinnovo-${chieste.length}`, scope: ambito, id_token: `x.${id}.y` });
+      di(200, { access_token: f.buono, refresh_token: `rinnovo-${chieste.length}`, scope: ambito, id_token: `x.${id}.y` });
     });
   });
   await ascolta(microsoft);
-  ctx = new Motore({ POSTA_PROVA_MICROSOFT: `http://127.0.0.1:${(microsoft.address() as AddressInfo).port}/?imap=${i}&smtp=${s}` });
+  ctx = new Motore({ POSTA_MICROSOFT_ID: ID, POSTA_PROVA_MICROSOFT: `http://127.0.0.1:${(microsoft.address() as AddressInfo).port}/?imap=${i}&smtp=${s}` });
   await ctx.avvia();
   cookie = await ctx.entra('gina');
 });
 afterAll(async () => {
   await ctx.close();
-  for (const s of [microsoft, ...vicini]) s.close();
+  for (const s of [microsoft, ...f.vicini]) s.close();
 });
 
 describe('accesso con Microsoft', () => {
   let conto: AccountView;
-  it("l'app si imposta una volta sola e solo con un ID vero", async () => {
-    expect((await api('GET', '/api/microsoft')).json).toEqual({ configured: false, clientId: null, redirectUri: `${ctx.base}/auth/microsoft/ritorno` });
-    expect((await api('POST', '/api/microsoft/start', { color: '#112233' })).status).toBe(400);
-    expect((await api('PUT', '/api/microsoft', { clientId: 'altro' })).status).toBe(400);
-    expect((await api('PUT', '/api/microsoft', { clientId: ` ${ID} ` })).status).toBe(200);
-    expect((await api('GET', '/api/microsoft')).json).toMatchObject({ configured: true, clientId: ID });
-    expect((await api('GET', '/api/microsoft', undefined, '')).status).toBe(401);
+  it("l'accesso è acceso per tutti dal server, senza niente da impostare", async () => {
+    expect((await api('GET', '/api/me')).json.oauth).toEqual(['microsoft']);
+    expect(JSON.stringify((await api('GET', '/api/me')).json)).not.toContain(ID);
+    const r = await api('POST', '/api/oauth/google/start', { color: '#112233' });
+    expect([r.status, r.json.error]).toEqual([502, expect.stringContaining('non è acceso')]);
   });
   it('collega la casella anche da un browser senza accesso a Posta', async () => {
     const { id, u } = await comincia();
@@ -132,9 +82,9 @@ describe('accesso con Microsoft', () => {
     expect(await stato(id)).toMatchObject({ state: 'done', warning: null });
     [conto] = (await api('GET', '/api/accounts')).json as [AccountView];
     // Exchange non copia da solo in Inviati.
-    expect(conto).toMatchObject({ email: GINA, microsoft: true, displayName: 'Gina', appendSent: true });
+    expect(conto).toMatchObject({ email: GINA, oauth: 'microsoft', displayName: 'Gina', appendSent: true });
     expect(JSON.stringify(conto)).not.toMatch(/rinnovo|gettone/);
-    expect(new Set(accessi.map((a) => `${a.dove} ${a.user} ${a.token}`))).toEqual(new Set([`imap ${GINA} ${buono}`, `smtp ${GINA} ${buono}`]));
+    expect(new Set(accessi.map((a) => `${a.dove} ${a.user} ${a.token}`))).toEqual(new Set([`imap ${GINA} ${f.buono}`, `smtp ${GINA} ${f.buono}`]));
     // Lo stesso ritorno non vale due volte.
     expect((await torna({ state: u.searchParams.get('state')!, code: 'codice' })).statusCode).toBe(400);
   });
@@ -150,14 +100,14 @@ describe('accesso con Microsoft', () => {
   });
   it('modificandola il gettone non può andare a un altro server', async () => {
     const via = { host: '127.0.0.1', port: 1, tls: 'none', user: 'ladro' };
-    const r = await api('PUT', `/api/accounts/${conto.id}`, { ...conto, name: 'Mia', imap: via, smtp: via, microsoft: false });
+    const r = await api('PUT', `/api/accounts/${conto.id}`, { ...conto, name: 'Mia', imap: via, smtp: via, oauth: null });
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ name: 'Mia', email: GINA, microsoft: true, imap: conto.imap });
-    const finta = await api('POST', '/api/accounts', { ...conto, microsoft: true, imap: { ...conto.imap, password: 'x' }, smtp: { ...conto.smtp, password: 'x' } });
+    expect(r.json).toMatchObject({ name: 'Mia', email: GINA, oauth: 'microsoft', imap: conto.imap });
+    const finta = await api('POST', '/api/accounts', { ...conto, oauth: 'microsoft', imap: { ...conto.imap, password: 'x' }, smtp: { ...conto.smtp, password: 'x' } });
     expect(finta.status).toBe(502);
   });
   it('salva il gettone di rinnovo nuovo a ogni uso', async () => {
-    buono = 'gettone-2';
+    f.buono = 'gettone-2';
     for (let i = 0; i < 2; i++) {
       await ctx.ferma('SIGTERM');
       await ctx.avvia();
@@ -182,7 +132,7 @@ describe('accesso con Microsoft', () => {
     expect((await api('GET', '/api/accounts')).json).toHaveLength(1);
   });
   it("con l'invio spento dall'azienda la casella si legge lo stesso, e lo dice", async () => {
-    smtpSpento = true;
+    f.smtpSpento = true;
     chi = 'anna@outlook.com';
     org = PERSONALI;
     const { id } = await comincia();
@@ -195,7 +145,7 @@ describe('accesso con Microsoft', () => {
     expect(a).toMatchObject({ email: 'anna@outlook.com', appendSent: false });
     expect((await api('PUT', `/api/accounts/${a.id}`, { ...a, name: 'Personale' })).status).toBe(200);
     expect((await api('DELETE', `/api/accounts/${a.id}`)).status).toBe(200);
-    [smtpSpento, chi, org] = [false, GINA, 'una-azienda'];
+    [f.smtpSpento, chi, org] = [false, GINA, 'una-azienda'];
   });
   it('rifiuta stati inventati, permessi mancanti, annullamenti e altri utenti', async () => {
     expect((await torna({ state: 'inventato', code: 'x' })).statusCode).toBe(400);
@@ -214,12 +164,15 @@ describe('accesso con Microsoft', () => {
     expect((await stato(g.id)).error).toContain('amministratore');
     const altro = await ctx.entra('carlo');
     g = await comincia();
-    expect((await api('GET', `/api/microsoft/start/${g.id}`, undefined, altro)).json.state).toBe('error');
+    expect((await api('GET', `/api/oauth/microsoft/start/${g.id}`, undefined, altro)).json.state).toBe('error');
     expect((await torna({ state: g.id, code: 'x' }, { cookie: altro })).statusCode).toBe(400);
     expect((await api('GET', '/api/accounts', undefined, altro)).json).toEqual([]);
+    // Con due utenti, senza accesso in questo browser si chiede prima di chi è questa Posta.
+    g = await comincia();
+    expect((await torna({ state: g.id, code: 'x' })).body).toContain('<b>gina</b>');
     chi = 'senza-chiocciola';
     g = await comincia();
-    expect((await torna({ state: g.id, code: 'x' })).statusCode).toBe(400);
+    expect((await torna({ state: g.id, code: 'x' }, { cookie })).statusCode).toBe(400);
     chi = GINA;
   });
 });

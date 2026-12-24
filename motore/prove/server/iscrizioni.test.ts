@@ -1,0 +1,120 @@
+import { ImapFlow } from 'imapflow';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import type { AccountView, ListResponse, SubscriptionSender, SubscriptionsResponse, UndoInfo } from '../../../shared/types.js';
+import { Motore } from './motore.js';
+
+/** La pagina delle iscrizioni, contro un vero server IMAP: due caselle, liste, posta normale. */
+const gm = inject('greenmail');
+const UNA = 'iscritta@example.com';
+const DUE = 'iscritta2@example.com';
+const UN_CLIC = 'List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n';
+let ctx: Motore;
+let cookie = '';
+const id: Record<string, string> = {};
+
+async function api<T>(method: 'GET' | 'POST', url: string, body?: unknown, c = cookie): Promise<{ status: number; json: T }> {
+  const res = await ctx.inject({ method, url, headers: { cookie: c, 'x-posta': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, payload: body ? JSON.stringify(body) : undefined });
+  return { status: res.statusCode, json: JSON.parse(res.body) as T };
+}
+let n = 0;
+async function metti(casella: string, l: { da: string; h?: string; giorno: number }[]) {
+  const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: casella, pass: 'x' }, logger: false });
+  c.on('error', () => {});
+  await c.connect();
+  await c.mailboxCreate('Trash');
+  for (const m of l) {
+    const quando = new Date(Date.UTC(2026, 10, m.giorno, 9));
+    await c.append('INBOX', Buffer.from(`${m.h ?? ''}From: ${m.da}\r\nTo: ${casella}\r\nSubject: Prova ${++n}\r\nDate: ${quando.toUTCString()}\r\nMessage-ID: <iscrizioni-${n}@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nciao\r\n`), [], quando);
+  }
+  await c.logout();
+}
+/** Come la pagina: richiede finché la lettura non è finita. */
+async function leggi(): Promise<SubscriptionsResponse> {
+  for (let i = 0; i < 40; i++) {
+    const r = (await api<SubscriptionsResponse>('GET', '/api/subscriptions')).json;
+    if (!r.mailboxes.some((m) => m.scanning)) return r;
+  }
+  throw new Error('la lettura non finisce');
+}
+const trova = (r: SubscriptionsResponse, address: string, casella = UNA): SubscriptionSender | undefined => r.senders.find((s) => s.address === address && s.accountId === id[casella]);
+const inArrivo = async (casella: string) => (await api<ListResponse>('GET', `/api/messages?accountId=${id[casella]}&folder=INBOX&limit=200`)).json.messages;
+
+beforeAll(async () => {
+  ctx = new Motore();
+  await ctx.avvia();
+  cookie = await ctx.entra('iscritta');
+  await metti(UNA, [
+    { da: 'Negozio <News@negozio.example>', giorno: 1, h: `List-Unsubscribe: <https://negozio.example/vecchio>\r\n${UN_CLIC}` },
+    { da: 'Negozio <news@negozio.example>', giorno: 5, h: `List-Unsubscribe: <https://negozio.example/nuovo>\r\n${UN_CLIC}` },
+    { da: 'Giornale <giornale@stampa.example>', giorno: 7, h: 'List-Unsubscribe: <mailto:via@stampa.example?subject=via>\r\n' },
+    { da: 'Giornale <giornale@stampa.example>', giorno: 8 },
+    { da: 'newsletter@muta.example', giorno: 9 },
+    { da: 'Finto <finto@banca.example>', giorno: 10, h: `Authentication-Results: mx.example.com; dmarc=fail header.from=banca.example\r\nList-Unsubscribe: <https://banca.example/via>\r\n${UN_CLIC}` },
+    { da: 'Anna <anna@example.com>', giorno: 11 },
+  ]);
+  await metti(DUE, [{ da: 'Negozio <news@negozio.example>', giorno: 2, h: `List-Unsubscribe: <https://negozio.example/due>\r\n${UN_CLIC}` }]);
+  for (const e of [UNA, DUE]) {
+    const r = await api<AccountView>('POST', '/api/accounts', {
+      name: e, email: e, displayName: e, color: '#3b82f6', appendSent: true,
+      imap: { host: gm.host, port: gm.imapPort, tls: 'none', user: e, password: 'x' }, smtp: { host: gm.host, port: gm.smtpPort, tls: 'none', user: e, password: 'x' },
+    });
+    expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
+    id[e] = r.json.id;
+  }
+});
+afterAll(() => ctx.close());
+
+describe('iscrizioni', () => {
+  it('elenca i mittenti di liste di tutte le caselle, con quante mail e l\'ultima', async () => {
+    const r = await leggi();
+    expect(r.mailboxes).toHaveLength(2);
+    for (const m of r.mailboxes) expect(m).toMatchObject({ complete: true, limited: false, error: null, scanned: m.total });
+    expect(trova(r, 'news@negozio.example')).toMatchObject({ name: 'Negozio', count: 2, last: '2026-11-05T09:00:00.000Z', unsubscribe: { kind: 'clic', host: 'negozio.example' }, unsubscribedAt: null });
+    expect(trova(r, 'news@negozio.example', DUE)).toMatchObject({ count: 1 });
+    expect(trova(r, 'giornale@stampa.example')).toMatchObject({ count: 1, unsubscribe: { kind: 'mail', mailto: 'mailto:via@stampa.example?subject=via' } });
+    expect(trova(r, 'newsletter@muta.example')).toMatchObject({ count: 1, unsubscribe: null, message: null });
+    expect(trova(r, 'finto@banca.example')?.unsubscribe ?? null).toBeNull();
+    expect(trova(r, 'anna@example.com')).toBeUndefined();
+    expect(r.senders[0]).toMatchObject({ address: 'news@negozio.example', accountId: id[UNA] });
+    // L'indirizzo a cui il server scriverebbe non serve alla pagina.
+    expect(JSON.stringify(r)).not.toContain('negozio.example/nuovo');
+  });
+  it('disiscrive con il messaggio più recente e se lo ricorda, solo per quella casella', async () => {
+    const s = trova(await leggi(), 'news@negozio.example')!;
+    expect((await api('POST', '/api/message/unsubscribe', s.message)).status).toBe(200);
+    expect(ctx.disdette.map((d) => d.url)).toEqual(['https://negozio.example/nuovo']);
+    const r = await leggi();
+    expect(Date.now() - Date.parse(trova(r, 'news@negozio.example')!.unsubscribedAt!)).toBeLessThan(60_000);
+    expect(trova(r, 'news@negozio.example', DUE)!.unsubscribedAt).toBeNull();
+  });
+  it('sposta nel cestino solo la posta di lista di quel mittente, e si annulla', async () => {
+    const prima = (await inArrivo(UNA)).length;
+    const r = await api<{ undo: UndoInfo[]; moved: number; remaining: number }>('POST', '/api/subscriptions/trash', { accountId: id[UNA], address: 'giornale@stampa.example' });
+    expect(r.json).toMatchObject({ moved: 1, remaining: 0 });
+    let resto = await inArrivo(UNA);
+    expect(resto).toHaveLength(prima - 1);
+    // L'altra sua mail, senza intestazioni di lista, è ancora lì.
+    expect(resto.filter((m) => m.from[0]!.address === 'giornale@stampa.example')).toHaveLength(1);
+    expect(trova(await leggi(), 'giornale@stampa.example')).toBeUndefined();
+    for (const u of r.json.undo) {
+      const a = await api('POST', '/api/messages/actions', { messages: u.uids.map((uid) => ({ accountId: u.accountId, folder: u.folder, uid, uidValidity: u.uidValidity })), action: { type: 'move', destination: u.restoreTo } });
+      expect(a.status).toBe(200);
+    }
+    resto = await inArrivo(UNA);
+    expect(resto).toHaveLength(prima);
+    // Tornata in arrivo: ricompare subito, senza aspettare.
+    expect(trova(await leggi(), 'giornale@stampa.example')).toMatchObject({ count: 1 });
+  });
+  it('un altro utente non vede né tocca queste caselle', async () => {
+    const altro = await ctx.entra('estranea');
+    expect((await api<SubscriptionsResponse>('GET', '/api/subscriptions', undefined, altro)).json).toEqual({ senders: [], mailboxes: [] });
+    expect((await api('POST', '/api/subscriptions/trash', { accountId: id[UNA], address: 'news@negozio.example' }, altro)).status).toBe(404);
+  });
+  it('prima di aver letto tutta la casella non butta niente', async () => {
+    await ctx.ferma();
+    await ctx.avvia();
+    const r = await api<{ error: string }>('POST', '/api/subscriptions/trash', { accountId: id[UNA], address: 'news@negozio.example' });
+    expect(r.status).toBe(400);
+    expect(r.json.error).toContain('ancora leggendo');
+  });
+});

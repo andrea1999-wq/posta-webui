@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult } from '../../shared/types';
+import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, UndoInfo } from '../../shared/types';
 import { groupConversations, rowOf, type ConversationRow } from '../../shared/threads';
 import { inboxUnread } from '../../shared/unread';
 import { api, ApiError, SCADUTA, type MailboxSel } from './api';
@@ -15,6 +15,7 @@ import { OutboxDialog } from './components/OutboxDialog';
 import { quotableDetail, Reader, replyTarget, type ReplyKind } from './components/Reader';
 import { SettingsDialog } from './components/SettingsDialog';
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
+import { SubscriptionsDialog } from './components/SubscriptionsDialog';
 import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useTheme, useToasts, type OutboxEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
@@ -22,10 +23,10 @@ import { useRouter, type Location } from './router';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
 import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
 import { updateSticky, withSticky } from './sticky';
-import { removesFromList, swipeToAction, type Direction, type UndoStep } from './swipe';
+import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { formatSnoozeTime } from './snooze';
 import { smartSections } from './smart';
-import { refKey, toRef } from './util';
+import { formatFullDate, refKey, toRef } from './util';
 
 export function App() {
   const qc = useQueryClient();
@@ -54,6 +55,7 @@ export function App() {
   const [lastOpenKey, setLastOpenKey] = useState<string | null>(null);
   const [snoozeSignal, setSnoozeSignal] = useState(0);
   const composerDirty = useRef(false);
+  const scartaScrittura = useRef(() => {});
   /** Entries pushed while the (non-modal) composer stayed open on top of them. */
   const composeNavs = useRef(0);
 
@@ -65,6 +67,7 @@ export function App() {
         router.current.reopen('compose');
         return;
       }
+      scartaScrittura.current();
       setComposer(null);
     }
     composeNavs.current = Math.max(0, composeNavs.current - 1);
@@ -84,7 +87,7 @@ export function App() {
     () => (route.open ? { accountId: route.open.accountId, folder: openMessageFolder(route), uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
     [route],
   );
-  const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' ? overlay : null;
+  const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' ? overlay : null;
   const view = overlay === 'nav' ? 'nav' : route.calendar ? 'calendar' : open ? 'reader' : 'list';
 
   useEffect(() => {
@@ -355,6 +358,26 @@ export function App() {
     for (const queryKey of [['messages'], ['message'], ['folders']]) void qc.invalidateQueries({ queryKey });
   };
 
+  /** Tutta la posta di lista di un mittente nel cestino, a pezzi. Anche se si ferma a metà, ciò che è già spostato si può annullare. */
+  const trashSender = async (s: SubscriptionSender) => {
+    const undo: UndoInfo[] = [];
+    let moved = 0;
+    const rileggi = () => [['messages'], ['message'], ['folders'], ['subscriptions']].forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+    try {
+      for (;;) {
+        const r = await api.trashSubscription(s.accountId, s.address);
+        undo.push(...r.undo);
+        moved += r.moved;
+        if (!r.moved || !r.remaining) break;
+      }
+    } catch (err) {
+      push((err as Error).message, true);
+    }
+    const steps = undoPlan({ type: 'delete' }, [], { undo, permanent: false, createdFolders: [] }, () => undefined);
+    if (moved) push(moved === 1 ? 'Una mail nel cestino' : `${moved.toLocaleString('it')} mail nel cestino`, false, steps ? { label: 'Annulla', run: () => void runUndo(steps).then(rileggi) } : undefined, 15_000);
+    rileggi();
+  };
+
   /** Swipe actions: same as toolbar actions, with an undo toast for read/flag toggles too. */
   const swipeFor = (dir: Direction) => (dir === 'left' ? prefs?.swipeLeft : prefs?.swipeRight) ?? 'none';
   const isTrash = (m: MessageRef) =>
@@ -388,13 +411,14 @@ export function App() {
     const account = (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
     if (account) startCompose(blankComposer(account, firma(account.id)));
   };
-  /** Compose from a mailto: link, from the current account (or the first one). */
+  /** Compose from a mailto: link, from the mailbox it came from, the current one or the first one. */
   const composeMailto = useCallback(
-    (mailto: string) => {
+    (mailto: string, casella?: string) => {
       const fields = parseMailto(mailto);
-      const account = (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
+      const account = (casella && accountMap.get(casella)) || (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
       if (!fields || !account) return;
       if (composerRef.current && composerDirty.current && !window.confirm('Buttare il messaggio che stai scrivendo?')) return;
+      if (composerRef.current) scartaScrittura.current();
       startCompose(composerForMailto(fields, account, firma(account.id)));
     },
     [effectiveSel.accountId, accountMap, accounts, startCompose, firma],
@@ -426,6 +450,33 @@ export function App() {
     },
     [accountMap, startCompose, firma],
   );
+
+  // Messaggi rimasti a metà quando la finestra si è chiusa all'improvviso: si propongono all'apertura, uno alla volta.
+  const [rimasti, setRimasti] = useState<AutosaveInfo[]>([]);
+  const aMeta = rimasti[0];
+  useEffect(() => {
+    if (loggedIn) api.autosaves().then(setRimasti, () => {});
+    // Sessione finita mentre si scriveva: dopo l'accesso il testo si riprende dal salvataggio.
+    else setComposer(null);
+  }, [loggedIn]);
+  const togliRimasto = (x: AutosaveInfo) => setRimasti((l) => l.filter((y) => y.id !== x.id));
+  const riprendi = async (x: AutosaveInfo) => {
+    try {
+      const { files, ...m } = await api.autosave(x.id);
+      const account = accountMap.get(m.accountId) ?? accounts[0];
+      if (!account) return;
+      startCompose({ ...m, accountId: account.id, autosave: x.id });
+      if (files.length) push(`Allegati da rimettere: ${files.join(', ')}`, false, undefined, 12_000);
+      togliRimasto(x);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) togliRimasto(x);
+      push((err as Error).message, true);
+    }
+  };
+  const eliminaAMeta = async (x: AutosaveInfo) => {
+    if (!window.confirm('Eliminare questo messaggio non finito?')) return;
+    await api.deleteAutosave(x.id).then(() => togliRimasto(x), (err: Error) => push(err.message, true));
+  };
 
   /** Close the composer from its own UI without leaving a dead history entry. */
   const closeComposer = () => {
@@ -606,6 +657,7 @@ export function App() {
           if (overlay === 'nav') navigate(CALENDAR, { replace: true });
           else if (!route.calendar) go(CALENDAR);
         }}
+        onSubscriptions={() => openOverlay('subscriptions')}
         onReadAll={(s) => void readAll(s)}
         onCompose={compose}
         onAccounts={() => openOverlay('accounts')}
@@ -698,7 +750,7 @@ export function App() {
             onCategory={smart ? (address, category) => void setCategory(address, category) : undefined}
             snoozeSignal={snoozeSignal}
             onReply={reply}
-            onMailto={composeMailto}
+            onMailto={(m) => composeMailto(m, open?.accountId)}
             onBack={() => back(listRoute(route))}
             onGone={open ? onGone : () => {}}
           />
@@ -730,15 +782,27 @@ export function App() {
           firma={firma}
           onClose={closeComposer}
           dirtyRef={composerDirty}
+          discardRef={scartaScrittura}
           onToast={push}
           undoSeconds={me.data!.preferences.undoSendSeconds}
           onChanged={refreshMail}
           onSent={onSent}
         />
       )}
-      {dialog === 'accounts' && <AccountsDialog accounts={accounts} defaults={me.data!.accountDefaults} startWithNew={accounts.length === 0} onClose={() => closeOverlay('accounts')} />}
+      {dialog === 'accounts' && <AccountsDialog accounts={accounts} defaults={me.data!.accountDefaults} accessi={me.data!.oauth} startWithNew={accounts.length === 0} onClose={() => closeOverlay('accounts')} />}
       {dialog === 'calendars' && <CalendarsDialog accounts={accounts} onClose={() => closeOverlay('calendars')} />}
       {dialog === 'settings' && <SettingsDialog key={settingsTab} prefs={me.data!.preferences} hasPassword={me.data!.hasPassword} version={me.data!.version} initialTab={settingsTab} onClose={() => closeOverlay('settings')} />}
+      {dialog === 'subscriptions' && (
+        <SubscriptionsDialog
+          accounts={accountMap}
+          contactPhotos={me.data!.preferences.contactPhotos}
+          onMailto={composeMailto}
+          onShow={(s) => go({ ...HOME, accountId: s.accountId, q: s.address })}
+          onTrash={trashSender}
+          onToast={push}
+          onClose={() => closeOverlay('subscriptions')}
+        />
+      )}
       {dialog === 'outbox' && (
         <OutboxDialog
           items={outbox.data ?? []}
@@ -753,6 +817,15 @@ export function App() {
         />
       )}
       <div className="toast-stack" role="status" aria-live="polite">
+        {aMeta && !composer && (
+          <div className="toast">
+            <span>
+              Non avevi finito di scrivere “{aMeta.subject || aMeta.to || 'senza oggetto'}” ({formatFullDate(aMeta.updatedAt)})
+            </span>
+            <button onClick={() => void riprendi(aMeta)}>Riprendi</button>
+            <button onClick={() => void eliminaAMeta(aMeta)}>Elimina</button>
+          </div>
+        )}
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.error ? 'error' : ''}`}>
             <span>{t.text}</span>

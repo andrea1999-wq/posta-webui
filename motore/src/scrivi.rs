@@ -142,8 +142,17 @@ fn di_smtp(e: lettre::transport::smtp::Error, host: &str, copia: bool) -> Errore
     // Il collegamento è caduto a metà: il messaggio potrebbe essere partito, quindi non si ritenta da soli.
     Errore::Server(format!("SMTP {host}: il server non ha confermato l'invio ({testo}). {}", incerto(copia)))
 }
+/// Come `di_smtp`, per una casella: se si entra dal sito di Google o Microsoft la password non c'entra.
+fn rifiutato(e: lettre::transport::smtp::Error, s: &Server, copia: bool) -> Errore {
+    crate::oauth::scorda(s);
+    let no = e.status().is_some_and(|c| ["530", "534", "535", "538"].contains(&c.to_string().as_str()));
+    match (di_smtp(e, &s.host, copia), &s.oauth) {
+        (Errore::Server(m), Some(c)) if no && m.contains("password") => Errore::Server(format!("SMTP {}: {n} ha rifiutato l'accesso, ricollega la casella con \"Continua con {n}\"", s.host, n = c.chi.nome())),
+        (e, _) => e,
+    }
+}
 async fn trasporto(s: &Server, interni: bool) -> Esito<AsyncSmtpTransport<Tokio1Executor>> {
-    let s = &crate::microsoft::pronto(s).await?;
+    let s = &crate::oauth::pronto(s).await?;
     // Ci si collega proprio all'indirizzo controllato; il nome serve per verificare il certificato.
     let ind = rete::risolvi(&s.host, s.port, interni).await.map_err(|e| match e { Errore::Rete(m) => Errore::Rete(format!("SMTP {}: {m}", s.host)), Errore::Server(m) => Errore::Server(format!("SMTP {}: {m}", s.host)), e => e })?;
     let ip = ind.iter().find(|a| a.is_ipv4()).or(ind.first()).expect("almeno uno").ip().to_string();
@@ -156,7 +165,7 @@ async fn trasporto(s: &Server, interni: bool) -> Esito<AsyncSmtpTransport<Tokio1
     Ok(b.build())
 }
 pub async fn prova_smtp(s: &Server, interni: bool) -> Esito<()> {
-    let ok = trasporto(s, interni).await?.test_connection().await.map_err(|e| { crate::microsoft::scorda(s); di_smtp(e, &s.host, false) })?;
+    let ok = trasporto(s, interni).await?.test_connection().await.map_err(|e| rifiutato(e, s, false))?;
     ok.then_some(()).ok_or_else(|| Errore::Rete(format!("SMTP {}: il server non risponde", s.host)))
 }
 /// Errore::Rete = si può riprovare: il messaggio non è stato accettato.
@@ -165,7 +174,7 @@ pub async fn spedisci(a: &Account, crudo: &[u8], quando: i64, interni: bool) -> 
     let dest = destinatari_di(crudo).iter().map(|d| ind(d)).collect::<Esito<Vec<_>>>()?;
     let busta = Envelope::new(Some(ind(&a.email)?), dest).map_err(|_| Errore::Dati("Aggiungi almeno un destinatario".into()))?;
     let via = per_invio(crudo, quando);
-    trasporto(&a.smtp, interni).await?.send_raw(&busta, &via).await.map_err(|e| { crate::microsoft::scorda(&a.smtp); di_smtp(e, &a.smtp.host, a.append_sent) })?;
+    trasporto(&a.smtp, interni).await?.send_raw(&busta, &via).await.map_err(|e| rifiutato(e, &a.smtp, a.append_sent))?;
     Ok(via)
 }
 
@@ -174,11 +183,11 @@ mod prove {
     use super::*;
     fn casella() -> Account {
         let s = Server { host: "x".into(), port: 1, tls: Tls::None, user: String::new(), password: String::new(), oauth: None };
-        Account { id: "1".into(), name: "A".into(), display_name: "Anna Bì".into(), email: "anna@x.it".into(), color: String::new(), imap: s.clone(), smtp: s, append_sent: true, microsoft: false }
+        Account { id: "1".into(), name: "A".into(), display_name: "Anna Bì".into(), email: "anna@x.it".into(), color: String::new(), imap: s.clone(), smtp: s, append_sent: true, oauth: None }
     }
     fn bozza() -> Bozza {
         Bozza { account_id: "1".into(), to: "Bruno \"B\" <b@y.it>, c@z.it".into(), cc: String::new(), bcc: "nascosto@w.it".into(), subject: "Città\r\nBcc: x@y.it".into(), html: "<p>Ciao</p><img src=\"data:image/png;base64,AAAA\">".into(),
-            in_reply_to: Some("<1@x>".into()), references: vec!["<0@x>".into(), "rotto".into()], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0 }
+            in_reply_to: Some("<1@x>".into()), references: vec!["<0@x>".into(), "rotto".into()], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None }
     }
     #[test]
     fn composizione() {

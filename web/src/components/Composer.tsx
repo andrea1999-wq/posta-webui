@@ -19,6 +19,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
+import { Autosalva, type StatoSalvataggio } from '../autosalva';
 import { cambiaFirma } from '../replies';
 import { formatAddress, formatSize } from '../util';
 import { SnoozeMenu } from './SnoozeMenu';
@@ -36,6 +37,8 @@ export interface ComposerInit {
   forwardAttachments: AttachmentView[];
   replaceDraft: MessageRef | null;
   answering: MessageRef | null;
+  /** Ripreso da un salvataggio automatico: il suo id. */
+  autosave?: string;
 }
 
 function AddressInput({ label, value, onChange, extra }: { label: string; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
@@ -138,9 +141,11 @@ interface Props {
   undoSeconds: number;
   /** Mirrors the unsaved-changes state, so browser Back can ask before discarding. */
   dirtyRef?: { current: boolean };
+  /** Per chi chiude da fuori (tasto Indietro): butta via anche il salvataggio automatico. */
+  discardRef?: { current: () => void };
 }
 
-export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, dirtyRef }: Props) {
+export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, dirtyRef, discardRef }: Props) {
   const [accountId, setAccountId] = useState(init.accountId);
   const [to, setTo] = useState(init.to);
   const [cc, setCc] = useState(init.cc);
@@ -154,7 +159,9 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [busy, setBusy] = useState<'send' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [maximized, setMaximized] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  // Un messaggio ripreso non è ancora al sicuro da nessun'altra parte.
+  const [dirty, setDirty] = useState(!!init.autosave);
+  const [salvataggio, setSalvataggio] = useState<StatoSalvataggio>({ tipo: 'fermo' });
   const editor = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -179,6 +186,47 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     if (dirtyRef) dirtyRef.current = unsaved;
   }, [unsaved, dirtyRef]);
 
+  const [autoId] = useState(() => init.autosave ?? crypto.randomUUID());
+  /** Come `editor`, ma resta anche mentre la finestra si chiude, quando React ha già lasciato andare l'altro. */
+  const area = useRef<HTMLDivElement | null>(null);
+  /** Quante modifiche: dice se si è scritto ancora mentre una richiesta era in viaggio. */
+  const modifiche = useRef(0);
+  const adesso = useRef<() => Parameters<typeof api.putAutosave>[1]>(null!);
+  adesso.current = () => ({
+    accountId, to, cc, bcc, subject, html: area.current?.innerHTML ?? '', inReplyTo: init.inReplyTo, references: init.references,
+    forwardFrom: fwdSource, forwardAttachments: fwd, replaceDraft: draft, answering: init.answering, files: files.map((f) => f.name),
+  });
+  const [auto] = useState(() => new Autosalva(() => api.putAutosave(autoId, adesso.current()), setSalvataggio));
+  const cambiato = () => {
+    modifiche.current++;
+    auto.cambiato();
+  };
+  const primaVolta = useRef(fields);
+  useEffect(() => {
+    if (primaVolta.current === fields) return;
+    primaVolta.current = fields;
+    // Dopo "Salva bozza" i campi cambiano ma non c'è niente da salvare.
+    if (!unsaved) return;
+    modifiche.current++;
+    auto.cambiato();
+  }, [fields, unsaved, auto]);
+  useEffect(() => {
+    area.current = editor.current;
+    // Sul telefono un'app in secondo piano può sparire senza preavviso.
+    const nascosta = () => document.visibilityState === 'hidden' && void auto.subito();
+    document.addEventListener('visibilitychange', nascosta);
+    window.addEventListener('pagehide', nascosta);
+    return () => {
+      document.removeEventListener('visibilitychange', nascosta);
+      window.removeEventListener('pagehide', nascosta);
+      // Chiusa senza che l'utente l'abbia deciso (sessione scaduta, altro messaggio aperto): l'ultimo testo si salva.
+      void auto.subito();
+    };
+  }, [auto]);
+  /** L'utente non lo vuole più. */
+  const scarta = () => void auto.ferma().then(() => api.deleteAutosave(autoId)).catch(() => {});
+  if (discardRef) discardRef.current = scarta;
+
   const payload = (): ComposePayload => ({
     accountId,
     to,
@@ -194,17 +242,21 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         : null,
     replaceDraft: draft,
     answering: init.answering,
+    autosave: autoId,
   });
 
   const send = async (at?: Date) => {
     if (busy) return;
     setBusy('send');
     setError(null);
+    // Un salvataggio arrivato dopo l'invio riproporrebbe un messaggio già partito.
+    await auto.ferma();
     try {
       const res = await api.send({ ...payload(), undoSeconds, sendAt: at?.toISOString() ?? null }, files);
       onClose();
       onSent(res, init.answering);
     } catch (err) {
+      auto.riprendi(true);
       setError((err as Error).message);
     } finally {
       setBusy(null);
@@ -214,6 +266,9 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const saveDraft = async () => {
     setBusy('draft');
     setError(null);
+    await auto.ferma();
+    const prima = modifiche.current;
+    let ancora = true;
     try {
       const res = await api.saveDraft(payload(), files);
       let remainingFiles = files.length;
@@ -229,19 +284,24 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
           remainingFiles = 0;
         }
       }
-      setDirty(false);
+      // Ciò che si è scritto intanto non è nella bozza.
+      ancora = modifiche.current !== prima;
+      setDirty(ancora);
+      setSalvataggio({ tipo: 'fermo' });
       setBaseline(JSON.stringify([to, cc, bcc, subject, accountId, remainingFiles]));
       onToast('Bozza salvata');
       onChanged();
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      auto.riprendi(ancora);
       setBusy(null);
     }
   };
 
   const close = () => {
     if (unsaved && !window.confirm('Buttare questo messaggio?')) return;
+    scarta();
     onClose();
   };
 
@@ -344,7 +404,10 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
       <div className="editor">
         {/* Quoted mail is server-sanitized; the container's CSS containment keeps any
             positioned content from escaping the editor area. */}
-        <div ref={editor} className="editor-content" contentEditable suppressContentEditableWarning onInput={() => setDirty(true)} />
+        <div ref={editor} className="editor-content" contentEditable suppressContentEditableWarning onInput={() => {
+            setDirty(true);
+            cambiato();
+          }} />
       </div>
       {(files.length > 0 || fwd.length > 0) && (
         <div className="composer-attachments">
@@ -404,7 +467,11 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         <button className="icon-btn" title="Allega file" onClick={() => fileInput.current?.click()}>
           <Paperclip size={17} />
         </button>
-        <span className="grow error-text">{error}</span>
+        {error ? <span className="grow error-text">{error}</span> : (
+          <span className={`grow ${salvataggio.tipo === 'errore' ? 'error-text' : 'muted'}`} role="status">
+            {salvataggio.tipo === 'salvato' ? `Salvato alle ${salvataggio.ora.toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' })}` : salvataggio.tipo === 'errore' ? 'Non salvato, riprovo' : ''}
+          </span>
+        )}
         <button className="icon-btn" title="Butta via" onClick={close}>
           <Trash2 size={16} />
         </button>

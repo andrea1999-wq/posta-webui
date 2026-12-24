@@ -2,7 +2,7 @@ import net from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { Motore } from './motore.js';
+import { Motore, smtpFinto } from './motore.js';
 
 /** Annullamento, invio programmato, tentativi: un messaggio non deve mai perdersi né partire due volte. */
 const gm = inject('greenmail');
@@ -223,34 +223,6 @@ describe('copia in Inviati', () => {
   });
 });
 
-/** Server SMTP finto: tiene il conto di chi c'è insieme, e risponde alla fine del messaggio dopo un po'. */
-async function lento(attesa: number, risposta = '250 preso') {
-  const o = { arrivati: 0, insieme: 0, massimo: 0, chiudi: () => void s.close(), porta: 0 };
-  const s = net.createServer((k) => {
-    let dati = false;
-    let coda = '';
-    o.massimo = Math.max(o.massimo, ++o.insieme);
-    k.on('error', () => {}).on('close', () => o.insieme--).write('220 finto\r\n');
-    k.on('data', (b) => {
-      const t = b.toString('latin1');
-      if (dati) {
-        // La fine può arrivare spezzata.
-        coda = (coda + t).slice(-5);
-        if (coda !== '\r\n.\r\n') return;
-        dati = false;
-        o.arrivati++;
-        return void setTimeout(() => k.writable && k.write(`${risposta}\r\n`), attesa);
-      }
-      for (const r of t.split('\r\n').filter(Boolean)) {
-        if (/^DATA/i.test(r)) dati = true;
-        k.write(/^EHLO/i.test(r) ? '250-finto\r\n250 AUTH PLAIN LOGIN\r\n' : /^AUTH/i.test(r) ? '235 ok\r\n' : dati ? '354 dimmi\r\n' : '250 ok\r\n');
-      }
-    });
-  });
-  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok));
-  o.porta = (s.address() as net.AddressInfo).port;
-  return o;
-}
 describe('affidabilità degli invii', () => {
   let giusto = '';
   const verso = (porta: number) => ritocca('UPDATE accounts SET smtp = ?', giusto.replace(/"port":\d+/, `"port":${porta}`));
@@ -273,7 +245,7 @@ describe('affidabilità degli invii', () => {
     expect((await api('DELETE', `/api/accounts/${altra}`)).status).toBe(404);
   });
   it('spegnendo il server l\'invio in corso finisce, e non riparte', async () => {
-    const s = await lento(1500);
+    const s = await smtpFinto(1500);
     await verso(s.porta);
     await invia('Durante lo spegnimento', { undoSeconds: 1 });
     expect(await finche(async () => s.arrivati === 1)).toBe(true);
@@ -286,7 +258,7 @@ describe('affidabilità degli invii', () => {
     s.chiudi();
   });
   it('tanti messaggi insieme partono pochi alla volta, e tutti', async () => {
-    const s = await lento(300);
+    const s = await smtpFinto(300);
     await verso(s.porta);
     for (let i = 0; i < 12; i++) await invia(`Tanti ${i}`, { sendAt: new Date(Date.now() + 3_600_000).toISOString() });
     await ritocca(`UPDATE outbox SET due = ${Date.now()}`);
@@ -296,7 +268,7 @@ describe('affidabilità degli invii', () => {
     s.chiudi();
   });
   it('invio immediato rifiutato: l\'errore torna a chi scrive; se non c\'è più, il messaggio resta nella coda', async () => {
-    const s = await lento(1000, '554 non lo voglio');
+    const s = await smtpFinto(1000, '554 non lo voglio');
     await verso(s.porta);
     const r = await invia('Rifiutato', { undoSeconds: 0 });
     expect(r.status).toBeGreaterThanOrEqual(400);
@@ -315,7 +287,7 @@ describe('affidabilità degli invii', () => {
     s.chiudi();
   });
   it('se il database non accetta l\'esito ci riprova, senza rispedire', async () => {
-    const s = await lento(0, '554 non lo voglio');
+    const s = await smtpFinto(0, '554 non lo voglio');
     await verso(s.porta);
     const db = new DatabaseSync(`${ctx.dati}/posta.db`);
     db.exec("CREATE TRIGGER guasto BEFORE UPDATE ON outbox WHEN NEW.state = 'failed' BEGIN SELECT RAISE(ABORT, 'disco pieno'); END");

@@ -15,9 +15,9 @@ pub struct Server {
     /// Entra dal browser, non torna mai indietro.
     #[serde(default, skip_serializing)]
     pub password: String,
-    /// Casella Microsoft: `password` è il gettone di rinnovo (vedi microsoft.rs). Solo dentro il server.
+    /// Casella Google o Microsoft: `password` è il gettone di rinnovo (vedi oauth.rs). Solo dentro il server.
     #[serde(skip)]
-    pub oauth: Option<crate::microsoft::Cliente>,
+    pub oauth: Option<crate::oauth::Cliente>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,9 +31,9 @@ pub struct Account {
     pub imap: Server,
     pub smtp: Server,
     pub append_sent: bool,
-    /// Si entra dal sito di Microsoft: lo decide il server, non chi scrive.
+    /// Si entra dal sito di Google o Microsoft: lo decide il server, non chi scrive.
     #[serde(default, skip_deserializing)]
-    pub microsoft: bool,
+    pub oauth: Option<crate::oauth::Chi>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -156,6 +156,27 @@ pub struct Bozza {
     /// Secondi in cui l'invio si può ancora annullare.
     #[serde(default)]
     pub undo_seconds: u32,
+    /// Il salvataggio automatico di questo messaggio: da qui in poi non serve più.
+    #[serde(default)]
+    pub autosave: Option<String>,
+}
+/// Un messaggio che si sta scrivendo, come lo conosce la finestra di scrittura. Dei file allegati c'è solo il nome.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AMeta {
+    pub account_id: String,
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub html: String,
+    pub in_reply_to: Option<String>,
+    pub references: Vec<String>,
+    pub forward_from: Option<Rif>,
+    pub forward_attachments: serde_json::Value,
+    pub replace_draft: Option<Rif>,
+    pub answering: Option<Rif>,
+    pub files: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

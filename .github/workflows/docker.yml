@@ -27,6 +27,24 @@ jobs:
           # Il processo isolato che legge i messaggi deve partire anche qui, e la copia dei dati riuscire.
           if sudo docker compose logs posta | grep 'processo isolato'; then exit 1; fi
           sudo docker compose exec -T posta /posta copia /dati/copia.db && sudo test -s dati/copia.db
+          sudo docker compose exec -T posta /posta verifica /dati/copia.db
+          # Con Posta accesa deve rifiutarsi; da ferma i dati tornano e riparte.
+          if sudo docker compose exec -T posta /posta ripristina /dati/copia.db; then exit 1; fi
+          sudo docker compose stop
+          sudo docker compose run --rm -T posta ripristina /dati/copia.db
+          sudo docker compose up -d
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8090/healthz && break; sleep 1; done
+          curl -sf http://127.0.0.1:8090/healthz | grep -q '"ok":true'
           sudo docker compose ps
+      - name: Google e Microsoft si accendono come nel README
+        run: |
+          echo '{"web":{"client_id":"1-prova.apps.googleusercontent.com","client_secret":"prova"}}' > client_secret_prova.json
+          sudo install -o 10001 -g 10001 -m 400 client_secret_*.json segreti/google.json
+          sed -n '/# compose.override.yml/,/```/p' README.md | sed '/```/,$d; s/^   //' > compose.override.yml
+          sudo docker compose up -d
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8090/healthz && break; sleep 1; done
+          sudo docker compose exec -T posta /posta verifica /dati/copia.db
+          sudo docker inspect "$(sudo docker compose ps -q posta)" | grep -c 'POSTA_GOOGLE_FILE=/run/secrets/posta_google'
+          curl -sf http://127.0.0.1:8090/healthz | grep -q '"ok":true'
       - if: failure()
         run: sudo docker compose logs --tail 50 || true

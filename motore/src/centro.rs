@@ -25,6 +25,7 @@ pub struct Centro {
     da_preparare: Mutex<HashSet<String>>, controlli: Mutex<HashSet<(String, String)>>, ricontrolli: Mutex<HashSet<(String, String)>>,
     sveglia_uscita: Notify, sveglia_posticipi: Notify,
     invii: Arc<tokio::sync::Semaphore>,
+    prova: std::sync::atomic::AtomicBool,
 }
 
 /// Messaggio in attesa di partire (cifrato nell'archivio). `crudo` contiene ancora il Bcc.
@@ -42,6 +43,7 @@ const DURATA_NOTIFICA: u32 = 24 * 3600;
 const MAX_TENTATIVI: u32 = 8;
 /// Messaggi che partono insieme: ognuno sta in memoria con i suoi allegati.
 const INVII_INSIEME: u32 = 4;
+const SEGNO_VALE: Duration = Duration::from_secs(600);
 const MAX_RECENTI: usize = 50;
 const MAX_DISPOSITIVI: usize = 20;
 pub const MAX_FUTURO: i64 = 5 * 366 * 86_400_000;
@@ -91,19 +93,48 @@ impl Centro {
     pub fn nuovo(cfg: Config) -> Esito<Arc<Self>> {
         let chiavi = Arc::new(cifra::Chiavi::nuove(&cfg.chiave));
         let mut db = Archivio::apri(&cfg.dati.join("posta.db"), chiavi.clone())?;
-        db.microsoft_finto = cfg.microsoft_finto.clone();
+        db.oauth = cfg.oauth.clone();
         let db = Arc::new(db);
         let c = Arc::new(Centro {
             posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio)), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
             presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
-            sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
+            prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
         });
         let w = Arc::downgrade(&c);
         let _ = c.posta.avviso.set(Box::new(move |u| if let Some(c) = w.upgrade() { c.evento(u, json!({"type": "threads"})) }));
         Ok(c)
     }
+    /// Un segno lasciato nella cartella dei dati da chi aggiorna. Vale pochi minuti: dimenticato lì non deve fermare Posta.
+    fn segno(&self, nome: &str) -> bool {
+        let f = self.cfg.dati.join(nome);
+        let Ok(m) = std::fs::metadata(&f) else { return false };
+        let fresco = m.modified().ok().and_then(|t| t.elapsed().ok()).is_none_or(|e| e < SEGNO_VALE);
+        if !fresco { let _ = std::fs::remove_file(&f); }
+        fresco
+    }
+    /// Versione appena installata e non ancora confermata: se non va tornano i dati di prima, quindi intanto non spedisce e
+    /// non accetta richieste, che altrimenti andrebbero perse o partirebbero due volte.
+    pub fn in_prova(&self) -> bool { self.prova.load(Ordering::Relaxed) }
     pub fn avvia(self: &Arc<Self>) -> Esito<()> {
+        if !self.segno("in-prova") { return self.lavora() }
+        self.prova.store(true, Ordering::Relaxed);
+        tracing::info!("versione in prova: si comincia a lavorare quando è confermata");
+        let c = self.clone();
+        tokio::spawn(async move {
+            while c.segno("in-prova") { sleep(Duration::from_millis(300)).await }
+            if let Err(e) = c.lavora() { tracing::error!(errore = %e, "avvio non riuscito"); std::process::exit(1) }
+            c.prova.store(false, Ordering::Relaxed);
+            tracing::info!("versione confermata");
+        });
+        Ok(())
+    }
+    fn lavora(self: &Arc<Self>) -> Esito<()> {
+        if self.segno("tornata-indietro") {
+            let n = self.db.uscita_dopo_ritorno("Un aggiornamento di Posta è stato annullato mentre questo messaggio partiva.", false)?;
+            if n > 0 { tracing::warn!(n, "invii da controllare dopo il ritorno alla versione di prima") }
+            let _ = std::fs::remove_file(self.cfg.dati.join("tornata-indietro"));
+        }
         let n = self.db.uscita_interrotta()?;
         if n > 0 { tracing::warn!(n, "invii interrotti dall'ultimo arresto: vanno controllati a mano") }
         for u in self.db.utenti_con_push()? { self.guardie(&u) }
@@ -596,7 +627,7 @@ impl Centro {
 #[cfg(test)]
 mod prove {
     use super::*;
-    fn casella() -> Account { let s = Server { host: "x".into(), port: 1, tls: Tls::None, user: String::new(), password: String::new(), oauth: None }; Account { id: "c".into(), name: "Lavoro".into(), display_name: String::new(), email: "a@b.it".into(), color: String::new(), imap: s.clone(), smtp: s, append_sent: true, microsoft: false } }
+    fn casella() -> Account { let s = Server { host: "x".into(), port: 1, tls: Tls::None, user: String::new(), password: String::new(), oauth: None }; Account { id: "c".into(), name: "Lavoro".into(), display_name: String::new(), email: "a@b.it".into(), color: String::new(), imap: s.clone(), smtp: s, append_sent: true, oauth: None } }
     fn n(uid: u32) -> Novita { Novita { uid: Some(uid), validita: "7".into(), da: Some(Indirizzo { name: "Anna".into(), address: "anna@x.it".into() }), oggetto: "Segreto".into(), anteprima: String::new() } }
     #[test]
     fn la_notifica_minima_non_rivela_nulla() {

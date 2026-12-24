@@ -12,6 +12,8 @@ export interface AccountInput {
   appendSent: boolean;
 }
 
+export type OauthProvider = 'google' | 'microsoft';
+
 /** Account as returned to the browser. Never contains passwords. */
 export interface AccountView {
   id: string;
@@ -22,8 +24,8 @@ export interface AccountView {
   imap: { host: string; port: number; tls: TlsMode; user: string };
   smtp: { host: string; port: number; tls: TlsMode; user: string };
   appendSent: boolean;
-  /** Si entra dal sito di Microsoft, senza password. */
-  microsoft: boolean;
+  /** Si entra dal sito di Google o Microsoft, senza password. */
+  oauth: OauthProvider | null;
 }
 
 /**
@@ -256,6 +258,31 @@ export interface ComposePayload {
   sendAt?: string | null;
   /** Secondi in cui l'invio si può ancora annullare. */
   undoSeconds?: number;
+  /** Il salvataggio automatico di questo messaggio, che da qui in poi non serve più. */
+  autosave?: string;
+}
+
+/** Un messaggio che si sta scrivendo, salvato da solo. Dei file allegati c'è solo il nome. */
+export interface Autosave {
+  accountId: string;
+  to: string;
+  cc: string;
+  bcc: string;
+  subject: string;
+  html: string;
+  inReplyTo: string | null;
+  references: string[];
+  forwardFrom: MessageRef | null;
+  forwardAttachments: AttachmentView[];
+  replaceDraft: MessageRef | null;
+  answering: MessageRef | null;
+  files: string[];
+}
+export interface AutosaveInfo {
+  id: string;
+  updatedAt: string;
+  subject: string;
+  to: string;
 }
 
 export interface SendResult {
@@ -327,6 +354,8 @@ export interface Me {
   twoFactor: boolean;
   /** Versione del server: le app per PC e Android escono insieme, con lo stesso numero. */
   version: string;
+  /** Da dove si può entrare senza password: lo decide chi gestisce il server. */
+  oauth: OauthProvider[];
   /** Starting values for a new mail account. */
   accountDefaults: AccountDefaults;
 }
@@ -386,14 +415,7 @@ export interface DeviceSession {
   ip: string;
 }
 
-/** L'app registrata su Microsoft Entra con cui si chiede l'accesso alle caselle Microsoft. */
-export interface MicrosoftConfig {
-  configured: boolean;
-  clientId: string | null;
-  redirectUri: string;
-}
-
-export interface MicrosoftState {
+export interface OauthState {
   state: 'wait' | 'done' | 'error';
   accountId?: string;
   /** Collegata, ma con un limite: per esempio non può spedire. */
@@ -525,6 +547,25 @@ export interface AssistantEvent {
 
 /** click: lo chiede il server; mail: un messaggio da spedire; pagina: un sito da aprire. */
 export type Unsubscribe = { kind: 'clic'; host: string } | { kind: 'mail'; mailto: string } | { kind: 'pagina'; url: string; host: string };
+
+/** Chi manda newsletter o liste a una casella, tra la posta in arrivo. */
+export interface SubscriptionSender {
+  accountId: string;
+  address: string;
+  name: string;
+  count: number;
+  last: string;
+  /** Il messaggio più recente che dice come disiscriversi. */
+  message: MessageRef | null;
+  unsubscribe: Unsubscribe | null;
+  /** Quando la richiesta di disiscrizione è stata accettata. */
+  unsubscribedAt: string | null;
+}
+export interface SubscriptionsResponse {
+  senders: SubscriptionSender[];
+  /** scanning: la lettura continua, si richiede fra poco. complete: letta tutta almeno una volta. limited: i messaggi più vecchi non si guardano. */
+  mailboxes: { accountId: string; scanned: number; total: number; scanning: boolean; complete: boolean; limited: boolean; error: string | null }[];
+}
 
 /** Cosa è stato segnato letto con "Segna tutto come letto". */
 export interface ReadAllResult {

@@ -1,0 +1,133 @@
+import { useEffect, useRef, useState } from 'react';
+import type { OauthProvider } from '../../../shared/types';
+import { indirizzoIntero, NOMI } from '../accountForm';
+import { api } from '../api';
+
+function Marchio({ chi }: { chi: OauthProvider }) {
+  return chi === 'google' ? (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  ) : (
+    <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true">
+      <path fill="#f25022" d="M0 0h10v10H0z" />
+      <path fill="#7fba00" d="M11 0h10v10H11z" />
+      <path fill="#00a4ef" d="M0 11h10v10H0z" />
+      <path fill="#ffb900" d="M11 11h10v10H11z" />
+    </svg>
+  );
+}
+
+/**
+ * "Continua con Google" o "Continua con Microsoft": si entra dal loro sito, nel browser vero.
+ * L'indirizzo è pronto prima del tocco: aperto dopo un'attesa, il browser lo bloccherebbe come finestra indesiderata.
+ */
+export function AccessoSito({
+  chi,
+  email,
+  displayName,
+  color,
+  ricollega,
+  breve,
+  onDone,
+}: {
+  chi: OauthProvider;
+  email: string;
+  displayName: string;
+  color: string;
+  ricollega?: boolean;
+  /** Solo il pulsante, senza spiegazioni. */
+  breve?: boolean;
+  onDone: (avviso?: string | null) => void;
+}) {
+  const [pronta, setPronta] = useState<{ id: string; url: string } | null>(null);
+  const [attesa, setAttesa] = useState<string | null>(null);
+  const [errore, setErrore] = useState('');
+  const [giro, setGiro] = useState(0);
+  const fine = useRef(onDone);
+  fine.current = onDone;
+  const indirizzo = indirizzoIntero(email) ? email.trim() : '';
+  const testo = `${ricollega ? 'Ricollega' : 'Continua'} con ${NOMI[chi]}`;
+
+  useEffect(() => {
+    if (attesa) return;
+    let via = false;
+    setPronta(null);
+    const prepara = () =>
+      api.startOauth(chi, { email: indirizzo, displayName, color }).then(
+        (r) => !via && setPronta(r),
+        (err: Error) => !via && setErrore(err.message),
+      );
+    const t = setTimeout(prepara, 400);
+    // La richiesta vale 15 minuti: la finestra può restare aperta di più.
+    const rinnova = setInterval(prepara, 10 * 60_000);
+    return () => {
+      via = true;
+      clearTimeout(t);
+      clearInterval(rinnova);
+    };
+  }, [chi, attesa, indirizzo, displayName, color, giro]);
+
+  useEffect(() => {
+    if (!attesa) return;
+    let via = false;
+    let t: ReturnType<typeof setTimeout>;
+    const guarda = async () => {
+      const s = await api.oauthState(chi, attesa).catch(() => null); // rete assente: si riprova
+      if (via) return;
+      if (s?.state === 'done') return fine.current(s.warning);
+      if (s?.state === 'error') {
+        setErrore(s.error ?? 'Accesso non riuscito.');
+        setAttesa(null);
+        return;
+      }
+      t = setTimeout(() => void guarda(), 2000);
+    };
+    t = setTimeout(() => void guarda(), 2000);
+    return () => {
+      via = true;
+      clearTimeout(t);
+    };
+  }, [chi, attesa]);
+
+  return (
+    <div className="accesso-sito" aria-live="polite">
+      {attesa ? (
+        <div className="hint">
+          Ti aspetto: finisci l'accesso nella pagina di {NOMI[chi]}.{chi === 'google' && ' Se avvisa che l’app non è verificata: «Avanzate», poi «Apri». Lascia tutte le spunte.'}{' '}
+          <button type="button" className="link-btn" onClick={() => setAttesa(null)}>Ricomincia</button>
+        </div>
+      ) : (
+        <a
+          className={`btn sito ${pronta ? '' : 'spento'}`}
+          href={pronta?.url}
+          aria-disabled={!pronta}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => {
+            if (!pronta) return e.preventDefault();
+            setErrore('');
+            setAttesa(pronta.id);
+          }}
+        >
+          <Marchio chi={chi} /> {testo}
+        </a>
+      )}
+      {errore && (
+        <div className="error-text">
+          {errore} {!attesa && !pronta && <button type="button" className="link-btn" onClick={() => (setErrore(''), setGiro(giro + 1))}>Riprova</button>}
+        </div>
+      )}
+      {!breve && (
+        <div className="hint">
+          {chi === 'google'
+            ? 'Si apre il sito di Google: Posta non vede la tua password. Avvisa che l’app non è verificata perché questo server è privato: «Avanzate», poi «Apri». Lascia tutte le spunte.'
+            : 'Si apre il sito di Microsoft: Posta non vede la tua password. Con una casella di lavoro può servire il via libera di chi gestisce l’azienda.'}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,5 +1,7 @@
-import type { AccountDefaults, AccountInput, TlsMode } from '../../shared/types';
+import type { AccountDefaults, AccountInput, OauthProvider, TlsMode } from '../../shared/types';
 import { ACCOUNT_COLORS } from './util';
+
+export const NOMI: Record<OauthProvider, string> = { google: 'Google', microsoft: 'Microsoft' };
 
 type Server = { host: string; port: number; tls: TlsMode };
 
@@ -9,8 +11,8 @@ export interface Fornitore {
   domini: string[];
   imap?: Server;
   smtp?: Server;
-  /** Si entra dal sito di Microsoft: niente password né server. */
-  microsoft?: boolean;
+  /** Si entra dal sito di Google o Microsoft. Se ci sono anche i server, resta possibile la password. */
+  oauth?: OauthProvider;
   /** Salvare una copia in Inviati: no se lo fa già il servizio. */
   appendSent: boolean;
   /** Il nome utente è solo la parte prima della @. */
@@ -32,13 +34,13 @@ const attiva = 'Prima va acceso l’accesso IMAP nelle impostazioni della casell
 /** I servizi con i server già pronti. Quelli senza `domini` ospitano i domini degli altri. */
 export const FORNITORI: Fornitore[] = [
   {
-    id: 'gmail', nome: 'Gmail', principale: true, domini: ['gmail.com', 'googlemail.com'],
+    id: 'gmail', nome: 'Gmail', principale: true, oauth: 'google', domini: ['gmail.com', 'googlemail.com'],
     imap: tls('imap.gmail.com', 993), smtp: tls('smtp.gmail.com', 465), appendSent: false, perApp: true,
     nota: 'Serve una “password per le app”, con la verifica in due passaggi di Google attiva. Quella normale non funziona.', link: 'https://myaccount.google.com/apppasswords',
   },
-  { id: 'outlook', nome: 'Outlook e Hotmail', principale: true, microsoft: true, appendSent: false,
+  { id: 'outlook', nome: 'Outlook e Hotmail', principale: true, oauth: 'microsoft', appendSent: false,
     domini: ['outlook.com', 'outlook.it', 'outlook.de', 'outlook.fr', 'outlook.es', 'hotmail.com', 'hotmail.it', 'hotmail.de', 'hotmail.fr', 'hotmail.es', 'hotmail.co.uk', 'live.com', 'live.it', 'live.de', 'live.fr', 'msn.com'] },
-  { id: 'm365', nome: 'Microsoft 365', principale: true, microsoft: true, appendSent: false, domini: [] },
+  { id: 'm365', nome: 'Microsoft 365', principale: true, oauth: 'microsoft', appendSent: false, domini: [] },
   {
     id: 'icloud', nome: 'iCloud', principale: true, domini: ['icloud.com', 'me.com', 'mac.com'],
     imap: tls('imap.mail.me.com', 993), smtp: starttls('smtp.mail.me.com', 587), appendSent: true, perApp: true,
@@ -88,6 +90,13 @@ export function fornitoreDelServer(host: string): Fornitore | null {
   const h = host.toLowerCase();
   if (/(^|\.)(outlook|office365|office|hotmail|live)\.com$/.test(h)) return M365;
   return FORNITORI.find((f) => f.imap?.host === h) ?? null;
+}
+
+/** Il servizio come si può usare qui: senza l'accesso dal sito resta la password, se c'è. */
+export function conAccessi(f: Fornitore, accessi: OauthProvider[]): Fornitore {
+  if (!f.oauth || accessi.includes(f.oauth)) return f;
+  const { oauth, ...senza } = f;
+  return f.imap ? senza : { ...senza, principale: false, chiuso: `${f.nome} fa entrare solo dal sito di ${NOMI[oauth]}, e su questo server non è ancora possibile.` };
 }
 
 export const indirizzoIntero = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(email.trim());

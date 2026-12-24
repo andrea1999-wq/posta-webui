@@ -1,7 +1,7 @@
 //! Stato salvato: utenti, sessioni, caselle (password cifrate), preferenze, posta in uscita (cifrata).
 //! Il contenuto dei messaggi ricevuti non viene mai scritto su disco. Ogni ricerca è legata
 //! all'utente: non esiste una funzione che legga una casella senza dire di chi è.
-use crate::{cifra::{self, Chiavi}, errore::{Errore, Esito}, microsoft::Cliente, tipi::*};
+use crate::{cifra::{self, Chiavi}, errore::{Errore, Esito}, oauth::{Chi, Cliente}, tipi::*};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::{collections::HashMap, path::Path, sync::{Arc, Mutex, MutexGuard}};
 
@@ -71,6 +71,25 @@ CREATE TABLE assistant_events (
   id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL, token_id TEXT NOT NULL,
   assistant TEXT NOT NULL, tool TEXT NOT NULL, mailbox TEXT NOT NULL, detail TEXT NOT NULL, failed INTEGER NOT NULL, times INTEGER NOT NULL DEFAULT 1);
 CREATE INDEX assistant_events_user ON assistant_events(user_id, id);
+", "
+CREATE TABLE autosaves (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, updated_at INTEGER NOT NULL, sealed BLOB NOT NULL,
+  PRIMARY KEY (user_id, id));
+", "
+CREATE TABLE unsubscriptions (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  address TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, address));
+", "
+CREATE TABLE oauth_clients (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, client_id TEXT NOT NULL, secret BLOB NOT NULL,
+  PRIMARY KEY (user_id, provider));
+INSERT INTO oauth_clients SELECT user_id, 'microsoft', client_id, x'' FROM microsoft_clients;
+DROP TABLE microsoft_clients;
+ALTER TABLE accounts ADD COLUMN oauth TEXT;
+UPDATE accounts SET oauth = 'microsoft' WHERE microsoft = 1;
+ALTER TABLE accounts DROP COLUMN microsoft;
+", "
+DROP TABLE oauth_clients;
 "];
 
 /// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
@@ -84,6 +103,9 @@ const MAX_EVENTI_ASSISTENTI: i64 = 1000;
 /// Messaggi in attesa di partire per utente.
 const MAX_IN_USCITA: i64 = 200;
 const MAX_ISCRIZIONI: i64 = 20;
+/// Messaggi lasciati a metà per utente, e per quanto si tengono.
+const MAX_SALVATI: i64 = 20;
+const DURATA_SALVATI: i64 = 30 * 86_400_000;
 
 #[derive(Clone, Debug)]
 pub struct Utente { pub id: String, pub username: String, pub preferenze: Preferenze, pub totp: bool }
@@ -103,7 +125,7 @@ pub struct Fonte { pub id: String, pub tipo: String, pub nome: String, pub url: 
 #[derive(Clone, Debug)]
 pub struct Calendario { pub id: String, pub fonte: String, pub url: String, pub nome: String, pub colore: String, pub visibile: bool, pub scrive: bool }
 
-pub struct Archivio { db: Arc<Mutex<Connection>>, chiavi: Arc<Chiavi>, pub microsoft_finto: Option<url::Url> }
+pub struct Archivio { db: Arc<Mutex<Connection>>, chiavi: Arc<Chiavi>, /** Da entrambi si entra dal loro sito: vedi config.rs. */ pub oauth: HashMap<Chi, Cliente> }
 
 impl Archivio {
     pub fn apri(file: &Path, chiavi: Arc<Chiavi>) -> Esito<Self> {
@@ -125,7 +147,7 @@ impl Archivio {
         for (i, m) in MIGRAZIONI.iter().enumerate().skip(versione) {
             db.execute_batch(&format!("BEGIN; {m} PRAGMA user_version = {}; COMMIT;", i + 1))?;
         }
-        Ok(Archivio { db: Arc::new(Mutex::new(db)), chiavi, microsoft_finto: None })
+        Ok(Archivio { db: Arc::new(Mutex::new(db)), chiavi, oauth: HashMap::new() })
     }
     fn db(&self) -> MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
@@ -261,12 +283,12 @@ impl Archivio {
     fn contesto(u: &str, a: &str, tipo: &str) -> String {
         format!("casella:{u}:{a}:{tipo}")
     }
-    const CASELLA: &str = "SELECT id, name, display_name, email, color, imap, smtp, append_sent, imap_password, smtp_password, microsoft FROM accounts WHERE user_id = ?";
+    const CASELLA: &str = "SELECT id, name, display_name, email, color, imap, smtp, append_sent, imap_password, smtp_password, oauth FROM accounts WHERE user_id = ?";
     fn riga_casella(r: &Row) -> rusqlite::Result<(Account, Vec<u8>, Vec<u8>)> {
         let server = |i: usize| -> rusqlite::Result<Server> {
             serde_json::from_str(&r.get::<_, String>(i)?).map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e)))
         };
-        Ok((Account { id: r.get(0)?, name: r.get(1)?, display_name: r.get(2)?, email: r.get(3)?, color: r.get(4)?, imap: server(5)?, smtp: server(6)?, append_sent: r.get(7)?, microsoft: r.get(10)? }, r.get(8)?, r.get(9)?))
+        Ok((Account { id: r.get(0)?, name: r.get(1)?, display_name: r.get(2)?, email: r.get(3)?, color: r.get(4)?, imap: server(5)?, smtp: server(6)?, append_sent: r.get(7)?, oauth: r.get::<_, Option<String>>(10)?.as_deref().and_then(Chi::da) }, r.get(8)?, r.get(9)?))
     }
     /// Senza password.
     pub fn caselle(&self, utente: &str) -> Esito<Vec<Account>> {
@@ -283,13 +305,13 @@ impl Archivio {
         let apri = |b: &[u8], t| cifra::decifra(&self.chiavi.credenziali, b, &Self::contesto(utente, id, t)).map(|v| String::from_utf8_lossy(&v).into_owned());
         a.imap.password = apri(&i, "imap")?;
         a.smtp.password = apri(&s, "smtp")?;
-        if a.microsoft {
-            let mut c = self.cliente_microsoft(utente)?.ok_or_else(|| Errore::Server("Manca l'app di Microsoft: impostala in Caselle".into()))?;
+        if let Some(chi) = a.oauth {
+            let mut c = self.cliente(chi)?;
             let (db, chiavi, u, k) = (self.db.clone(), self.chiavi.clone(), utente.to_string(), id.to_string());
             c.salva = Some(Arc::new(move |vecchio, nuovo| {
                 let esito = (|| -> Esito<()> {
                     let db = db.lock().unwrap_or_else(|e| e.into_inner());
-                    let c: Option<Vec<u8>> = db.query_row("SELECT imap_password FROM accounts WHERE user_id = ? AND id = ? AND microsoft = 1", [&u, &k], |r| r.get(0)).optional()?;
+                    let c: Option<Vec<u8>> = db.query_row("SELECT imap_password FROM accounts WHERE user_id = ? AND id = ? AND oauth = ?", [&u, &k, chi.sigla()], |r| r.get(0)).optional()?;
                     // Se nel frattempo la casella è stata ricollegata, vale il gettone di quell'accesso.
                     let Some(c) = c else { return Ok(()) };
                     if cifra::decifra(&chiavi.credenziali, &c, &Self::contesto(&u, &k, "imap"))? != vecchio.as_bytes() { return Ok(()) }
@@ -297,7 +319,7 @@ impl Archivio {
                     db.execute("UPDATE accounts SET imap_password = ?, smtp_password = ? WHERE user_id = ? AND id = ?", params![chiudi("imap"), chiudi("smtp"), u, k])?;
                     Ok(())
                 })();
-                if let Err(e) = esito { tracing::error!(errore = %e, "gettone di Microsoft non salvato") }
+                if let Err(e) = esito { tracing::error!(errore = %e, "gettone di {} non salvato", chi.nome()) }
             }));
             (a.imap.oauth, a.smtp.oauth) = (Some(c.clone()), Some(c));
         }
@@ -312,10 +334,10 @@ impl Archivio {
         let (i, s) = (serde_json::to_string(&a.imap).unwrap_or_default(), serde_json::to_string(&a.smtp).unwrap_or_default());
         if nuova {
             self.esegui("INSERT INTO accounts SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11, COALESCE(MAX(position),-1)+1, ?12, ?13 FROM accounts WHERE user_id = ?2",
-                params![id, utente, a.name, a.display_name, a.email, a.color, i, ip, s, sp, a.append_sent, adesso(), a.microsoft])?;
+                params![id, utente, a.name, a.display_name, a.email, a.color, i, ip, s, sp, a.append_sent, adesso(), a.oauth.map(Chi::sigla)])?;
         } else {
-            self.esegui("UPDATE accounts SET name=?3, display_name=?4, email=?5, color=?6, imap=?7, imap_password=?8, smtp=?9, smtp_password=?10, append_sent=?11, microsoft=?12 WHERE id=?1 AND user_id=?2",
-                params![id, utente, a.name, a.display_name, a.email, a.color, i, ip, s, sp, a.append_sent, a.microsoft])?;
+            self.esegui("UPDATE accounts SET name=?3, display_name=?4, email=?5, color=?6, imap=?7, imap_password=?8, smtp=?9, smtp_password=?10, append_sent=?11, oauth=?12 WHERE id=?1 AND user_id=?2",
+                params![id, utente, a.name, a.display_name, a.email, a.color, i, ip, s, sp, a.append_sent, a.oauth.map(Chi::sigla)])?;
         }
         Ok(Account { id, ..a.clone() })
     }
@@ -324,13 +346,13 @@ impl Archivio {
         Ok(self.esegui("DELETE FROM accounts WHERE user_id = ? AND id = ? AND NOT EXISTS (SELECT 1 FROM outbox WHERE account_id = accounts.id)", [utente, id])? > 0)
     }
 
-    // ---- app di Microsoft ---------------------------------------------------------------------
-    pub fn cliente_microsoft(&self, utente: &str) -> Esito<Option<Cliente>> {
-        let r: Option<String> = self.db().query_row("SELECT client_id FROM microsoft_clients WHERE user_id = ?", [utente], |r| r.get(0)).optional()?;
-        Ok(r.map(|id| Cliente { id, finto: self.microsoft_finto.clone(), salva: None }))
+    // ---- Google e Microsoft ---------------------------------------------------------------------
+    pub fn cliente(&self, chi: Chi) -> Esito<Cliente> {
+        self.oauth.get(&chi).cloned().ok_or_else(|| Errore::Server(format!("Su questo server l'accesso con {} non è acceso", chi.nome())))
     }
-    pub fn salva_cliente_microsoft(&self, utente: &str, id: &str) -> Esito<()> {
-        self.esegui("INSERT INTO microsoft_clients (user_id, client_id) VALUES (?,?) ON CONFLICT (user_id) DO UPDATE SET client_id = excluded.client_id", [utente, id]).map(drop)
+    /// C'è un'altra casella, di chiunque, entrata con lo stesso indirizzo? Revocando un gettone Google li chiude tutti.
+    pub fn stesso_accesso(&self, casella: &str, chi: Chi, email: &str) -> Esito<bool> {
+        Ok(self.db().query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE id <> ? AND oauth = ? AND lower(email) = lower(?))", [casella, chi.sigla(), email], |r| r.get(0))?)
     }
 
     // ---- calendari ----------------------------------------------------------------------------
@@ -480,6 +502,14 @@ impl Archivio {
         }.map(drop)
     }
 
+    /// Disiscrizioni accettate: (casella, mittente) -> quando.
+    pub fn disdette(&self, utente: &str) -> Esito<HashMap<(String, String), i64>> {
+        Ok(self.elenco("SELECT account_id, address, at FROM unsubscriptions WHERE user_id = ?", [utente], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?.into_iter().collect())
+    }
+    pub fn segna_disdetta(&self, utente: &str, casella: &str, indirizzo: &str) -> Esito<()> {
+        self.esegui("INSERT INTO unsubscriptions VALUES (?,?,?,?) ON CONFLICT (account_id, address) DO UPDATE SET at = excluded.at", params![utente, casella, indirizzo.to_lowercase(), adesso()]).map(drop)
+    }
+
     // ---- notifiche push -----------------------------------------------------------------------
     /// L'iscrizione appartiene alla sessione: chiudendo la sessione il dispositivo non riceve più nulla.
     pub fn aggiungi_iscrizione(&self, utente: &str, sessione: &str, i: &Iscrizione) -> Esito<()> {
@@ -553,6 +583,34 @@ impl Archivio {
     pub fn apri_uscita(&self, u: &InUscita) -> Esito<Vec<u8>> {
         cifra::decifra(&self.chiavi.uscita, &u.sigillato, &format!("uscita:{}", u.id))
     }
+    /// I dati sono tornati indietro nel tempo (copia ripristinata, aggiornamento annullato): ciò che aspettava di partire
+    /// può essere già partito dopo la copia, quindi non riparte da solo. `tutti`: anche ciò che era previsto per dopo.
+    pub fn uscita_dopo_ritorno(&self, perche: &str, tutti: bool) -> Esito<usize> {
+        let mut n = 0;
+        for copia in [true, false] {
+            n += self.esegui("UPDATE outbox SET state = 'failed', error = ?1 WHERE state = 'waiting' AND (?2 OR due <= ?3) AND account_id IN (SELECT id FROM accounts WHERE append_sent = ?4)",
+                params![format!("{perche} {}", crate::scrivi::incerto(copia)), tutti, adesso(), copia])?;
+        }
+        Ok(n)
+    }
+
+    // ---- messaggi lasciati a metà -----------------------------------------------------------------
+    /// Il testo che si sta scrivendo, cifrato: se la finestra si chiude all'improvviso si riprende da qui.
+    pub fn salva_a_meta(&self, utente: &str, id: &str, contenuto: &[u8]) -> Esito<()> {
+        let s = cifra::cifra(&self.chiavi.bozze, contenuto, &format!("bozza:{utente}:{id}"));
+        self.esegui("INSERT INTO autosaves VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET updated_at = excluded.updated_at, sealed = excluded.sealed", params![utente, id, adesso(), s])?;
+        self.esegui("DELETE FROM autosaves WHERE updated_at < ?1 OR (user_id = ?2 AND id NOT IN (SELECT id FROM autosaves WHERE user_id = ?2 ORDER BY updated_at DESC LIMIT ?3))", params![adesso() - DURATA_SALVATI, utente, MAX_SALVATI]).map(drop)
+    }
+    /// Id, ora e contenuto, dal più recente.
+    pub fn a_meta(&self, utente: &str) -> Esito<Vec<(String, i64, Vec<u8>)>> {
+        self.elenco("SELECT id, updated_at, sealed FROM autosaves WHERE user_id = ? AND updated_at >= ? ORDER BY updated_at DESC", params![utente, adesso() - DURATA_SALVATI], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get::<_, Vec<u8>>(2)?)))?
+            .into_iter().map(|(id, t, s)| { let c = cifra::decifra(&self.chiavi.bozze, &s, &format!("bozza:{utente}:{id}"))?; Ok((id, t, c)) }).collect()
+    }
+    pub fn togli_a_meta(&self, utente: &str, id: &str) -> Esito<()> {
+        self.esegui("DELETE FROM autosaves WHERE user_id = ? AND id = ?", [utente, id]).map(drop)
+    }
+
+    // ---- posta in uscita, letture --------------------------------------------------------------------
     pub fn uscita(&self, utente: &str) -> Esito<Vec<InUscita>> {
         self.elenco(&format!("{} WHERE a.user_id = ? ORDER BY o.due", Self::USCITA), [utente], Self::riga_uscita)
     }
@@ -613,6 +671,96 @@ pub fn copia(da: &Path, a: &Path) -> Result<(), String> {
     let guasto = match esito { Ok(s) if s == "ok" => return Ok(()), Ok(s) => s, Err(e) => e.to_string() };
     let _ = std::fs::remove_file(a);
     Err(format!("copia non riuscita: {guasto}"))
+}
+
+/// Che cosa c'è in una copia che si apre davvero con questa chiave.
+pub struct Contenuto { pub utenti: usize, pub caselle: usize, pub calendari: usize, pub uscita: usize, pub a_meta: usize }
+impl Archivio {
+    /// Apre tutto ciò che è cifrato: una copia che non si decifra non serve a niente.
+    fn contenuto(&self) -> Esito<Contenuto> {
+        let utenti = self.elenco("SELECT id FROM users", [], |r| r.get::<_, String>(0))?;
+        let mut c = Contenuto { utenti: utenti.len(), caselle: 0, calendari: 0, uscita: 0, a_meta: 0 };
+        for u in &utenti {
+            self.totp(u)?;
+            for a in self.caselle(u)? { self.casella(u, &a.id)?; c.caselle += 1 }
+            c.calendari += self.fonti(u)?.len();
+            for x in self.uscita(u)? { self.apri_uscita(&x)?; c.uscita += 1 }
+            c.a_meta += self.a_meta(u)?.len();
+        }
+        Ok(c)
+    }
+}
+fn con_coda(f: &Path, coda: &str) -> std::path::PathBuf { let mut s = f.as_os_str().to_owned(); s.push(coda); s.into() }
+fn togli_file(f: &Path) { for c in ["", "-wal", "-shm", "-journal"] { let _ = std::fs::remove_file(con_coda(f, c)); } }
+/// Prepara in `prova` una copia dell'archivio, la aggiorna a questa versione e controlla che sia integra e leggibile. La copia di partenza non cambia.
+fn prepara_copia(copia: &Path, prova: &Path, chiavi: Arc<Chiavi>) -> Result<(Archivio, Contenuto), String> {
+    if !copia.is_file() { return Err(format!("{} non c'è", copia.display())) }
+    if std::fs::metadata(copia).is_ok_and(|m| m.len() == 0) { return Err("la copia è vuota".into()) }
+    {
+        #[cfg(unix)]
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        o.mode(0o600);
+        let mut a = o.open(prova).map_err(|e| format!("{}: {e}", prova.display()))?;
+        std::io::copy(&mut std::fs::File::open(copia).map_err(|e| format!("{}: {e}", copia.display()))?, &mut a).map_err(|e| format!("{}: {e}", prova.display()))?;
+        a.sync_all().map_err(|e| e.to_string())?;
+    }
+    let rotta = |e: rusqlite::Error| format!("la copia è rovinata: {e}");
+    let c = Connection::open(prova).map_err(rotta)?;
+    let esito: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0)).map_err(rotta)?;
+    if esito != "ok" { return Err(format!("la copia è rovinata: {}", esito.lines().next().unwrap_or_default())) }
+    let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(rotta)?;
+    if v == 0 { return Err("non è una copia di Posta".into()) }
+    if v > MIGRAZIONI.len() as i64 { return Err("la copia è di una versione di Posta più nuova di questa: prima aggiorna Posta".into()) }
+    drop(c);
+    let a = Archivio::apri(prova, chiavi).map_err(|e| e.to_string())?;
+    let c = a.contenuto().map_err(|e| format!("la copia non si legge con questa chiave: {e}"))?;
+    Ok((a, c))
+}
+/// Controlla che da una copia si possa davvero tornare in funzione. Non cambia niente.
+pub fn verifica(dati: &Path, copia: &Path, chiavi: Arc<Chiavi>) -> Result<Contenuto, String> {
+    let prova = dati.join(format!(".verifica-{}.db", cifra::nuovo_id()));
+    let esito = prepara_copia(copia, &prova, chiavi).map(|x| x.1);
+    togli_file(&prova);
+    esito
+}
+/// Mette una copia al posto del database, a server fermo. Quello di prima resta accanto, con il nome restituito.
+pub fn ripristina(dati: &Path, copia: &Path, chiavi: Arc<Chiavi>) -> Result<(Contenuto, usize, Option<std::path::PathBuf>), String> {
+    let (ora, prova) = (dati.join("posta.db"), dati.join(format!(".ripristino-{}.db", cifra::nuovo_id())));
+    let esito = (|| {
+        let (a, c) = prepara_copia(copia, &prova, chiavi)?;
+        let fermi = a.uscita_dopo_ritorno("I dati vengono da una copia ripristinata.", true).map_err(|e| e.to_string())?;
+        // Un file solo, senza code da portarsi dietro.
+        a.db().query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(())).map_err(|e| e.to_string())?;
+        drop(a);
+        // Il comando può girare come root: i file devono restare di chi fa girare il server.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let d = std::fs::metadata(dati).map_err(|e| e.to_string())?;
+            if std::fs::metadata(&prova).is_ok_and(|p| p.uid() != d.uid() || p.gid() != d.gid()) { std::os::unix::fs::chown(&prova, Some(d.uid()), Some(d.gid())).map_err(|e| format!("proprietario dei dati: {e}"))? }
+        }
+        let prima = if ora.exists() {
+            // Con il server acceso non si può uscire da WAL: è il modo sicuro di accorgersene. Un database rovinato invece si mette da parte e basta.
+            if let Ok(c) = Connection::open(&ora) {
+                let _ = c.execute_batch("PRAGMA busy_timeout = 1000;");
+                let in_uso = match c.query_row("PRAGMA journal_mode = DELETE", [], |r| r.get::<_, String>(0)) {
+                    Ok(m) => m == "wal",
+                    Err(e) => matches!(e.sqlite_error_code(), Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)),
+                };
+                if in_uso { return Err("Posta è in funzione: fermala e riprova".into()) }
+            }
+            let p = dati.join(format!("posta.db.prima-{}", adesso()));
+            for c in ["-wal", "-shm", ""] { let f = con_coda(&ora, c); if f.exists() { std::fs::rename(&f, con_coda(&p, c)).map_err(|e| e.to_string())? } }
+            Some(p)
+        } else { None };
+        std::fs::rename(&prova, &ora).map_err(|e| format!("{e}; il database di prima è {}", prima.as_deref().unwrap_or(&ora).display()))?;
+        Ok((c, fermi, prima))
+    })();
+    togli_file(&prova);
+    esito
 }
 
 #[cfg(test)]
@@ -677,11 +825,35 @@ mod prove {
         }
         for _ in 0..2 {
             let a = Archivio::apri(&f, Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
-            let l: (String, Vec<u8>, i64) = a.db().query_row("SELECT email, imap_password, microsoft FROM accounts", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
-            assert_eq!(l, ("a@x.it".into(), vec![1], 0));
+            let l: (String, Vec<u8>, i64) = a.db().query_row("SELECT email, imap_password, oauth IS NULL FROM accounts", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+            assert_eq!(l, ("a@x.it".into(), vec![1], 1));
             assert_eq!(a.db().query_row("SELECT count(*) FROM sqlite_master WHERE name = 'google_clients'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
             assert!(a.calendari("u").unwrap().is_empty() && a.gettoni("u").unwrap().is_empty() && a.passkey("u").unwrap().is_empty());
         }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+    /// Chi ha già una casella Microsoft dalla 0.9.0 la ritrova collegata; l'app ora la dà il server.
+    #[test]
+    fn microsoft_dalla_0_9() {
+        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", cifra::nuovo_id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("posta.db");
+        let n = MIGRAZIONI.iter().position(|m| m.contains("CREATE TABLE oauth_clients")).unwrap();
+        {
+            let c = Connection::open(&f).unwrap();
+            for m in &MIGRAZIONI[..n] { c.execute_batch(m).unwrap() }
+            c.execute_batch(&format!("PRAGMA user_version = {n};
+                INSERT INTO users (id, username, created_at) VALUES ('u', 'anna', 1);
+                INSERT INTO microsoft_clients VALUES ('u', 'app');")).unwrap();
+            for (id, ms) in [("m", 1), ("p", 0)] {
+                c.execute("INSERT INTO accounts (id, user_id, name, display_name, email, color, imap, imap_password, smtp, smtp_password, append_sent, position, created_at, microsoft)
+                    VALUES (?1, 'u', '', '', 'a@x.it', '#112233', '{\"host\":\"i.x.it\",\"port\":993,\"tls\":\"tls\",\"user\":\"a\"}', x'01', '{\"host\":\"s.x.it\",\"port\":465,\"tls\":\"tls\",\"user\":\"a\"}', x'02', 1, 0, 1, ?2)", params![id, ms]).unwrap();
+            }
+        }
+        let a = Archivio::apri(&f, Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
+        assert_eq!(a.caselle("u").unwrap().iter().map(|c| (c.id.as_str(), c.oauth)).collect::<HashMap<_, _>>(), HashMap::from([("m", Some(Chi::Microsoft)), ("p", None)]));
+        assert_eq!(a.db().query_row("SELECT count(*) FROM sqlite_master WHERE name LIKE '%\\_clients' ESCAPE '\\'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        assert!(a.cliente(Chi::Microsoft).is_err() && a.stesso_accesso("altra", Chi::Microsoft, "A@x.it").unwrap() && !a.stesso_accesso("m", Chi::Microsoft, "a@x.it").unwrap());
         std::fs::remove_dir_all(d).unwrap();
     }
 }

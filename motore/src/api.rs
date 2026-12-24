@@ -1,5 +1,5 @@
 //! Rotte HTTP e WebSocket.
-use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, messaggio as msg, microsoft, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
+use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, messaggio as msg, oauth::{self, Chi}, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, net::SocketAddr, sync::{Arc, LazyLock}, time::Duration};
 use tower_http::{compression::CompressionLayer, services::{ServeDir, ServeFile}};
 
-pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, microsoft: microsoft::Richieste, pub passkey: crate::passkey::Usate }
+pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, oauth: oauth::Richieste, pub passkey: crate::passkey::Usate }
 pub type App = Arc<Stato>;
 type Risposta = Esito<Json<Value>>;
 
@@ -18,7 +18,7 @@ pub fn stato(c: Arc<Centro>) -> Esito<App> {
     let codice_avvio = (c.cfg.registrazione == Registrazione::Primo && c.db.quanti_utenti()? == 0 && !c.cfg.sviluppo).then(|| cifra::b64u(&cifra::casuali::<9>()));
     if let Some(x) = &codice_avvio { tracing::warn!("codice di avvio per creare il primo utente: {x}") }
     if c.cfg.sviluppo { tracing::warn!("POSTA_SVILUPPO attivo: chiunque può entrare senza password. Mai su un server vero.") }
-    Ok(Arc::new(Stato { c, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), microsoft: Default::default(), passkey: Default::default() }))
+    Ok(Arc::new(Stato { c, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), oauth: Default::default(), passkey: Default::default() }))
 }
 pub fn rotte(a: App) -> Router {
     let grandi = DefaultBodyLimit::max(a.c.cfg.max_allegati + 12 * 1024 * 1024);
@@ -31,14 +31,21 @@ pub fn rotte(a: App) -> Router {
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))
         .route("/api/categories", post(categoria))
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
-        .route("/api/microsoft", get(app_microsoft).put(salva_app_microsoft)).route("/api/microsoft/start", post(accesso_microsoft)).route("/api/microsoft/start/{id}", get(stato_microsoft)).route("/auth/microsoft/ritorno", get(ritorno_microsoft))
+        .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
+        .merge(crate::pagine::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
-        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
+        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
+        .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
         .route("/api/outbox", get(uscita)).route("/api/outbox/{id}", delete(scarta_uscita)).route("/api/outbox/{id}/cancel", post(annulla_uscita)).route("/api/outbox/{id}/send-now", post(uscita_ora))
         .route("/api/calendars", get(calendari)).route("/api/calendars/{id}", put(cambia_calendario)).route("/api/calendar-sources", post(collega_calendario)).route("/api/calendar-sources/{id}", delete(scollega_calendario)).route("/api/calendar-sources/{id}/refresh", post(rileggi_calendario))
         .route("/api/events", get(eventi).post(crea_evento).put(cambia_evento)).route("/api/events/delete", post(elimina_evento))
         .route("/api/ws", get(ws)).route("/api/notifications", get(avvisi));
+    for chi in [Chi::Google, Chi::Microsoft] {
+        let torna = move |State(a): State<App>, Ip(ip): Ip, h: HeaderMap, Domanda(d): Domanda<RitornoOauth>| ritorno(a, chi, ip, h, d, false);
+        let conferma = move |State(a): State<App>, Ip(ip): Ip, h: HeaderMap, axum::Form(d): axum::Form<RitornoOauth>| ritorno(a, chi, ip, h, d, true);
+        r = r.route(&format!("/auth/{}/ritorno", chi.sigla()), get(torna).post(conferma));
+    }
     for p in ["/api/{*resto}", "/auth/{*resto}"] { r = r.route(p, axum::routing::any(|| async { Errore::Assente("Non trovato".into()) })) }
     // Le pagine dell'app sono tutte index.html; un file mancante chiesto da un programma resta un 404.
     let r = if web.join("index.html").exists() {
@@ -46,7 +53,13 @@ pub fn rotte(a: App) -> Router {
         r.fallback_service(ServeDir::new(&web).append_index_html_on_directories(true).fallback(tower_fallback(indice)))
     } else { r.fallback(|| async { Errore::Assente("Non trovato".into()) }) };
     let https = a.c.cfg.base.scheme() == "https";
-    r.layer(middleware::from_fn(move |r, n| intestazioni(r, n, https))).layer(CompressionLayer::new()).with_state(a)
+    r.layer(middleware::from_fn_with_state(a.clone(), pronto)).layer(middleware::from_fn(move |r, n| intestazioni(r, n, https))).layer(CompressionLayer::new()).with_state(a)
+}
+/// Durante la prova di un aggiornamento risponde solo a chi controlla se è viva, e serve le pagine.
+async fn pronto(State(a): State<App>, r: Request, avanti: Next) -> Response {
+    let p = r.uri().path();
+    if a.c.in_prova() && (p.starts_with("/api/") || p.starts_with("/auth/") || p == "/mcp") { return Errore::Codice(503, "Posta si sta aggiornando: riprova fra qualche secondo".into()).into_response() }
+    avanti.run(r).await
 }
 fn tower_fallback(indice: ServeFile) -> Router {
     Router::new().fallback(move |r: Request| {
@@ -61,9 +74,9 @@ fn tower_fallback(indice: ServeFile) -> Router {
 async fn intestazioni(r: Request, avanti: Next, https: bool) -> Response {
     let p = r.uri().path().to_string();
     // Il browser dice da dove parte una richiesta. Per un altro nome dello stesso dominio il cookie SameSite varrebbe
-    // ancora: qui si ferma. Da Microsoft si torna per forza da fuori, e lì chi ha cominciato lo dice `state`.
+    // ancora: qui si ferma. Da Google e Microsoft si torna per forza da fuori, e lì chi ha cominciato lo dice `state`.
     let altrove = r.headers().get("sec-fetch-site").is_some_and(|v| v == "cross-site" || v == "same-site");
-    let riservata = (p.starts_with("/api/") || p.starts_with("/auth/")) && p != "/auth/microsoft/ritorno";
+    let riservata = (p.starts_with("/api/") || p.starts_with("/auth/")) && !(r.method() == Method::GET && ["/auth/google/ritorno", "/auth/microsoft/ritorno"].contains(&p.as_str()));
     let mut x = if altrove && riservata { Errore::Codice(403, "Richiesta rifiutata: arriva da un altro sito".into()).into_response() } else { avanti.run(r).await };
     let html = x.headers().get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"text/html"));
     let ok = x.status().is_success();
@@ -112,6 +125,7 @@ pub fn rif_valido(r: &Rif) -> Esito<()> {
 async fn io(State(a): State<App>, io: Io) -> Risposta {
     let s = |porta: u16, tls: &str| json!({"host": "", "port": porta, "tls": tls, "user": ""});
     Ok(Json(json!({"id": io.u.id, "name": io.u.username, "email": "", "preferences": io.u.preferenze, "hasPassword": a.c.db.hash_utente(&io.u.id)?.is_some(), "twoFactor": io.u.totp, "version": env!("CARGO_PKG_VERSION"),
+        "oauth": Vec::from_iter([Chi::Google, Chi::Microsoft].into_iter().filter(|c| a.c.db.oauth.contains_key(c))),
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }
 async fn preferenze(State(a): State<App>, io: Io, Corpo(p): Corpo<Preferenze>) -> Esito<Json<Preferenze>> {
@@ -172,9 +186,9 @@ async fn togli_dominio(State(a): State<App>, io: Io, Path(d): Path<String>) -> R
 
 // ---- caselle -------------------------------------------------------------------------------------------------
 
+static COLORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
 fn controlla_casella(a: &mut Account) -> Esito<()> {
     static HOST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-zA-Z0-9.\-:\[\]]{1,253}$").unwrap());
-    static COLORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
     let no = |m: &str| Err(Errore::Dati(m.into()));
     for s in [&mut a.name, &mut a.display_name, &mut a.email, &mut a.imap.host, &mut a.smtp.host] { *s = s.trim().to_string() }
     if a.name.is_empty() || a.name.chars().count() > 100 { return no("Dai un nome alla casella") }
@@ -195,12 +209,12 @@ async fn verifica(a: &App, n: &mut Account, vecchia: Option<&Account>) -> Esito<
     // Una password già salvata non deve finire a un server diverso da quello per cui è stata data.
     Imap::collega(&n.imap, a.c.cfg.host_interni).await?.esci().await;
     // Con Microsoft l'invio può essere spento dall'azienda: lo dice il collegamento, non deve bloccare il resto.
-    if n.microsoft { return Ok(()) }
+    if n.oauth == Some(Chi::Microsoft) { return Ok(()) }
     scrivi::prova_smtp(&n.smtp, a.c.cfg.host_interni).await
 }
-/// Con Microsoft si entra dal suo sito: server e utente restano quelli.
-fn tieni_microsoft(n: &mut Account, v: &Account) {
-    if v.microsoft { (n.microsoft, n.imap, n.smtp) = (true, v.imap.clone(), v.smtp.clone()) }
+/// Con Google e Microsoft si entra dal loro sito: server e utente restano quelli.
+fn tieni_oauth(n: &mut Account, v: &Account) {
+    if v.oauth.is_some() { (n.oauth, n.imap, n.smtp) = (v.oauth, v.imap.clone(), v.smtp.clone()) }
 }
 /// La password salvata si riusa solo verso lo stesso server: altrimenti va scritta di nuovo.
 fn stessa_destinazione(n: &Account, v: &Account) -> Esito<()> {
@@ -215,7 +229,7 @@ async fn caselle(State(a): State<App>, io: Io) -> Esito<Json<Vec<Account>>> { Ok
 struct Prova { account: Account, id: Option<String> }
 async fn prova_casella(State(a): State<App>, io: Io, Corpo(mut p): Corpo<Prova>) -> Risposta {
     let v = p.id.as_ref().map(|i| a.c.db.casella(&io.u.id, i)).transpose()?;
-    if let Some(v) = &v { tieni_microsoft(&mut p.account, v); stessa_destinazione(&p.account, v)? }
+    if let Some(v) = &v { tieni_oauth(&mut p.account, v); stessa_destinazione(&p.account, v)? }
     verifica(&a, &mut p.account, v.as_ref()).await?;
     Ok(Json(json!({"ok": true})))
 }
@@ -236,7 +250,7 @@ async fn crea_casella(State(a): State<App>, io: Io, Corpo(mut n): Corpo<Account>
 }
 async fn cambia_casella(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(mut n): Corpo<Account>) -> Esito<Json<Account>> {
     let v = a.c.db.casella(&io.u.id, &id)?;
-    tieni_microsoft(&mut n, &v);
+    tieni_oauth(&mut n, &v);
     stessa_destinazione(&n, &v)?;
     verifica(&a, &mut n, Some(&v)).await?;
     n.id = id;
@@ -245,84 +259,88 @@ async fn cambia_casella(State(a): State<App>, io: Io, Path(id): Path<String>, Co
     Ok(Json(n))
 }
 
-// ---- caselle Microsoft ---------------------------------------------------------------------------------------
+// ---- caselle Google e Microsoft ------------------------------------------------------------------------------
 
-fn indirizzo_ritorno(a: &App) -> String { a.c.cfg.base.join("/auth/microsoft/ritorno").expect("indirizzo").into() }
-async fn app_microsoft(State(a): State<App>, io: Io) -> Risposta {
-    let c = a.c.db.cliente_microsoft(&io.u.id)?;
-    Ok(Json(json!({"configured": c.is_some(), "clientId": c.map(|c| c.id), "redirectUri": indirizzo_ritorno(&a)})))
-}
+fn servizio(s: &str) -> Esito<Chi> { Chi::da(s).ok_or_else(|| Errore::Assente("Non trovato".into())) }
+fn indirizzo_ritorno(a: &App, chi: Chi) -> String { a.c.cfg.base.join(&format!("/auth/{}/ritorno", chi.sigla())).expect("indirizzo").into() }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct AppMicrosoft { client_id: String }
-async fn salva_app_microsoft(State(a): State<App>, io: Io, Corpo(d): Corpo<AppMicrosoft>) -> Risposta {
-    static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$").unwrap());
-    let id = d.client_id.trim().to_lowercase();
-    if !ID.is_match(&id) { return Err(Errore::Dati("L'ID applicazione ha questa forma: 00000000-0000-0000-0000-000000000000".into())) }
-    a.c.db.salva_cliente_microsoft(&io.u.id, &id)?;
-    Ok(Json(json!({"ok": true})))
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct InizioMicrosoft { #[serde(default)] email: String, #[serde(default)] display_name: String, color: String }
-async fn accesso_microsoft(State(a): State<App>, io: Io, Corpo(d): Corpo<InizioMicrosoft>) -> Risposta {
-    let c = a.c.db.cliente_microsoft(&io.u.id)?.ok_or_else(|| Errore::Dati("Prima imposta l'app di Microsoft".into()))?;
+struct InizioOauth { #[serde(default)] email: String, #[serde(default)] display_name: String, color: String }
+async fn accesso_oauth(State(a): State<App>, io: Io, Path(chi): Path<String>, Corpo(d): Corpo<InizioOauth>) -> Risposta {
+    let chi = servizio(&chi)?;
+    let c = a.c.db.cliente(chi)?;
     if d.email.len() > 320 { return Err(Errore::Dati("Indirizzo email non valido".into())) }
-    let (id, verifica) = a.microsoft.nuova(&io.u.id, &d.color, d.display_name.trim());
-    Ok(Json(json!({"id": id, "url": microsoft::indirizzo_accesso(&c, &indirizzo_ritorno(&a), &id, &verifica, d.email.trim())})))
+    if d.display_name.len() > 400 || !COLORE.is_match(&d.color) { return Err(Errore::Dati("Nome o colore non validi".into())) }
+    let (id, verifica) = a.oauth.nuova(chi, &io.u.id, &d.color, d.display_name.trim());
+    Ok(Json(json!({"id": id, "url": oauth::indirizzo_accesso(&c, &indirizzo_ritorno(&a, chi), &id, &verifica, d.email.trim())})))
 }
-async fn stato_microsoft(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
-    Ok(Json(match a.microsoft.stato(&id, &io.u.id) {
-        Some(microsoft::Stato::Attesa) => json!({"state": "wait"}),
-        Some(microsoft::Stato::Fatto(c, avviso)) => json!({"state": "done", "accountId": c, "warning": avviso}),
-        Some(microsoft::Stato::Errore(e)) => json!({"state": "error", "error": e}),
+async fn stato_oauth(State(a): State<App>, io: Io, Path((chi, id)): Path<(String, String)>) -> Risposta {
+    Ok(Json(match a.oauth.stato(servizio(&chi)?, &id, &io.u.id) {
+        Some(oauth::Stato::Attesa) => json!({"state": "wait"}),
+        Some(oauth::Stato::Fatto(c, avviso)) => json!({"state": "done", "accountId": c, "warning": avviso}),
+        Some(oauth::Stato::Errore(e)) => json!({"state": "error", "error": e}),
         None => json!({"state": "error", "error": "È passato troppo tempo: ricomincia"}),
     }))
 }
+/// `corpo` è già HTML: il testo che arriva da fuori va scappato prima.
+fn paginetta(titolo: &str, corpo: &str, codice: StatusCode) -> Response {
+    (codice, axum::response::Html(format!("<!doctype html><html lang=\"it\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><title>Posta</title><body style=\"font:17px/1.5 system-ui;max-width:26em;margin:18vh auto;padding:0 1.5em\"><h1 style=\"font-size:1.5em\">{titolo}</h1>{corpo}</body></html>"))).into_response()
+}
 #[derive(Deserialize)]
-struct RitornoMicrosoft { #[serde(default)] state: String, #[serde(default)] code: String, #[serde(default)] error: String, #[serde(default)] error_description: String }
-/// Il browser torna da Microsoft. Può essere un altro browser rispetto a quello di Posta (le app aprono quello di
-/// sistema): chi ha cominciato lo dice `state`, casuale, legato all'utente, valido una volta e per pochi minuti.
-async fn ritorno_microsoft(State(a): State<App>, Ip(ip): Ip, h: HeaderMap, Domanda(d): Domanda<RitornoMicrosoft>) -> Response {
-    let pagina = |titolo: &str, testo: &str, codice: StatusCode| {
-        let t = crate::pulizia::scappa(testo);
-        (codice, axum::response::Html(format!("<!doctype html><html lang=\"it\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><title>Posta</title><body style=\"font:17px/1.5 system-ui;max-width:26em;margin:18vh auto;padding:0 1.5em\"><h1 style=\"font-size:1.5em\">{titolo}</h1><p>{t}</p></body></html>"))).into_response()
-    };
-    let Some(r) = a.microsoft.consuma(&d.state) else { return pagina("Accesso non valido", "È scaduto o è già stato usato. Torna in Posta e ricomincia.", StatusCode::BAD_REQUEST) };
+struct RitornoOauth { #[serde(default)] state: String, #[serde(default)] code: String, #[serde(default)] error: String, #[serde(default)] error_description: String }
+/// Il browser torna da Google o Microsoft. Può essere un altro browser rispetto a quello di Posta (le app aprono quello
+/// di sistema): chi ha cominciato lo dice `state`, casuale, legato all'utente, valido una volta e per pochi minuti.
+/// `confermato`: ha già risposto alla domanda "di chi è questa Posta?".
+async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, confermato: bool) -> Response {
+    let testo = |t: &str| format!("<p>{}</p>", crate::pulizia::scappa(t));
+    let Some(utente) = a.oauth.di(chi, &d.state) else { return paginetta("Accesso non valido", &testo("È scaduto o è già stato usato. Torna in Posta e ricomincia."), StatusCode::BAD_REQUEST) };
+    let qui = match accesso::da_cookie(&a, &h, &ip) { Ok(q) => q.map(|q| q.1.id), Err(e) => return e.into_response() };
+    // Un altro utente di Posta potrebbe aver mandato il suo collegamento a qualcuno per prendersi la sua casella. Se il
+    // browser non dice chi è, e sul server non c'è una persona sola, lo si chiede prima di usare il codice.
+    if qui.is_none() && !confermato && d.error.is_empty() && !d.code.is_empty() {
+        let nome = match a.c.db.quanti_utenti() { Ok(1) => None, Ok(_) => match a.c.db.utente(&utente) { Ok(u) => Some(u.map_or(String::new(), |u| u.username)), Err(e) => return e.into_response() }, Err(e) => return e.into_response() };
+        if let Some(nome) = nome {
+            let s = crate::pulizia::scappa;
+            return paginetta("Di chi è questa Posta?", &format!("<p>Stai per dare la tua casella {} alla Posta di <b>{}</b>, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.</p><form method=\"post\" action=\"/auth/{}/ritorno\"><input type=\"hidden\" name=\"state\" value=\"{}\"><input type=\"hidden\" name=\"code\" value=\"{}\"><button style=\"font:inherit;padding:.6em 1.2em\">Sono io, collega</button></form><p>Se non sei tu, chiudi questa pagina.</p>", chi.nome(), s(&nome), chi.sigla(), s(&d.state), s(&d.code)), StatusCode::OK)
+        }
+    }
+    let Some(r) = a.oauth.consuma(chi, &d.state) else { return paginetta("Accesso non valido", &testo("È già stato usato. Torna in Posta e ricomincia."), StatusCode::BAD_REQUEST) };
     let esito = async {
-        if accesso::da_cookie(&a, &h, &ip)?.is_some_and(|(_, u)| u.id != r.utente) { return Err(Errore::Dati("In questo browser è entrato un altro utente di Posta".into())) }
-        if !d.error.is_empty() || d.code.is_empty() || d.code.len() > 8192 { return Err(Errore::Dati(microsoft::spiega(if d.error.is_empty() { "access_denied" } else { &d.error }, &d.error_description))) }
-        collega_microsoft(&a, &r, &d.code).await
+        if qui.is_some_and(|q| q != r.utente) { return Err(Errore::Dati("In questo browser è entrato un altro utente di Posta".into())) }
+        if !d.error.is_empty() || d.code.is_empty() || d.code.len() > 8192 { return Err(Errore::Dati(oauth::spiega(chi, if d.error.is_empty() { "access_denied" } else { &d.error }, &d.error_description))) }
+        collega_oauth(&a, chi, &r, &d.code).await
     }.await;
     match esito {
         Ok((id, email, avviso)) => {
             let t = format!("{email} è in Posta. Puoi chiudere questa pagina.{}", avviso.as_ref().map_or(String::new(), |x| format!(" Attenzione: {x}.")));
-            a.microsoft.esito(&d.state, microsoft::Stato::Fatto(id, avviso));
-            pagina("Casella collegata", &t, StatusCode::OK)
+            a.oauth.esito(&d.state, oauth::Stato::Fatto(id, avviso));
+            paginetta("Casella collegata", &testo(&t), StatusCode::OK)
         }
         Err(e) => {
-            let m = if let Errore::Interno(m) = &e { tracing::error!(errore = %m, "accesso con Microsoft"); "Errore interno".into() } else { e.to_string() };
-            a.microsoft.esito(&d.state, microsoft::Stato::Errore(m.clone()));
-            pagina("Non è andata", &format!("{m}. Torna in Posta e riprova."), StatusCode::BAD_REQUEST)
+            let m = if let Errore::Interno(m) = &e { tracing::error!(errore = %m, "accesso con {}", chi.nome()); "Errore interno".into() } else { e.to_string() };
+            a.oauth.esito(&d.state, oauth::Stato::Errore(m.clone()));
+            paginetta("Non è andata", &testo(&format!("{m}. Torna in Posta e riprova.")), StatusCode::BAD_REQUEST)
         }
     }
 }
 /// (casella, indirizzo, avviso)
-async fn collega_microsoft(a: &App, r: &microsoft::Ritorno, codice: &str) -> Esito<(String, String, Option<String>)> {
-    let c = a.c.db.cliente_microsoft(&r.utente)?.ok_or_else(|| Errore::Dati("Prima imposta l'app di Microsoft".into()))?;
-    let g = microsoft::scambia(&c, codice, &r.verifica, &indirizzo_ritorno(a)).await?;
-    let caselle = a.c.db.caselle(&r.utente)?;
-    // La stessa casella già collegata tiene nome, colore e impostazioni.
-    let vecchia = caselle.iter().find(|x| x.microsoft && x.imap.user.eq_ignore_ascii_case(&g.utente)).or(caselle.iter().find(|x| x.email.eq_ignore_ascii_case(&g.email))).cloned();
-    if vecchia.is_none() && caselle.len() >= 50 { return Err(Errore::Dati("Al massimo 50 caselle".into())) }
-    let (mut imap, mut smtp) = microsoft::server(&g.utente, g.personale, c.finto.as_ref());
+async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> Esito<(String, String, Option<String>)> {
+    let c = a.c.db.cliente(chi)?;
+    let g = oauth::scambia(&c, codice, &r.verifica, &indirizzo_ritorno(a, chi)).await?;
+    let (mut imap, mut smtp) = oauth::server(chi, &g.utente, g.personale, c.finto.as_ref());
     for s in [&mut imap, &mut smtp] { (s.password, s.oauth) = (g.rinnovo.clone(), Some(c.clone())) }
-    microsoft::scorda(&imap);
-    let gia = vecchia.as_ref().is_some_and(|v| v.microsoft);
-    // Outlook.com mette da solo i messaggi spediti in Inviati, Microsoft 365 no.
-    let mut n = vecchia.unwrap_or(Account { id: String::new(), name: g.email.clone(), display_name: r.nome.clone(), email: g.email.clone(), color: r.colore.clone(), imap: imap.clone(), smtp: smtp.clone(), append_sent: false, microsoft: true });
-    if !gia { n.append_sent = !g.personale }
-    (n.imap, n.smtp, n.microsoft) = (imap, smtp, true);
+    oauth::scorda(&imap);
+    let caselle = a.c.db.caselle(&r.utente)?;
+    // La stessa casella già collegata, anche con la password, tiene nome, colore e impostazioni. Non basta l'indirizzo
+    // uguale: un account Microsoft si può aprire con un indirizzo Gmail, e sono due caselle diverse.
+    let vecchia = caselle.iter().find(|x| x.oauth == Some(chi) && x.imap.user.eq_ignore_ascii_case(&g.utente))
+        .or(caselle.iter().find(|x| x.oauth.is_none() && x.imap.host.eq_ignore_ascii_case(&imap.host) && [&g.email, &g.utente].iter().any(|e| x.email.eq_ignore_ascii_case(e)))).cloned();
+    if vecchia.is_none() && caselle.len() >= 50 { return Err(Errore::Dati("Al massimo 50 caselle".into())) }
+    let gia = vecchia.as_ref().is_some_and(|v| v.oauth == Some(chi));
+    let mut n = vecchia.unwrap_or(Account { id: String::new(), name: g.email.clone(), display_name: r.nome.clone(), email: g.email.clone(), color: r.colore.clone(), imap: imap.clone(), smtp: smtp.clone(), append_sent: false, oauth: Some(chi) });
+    // Gmail e Outlook.com mettono da soli i messaggi spediti in Inviati, Microsoft 365 no.
+    if !gia { n.append_sent = chi == Chi::Microsoft && !g.personale }
+    (n.imap, n.smtp, n.oauth) = (imap, smtp, Some(chi));
     controlla_casella(&mut n)?;
     Imap::collega(&n.imap, a.c.cfg.host_interni).await?.esci().await;
     // Nelle aziende l'invio dai programmi di posta è spesso spento: la casella si legge lo stesso.
@@ -334,6 +352,8 @@ async fn collega_microsoft(a: &App, r: &microsoft::Ritorno, codice: &str) -> Esi
 }
 
 async fn elimina_casella(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
+    // Se il server non è più collegato a Google il gettone non si può revocare: la casella si toglie lo stesso.
+    let v = a.c.db.casella(&io.u.id, &id).ok();
     if !a.c.db.elimina_casella(&io.u.id, &id)? {
         return Err(match a.c.db.quanti_in_uscita(&io.u.id, &id)? {
             0 => Errore::Assente("Casella non trovata".into()),
@@ -341,6 +361,11 @@ async fn elimina_casella(State(a): State<App>, io: Io, Path(id): Path<String>) -
         })
     }
     a.c.casella_cambiata(&io.u.id, &id);
+    // Il permesso non deve sopravvivere alla casella. Se Google non risponde lo si toglie dal suo sito: qui il gettone non c'è più.
+    if let Some((v, c)) = v.as_ref().and_then(|v| Some((v, v.imap.oauth.as_ref()?))) {
+        oauth::scorda(&v.imap);
+        if !a.c.db.stesso_accesso(&id, c.chi, &v.email)? { if let Err(e) = oauth::revoca(c, &v.imap.password).await { tracing::warn!(errore = %e, "accesso con {} non revocato", c.chi.nome()) } }
+    }
     Ok(Json(json!({"ok": true})))
 }
 
@@ -394,9 +419,28 @@ pub async fn controlla_messaggio(a: &App, u: &str, r: &Rif) -> Esito<crate::cont
 async fn disdici(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Risposta {
     rif_valido(&r)?;
     a.limiti.prova(&[(&format!("disdici:{}", io.u.id), 60)]).map_err(|_| Errore::Codice(429, "Troppe richieste. Riprova fra qualche minuto.".into()))?;
-    let Some(msg::Disdetta::Clic { url, host }) = a.c.posta.disdetta(&io.u.id, &r).await? else { return Err(Errore::Dati("Questo messaggio non permette la disiscrizione con un clic".into())) };
+    let Some((msg::Disdetta::Clic { url, host }, da)) = a.c.posta.disdetta(&io.u.id, &r).await? else { return Err(Errore::Dati("Questo messaggio non permette la disiscrizione con un clic".into())) };
     crate::rete::disdici(&url, a.c.cfg.disdette_finte.as_ref()).await?;
+    if !da.is_empty() { a.c.db.segna_disdetta(&io.u.id, &r.account_id, &da)? }
     Ok(Json(json!({"ok": true, "host": host})))
+}
+/// Chi manda newsletter e liste, in tutte le caselle.
+async fn liste(State(a): State<App>, io: Io) -> Risposta {
+    let c: Vec<String> = a.c.db.caselle(&io.u.id)?.into_iter().map(|c| c.id).collect();
+    Ok(Json(a.c.posta.mittenti_liste(&io.u.id, &c).await?))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Lista { account_id: String, address: String }
+/// Nel cestino la posta di lista di un mittente, un po' per volta: con migliaia di messaggi una richiesta sola durerebbe
+/// troppo. Chi chiama continua finché `remaining` non è zero, e tiene da parte ciò che serve per annullare.
+async fn cestina_lista(State(a): State<App>, io: Io, Corpo(x): Corpo<Lista>) -> Risposta {
+    let mut l = a.c.posta.messaggi_lista(&io.u.id, &x.account_id, &x.address)?;
+    let restano = l.len().saturating_sub(500);
+    l.truncate(500);
+    let n = l.len();
+    let undo = if n == 0 { json!([]) } else { esegui_azioni(&a, &io.u.id, l, &Azione::Delete).await?["undo"].take() };
+    Ok(Json(json!({"undo": undo, "moved": n, "remaining": restano})))
 }
 async fn allegato(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Esito<Response> {
     let r = q.rif()?;
@@ -539,6 +583,7 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
         out["warning"] = avviso.into();
     }
     if let Some(r) = &b.replace_draft { let _ = a.c.posta.togli_bozza(u, r).await; }
+    if let Some(x) = &b.autosave { a.c.db.togli_a_meta(u, x)? }
     a.c.db.ricorda_destinatari(u, &dest)?;
     Ok(Json(out))
 }
@@ -553,8 +598,29 @@ async fn bozza(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let (p, _) = scrivi::componi(&casella, &b, uscita_a_parte(&b.html).await?, &file)?;
     let r = in_bozze(&a, &io.u.id, &casella.id, &p.crudo).await?;
     if let Some(v) = &b.replace_draft { let _ = a.c.posta.togli_bozza(&io.u.id, v).await; }
+    if let Some(x) = &b.autosave { a.c.db.togli_a_meta(&io.u.id, x)? }
     Ok(Json(r))
 }
+/// Testo e parte citata di un messaggio a metà; gli allegati non ci sono.
+const MAX_A_META: usize = 8 * 1024 * 1024;
+async fn a_meta(State(a): State<App>, io: Io) -> Risposta {
+    let mut l = vec![];
+    for (id, t, c) in a.c.db.a_meta(&io.u.id)? { if let Ok(m) = serde_json::from_slice::<AMeta>(&c) { l.push(json!({"id": id, "updatedAt": iso(t), "subject": m.subject, "to": m.to})) } }
+    Ok(Json(l.into()))
+}
+async fn uno_a_meta(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
+    let (_, _, c) = a.c.db.a_meta(&io.u.id)?.into_iter().find(|x| x.0 == id).ok_or_else(|| Errore::Assente("Questo messaggio non c'è più".into()))?;
+    let mut m: AMeta = serde_json::from_slice(&c).map_err(|e| Errore::Interno(e.to_string()))?;
+    // Torna dentro una pagina: passa dagli stessi filtri di ciò che si spedisce.
+    m.html = uscita_a_parte(&m.html).await?.0;
+    Ok(Json(json!(m)))
+}
+async fn salva_a_meta(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(m): Corpo<AMeta>) -> Risposta {
+    if !(8..=64).contains(&id.len()) || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') { return Err(Errore::Dati("Identificativo non valido".into())) }
+    a.c.db.salva_a_meta(&io.u.id, &id, &serde_json::to_vec(&m).map_err(|e| Errore::Interno(e.to_string()))?)?;
+    Ok(Json(json!({"updatedAt": iso(adesso())})))
+}
+async fn togli_a_meta(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta { a.c.db.togli_a_meta(&io.u.id, &id)?; Ok(Json(json!({"ok": true}))) }
 async fn uscita(State(a): State<App>, io: Io) -> Risposta {
     let mut l = vec![];
     for x in a.c.db.uscita(&io.u.id)? {

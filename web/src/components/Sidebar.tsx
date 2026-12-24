@@ -11,6 +11,7 @@ import {
   Folder,
   Inbox,
   LogOut,
+  MailX,
   PenSquare,
   Send,
   Settings,
@@ -74,6 +75,7 @@ interface Props {
   /** Si sta guardando il calendario: nessuna cartella è quella aperta. */
   calendar: boolean;
   onCalendar: () => void;
+  onSubscriptions: () => void;
   onReadAll: (sel: MailboxSel) => void;
   onCompose: () => void;
   onAccounts: () => void;
@@ -85,7 +87,7 @@ interface Props {
   userLabel: string;
 }
 
-export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onReadAll, onCompose, onAccounts, onSettings, outbox, onOutbox, onLogout, userLabel }: Props) {
+export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onSubscriptions, onReadAll, onCompose, onAccounts, onSettings, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [rail, setRail] = useState(() => localStorage.getItem('navRail') === '1');
   useEffect(() => localStorage.setItem('navRail', rail ? '1' : '0'), [rail]);
@@ -134,6 +136,10 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title="Calendario">
           <CalendarDays size={16} />
           <span className="name">Calendario</span>
+        </button>
+        <button className="nav-item" onClick={onSubscriptions} disabled={accounts.length === 0} title="Iscrizioni a newsletter e liste">
+          <MailX size={16} />
+          <span className="name">Iscrizioni</span>
         </button>
         {outbox.count > 0 && (
           <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title="Posta in uscita">

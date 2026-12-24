@@ -92,7 +92,7 @@ impl Imap {
             c = Imap { io: BufReader::new(Box::new(rete::tls(&s.host, nudo).await?)), n: 1, capacita: HashSet::new(), aperta: None, a_meta: false };
         }
         c.leggi_capacita().await?;
-        if !gia_dentro { c.accedi(&crate::microsoft::pronto(s).await?).await.inspect_err(|_| crate::microsoft::scorda(s))?; }
+        if !gia_dentro { c.accedi(&crate::oauth::pronto(s).await?).await.inspect_err(|_| crate::oauth::scorda(s))?; }
         c.leggi_capacita().await?;
         Ok(c)
     }
@@ -113,10 +113,10 @@ impl Imap {
         } else {
             self.comando(&[P::C("LOGIN "), P::S(&s.user), P::C(" "), P::S(&s.password)]).await.map(drop)
         };
-        esito.map_err(|e| match e {
-            Errore::Server(_) if s.oauth.is_some() => Errore::Server("Microsoft ha rifiutato l'accesso IMAP: ricollega la casella con \"Accedi con Microsoft\" oppure chiedi all'amministratore se IMAP è acceso".into()),
-            Errore::Server(_) => Errore::Server("accesso rifiutato, controlla nome utente e password".into()),
-            e => e,
+        esito.map_err(|e| match (e, &s.oauth) {
+            (Errore::Server(_), Some(c)) => Errore::Server(crate::oauth::rifiuto_imap(c.chi)),
+            (Errore::Server(_), None) => Errore::Server("accesso rifiutato, controlla nome utente e password".into()),
+            (e, _) => e,
         })
     }
 

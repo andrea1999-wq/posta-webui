@@ -11,9 +11,11 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
-- **Undo send**, **scheduled send**, snooze, drafts, attachments, one signature for all mailboxes or one each.
-- **Unsubscribe** from newsletters that allow it, after asking you.
+- **Undo send**, **scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
+- **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page (Iscrizioni) lists who sends them to any of
+  your mailboxes and how many, and moves everything a sender sent to the bin.
 - Encrypted push notifications; by default they don't say who wrote or what, optionally they show sender, subject and the first lines.
+- **Continue with Google** and **Continue with Microsoft**: you sign in on their site, with no app passwords.
 - Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
   Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
 - **Calendars**: CalDAV (iCloud, Infomaniak, Nextcloud, GMX…) to read and edit, iCal addresses (Google, Outlook) read-only.
@@ -55,8 +57,9 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 Found a problem? See [SECURITY.md](SECURITY.md).
 
 Known limits: this is a personal project without an external audit; newsletters lose overlapping elements (`position`).
-Gmail, iCloud, Yahoo and others require an "app password". For Microsoft you sign in on its site: this needs your own app
-registered in Microsoft Entra (the steps are in the mailbox window), and a company may not allow it. Calendars have no
+iCloud, Yahoo and others require an "app password". The Google and Microsoft buttons appear once whoever runs the server has
+[turned them on](#google-and-microsoft-sign-in-optional); a company may not allow them. Google's app stays "unverified":
+it warns you once per mailbox, and allows up to 100 accounts. For Gmail an app password works too. Calendars have no
 reminders and no invitations; rules more complex than "every day, week, month or year" can be kept or replaced, not edited.
 
 ## Installation
@@ -93,9 +96,17 @@ The first run compiles everything: it takes a few minutes and a few GB of RAM, a
 
 **Backups**: you need the database and `segreti/chiave`, kept in two different places. Without the key the mailbox passwords
 can't be opened any more; anyone who has both can read everything. This makes a complete copy while Posta is running (the file
-must not exist yet); to restore it, put it back as `dati/posta.db` with Posta stopped, after removing `dati/posta.db-*`:
+must not exist yet) and checks that it really opens with the current key:
 
     sudo docker compose exec posta /posta copia /dati/copia.db
+    sudo docker compose exec posta /posta verifica /dati/copia.db
+
+To restore it, with Posta stopped (the previous data stay next to it, as `posta.db.prima-…`). Messages that were waiting to be
+sent may have left after the copy was made, so they don't leave again on their own: you find them in the outbox.
+
+    sudo docker compose stop
+    sudo docker compose run --rm posta ripristina /dati/copia.db
+    sudo docker compose up -d
 
 **Updating**: `git pull && sudo docker compose up -d --build`, after making a backup.
 
@@ -116,6 +127,88 @@ In the Proxmox container, or on any Debian with the same service, `antivirus.sh`
 it needs about 2.5 GB of RAM (`pct set <id> --memory 2560`). With Docker, mount the socket of your own `clamd` and set
 `POSTA_ANTIVIRUS`. Without an antivirus the "Controlla" button only looks for signs of fraud.
 
+### Google and Microsoft sign-in (optional)
+
+Whoever runs the server does this once, with their own Google or Microsoft account; it's free. Users then only see the
+"Continua con Google" and "Continua con Microsoft" buttons. In the steps, replace `posta.example.com` with your address.
+
+**Google**
+
+1. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) with your Google account, create a project (any
+   name) and press "Get started".
+2. App name: for example `Posta`. User support email and contact information: **your own address**. Google shows the support one to
+   whoever signs in, so pick one you don't mind showing. It goes only there, never into Posta's files. Audience: **External**.
+3. **Branding**: leave the logo empty (it would require verification) and fill in
+   - home page `https://posta.example.com/informazioni`
+   - privacy policy `https://posta.example.com/privacy`
+   - terms of service `https://posta.example.com/condizioni`
+   - authorized domain `example.com`, without the part before it
+
+   Posta already serves the three pages.
+4. **Audience**: press "Publish app" and confirm. While it stays in testing, Google disconnects the mailboxes every 7 days.
+   You don't need verification for yourself and a few people you know, up to 100 accounts.
+5. **Clients**: "Create client", type **Web application**, authorized redirect URI
+   `https://posta.example.com/auth/google/ritorno`. Create it and download the JSON file right away: Google shows the secret only once.
+   Keep it like a password.
+
+**Microsoft** (not tried with a real account yet)
+
+1. Open [Entra, App registrations](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) and press
+   "New registration". You need a work account that may do this, or a personal one with Azure turned on.
+2. Supported accounts: **any organizational directory and personal Microsoft accounts**. Register.
+3. **Authentication**: add the platform **Mobile and desktop applications** (not "Web") with
+   `https://posta.example.com/auth/microsoft/ritorno`.
+4. **API permissions**: from Microsoft Graph, "delegated", add `IMAP.AccessAsUser.All`, `SMTP.Send` and `offline_access`.
+5. Copy the application (client) ID from the overview. There is no secret.
+
+**Turn them on, with Docker**
+
+1. Put Google's file next to the key:
+
+       sudo install -o 10001 -g 10001 -m 400 client_secret_*.json segreti/google.json
+
+2. Next to `compose.yml` create this file, leaving out what you don't use:
+
+   ```yaml
+   # compose.override.yml
+   services:
+     posta:
+       environment:
+         POSTA_GOOGLE_FILE: /run/secrets/posta_google
+         POSTA_MICROSOFT_ID: 00000000-0000-0000-0000-000000000000
+       volumes:
+         - ./segreti/google.json:/run/secrets/posta_google:ro
+   ```
+
+3. `sudo docker compose up -d`
+
+**Turn them on, in the Proxmox container**
+
+1. From the host: `pct push <id> client_secret_….json /etc/posta/google.json --perms 400`. The Microsoft ID goes in
+   `/etc/posta/ambiente`, as `POSTA_MICROSOFT_ID=…`.
+2. In the container, `systemctl edit posta` and add:
+
+   ```ini
+   [Service]
+   LoadCredential=google:/etc/posta/google.json
+   Environment=POSTA_GOOGLE_FILE=%d/google
+   ```
+
+3. `systemctl restart posta`
+
+Then delete the file you downloaded.
+
+**Signing in**: Caselle, new mailbox, "Continua con Google". Google warns that the app isn't verified, because it's yours: "Advanced",
+then "Go to Posta". Leave every box ticked. It happens once per mailbox, and again if you change your Google password.
+
+**If Posta says it isn't set up properly**, or Google or Microsoft stop you:
+
+| Code | What to fix |
+|---|---|
+| `redirect_uri_mismatch`, `AADSTS50011` | the redirect URI is missing or isn't identical |
+| `AADSTS7000218` | the redirect URI is under "Web" instead of "Mobile and desktop applications" |
+| `invalid_client`, `AADSTS700016` | wrong ID or secret, or the app doesn't accept every kind of account |
+
 ### Settings
 
 | Variable | Meaning | Default |
@@ -128,10 +221,11 @@ it needs about 2.5 GB of RAM (`pct set <id> --memory 2560`). With Docker, mount 
 | `POSTA_PROXY` | `1` if there is exactly one trusted proxy in front | no |
 | `POSTA_HOST_INTERNI` | `1` to allow mail servers on the internal network | no |
 | `POSTA_ANTIVIRUS` | `clamd` socket; without it, the check only looks for signs of fraud | none |
+| `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | turn on [sign-in with Google and Microsoft](#google-and-microsoft-sign-in-optional) | off |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
 
 `posta reimposta <user>` creates a new password and removes the second factor and passkeys for someone who is locked out;
-`posta copia <file>` copies the database.
+`posta copia <file>` copies the database, `posta verifica <file>` checks a copy, `posta ripristina <file>` puts it back.
 
 ## Assistants (MCP)
 
@@ -194,9 +288,11 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
-- **Annulla invio**, **invio programmato**, posticipo dei messaggi, bozze, allegati, una firma per tutte le caselle o una per ognuna.
-- **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto.
+- **Annulla invio**, **invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
+- **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto. La pagina **Iscrizioni** elenca chi ne manda in tutte le
+  caselle, quante e da quando, e sposta nel cestino tutto ciò che ha mandato un mittente.
 - Notifiche push cifrate; di serie non dicono chi ha scritto né che cosa, a scelta mostrano mittente, oggetto e inizio del messaggio.
+- **Continua con Google** e **Continua con Microsoft**: si entra dal loro sito, senza password per le app.
 - Aggiungere una casella è facile: basta l'indirizzo. I servizi più usati sono già pronti (Gmail, Outlook, Microsoft 365,
   iCloud, Yahoo, Libero, Aruba, GMX…), per gli altri domini trova da sola i server; si possono anche scrivere a mano.
 - **Calendari**: CalDAV (iCloud, Infomaniak, Nextcloud, GMX…) da leggere e modificare, indirizzi iCal (Google, Outlook) in
@@ -239,8 +335,9 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 Trovato un problema? Vedi [SECURITY.md](SECURITY.md).
 
 Limiti noti: è un progetto personale, senza una revisione esterna; le newsletter perdono gli elementi sovrapposti
-(`position`). Gmail, iCloud, Yahoo e altri vogliono una "password per le app". Per Microsoft si entra dal suo sito: serve
-una propria app registrata su Microsoft Entra (i passi sono nella finestra della casella) e un'azienda può non permetterlo.
+(`position`). iCloud, Yahoo e altri vogliono una "password per le app". I pulsanti di Google e Microsoft compaiono quando chi
+gestisce il server [li accende](#accesso-con-google-e-microsoft-facoltativo); un'azienda può non permetterli. L'app di Google resta
+"non verificata": avvisa una volta per casella e vale fino a 100 account. Con Gmail va bene anche la password per le app.
 Nei calendari mancano promemoria e inviti; le regole più complesse di "ogni giorno, settimana, mese o anno" si possono tenere o
 sostituire, non modificare.
 
@@ -277,10 +374,18 @@ La prima volta compila tutto: ci vogliono alcuni minuti e qualche GB di RAM, poi
 4. **Accesso**: in Impostazioni conviene attivare subito la verifica in due passaggi o una passkey.
 
 **Copie**: servono il database e `segreti/chiave`, conservati in due posti diversi. Senza la chiave le password delle caselle
-non si aprono più; chi ha entrambi può leggere tutto. Questo comando fa una copia completa mentre Posta è in funzione (il file
-non deve esistere già); per ripristinarla si mette al posto di `dati/posta.db` a Posta ferma, dopo aver tolto `dati/posta.db-*`:
+non si aprono più; chi ha entrambi può leggere tutto. Questi comandi fanno una copia completa mentre Posta è in funzione (il file
+non deve esistere già) e controllano che si apra davvero con la chiave di adesso:
 
     sudo docker compose exec posta /posta copia /dati/copia.db
+    sudo docker compose exec posta /posta verifica /dati/copia.db
+
+Per ripristinarla, a Posta ferma (i dati di prima restano accanto, come `posta.db.prima-…`). I messaggi che aspettavano di
+partire possono essere partiti dopo la copia, quindi non ripartono da soli: si trovano in "In uscita".
+
+    sudo docker compose stop
+    sudo docker compose run --rm posta ripristina /dati/copia.db
+    sudo docker compose up -d
 
 **Aggiornare**: `git pull && sudo docker compose up -d --build`, dopo aver fatto una copia.
 
@@ -301,6 +406,88 @@ Nel contenitore Proxmox, o su qualsiasi Debian con lo stesso servizio, `antiviru
 privilegi: vuole circa 2,5 GB di RAM (`pct set <id> --memory 2560`). Con Docker si collega il socket di un `clamd` proprio e si
 imposta `POSTA_ANTIVIRUS`. Senza antivirus il pulsante "Controlla" guarda solo i segni di truffa.
 
+### Accesso con Google e Microsoft (facoltativo)
+
+Lo fa una volta sola chi gestisce il server, con il proprio account Google o Microsoft; è gratis. Chi usa Posta vede poi solo i
+pulsanti "Continua con Google" e "Continua con Microsoft". Nei passi, al posto di `posta.example.com` va il proprio indirizzo.
+
+**Google**
+
+1. Si apre [Google Auth Platform](https://console.cloud.google.com/auth/overview) con il proprio account Google, si crea un progetto
+   (nome a piacere) e si preme "Inizia".
+2. Nome dell'app: per esempio `Posta`. Email per l'assistenza e dati di contatto: **il proprio indirizzo**. Quello per l'assistenza
+   Google lo mostra a chi entra, quindi meglio uno che si può far vedere. Va scritto solo lì, mai nei file di Posta. Pubblico: **Esterno**.
+3. **Branding**: niente logo (obbligherebbe alla verifica), e si compilano
+   - pagina iniziale `https://posta.example.com/informazioni`
+   - norme sulla privacy `https://posta.example.com/privacy`
+   - termini di servizio `https://posta.example.com/condizioni`
+   - dominio autorizzato `example.com`, senza la parte prima
+
+   Le tre pagine ci sono già, le mostra Posta.
+4. **Pubblico**: si preme "Pubblica app" e si conferma. Finché resta in prova, Google scollega le caselle ogni 7 giorni.
+   Per sé e poche persone che si conoscono la verifica non serve, fino a 100 account.
+5. **Client**: "Crea client", tipo **Applicazione web**, URI di reindirizzamento autorizzato
+   `https://posta.example.com/auth/google/ritorno`. Si crea e si scarica subito il file JSON: Google mostra il segreto una volta sola.
+   Va custodito come una password.
+
+**Microsoft** (non ancora provato con un account vero)
+
+1. Si apre [Entra, Registrazioni app](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) e si preme
+   "Nuova registrazione". Serve un account di lavoro che possa farlo, o uno personale con Azure attivo.
+2. Tipi di account: **qualsiasi directory dell'organizzazione e account Microsoft personali**. Si registra.
+3. **Autenticazione**: si aggiunge la piattaforma **Applicazioni per dispositivi mobili e desktop** (non "Web") con
+   `https://posta.example.com/auth/microsoft/ritorno`.
+4. **Autorizzazioni API**: da Microsoft Graph, "delegate", si aggiungono `IMAP.AccessAsUser.All`, `SMTP.Send` e `offline_access`.
+5. Dalla panoramica si copia l'ID applicazione (client). Non c'è nessun segreto.
+
+**Accenderli, con Docker**
+
+1. Il file di Google va accanto alla chiave:
+
+       sudo install -o 10001 -g 10001 -m 400 client_secret_*.json segreti/google.json
+
+2. Accanto a `compose.yml` si crea questo file, togliendo ciò che non serve:
+
+   ```yaml
+   # compose.override.yml
+   services:
+     posta:
+       environment:
+         POSTA_GOOGLE_FILE: /run/secrets/posta_google
+         POSTA_MICROSOFT_ID: 00000000-0000-0000-0000-000000000000
+       volumes:
+         - ./segreti/google.json:/run/secrets/posta_google:ro
+   ```
+
+3. `sudo docker compose up -d`
+
+**Accenderli, nel contenitore Proxmox**
+
+1. Dall'host: `pct push <id> client_secret_….json /etc/posta/google.json --perms 400`. L'ID di Microsoft va in
+   `/etc/posta/ambiente`, come `POSTA_MICROSOFT_ID=…`.
+2. Nel contenitore, `systemctl edit posta` e si aggiunge:
+
+   ```ini
+   [Service]
+   LoadCredential=google:/etc/posta/google.json
+   Environment=POSTA_GOOGLE_FILE=%d/google
+   ```
+
+3. `systemctl restart posta`
+
+Poi si cancella il file scaricato.
+
+**Entrare**: Caselle, nuova casella, "Continua con Google". Google avvisa che l'app non è verificata, perché è la propria: "Avanzate",
+poi "Apri Posta". Si lasciano tutte le spunte. Succede una volta per casella, e di nuovo se si cambia la password di Google.
+
+**Se Posta dice che non è impostato bene**, o Google e Microsoft si fermano prima:
+
+| Codice | Che cosa correggere |
+|---|---|
+| `redirect_uri_mismatch`, `AADSTS50011` | l'URI di reindirizzamento manca o non è identico |
+| `AADSTS7000218` | l'URI è sotto "Web" invece che sotto "Applicazioni per dispositivi mobili e desktop" |
+| `invalid_client`, `AADSTS700016` | ID o segreto sbagliato, o l'app non accetta ogni tipo di account |
+
 ### Impostazioni
 
 | Variabile | Significato | Di serie |
@@ -313,10 +500,11 @@ imposta `POSTA_ANTIVIRUS`. Senza antivirus il pulsante "Controlla" guarda solo i
 | `POSTA_PROXY` | `1` se davanti c'è un solo proxy fidato | no |
 | `POSTA_HOST_INTERNI` | `1` per permettere server di posta nella rete interna | no |
 | `POSTA_ANTIVIRUS` | socket di `clamd`; senza, il controllo guarda solo i segni di truffa | nessuno |
+| `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | accendono [l'accesso con Google e Microsoft](#accesso-con-google-e-microsoft-facoltativo) | spento |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | misure massime | 50, 25 |
 
 `posta reimposta <utente>` crea una nuova password e toglie secondo fattore e passkey a chi resta chiuso fuori;
-`posta copia <file>` copia il database.
+`posta copia <file>` copia il database, `posta verifica <file>` controlla una copia, `posta ripristina <file>` la rimette.
 
 ## Assistenti (MCP)
 

@@ -281,7 +281,7 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
             chi.casella(a, &q.mailbox_id)?;
             if q.body.trim().is_empty() || q.body.len() > 500_000 || q.subject.chars().count() > 1000 || [&q.to, &q.cc, &q.bcc].iter().any(|s| s.len() > 20_000) { return Err(Errore::Dati("Il messaggio è vuoto o troppo lungo".into())) }
             let mut b = Bozza { account_id: q.mailbox_id, to: q.to, cc: q.cc, bcc: q.bcc, subject: q.subject, html: q.body.replace("\r\n", "\n").split("\n\n").map(|p| format!("<p>{}</p>", scappa(p).replace('\n', "<br>"))).collect(),
-                in_reply_to: None, references: vec![], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0 };
+                in_reply_to: None, references: vec![], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None };
             if !q.reply_to_id.is_empty() {
                 let r = rif(a, chi, &q.reply_to_id)?;
                 let m = a.c.posta.messaggio(u, &r, Some(false), &a.c.immagini).await?;

@@ -12,9 +12,11 @@ mod db;
 mod errore;
 mod imap;
 mod immagini;
+mod iscrizioni;
 mod mcp;
 mod messaggio;
-mod microsoft;
+mod oauth;
+mod pagine;
 mod passkey;
 mod posta;
 mod pulizia;
@@ -33,6 +35,32 @@ fn copia(dove: &str) -> Result<(), String> {
     let dati = std::path::PathBuf::from(std::env::var("POSTA_DATI").unwrap_or("./dati".into()));
     db::copia(&dati.join("posta.db"), std::path::Path::new(dove))?;
     println!("Copia pronta: {dove}\nDa sola non basta a leggere le password: conserva la chiave in un altro posto.");
+    Ok(())
+}
+fn archivio(copia: &str) -> Result<(config::Config, std::sync::Arc<cifra::Chiavi>, std::path::PathBuf), String> {
+    let c = prepara()?;
+    let k = std::sync::Arc::new(cifra::Chiavi::nuove(&c.chiave));
+    Ok((c, k, copia.into()))
+}
+fn dentro(c: &db::Contenuto) -> String {
+    let n = |n: usize, uno: &str, tanti: &str| format!("{n} {}", if n == 1 { uno } else { tanti });
+    format!("{}, {}, {}, {} in uscita, {} a metà", n(c.utenti, "utente", "utenti"), n(c.caselle, "casella", "caselle"), n(c.calendari, "calendario collegato", "calendari collegati"), n(c.uscita, "messaggio", "messaggi"), c.a_meta)
+}
+/// `posta verifica <file>`: prova a riaprire una copia con la chiave di adesso, senza toccare né la copia né i dati.
+fn verifica(copia: &str) -> Result<(), String> {
+    let (c, k, f) = archivio(copia)?;
+    let x = db::verifica(&c.dati, &f, k)?;
+    println!("La copia è buona e si apre con questa chiave: {}.", dentro(&x));
+    if x.caselle + x.calendari + x.uscita == 0 { println!("Non c'era niente di cifrato: che la chiave sia quella giusta non si può dire.") }
+    Ok(())
+}
+/// `posta ripristina <file>`: a server fermo, rimette i dati di una copia.
+fn ripristina(copia: &str) -> Result<(), String> {
+    let (c, k, f) = archivio(copia)?;
+    let (x, fermi, prima) = db::ripristina(&c.dati, &f, k)?;
+    println!("Dati ripristinati: {}.", dentro(&x));
+    if fermi > 0 { println!("{fermi} in attesa di partire: possono essere già partiti dopo la copia, quindi non ripartono da soli. Sono in \"In uscita\".") }
+    if let Some(p) = prima { println!("Quelli di prima sono in {}: quando è tutto a posto si può eliminare.", p.display()) }
     Ok(())
 }
 /// `posta reimposta <utente>`: nuova password casuale e niente doppio fattore, per chi resta chiuso fuori.
@@ -76,7 +104,8 @@ async fn servi() -> Result<(), String> {
     Ok(())
 }
 fn main() -> ExitCode {
-    tracing_subscriber::fmt().with_target(false).with_max_level(if std::env::var("POSTA_DIARIO").is_ok_and(|v| v == "debug") { tracing::Level::DEBUG } else { tracing::Level::INFO }).init();
+    // Il registro va su stderr: nel processo di pulizia stdout porta solo il risultato, e una riga in più lo rovina.
+    tracing_subscriber::fmt().with_writer(std::io::stderr).with_target(false).with_max_level(if std::env::var("POSTA_DIARIO").is_ok_and(|v| v == "debug") { tracing::Level::DEBUG } else { tracing::Level::INFO }).init();
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r = match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => tokio::runtime::Runtime::new().map_err(|e| e.to_string()).and_then(|r| r.block_on(servi())),
@@ -84,7 +113,9 @@ fn main() -> ExitCode {
         ["pulisci"] => pulizia::figlio(),
         ["reimposta", nome] => reimposta(nome),
         ["copia", dove] => copia(dove),
-        _ => Err("uso: posta [reimposta <utente> | copia <file>]".into()),
+        ["verifica", file] => verifica(file),
+        ["ripristina", file] => ripristina(file),
+        _ => Err("uso: posta [reimposta <utente> | copia <file> | verifica <file> | ripristina <file>]".into()),
     };
     match r { Ok(()) => ExitCode::SUCCESS, Err(e) => { eprintln!("posta: {e}"); ExitCode::FAILURE } }
 }

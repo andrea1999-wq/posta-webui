@@ -32,7 +32,7 @@ export interface Route {
   calendar?: true;
 }
 
-export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars';
+export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars' | 'subscriptions';
 
 export interface HistoryState {
   /** Set on entries the app pushed itself; Back from them stays inside the app. */
@@ -111,7 +111,7 @@ export function listRoute(route: Route): Route {
 export function readHistoryState(state: unknown): HistoryState | null {
   if (!state || typeof state !== 'object' || (state as HistoryState).app !== true) return null;
   const overlay = (state as HistoryState).overlay;
-  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'outbox', 'nav', 'calendars'];
+  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'outbox', 'nav', 'calendars', 'subscriptions'];
   return { app: true, ...(overlay && valid.includes(overlay) ? { overlay } : {}) };
 }
 
