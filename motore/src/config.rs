@@ -71,7 +71,7 @@ impl Config {
         let finto = |n: &str| v(n).filter(|_| sviluppo).and_then(|s| Url::parse(&s).ok());
         let mut oauth = HashMap::new();
         // I servizi finti delle prove hanno le porte di IMAP e SMTP nella domanda (`?imap=…&smtp=…`).
-        let mut app = |chi, id: &str, segreto: &str, prova| { oauth.insert(chi, Cliente { chi, id: id.into(), segreto: segreto.into(), finto: finto(prova), salva: None }); };
+        let mut app = |chi, id: &str, segreto: &str, prova| { oauth.insert(chi, Cliente { chi, uso: crate::oauth::Scopo::Posta, id: id.into(), segreto: segreto.into(), finto: finto(prova), salva: None }); };
         if let Some(f) = v("POSTA_GOOGLE_FILE") {
             // Il file così come lo dà Google. Gli errori non ne riportano mai il contenuto.
             let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).map_err(|e| format!("POSTA_GOOGLE_FILE: {e}"))?).unwrap_or_default();

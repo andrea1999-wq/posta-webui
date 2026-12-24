@@ -1,4 +1,4 @@
-import type { CalendarEvent, EventInput, EventTarget } from '../../shared/types';
+import type { CalendarEvent, EventInput, EventTarget, OauthProvider } from '../../shared/types';
 import { LINGUA } from './util';
 import { ORA, tr } from './lingua';
 
@@ -171,10 +171,12 @@ export interface ServizioCalendario {
   url?: string;
   domini?: string[];
   nota?: string;
+  /** Se il server ha l'accesso acceso si entra dal suo sito, senza copiare niente. */
+  oauth?: OauthProvider;
 }
 export const SERVIZI: ServizioCalendario[] = [
   { id: 'icloud', nome: 'iCloud', kind: 'caldav', url: 'https://caldav.icloud.com/', domini: ['icloud.com', 'me.com', 'mac.com'], nota: tr`Serve una password specifica per le app, da creare su account.apple.com.` },
-  { id: 'google', nome: 'Google', kind: 'ics', domini: ['gmail.com', 'googlemail.com'], nota: tr`Sola lettura. In Google Calendar, dal computer: Impostazioni del calendario, «Integra calendario», copia l’«Indirizzo segreto in formato iCal».` },
+  { id: 'google', nome: 'Google', kind: 'ics', oauth: 'google', domini: ['gmail.com', 'googlemail.com'], nota: tr`Sola lettura. In Google Calendar, dal computer: Impostazioni del calendario, «Integra calendario», copia l’«Indirizzo segreto in formato iCal».` },
   { id: 'microsoft', nome: tr`Outlook e Microsoft 365`, kind: 'ics', domini: ['outlook.com', 'outlook.it', 'hotmail.com', 'hotmail.it', 'live.com', 'live.it', 'msn.com'], nota: tr`Sola lettura. In Outlook sul web: Impostazioni, Calendario, «Calendari condivisi», «Pubblica un calendario», copia il collegamento ICS. L’azienda può averlo disattivato.` },
   { id: 'infomaniak', nome: 'Infomaniak', kind: 'caldav', url: 'https://sync.infomaniak.com/', domini: ['ik.me', 'ikmail.com', 'etik.com'], nota: tr`Il nome utente e la password per le app sono nella pagina «Sincronizza» del calendario Infomaniak.` },
   { id: 'nextcloud', nome: 'Nextcloud', kind: 'caldav', nota: tr`Scrivi l’indirizzo del tuo Nextcloud; serve una password per le app, da Impostazioni, Sicurezza.` },

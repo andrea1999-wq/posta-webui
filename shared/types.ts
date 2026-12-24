@@ -436,7 +436,7 @@ export interface CalendarView {
 /** Un servizio di calendari collegato. Password e indirizzo completo non tornano mai al browser. */
 export interface CalendarSource {
   id: string;
-  kind: 'caldav' | 'ics';
+  kind: 'caldav' | 'ics' | 'google';
   name: string;
   host: string;
   user: string;

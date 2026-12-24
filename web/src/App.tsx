@@ -796,7 +796,7 @@ export function App() {
         />
       )}
       {dialog === 'accounts' && <AccountsDialog accounts={accounts} defaults={me.data!.accountDefaults} accessi={me.data!.oauth} startWithNew={accounts.length === 0} onClose={() => closeOverlay('accounts')} />}
-      {dialog === 'calendars' && <CalendarsDialog accounts={accounts} onClose={() => closeOverlay('calendars')} />}
+      {dialog === 'calendars' && <CalendarsDialog accounts={accounts} accessi={me.data!.oauth} onClose={() => closeOverlay('calendars')} />}
       {dialog === 'settings' && <SettingsDialog key={settingsTab} prefs={me.data!.preferences} hasPassword={me.data!.hasPassword} version={me.data!.version} initialTab={settingsTab} onClose={() => closeOverlay('settings')} />}
       {dialog === 'subscriptions' && (
         <SubscriptionsDialog

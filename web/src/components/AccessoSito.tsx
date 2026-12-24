@@ -33,6 +33,7 @@ export function AccessoSito({
   color,
   ricollega,
   breve,
+  calendari,
   onDone,
 }: {
   chi: OauthProvider;
@@ -42,6 +43,8 @@ export function AccessoSito({
   ricollega?: boolean;
   /** Solo il pulsante, senza spiegazioni. */
   breve?: boolean;
+  /** Il permesso per i calendari, invece di quello per la posta. */
+  calendari?: boolean;
   onDone: (avviso?: string | null) => void;
 }) {
   const [pronta, setPronta] = useState<{ id: string; url: string } | null>(null);
@@ -58,7 +61,7 @@ export function AccessoSito({
     let via = false;
     setPronta(null);
     const prepara = () =>
-      api.startOauth(chi, { email: indirizzo, displayName, color }).then(
+      api.startOauth(chi, { email: indirizzo, displayName, color, calendar: calendari }).then(
         (r) => !via && setPronta(r),
         (err: Error) => !via && setErrore(err.message),
       );
@@ -70,7 +73,7 @@ export function AccessoSito({
       clearTimeout(t);
       clearInterval(rinnova);
     };
-  }, [chi, attesa, indirizzo, displayName, color, giro]);
+  }, [chi, attesa, indirizzo, displayName, color, calendari, giro]);
 
   useEffect(() => {
     if (!attesa) return;
@@ -124,7 +127,9 @@ export function AccessoSito({
       )}
       {!breve && (
         <div className="hint">
-          {chi === 'google'
+          {calendari
+            ? tr`Si apre il sito di Google e ti chiede il permesso per i calendari, separato da quello per la posta. Avvisa che l’app non è verificata perché questo server è privato: «Avanzate», poi «Apri».`
+            : chi === 'google'
             ? tr`Si apre il sito di Google: Posta non vede la tua password. Avvisa che l’app non è verificata perché questo server è privato: «Avanzate», poi «Apri». Lascia tutte le spunte.`
             : tr`Si apre il sito di Microsoft: Posta non vede la tua password. Con una casella di lavoro può servire il via libera di chi gestisce l’azienda.`}
         </div>

@@ -1,14 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Lock, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import type { AccountView, CalendarSource, CalendarView } from '../../../shared/types';
+import type { AccountView, CalendarSource, CalendarView, OauthProvider } from '../../../shared/types';
 import { api } from '../api';
 import { SERVIZI, type ServizioCalendario } from '../calendario';
 import { useCalendars } from '../hooks';
 import { tr } from '../lingua';
+import { AccessoSito } from './AccessoSito';
 
 /** I calendari collegati, e come collegarne altri. */
-export function CalendarsDialog({ accounts, onClose }: { accounts: AccountView[]; onClose: () => void }) {
+export function CalendarsDialog({ accounts, accessi, onClose }: { accounts: AccountView[]; /** Da quali siti si può entrare senza password. */ accessi: OauthProvider[]; onClose: () => void }) {
   const qc = useQueryClient();
   const { data, error } = useCalendars(true);
   const [aggiunge, setAggiunge] = useState(false);
@@ -41,6 +42,7 @@ export function CalendarsDialog({ accounts, onClose }: { accounts: AccountView[]
         {aggiunge || vuoto ? (
           <Collega
             accounts={accounts}
+            accessi={accessi}
             onAnnulla={() => (vuoto ? onClose() : setAggiunge(false))}
             onFatto={(l) => {
               metti(l);
@@ -55,7 +57,7 @@ export function CalendarsDialog({ accounts, onClose }: { accounts: AccountView[]
                 <fieldset key={f.id}>
                   <legend>{f.name}</legend>
                   <div className="fonte">
-                    <span className="grow sub">{f.host}{f.user && ` · ${f.user}`}{f.kind === 'ics' && ` · ${tr`sola lettura`}`}</span>
+                    <span className="grow sub">{f.kind === 'google' ? f.user : `${f.host}${f.user && ` · ${f.user}`}`}{f.kind === 'ics' && ` · ${tr`sola lettura`}`}</span>
                     <button className="icon-btn" title={tr`Cerca calendari nuovi`} disabled={busy !== null} onClick={() => void fai(f.id, () => api.refreshCalendarSource(f.id))}><RefreshCw size={16} /></button>
                     <button
                       className="icon-btn"
@@ -100,15 +102,20 @@ function Riga({ c, onSalva }: { c: CalendarView; onSalva: (c: CalendarView) => v
   );
 }
 
-function Collega({ accounts, onAnnulla, onFatto }: { accounts: AccountView[]; onAnnulla: () => void; onFatto: (l: CalendarSource[]) => void }) {
+function Collega({ accounts, accessi, onAnnulla, onFatto }: { accounts: AccountView[]; accessi: OauthProvider[]; onAnnulla: () => void; onFatto: (l: CalendarSource[]) => void }) {
   const [s, setS] = useState<ServizioCalendario | null>(null);
   const [v, setV] = useState({ url: '', user: '', password: '', name: '' });
   const [busy, setBusy] = useState(false);
   const [errore, setErrore] = useState('');
+  const [conIndirizzo, setConIndirizzo] = useState(false);
+  const sito = s?.oauth && accessi.includes(s.oauth) && !conIndirizzo ? s.oauth : null;
+  // Si propone un indirizzo solo se non ci sono dubbi su quale.
+  const suoi = accounts.filter((a) => a.oauth === sito || s?.domini?.includes(a.email.split('@')[1]?.toLowerCase() ?? ''));
   const scegli = (x: ServizioCalendario) => {
     // Se c'è già una casella di quel servizio, il nome utente di solito è quello.
     const suo = accounts.find((a) => x.domini?.includes(a.email.split('@')[1]?.toLowerCase() ?? ''));
     setS(x);
+    setConIndirizzo(false);
     setErrore('');
     setV({ url: x.url ?? '', user: x.kind === 'caldav' ? (suo?.email ?? '') : '', password: '', name: '' });
   };
@@ -142,15 +149,21 @@ function Collega({ accounts, onAnnulla, onFatto }: { accounts: AccountView[]; on
               <button type="button" className="icon-btn" title={tr`Cambia servizio`} onClick={() => setS(null)}><ArrowLeft size={17} /></button>
               <b>{s.nome}</b>
             </div>
-            {s.nota && <div className="hint">{s.nota}</div>}
-            {!s.url && (
+            {sito && (
+              <>
+                <AccessoSito chi={sito} email={suoi.length === 1 ? suoi[0]!.email : ''} displayName="" color="" calendari onDone={() => void api.calendars().then(onFatto, (err: Error) => setErrore(err.message))} />
+                <button type="button" className="link-btn" onClick={() => setConIndirizzo(true)}>{tr`Usa l’indirizzo segreto iCal, in sola lettura`}</button>
+              </>
+            )}
+            {!sito && s.nota && <div className="hint">{s.nota}</div>}
+            {!sito && !s.url && (
               <div>
                 <label className="label">{s.kind === 'ics' ? tr`Indirizzo del calendario` : tr`Indirizzo del server`}</label>
                 <input className="input" required autoComplete="off" spellCheck={false} placeholder={s.kind === 'ics' ? 'https://…/basic.ics' : 'https://cloud.example.com'} value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} />
                 {s.kind === 'ics' && <div className="hint">{tr`Chi ha questo indirizzo legge il calendario: Posta lo tiene cifrato e non lo mostra più.`}</div>}
               </div>
             )}
-            {s.kind === 'caldav' && (
+            {!sito && s.kind === 'caldav' && (
               <div className="grid2">
                 <div>
                   <label className="label">{tr`Nome utente`}</label>
@@ -162,17 +175,19 @@ function Collega({ accounts, onAnnulla, onFatto }: { accounts: AccountView[]; on
                 </div>
               </div>
             )}
-            <div>
-              <label className="label">{tr`Nome (facoltativo)`}</label>
-              <input className="input" maxLength={100} placeholder={s.nome} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
-            </div>
+            {!sito && (
+              <div>
+                <label className="label">{tr`Nome (facoltativo)`}</label>
+                <input className="input" maxLength={100} placeholder={s.nome} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
+              </div>
+            )}
           </>
         )}
       </div>
       <div className="dialog-foot">
         <span className="grow error-text" role="alert">{errore}</span>
         <button type="button" className="btn ghost" onClick={onAnnulla}>{tr`Annulla`}</button>
-        {s && <button type="submit" className="btn primary" disabled={busy}>{busy ? tr`Mi collego…` : tr`Collega`}</button>}
+        {s && !sito && <button type="submit" className="btn primary" disabled={busy}>{busy ? tr`Mi collego…` : tr`Collega`}</button>}
       </div>
     </form>
   );

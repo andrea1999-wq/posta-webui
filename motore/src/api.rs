@@ -1,5 +1,5 @@
 //! Rotte HTTP e WebSocket.
-use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, lingua::{self, Lingua}, messaggio as msg, oauth::{self, Chi}, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
+use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, lingua::{self, Lingua}, messaggio as msg, oauth::{self, Chi, Scopo}, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -267,13 +267,15 @@ fn servizio(s: &str) -> Esito<Chi> { Chi::da(s).ok_or_else(|| Errore::Assente(tr
 fn indirizzo_ritorno(a: &App, chi: Chi) -> String { a.c.cfg.base.join(&format!("/auth/{}/ritorno", chi.sigla())).expect("indirizzo").into() }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct InizioOauth { #[serde(default)] email: String, #[serde(default)] display_name: String, color: String }
+struct InizioOauth { #[serde(default)] email: String, #[serde(default)] display_name: String, #[serde(default)] color: String, /** I calendari invece della posta. */ #[serde(default)] calendar: bool }
 async fn accesso_oauth(State(a): State<App>, io: Io, Path(chi): Path<String>, Corpo(d): Corpo<InizioOauth>) -> Risposta {
     let chi = servizio(&chi)?;
-    let c = a.c.db.cliente(chi)?;
+    let uso = if d.calendar { Scopo::Calendario } else { Scopo::Posta };
+    if d.calendar && chi != Chi::Google { return Err(Errore::Dati(tr!("Tipo di calendario non valido"))) }
+    let c = a.c.db.cliente(chi)?.per(uso);
     if d.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo email non valido"))) }
-    if d.display_name.len() > 400 || !COLORE.is_match(&d.color) { return Err(Errore::Dati(tr!("Nome o colore non validi"))) }
-    let (id, verifica) = a.oauth.nuova(chi, &io.u.id, &d.color, d.display_name.trim());
+    if !d.calendar && (d.display_name.len() > 400 || !COLORE.is_match(&d.color)) { return Err(Errore::Dati(tr!("Nome o colore non validi"))) }
+    let (id, verifica) = if d.calendar { a.oauth.nuova(chi, uso, &io.u.id, "", "") } else { a.oauth.nuova(chi, uso, &io.u.id, &d.color, d.display_name.trim()) };
     Ok(Json(json!({"id": id, "url": oauth::indirizzo_accesso(&c, &indirizzo_ritorno(&a, chi), &id, &verifica, d.email.trim())})))
 }
 async fn stato_oauth(State(a): State<App>, io: Io, Path((chi, id)): Path<(String, String)>) -> Risposta {
@@ -295,7 +297,7 @@ struct RitornoOauth { #[serde(default)] state: String, #[serde(default)] code: S
 /// `confermato`: ha già risposto alla domanda "di chi è questa Posta?".
 async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, confermato: bool) -> Response {
     let testo = |t: &str| format!("<p>{}</p>", crate::pulizia::scappa(t));
-    let Some(utente) = a.oauth.di(chi, &d.state) else { return paginetta(&tr!("Accesso non valido"), &testo(&tr!("È scaduto o è già stato usato. Torna in Posta e ricomincia.")), StatusCode::BAD_REQUEST) };
+    let Some((utente, uso)) = a.oauth.di(chi, &d.state) else { return paginetta(&tr!("Accesso non valido"), &testo(&tr!("È scaduto o è già stato usato. Torna in Posta e ricomincia.")), StatusCode::BAD_REQUEST) };
     let qui = match accesso::da_cookie(&a, &h, &ip) { Ok(q) => q.map(|q| q.1.id), Err(e) => return e.into_response() };
     // Un altro utente di Posta potrebbe aver mandato il suo collegamento a qualcuno per prendersi la sua casella. Se il
     // browser non dice chi è, e sul server non c'è una persona sola, lo si chiede prima di usare il codice.
@@ -303,20 +305,22 @@ async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, co
         let nome = match a.c.db.quanti_utenti() { Ok(1) => None, Ok(_) => match a.c.db.utente(&utente) { Ok(u) => Some(u.map_or(String::new(), |u| u.username)), Err(e) => return e.into_response() }, Err(e) => return e.into_response() };
         if let Some(nome) = nome {
             let s = crate::pulizia::scappa;
-            return paginetta(&tr!("Di chi è questa Posta?"), &format!("<p>{}</p><form method=\"post\" action=\"/auth/{}/ritorno\"><input type=\"hidden\" name=\"state\" value=\"{}\"><input type=\"hidden\" name=\"code\" value=\"{}\"><button style=\"font:inherit;padding:.6em 1.2em\">{}</button></form><p>{}</p>", tr!("Stai per dare la tua casella {0} alla Posta di {1}, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.", chi.nome(), format!("<b>{}</b>", s(&nome))), chi.sigla(), s(&d.state), s(&d.code), tr!("Sono io, collega"), tr!("Se non sei tu, chiudi questa pagina.")), StatusCode::OK)
+            let di = format!("<b>{}</b>", s(&nome));
+            let domanda = match uso { Scopo::Posta => tr!("Stai per dare la tua casella {0} alla Posta di {1}, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.", chi.nome(), di), Scopo::Calendario => tr!("Stai per dare i tuoi calendari {0} alla Posta di {1}, che potrà leggerli e cambiarli al posto tuo. Continua solo se sei tu.", chi.nome(), di) };
+            return paginetta(&tr!("Di chi è questa Posta?"), &format!("<p>{}</p><form method=\"post\" action=\"/auth/{}/ritorno\"><input type=\"hidden\" name=\"state\" value=\"{}\"><input type=\"hidden\" name=\"code\" value=\"{}\"><button style=\"font:inherit;padding:.6em 1.2em\">{}</button></form><p>{}</p>", domanda, chi.sigla(), s(&d.state), s(&d.code), tr!("Sono io, collega"), tr!("Se non sei tu, chiudi questa pagina.")), StatusCode::OK)
         }
     }
     let Some(r) = a.oauth.consuma(chi, &d.state) else { return paginetta(&tr!("Accesso non valido"), &testo(&tr!("È già stato usato. Torna in Posta e ricomincia.")), StatusCode::BAD_REQUEST) };
     let esito = async {
         if qui.is_some_and(|q| q != r.utente) { return Err(Errore::Dati(tr!("In questo browser è entrato un altro utente di Posta"))) }
-        if !d.error.is_empty() || d.code.is_empty() || d.code.len() > 8192 { return Err(Errore::Dati(oauth::spiega(chi, if d.error.is_empty() { "access_denied" } else { &d.error }, &d.error_description))) }
-        collega_oauth(&a, chi, &r, &d.code).await
+        if !d.error.is_empty() || d.code.is_empty() || d.code.len() > 8192 { return Err(Errore::Dati(oauth::spiega(chi, uso, if d.error.is_empty() { "access_denied" } else { &d.error }, &d.error_description))) }
+        match r.uso { Scopo::Posta => collega_oauth(&a, chi, &r, &d.code).await, Scopo::Calendario => collega_calendari(&a, chi, &r, &d.code).await }
     }.await;
     match esito {
         Ok((id, email, avviso)) => {
-            let t = match &avviso { None => tr!("{0} è in Posta. Puoi chiudere questa pagina.", email), Some(x) => tr!("{0} è in Posta. Puoi chiudere questa pagina. Attenzione: {1}.", email, x) };
+            let t = match &avviso { _ if uso == Scopo::Calendario => tr!("I calendari di {0} sono in Posta. Puoi chiudere questa pagina.", email), None => tr!("{0} è in Posta. Puoi chiudere questa pagina.", email), Some(x) => tr!("{0} è in Posta. Puoi chiudere questa pagina. Attenzione: {1}.", email, x) };
             a.oauth.esito(&d.state, oauth::Stato::Fatto(id, avviso));
-            paginetta(&tr!("Casella collegata"), &testo(&t), StatusCode::OK)
+            paginetta(&if uso == Scopo::Calendario { tr!("Calendari collegati") } else { tr!("Casella collegata") }, &testo(&t), StatusCode::OK)
         }
         Err(e) => {
             let m = if let Errore::Interno(m) = &e { tracing::error!(errore = %m, "accesso con {}", chi.nome()); tr!("Errore interno") } else { e.to_string() };
@@ -324,6 +328,11 @@ async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, co
             paginetta(&tr!("Non è andata"), &testo(&tr!("{0}. Torna in Posta e riprova.", m)), StatusCode::BAD_REQUEST)
         }
     }
+}
+async fn collega_calendari(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> Esito<(String, String, Option<String>)> {
+    let g = oauth::scambia(&a.c.db.cliente(chi)?.per(r.uso), codice, &r.verifica, &indirizzo_ritorno(a, chi)).await?;
+    a.c.calendari.collega_google(&r.utente, &g.email, &g.rinnovo).await?;
+    Ok((String::new(), g.email, None))
 }
 /// (casella, indirizzo, avviso)
 async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> Esito<(String, String, Option<String>)> {
@@ -683,7 +692,13 @@ async fn collega_calendario(State(a): State<App>, io: Io, Corpo(d): Corpo<NuovaF
     elenco_calendari(&a, &io.u.id)
 }
 async fn scollega_calendario(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
-    if !a.c.db.elimina_fonte(&io.u.id, &id)? { return Err(Errore::Assente(tr!("Calendario non trovato"))) }
+    let f = a.c.db.fonte(&io.u.id, &id)?;
+    a.c.db.elimina_fonte(&io.u.id, &id)?;
+    // Come per le caselle: il permesso non sopravvive, a meno che serva ancora a qualcos'altro.
+    if f.tipo == Chi::Google.sigla() && let Ok(c) = a.c.db.cliente(Chi::Google).map(|c| c.per(Scopo::Calendario)) {
+        oauth::dimentica(&c, &f.utente);
+        if !a.c.db.stesso_accesso(&id, c.chi, &f.utente)? && let Err(e) = oauth::revoca(&c, &f.password).await { tracing::warn!(errore = %e, "accesso ai calendari di Google non revocato") }
+    }
     elenco_calendari(&a, &io.u.id)
 }
 async fn rileggi_calendario(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta { a.c.calendari.aggiorna(&io.u.id, &id).await?; elenco_calendari(&a, &io.u.id) }

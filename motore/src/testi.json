@@ -1314,5 +1314,29 @@
   "SMTP {0}: il server non risponde": [
     "SMTP {0}: the server is not responding",
     "SMTP {0}: Der Server antwortet nicht"
+  ],
+  "{0} ha chiuso l'accesso ai calendari: ricollegali da Calendari con \"Continua con {0}\"": [
+    "{0} has closed access to the calendars: reconnect them under Calendars with “Continue with {0}”",
+    "{0} hat den Zugriff auf die Kalender beendet: Verbinde sie unter „Kalender“ neu mit „Weiter mit {0}“"
+  ],
+  "Non hai dato a Posta il permesso di vedere e cambiare i calendari: riprova e lascia tutte le spunte": [
+    "You didn’t give Posta permission to see and change your calendars: try again and leave every box ticked",
+    "Du hast Posta nicht erlaubt, deine Kalender zu sehen und zu ändern: Versuch es noch einmal und lass alle Häkchen gesetzt"
+  ],
+  "Su questo server i calendari di Google non sono impostati bene: avvisa chi lo gestisce ({0})": [
+    "Google calendars aren’t set up properly on this server: tell whoever runs it ({0})",
+    "Die Google-Kalender sind auf diesem Server nicht richtig eingerichtet: Sag der Person Bescheid, die ihn betreibt ({0})"
+  ],
+  "Stai per dare i tuoi calendari {0} alla Posta di {1}, che potrà leggerli e cambiarli al posto tuo. Continua solo se sei tu.": [
+    "You are about to give your {0} calendars to the Posta of {1}, who will be able to read and change them in your place. Continue only if that is you.",
+    "Du bist dabei, deine {0}-Kalender mit dem Posta von {1} zu verbinden. Diese Person kann sie dann an deiner Stelle lesen und ändern. Mach nur weiter, wenn du das bist."
+  ],
+  "I calendari di {0} sono in Posta. Puoi chiudere questa pagina.": [
+    "The calendars of {0} are in Posta. You can close this page.",
+    "Die Kalender von {0} sind jetzt in Posta. Du kannst diese Seite schließen."
+  ],
+  "Calendari collegati": [
+    "Calendars connected",
+    "Kalender verbunden"
   ]
 }

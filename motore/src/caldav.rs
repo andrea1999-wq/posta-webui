@@ -1,6 +1,8 @@
 //! Calendari in rete: CalDAV (lettura e scrittura) e indirizzi iCal in sola lettura. Gli eventi non si salvano mai
 //! su disco: si chiedono quando servono. Valgono le regole di rete.rs: solo HTTPS e solo indirizzi pubblici.
-use crate::{calendario::{self as ical, Evento, Nuovo}, cifra, db::{Archivio, Calendario, Fonte}, errore::{Errore, Esito}, rete};
+//! Anche Google parla CalDAV, ma si entra con il gettone di oauth.rs e l'elenco dei calendari lo dà la sua API.
+use crate::{calendario::{self as ical, Evento, Nuovo}, db::{Archivio, Calendario, Fonte}, errore::{Errore, Esito}, oauth::{self, Chi, Cliente, Scopo}, rete};
+use futures::StreamExt;
 use reqwest::{Method, StatusCode, header};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -23,6 +25,8 @@ pub struct Quale { pub calendar_id: String, pub href: String, pub etag: Option<S
 
 pub struct Calendari { db: Arc<Archivio>, http: reqwest::Client, interni: bool, abbonati: Mutex<HashMap<String, (Instant, Arc<String>)>> }
 struct Risposta { stato: StatusCode, url: Url, etag: Option<String>, testo: String }
+/// Con che cosa si entra. Il gettone di Google vale un'ora e va solo a Google.
+enum Entra { Password(String, String), Gettone { c: Cliente, utente: String, gettone: String } }
 
 /// Le credenziali vanno solo al servizio per cui sono state date: stesso server o suoi vicini (p42-caldav.icloud.com).
 fn stesso_servizio(a: &Url, b: &Url) -> bool {
@@ -44,6 +48,13 @@ fn risposte<'a>(d: &'a roxmltree::Document<'a>) -> Vec<(String, Vec<roxmltree::N
     }).collect()
 }
 fn xml(s: &str) -> Esito<roxmltree::Document<'_>> { roxmltree::Document::parse(s.trim_start_matches('\u{feff}').trim_start()).map_err(|_| Errore::Server(tr!("il calendario ha dato una risposta che non si capisce"))) }
+/// Google ha detto di no: se dipende dal server o dal momento lo si spiega, altrimenti `None`. Il suo testo non si riporta mai.
+fn rifiuto_google(r: &Risposta) -> Option<Errore> {
+    let c = |l: &[&str]| l.iter().any(|x| r.testo.contains(x));
+    if c(&["accessNotConfigured", "SERVICE_DISABLED", "has not been used in project"]) { return Some(Errore::Server(tr!("Su questo server i calendari di Google non sono impostati bene: avvisa chi lo gestisce ({0})", "accessNotConfigured"))) }
+    if r.stato == 429 || r.stato.is_server_error() || c(&["ateLimitExceeded", "quotaExceeded"]) { return Some(Errore::Rete(tr!("{0} in questo momento non risponde", "Google"))) }
+    None
+}
 fn colore(s: &str) -> Option<String> { s.trim().get(..7).filter(|c| c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())).map(str::to_lowercase) }
 fn nome(s: &str) -> String { s.chars().filter(|c| !c.is_control()).take(100).collect::<String>().trim().to_string() }
 
@@ -69,31 +80,34 @@ impl Calendari {
         Ok(())
     }
     /// Una richiesta, seguendo a mano pochi rimandi. Con le credenziali si resta dentro lo stesso servizio.
-    async fn chiedi(&self, m: &str, u: &Url, chi: Option<(&str, &str)>, intestazioni: &[(&str, &str)], corpo: Option<String>) -> Esito<Risposta> {
+    async fn chiedi(&self, m: &str, u: &Url, chi: Option<&Entra>, intestazioni: &[(&str, &str)], corpo: Option<String>) -> Esito<Risposta> {
         let mut u = u.clone();
+        // Difesa in più: un gettone di Google non deve mai finire a un altro server.
+        if let Some(Entra::Gettone { c, .. }) = chi { let (a, b) = oauth::calendari(c); if ![a, b].iter().any(|x| x.origin() == u.origin()) { return Err(Errore::Interno("calendario di Google su un altro server".into())) } }
         let muto = |u: &Url| Errore::Rete(match u.host_str() { Some(h) => tr!("{0} non risponde", h), None => tr!("il calendario non risponde") });
         for _ in 0..5 {
             self.ammesso(&u)?;
             let mut r = self.http.request(Method::from_bytes(m.as_bytes()).expect("metodo"), u.as_str()).header(header::USER_AGENT, "Posta");
-            if let Some((n, p)) = chi { r = r.basic_auth(n, Some(p)) }
+            match chi { Some(Entra::Password(n, p)) => r = r.basic_auth(n, Some(p)), Some(Entra::Gettone { gettone, .. }) => r = r.bearer_auth(gettone), None => {} }
             for (k, v) in intestazioni { r = r.header(*k, *v) }
             if let Some(c) = &corpo { r = r.body(c.clone()) }
             let mut r = r.send().await.map_err(|_| muto(&u))?;
             if [301, 302, 303, 307, 308].contains(&r.status().as_u16()) {
                 let n = r.headers().get(header::LOCATION).and_then(|l| l.to_str().ok()).and_then(|l| u.join(l).ok()).ok_or_else(|| muto(&u))?;
-                if chi.is_some() && !stesso_servizio(&u, &n) { return Err(Errore::Server(tr!("{0} rimanda a un altro servizio ({1}): usa direttamente quell'indirizzo", u.host_str().unwrap_or(""), n.host_str().unwrap_or("")))) }
+                if match chi { None => false, Some(Entra::Password(..)) => !stesso_servizio(&u, &n), Some(Entra::Gettone { .. }) => u.origin() != n.origin() } { return Err(Errore::Server(tr!("{0} rimanda a un altro servizio ({1}): usa direttamente quell'indirizzo", u.host_str().unwrap_or(""), n.host_str().unwrap_or("")))) }
                 u = n;
                 continue;
             }
             let (stato, etag) = (r.status(), r.headers().get(header::ETAG).and_then(|e| e.to_str().ok()).map(String::from));
             let mut dati = vec![];
             while let Some(p) = r.chunk().await.map_err(|_| muto(&u))? { dati.extend_from_slice(&p); if dati.len() > MAX { return Err(Errore::Server(tr!("il calendario è troppo grande"))) } }
-            if stato == 401 || stato == 403 && chi.is_some() && m == "PROPFIND" { return Err(Errore::Server(tr!("{0}: nome utente o password non accettati. Molti servizi vogliono una password per le app.", u.host_str().unwrap_or("")))) }
+            if let Some(Entra::Gettone { c, utente, .. }) = chi { if stato == 401 { oauth::dimentica(c, utente); return Err(Errore::Server(oauth::spiega(c.chi, c.uso, "invalid_grant", ""))) } }
+            else if stato == 401 || stato == 403 && chi.is_some() && m == "PROPFIND" { return Err(Errore::Server(tr!("{0}: nome utente o password non accettati. Molti servizi vogliono una password per le app.", u.host_str().unwrap_or("")))) }
             return Ok(Risposta { stato, url: u, etag, testo: String::from_utf8_lossy(&dati).into_owned() });
         }
         Err(Errore::Server(tr!("il calendario continua a rimandare altrove")))
     }
-    async fn propfind(&self, u: &Url, chi: (&str, &str), profondo: &str, prop: &str) -> Esito<Risposta> {
+    async fn propfind(&self, u: &Url, chi: &Entra, profondo: &str, prop: &str) -> Esito<Risposta> {
         let corpo = format!(r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="{CAL}" xmlns:a="http://apple.com/ns/ical/"><d:prop>{prop}</d:prop></d:propfind>"#);
         self.chiedi("PROPFIND", u, Some(chi), &[("depth", profondo), ("content-type", "application/xml; charset=utf-8")], Some(corpo)).await
     }
@@ -101,7 +115,7 @@ impl Calendari {
     // ---- collegare ----------------------------------------------------------------------------------
 
     /// Dall'indirizzo del servizio ai calendari dell'utente (RFC 6764 e 4791).
-    async fn trova(&self, base: &Url, chi: (&str, &str)) -> Esito<Vec<Calendario>> {
+    async fn trova(&self, base: &Url, chi: &Entra) -> Esito<Vec<Calendario>> {
         let mut da = vec![base.clone()];
         if let Ok(w) = base.join("/.well-known/caldav") { da.push(w) }
         let mut ultimo = Errore::Server(tr!("Qui non c'è un calendario CalDAV: controlla l'indirizzo"));
@@ -127,7 +141,7 @@ impl Calendari {
         Err(ultimo)
     }
     fn vicino(&self, a: &Url, b: &Url) -> Esito<()> { if stesso_servizio(a, b) { Ok(()) } else { Err(Errore::Server(tr!("il calendario rimanda a un altro servizio"))) } }
-    async fn elenca(&self, casa: &Url, chi: (&str, &str), profondo: &str) -> Esito<Vec<Calendario>> {
+    async fn elenca(&self, casa: &Url, chi: &Entra, profondo: &str) -> Esito<Vec<Calendario>> {
         let r = self.propfind(casa, chi, profondo, "<d:resourcetype/><d:displayname/><d:current-user-privilege-set/><c:supported-calendar-component-set/><a:calendar-color/>").await?;
         if r.stato != 207 { return Err(Errore::Server(tr!("il servizio non dà l'elenco dei calendari"))) }
         let d = xml(&r.testo)?;
@@ -157,7 +171,7 @@ impl Calendari {
         let l = match tipo {
             "caldav" => {
                 if f.utente.is_empty() || password.is_empty() || f.utente.len() > 320 || password.len() > 1024 || f.utente.contains(':') { return no(&tr!("Servono nome utente e password")) }
-                self.trova(&u, (&f.utente, password)).await?
+                self.trova(&u, &Entra::Password(f.utente.clone(), password.into())).await?
             }
             "ics" => {
                 (f.utente, f.password) = Default::default();
@@ -169,11 +183,67 @@ impl Calendari {
         };
         self.db.salva_fonte(utente, &f, &l)
     }
+    /// Con il permesso appena dato. Lo stesso account già collegato tiene nomi e colori: cambia solo l'accesso.
+    pub async fn collega_google(&self, utente: &str, email: &str, rinnovo: &str) -> Esito<()> {
+        let fonti = self.db.fonti(utente)?;
+        let vecchia = fonti.iter().find(|f| f.tipo == "google" && f.utente.eq_ignore_ascii_case(email));
+        if vecchia.is_none() && fonti.len() >= 20 { return no(&tr!("Al massimo 20 servizi di calendario")) }
+        let c = self.db.cliente(Chi::Google)?.per(Scopo::Calendario);
+        oauth::dimentica(&c, email);
+        let f = Fonte { id: String::new(), tipo: "google".into(), nome: "Google".into(), url: oauth::calendari(&c).1.into(), utente: vecchia.map_or(email, |v| &v.utente).into(), password: rinnovo.into() };
+        let l = self.elenca_google(&f).await?;
+        let Some(v) = vecchia else { return self.db.salva_fonte(utente, &f, &l) };
+        self.db.cambia_password_fonte(utente, &v.id, rinnovo)?;
+        self.db.aggiorna_fonte(utente, &v.id, &l)
+    }
+    async fn entra(&self, f: &Fonte) -> Esito<Entra> {
+        if f.tipo != "google" { return Ok(Entra::Password(f.utente.clone(), f.password.clone())) }
+        let c = self.db.cliente(Chi::Google)?.per(Scopo::Calendario);
+        let gettone = oauth::gettone(&c, &f.utente, &f.password).await?;
+        Ok(Entra::Gettone { c, utente: f.utente.clone(), gettone })
+    }
+    /// L'API di Google sa nomi, colori e permessi; gli eventi passano da CalDAV, e i calendari che lì non ci sono si lasciano fuori.
+    async fn elenca_google(&self, f: &Fonte) -> Esito<Vec<Calendario>> {
+        let (chi, (api, radice)) = (self.entra(f).await?, oauth::calendari(&self.db.cliente(Chi::Google)?));
+        let rifiutato = |r: &Risposta| rifiuto_google(r).unwrap_or_else(|| Errore::Server(tr!("il calendario ha risposto con un errore ({0})", r.stato.as_u16())));
+        let (mut voci, mut pagina): (Vec<Value>, _) = (vec![], String::new());
+        for _ in 0..5 {
+            let mut u = api.clone();
+            u.query_pairs_mut().append_pair("maxResults", "250");
+            if !pagina.is_empty() { u.query_pairs_mut().append_pair("pageToken", &pagina); }
+            let r = self.chiedi("GET", &u, Some(&chi), &[("accept", "application/json")], None).await?;
+            if r.stato != 200 { return Err(rifiutato(&r)) }
+            let v: Value = serde_json::from_str(&r.testo).map_err(|_| Errore::Server(tr!("il calendario ha dato una risposta che non si capisce")))?;
+            // Di qualche calendario altrui si vede solo se la persona è occupata: qui non serve.
+            voci.extend(v["items"].as_array().into_iter().flatten().filter(|x| x["id"].is_string() && x["deleted"] != true && x["accessRole"] != "freeBusyReader").cloned());
+            match v["nextPageToken"].as_str() { Some(p) if voci.len() < 100 => pagina = p.into(), _ => break }
+        }
+        voci.sort_by_key(|x| x["primary"] != true);
+        voci.truncate(100);
+        let uno = |(i, x): (usize, &Value)| {
+            let (chi, mut u, x) = (&chi, radice.clone(), x.clone());
+            async move {
+                let t = |k: &str| x[k].as_str().unwrap_or_default();
+                u.path_segments_mut().expect("indirizzo").pop_if_empty().extend([t("id"), "events"]);
+                let r = self.propfind(&u, chi, "0", "<d:resourcetype/>").await?;
+                if let Some(e) = rifiuto_google(&r) { return Err(e) }
+                if r.stato != 207 { return Ok(None) }
+                // L'indirizzo come lo scrive Google: è quello che si ritrova negli eventi.
+                let Some(url) = risposte(&xml(&r.testo)?).into_iter().next().and_then(|x| r.url.join(&x.0).ok()).filter(|n| n.origin() == u.origin()) else { return Ok(None) };
+                let n = [t("summaryOverride"), t("summary")].map(nome).into_iter().find(|n| !n.is_empty()).unwrap_or_else(|| tr!("Calendario"));
+                Ok(Some(Calendario { id: String::new(), fonte: String::new(), url: url.into(), nome: n, colore: colore(t("backgroundColor")).unwrap_or_else(|| COLORI[i % COLORI.len()].into()), visibile: x["selected"] == true || x["primary"] == true, scrive: t("accessRole") == "owner" || t("accessRole").starts_with("writer") }))
+            }
+        };
+        let trovati: Vec<Esito<Option<Calendario>>> = futures::stream::iter(voci.iter().enumerate().map(uno)).buffered(6).collect().await;
+        let l: Vec<Calendario> = trovati.into_iter().collect::<Esito<Vec<_>>>()?.into_iter().flatten().collect();
+        if l.is_empty() { return Err(Errore::Server(tr!("Accesso riuscito, ma non c'è nessun calendario"))) }
+        Ok(l)
+    }
     /// Rilegge l'elenco: calendari nuovi e tolti sul servizio.
     pub async fn aggiorna(&self, utente: &str, id: &str) -> Esito<()> {
         let f = self.db.fonte(utente, id)?;
         if f.tipo == "ics" { for c in self.db.calendari(utente)?.iter().filter(|c| c.0.fonte == f.id) { self.b().remove(&c.0.id); } return Ok(()) }
-        let l = self.trova(&self.indirizzo(&f.url)?, (&f.utente, &f.password)).await?;
+        let l = if f.tipo == "google" { self.elenca_google(&f).await? } else { self.trova(&self.indirizzo(&f.url)?, &self.entra(&f).await?).await? };
         self.db.aggiorna_fonte(utente, id, &l)
     }
 
@@ -197,8 +267,8 @@ impl Calendari {
         let z = |s: i64| chrono::DateTime::from_timestamp(s, 0).unwrap_or_default().format("%Y%m%dT%H%M%SZ").to_string();
         // Un giorno in più per parte: gli eventi di un giorno intero non hanno fuso.
         let corpo = format!(r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="{CAL}"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="{}" end="{}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#, z(da - 86_400), z(a + 86_400));
-        let r = self.chiedi("REPORT", &u, Some((&f.utente, &f.password)), &[("depth", "1"), ("content-type", "application/xml; charset=utf-8")], Some(corpo)).await?;
-        if r.stato != 207 { return Err(Errore::Server(tr!("il calendario ha risposto con un errore ({0})", r.stato.as_u16()))) }
+        let r = self.chiedi("REPORT", &u, Some(&self.entra(f).await?), &[("depth", "1"), ("content-type", "application/xml; charset=utf-8")], Some(corpo)).await?;
+        if r.stato != 207 { return Err(rifiuto_google(&r).filter(|_| f.tipo == "google").unwrap_or_else(|| Errore::Server(tr!("il calendario ha risposto con un errore ({0})", r.stato.as_u16())))) }
         let trovati: Vec<(String, Option<String>, String)> = {
             let d = xml(&r.testo)?;
             risposte(&d).into_iter().filter_map(|(href, p)| {
@@ -225,21 +295,25 @@ impl Calendari {
     }
     fn scrivibile(&self, utente: &str, id: &str) -> Esito<(Calendario, Fonte, Url)> {
         let (c, f) = self.db.calendari(utente)?.into_iter().find(|c| c.0.id == id).ok_or_else(|| Errore::Assente(tr!("Calendario non trovato")))?;
-        if !c.scrive || f.tipo != "caldav" { return no(&tr!("Questo calendario si può solo leggere")) }
+        if !c.scrive || f.tipo == "ics" { return no(&tr!("Questo calendario si può solo leggere")) }
         let u = self.indirizzo(&c.url)?;
         Ok((c, f, u))
     }
     /// L'indirizzo dell'evento arriva dal browser: deve stare proprio dentro il calendario indicato.
     fn dentro(&self, base: &Url, href: &str) -> Esito<Url> {
         let u = base.join(href).map_err(|_| Errore::Dati(tr!("Evento non valido")))?;
-        let dir = format!("{}/", base.path().trim_end_matches('/'));
+        // Google scrive la chiocciola degli indirizzi a volte così com'è e a volte "%40": è lo stesso posto.
+        let piano = |p: &str| p.replace("%40", "@");
+        let dir = format!("{}/", piano(base.path()).trim_end_matches('/'));
         // "%2e%2e" lo scioglie già l'analisi dell'indirizzo; una barra nascosta no.
-        let ok = href.starts_with('/') && u.origin() == base.origin() && u.query().is_none() && u.fragment().is_none() && u.path().strip_prefix(&dir).is_some_and(|r| !r.is_empty() && !r.contains('/') && !r.to_lowercase().contains("%2f"));
+        let ok = href.starts_with('/') && u.origin() == base.origin() && u.query().is_none() && u.fragment().is_none() && piano(u.path()).strip_prefix(&dir).is_some_and(|r| !r.is_empty() && !r.contains('/') && !r.to_lowercase().contains("%2f"));
         if ok { Ok(u) } else { no(&tr!("Evento non valido")) }
     }
-    async fn metti(&self, f: &Fonte, u: &Url, condizione: (&str, &str), contenuto: Option<String>) -> Esito<()> {
+    async fn metti(&self, f: &Fonte, u: &Url, condizione: Option<(&str, &str)>, contenuto: Option<String>) -> Esito<()> {
         let m = if contenuto.is_some() { "PUT" } else { "DELETE" };
-        let r = self.chiedi(m, u, Some((&f.utente, &f.password)), &[condizione, ("content-type", "text/calendar; charset=utf-8")], contenuto).await?;
+        let i: Vec<_> = condizione.into_iter().chain([("content-type", "text/calendar; charset=utf-8")]).collect();
+        let r = self.chiedi(m, u, Some(&self.entra(f).await?), &i, contenuto).await?;
+        if f.tipo == "google" && let Some(e) = rifiuto_google(&r) { return Err(e) }
         match r.stato.as_u16() {
             200..=299 => Ok(()),
             412 => Err(Errore::Codice(409, tr!("L'evento è cambiato nel frattempo: ricarica e riprova"))),
@@ -249,7 +323,8 @@ impl Calendari {
         }
     }
     async fn leggi(&self, f: &Fonte, u: &Url, etag: Option<&str>) -> Esito<(String, String)> {
-        let r = self.chiedi("GET", u, Some((&f.utente, &f.password)), &[("accept", "text/calendar")], None).await?;
+        let r = self.chiedi("GET", u, Some(&self.entra(f).await?), &[("accept", "text/calendar")], None).await?;
+        if f.tipo == "google" && let Some(e) = rifiuto_google(&r) { return Err(e) }
         if !r.stato.is_success() { return Err(Errore::Assente(tr!("L'evento non c'è più"))) }
         // Chi scrive ha davanti una certa versione: se intanto è cambiata non si tocca niente.
         let debole = |s: &str| s.trim_start_matches("W/").trim().to_string();
@@ -260,23 +335,24 @@ impl Calendari {
         let (_, f, base) = self.scrivibile(utente, calendario)?;
         let (uid, t) = ical::crea(n)?;
         let mut u = base;
-        let p = format!("{}/{}.ics", u.path().trim_end_matches('/'), cifra::nuovo_id());
+        let p = format!("{}/{uid}.ics", u.path().trim_end_matches('/'));
         u.set_path(&p);
-        self.metti(&f, &u, ("if-none-match", "*"), Some(t)).await?;
+        // Google accetta solo "if-match"; il nome è comunque nuovo ogni volta.
+        self.metti(&f, &u, (f.tipo != "google").then_some(("if-none-match", "*")), Some(t)).await?;
         Ok(uid)
     }
     pub async fn modifica(&self, utente: &str, q: &Quale, n: &Nuovo) -> Esito<()> {
         let (_, f, base) = self.scrivibile(utente, &q.calendar_id)?;
         let u = self.dentro(&base, &q.href)?;
         let (t, e) = self.leggi(&f, &u, q.etag.as_deref()).await?;
-        self.metti(&f, &u, ("if-match", &e), Some(ical::modifica(&t, q.recurrence_id.as_deref(), &q.occurrence, n)?)).await
+        self.metti(&f, &u, Some(("if-match", &e)), Some(ical::modifica(&t, q.recurrence_id.as_deref(), &q.occurrence, n)?)).await
     }
     /// `una`: solo quella ripetizione, le altre restano.
     pub async fn elimina(&self, utente: &str, q: &Quale, una: bool, tz: &str) -> Esito<()> {
         let (_, f, base) = self.scrivibile(utente, &q.calendar_id)?;
         let u = self.dentro(&base, &q.href)?;
         let (t, e) = self.leggi(&f, &u, q.etag.as_deref()).await?;
-        self.metti(&f, &u, ("if-match", &e), if una { Some(ical::togli_una(&t, q.recurrence_id.as_deref(), &q.occurrence, tz)?) } else { None }).await
+        self.metti(&f, &u, Some(("if-match", &e)), if una { Some(ical::togli_una(&t, q.recurrence_id.as_deref(), &q.occurrence, tz)?) } else { None }).await
     }
 }
 async fn espandi(t: Arc<String>, da: i64, a: i64, tz: chrono_tz::Tz) -> Esito<Vec<Evento>> {
@@ -286,6 +362,7 @@ async fn espandi(t: Arc<String>, da: i64, a: i64, tz: chrono_tz::Tz) -> Esito<Ve
 #[cfg(test)]
 mod prove {
     use super::*;
+    use crate::cifra;
     fn c(interni: bool) -> Calendari { Calendari::nuovi(Arc::new(Archivio::apri(std::path::Path::new(":memory:"), Arc::new(cifra::Chiavi::nuove("0123456789012345678901234567890123"))).unwrap()), interni) }
     fn u(s: &str) -> Url { Url::parse(s).unwrap() }
     #[test]
@@ -304,5 +381,14 @@ mod prove {
         let (x, b) = (c(false), u("https://x.it/cal/anna/casa/"));
         assert!(x.dentro(&b, "/cal/anna/casa/1.ics").is_ok());
         for h in ["/cal/anna/lavoro/1.ics", "/cal/anna/casa/", "/cal/anna/casa/../lavoro/1.ics", "/cal/anna/casa/%2e%2e/lavoro/1.ics", "/cal/anna/casa/..%2flavoro%2f1.ics", "https://y.it/cal/anna/casa/1.ics", "//y.it/cal/anna/casa/1.ics", "1.ics", "/cal/anna/casa/1.ics?x", ""] { assert!(x.dentro(&b, h).is_err(), "{h}") }
+        let g = u("https://apidata.googleusercontent.com/caldav/v2/anna%40example.com/events/");
+        for h in ["/caldav/v2/anna%40example.com/events/1%40google.com.ics", "/caldav/v2/anna@example.com/events/1.ics"] { assert!(x.dentro(&g, h).is_ok(), "{h}") }
+        for h in ["/caldav/v2/luca%40example.com/events/1.ics", "/caldav/v2/anna%40example.com/altro/1.ics"] { assert!(x.dentro(&g, h).is_err(), "{h}") }
+    }
+    #[tokio::test]
+    async fn il_gettone_di_google_va_solo_a_google() {
+        let g = Cliente { chi: Chi::Google, uso: Scopo::Calendario, id: "i".into(), segreto: "s".into(), finto: None, salva: None };
+        let chi = Entra::Gettone { c: g, utente: "a@example.com".into(), gettone: "g".into() };
+        for h in ["https://x.it/", "https://altro.googleusercontent.com/caldav/v2/", "http://apidata.googleusercontent.com/caldav/v2/", "https://apidata.googleusercontent.com:8443/"] { assert!(matches!(c(true).chiedi("GET", &u(h), Some(&chi), &[], None).await, Err(Errore::Interno(_))), "{h}") }
     }
 }

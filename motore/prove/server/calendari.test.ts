@@ -7,6 +7,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CalendarEvent, CalendarSource } from '../../../shared/types.js';
 import { Motore } from './motore.js';
+import { ascolta } from './oauth-finto.js';
 
 /** Calendari contro un server CalDAV vero (Radicale: RADICALE = cartella in cui è installato) e un indirizzo iCal finto. */
 const RADICALE = process.env.RADICALE;
@@ -41,7 +42,10 @@ describe.skipIf(!RADICALE)('calendari', () => {
   beforeAll(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-radicale-'));
     fs.writeFileSync(path.join(dir, 'utenti'), `anna:${PW}\n`);
-    const porta = 40000 + Math.floor(Math.random() * 20000);
+    // Una porta libera la sceglie il sistema: a caso, ogni tanto era già occupata.
+    const prova = http.createServer();
+    const porta = await ascolta(prova);
+    await new Promise((ok) => prova.close(ok));
     base = `http://127.0.0.1:${porta}`;
     rad = spawn('python3', ['-m', 'radicale', '--server-hosts', `127.0.0.1:${porta}`, '--auth-type', 'htpasswd', '--auth-htpasswd-filename', path.join(dir, 'utenti'), '--auth-htpasswd-encryption', 'plain', '--auth-delay', '0', '--storage-filesystem-folder', path.join(dir, 'dati')], { cwd: dir, env: { ...process.env, PYTHONPATH: RADICALE }, stdio: 'ignore' });
     for (let i = 0; !(await fetch(base).then(() => true, () => false)); i++) {

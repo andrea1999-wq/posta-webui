@@ -121,7 +121,8 @@ pub struct InUscita {
     pub scheduled: bool, pub attempts: u32, pub error: Option<String>, pub sigillato: Vec<u8>,
 }
 
-/// Un servizio di calendari: CalDAV con le sue credenziali, oppure un indirizzo iCal (che è esso stesso un segreto).
+/// Un servizio di calendari. `tipo`: "caldav" con le sue credenziali, "google" con il gettone di rinnovo al posto della
+/// password, "ics" per un indirizzo iCal (che è esso stesso un segreto).
 #[derive(Clone)]
 pub struct Fonte { pub id: String, pub tipo: String, pub nome: String, pub url: String, pub utente: String, pub password: String }
 #[derive(Clone, Debug)]
@@ -354,9 +355,10 @@ impl Archivio {
     pub fn cliente(&self, chi: Chi) -> Esito<Cliente> {
         self.oauth.get(&chi).cloned().ok_or_else(|| Errore::Server(tr!("Su questo server l'accesso con {0} non è acceso", chi.nome())))
     }
-    /// C'è un'altra casella, di chiunque, entrata con lo stesso indirizzo? Revocando un gettone Google li chiude tutti.
-    pub fn stesso_accesso(&self, casella: &str, chi: Chi, email: &str) -> Esito<bool> {
-        Ok(self.db().query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE id <> ? AND oauth = ? AND lower(email) = lower(?))", [casella, chi.sigla(), email], |r| r.get(0))?)
+    /// C'è un'altra casella o un altro calendario, di chiunque, con lo stesso indirizzo? Revocando un gettone Google li chiude tutti.
+    /// `questo`: la casella o la fonte di calendari che si sta togliendo.
+    pub fn stesso_accesso(&self, questo: &str, chi: Chi, email: &str) -> Esito<bool> {
+        Ok(self.db().query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE id <> ?1 AND oauth = ?2 AND lower(email) = lower(?3)) OR EXISTS(SELECT 1 FROM calendar_sources WHERE id <> ?1 AND kind = ?2 AND lower(username) = lower(?3))", [questo, chi.sigla(), email], |r| r.get(0))?)
     }
 
     // ---- calendari ----------------------------------------------------------------------------
@@ -388,6 +390,11 @@ impl Archivio {
             params![id, utente, f.tipo, f.nome, self.chiudi_cal(utente, &id, "url", &f.url), f.utente, self.chiudi_cal(utente, &id, "password", &f.password), adesso()])?;
         self.aggiungi_calendari(&t, utente, &id, l, 0)?;
         Ok(t.commit()?)
+    }
+    /// Un accesso nuovo a un servizio già collegato.
+    pub fn cambia_password_fonte(&self, utente: &str, id: &str, password: &str) -> Esito<()> {
+        self.esegui("UPDATE calendar_sources SET password = ? WHERE id = ? AND user_id = ?", params![self.chiudi_cal(utente, id, "password", password), id, utente])?;
+        Ok(())
     }
     /// Allinea l'elenco a quello del servizio, tenendo nomi e colori scelti qui.
     pub fn aggiorna_fonte(&self, utente: &str, id: &str, l: &[Calendario]) -> Esito<()> {

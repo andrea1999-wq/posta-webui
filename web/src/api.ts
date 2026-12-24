@@ -140,7 +140,7 @@ export const api = {
   updateAccount: (id: string, a: AccountInput) => request<AccountView>('PUT', `/api/accounts/${encodeURIComponent(id)}`, a),
   deleteAccount: (id: string) => request<{ ok: true }>('DELETE', `/api/accounts/${encodeURIComponent(id)}`),
 
-  startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
+  startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string; calendar?: boolean }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
   oauthState: (chi: OauthProvider, id: string) => request<OauthState>('GET', `/api/oauth/${chi}/start/${encodeURIComponent(id)}`),
 
   calendars: () => request<CalendarSource[]>('GET', '/api/calendars'),

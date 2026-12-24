@@ -19,7 +19,8 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 - **Continue with Google** and **Continue with Microsoft**: you sign in on their site, with no app passwords.
 - Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
   Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
-- **Calendars**: CalDAV (iCloud, Infomaniak, Nextcloud, GMX…) to read and edit, iCal addresses (Google, Outlook) read-only.
+- **Calendars**: Google with the same button, CalDAV (iCloud, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
+  (Outlook and others) read-only.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
 - **Check**: a button on every message looks for viruses (ClamAV, on your own server) and signs of fraud.
 - **Fingerprint or face**: passkeys in the browser, app lock on Android, Windows Hello on Windows.
@@ -60,7 +61,7 @@ Found a problem? See [SECURITY.md](SECURITY.md).
 Known limits: this is a personal project without an external audit; newsletters lose overlapping elements (`position`).
 iCloud, Yahoo and others require an "app password". The Google and Microsoft buttons appear once whoever runs the server has
 [turned them on](#google-and-microsoft-sign-in-optional); a company may not allow them. Google's app stays "unverified":
-it warns you once per mailbox, and allows up to 100 accounts. For Gmail an app password works too. Calendars have no
+it warns you once per mailbox and once for calendars, and allows up to 100 accounts. For Gmail an app password works too. Calendars have no
 reminders and no invitations; rules more complex than "every day, week, month or year" can be kept or replaced, not edited.
 
 ## Installation
@@ -151,6 +152,8 @@ Whoever runs the server does this once, with their own Google or Microsoft accou
 5. **Clients**: "Create client", type **Web application**, authorized redirect URI
    `https://posta.example.com/auth/google/ritorno`. Create it and download the JSON file right away: Google shows the secret only once.
    Keep it like a password.
+6. For calendars, turn on two APIs in the same project: [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
+   and [CalDAV API](https://console.cloud.google.com/apis/library/caldav.googleapis.com). Mail doesn't need them.
 
 **Microsoft** (not tried with a real account yet)
 
@@ -202,6 +205,9 @@ Then delete the file you downloaded.
 **Signing in**: Mailboxes, "Add mailbox", "Continue with Google". Google warns that the app isn't verified, because it's yours: "Advanced",
 then "Go to Posta". Leave every box ticked. It happens once per mailbox, and again if you change your Google password.
 
+**Calendars**: Calendar, "Connect a calendar", Google, "Continue with Google". It's a separate permission, so it's asked separately
+even if the mailbox is already connected. Calendars Google doesn't offer over CalDAV, such as some holidays, are left out.
+
 **If Posta says it isn't set up properly**, or Google or Microsoft stop you:
 
 | Code | What to fix |
@@ -209,6 +215,7 @@ then "Go to Posta". Leave every box ticked. It happens once per mailbox, and aga
 | `redirect_uri_mismatch`, `AADSTS50011` | the redirect URI is missing or isn't identical |
 | `AADSTS7000218` | the redirect URI is under "Web" instead of "Mobile and desktop applications" |
 | `invalid_client`, `AADSTS700016` | wrong ID or secret, or the app doesn't accept every kind of account |
+| `accessNotConfigured` | the two calendar APIs are off; once turned on, they can take a few minutes |
 
 ### Settings
 
@@ -302,8 +309,8 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 - **Continua con Google** e **Continua con Microsoft**: si entra dal loro sito, senza password per le app.
 - Aggiungere una casella è facile: basta l'indirizzo. I servizi più usati sono già pronti (Gmail, Outlook, Microsoft 365,
   iCloud, Yahoo, Libero, Aruba, GMX…), per gli altri domini trova da sola i server; si possono anche scrivere a mano.
-- **Calendari**: CalDAV (iCloud, Infomaniak, Nextcloud, GMX…) da leggere e modificare, indirizzi iCal (Google, Outlook) in
-  sola lettura.
+- **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
+  iCal (Outlook e altri) in sola lettura.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
 - **Controlla**: un pulsante su ogni messaggio cerca virus (ClamAV, sul proprio server) e segni di truffa.
 - **Impronta o volto**: passkey nel browser, blocco dell'app su Android, Windows Hello su Windows.
@@ -344,7 +351,7 @@ Trovato un problema? Vedi [SECURITY.md](SECURITY.md).
 Limiti noti: è un progetto personale, senza una revisione esterna; le newsletter perdono gli elementi sovrapposti
 (`position`). iCloud, Yahoo e altri vogliono una "password per le app". I pulsanti di Google e Microsoft compaiono quando chi
 gestisce il server [li accende](#accesso-con-google-e-microsoft-facoltativo); un'azienda può non permetterli. L'app di Google resta
-"non verificata": avvisa una volta per casella e vale fino a 100 account. Con Gmail va bene anche la password per le app.
+"non verificata": avvisa una volta per casella e una per i calendari, e vale fino a 100 account. Con Gmail va bene anche la password per le app.
 Nei calendari mancano promemoria e inviti; le regole più complesse di "ogni giorno, settimana, mese o anno" si possono tenere o
 sostituire, non modificare.
 
@@ -436,6 +443,8 @@ pulsanti "Continua con Google" e "Continua con Microsoft". Nei passi, al posto d
 5. **Client**: "Crea client", tipo **Applicazione web**, URI di reindirizzamento autorizzato
    `https://posta.example.com/auth/google/ritorno`. Si crea e si scarica subito il file JSON: Google mostra il segreto una volta sola.
    Va custodito come una password.
+6. Per i calendari si attivano due API nello stesso progetto: [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
+   e [CalDAV API](https://console.cloud.google.com/apis/library/caldav.googleapis.com). Per la posta non servono.
 
 **Microsoft** (non ancora provato con un account vero)
 
@@ -487,6 +496,9 @@ Poi si cancella il file scaricato.
 **Entrare**: Caselle, nuova casella, "Continua con Google". Google avvisa che l'app non è verificata, perché è la propria: "Avanzate",
 poi "Apri Posta". Si lasciano tutte le spunte. Succede una volta per casella, e di nuovo se si cambia la password di Google.
 
+**Calendari**: Calendario, "Collega un calendario", Google, "Continua con Google". È un permesso a parte, quindi viene chiesto anche
+se la casella è già collegata. I calendari che Google non offre via CalDAV, come certe festività, restano fuori.
+
 **Se Posta dice che non è impostato bene**, o Google e Microsoft si fermano prima:
 
 | Codice | Che cosa correggere |
@@ -494,6 +506,7 @@ poi "Apri Posta". Si lasciano tutte le spunte. Succede una volta per casella, e 
 | `redirect_uri_mismatch`, `AADSTS50011` | l'URI di reindirizzamento manca o non è identico |
 | `AADSTS7000218` | l'URI è sotto "Web" invece che sotto "Applicazioni per dispositivi mobili e desktop" |
 | `invalid_client`, `AADSTS700016` | ID o segreto sbagliato, o l'app non accetta ogni tipo di account |
+| `accessNotConfigured` | le due API dei calendari sono spente; appena accese possono volerci alcuni minuti |
 
 ### Impostazioni
 
