@@ -26,6 +26,8 @@ pub struct Config {
     pub sviluppo: bool,
     /// Solo sviluppo: le immagini remote si chiedono a questo indirizzo invece che alla rete.
     pub immagini_finte: Option<Url>,
+    /// Solo sviluppo: le disiscrizioni si mandano a questo indirizzo.
+    pub disdette_finte: Option<Url>,
     /// Solo sviluppo: le notifiche push si consegnano a questo indirizzo.
     pub push_finto: Option<Url>,
     /// Solo sviluppo: le configurazioni automatiche si chiedono a questo indirizzo.
@@ -79,6 +81,7 @@ impl Config {
             vapid_contatto: v("POSTA_PUSH_CONTATTO").unwrap_or(if base.scheme() == "https" { base.origin().ascii_serialization() } else { format!("mailto:postmaster@{host}") }),
             antivirus: v("POSTA_ANTIVIRUS").map(PathBuf::from),
             immagini_finte: finto("POSTA_PROVA_IMMAGINI"),
+            disdette_finte: finto("POSTA_PROVA_DISDETTE"),
             push_finto: finto("POSTA_PROVA_PUSH"),
             ricerca_finta: finto("POSTA_PROVA_RICERCA"),
             microsoft_finto: finto("POSTA_PROVA_MICROSOFT"),

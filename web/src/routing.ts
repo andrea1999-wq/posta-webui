@@ -80,6 +80,9 @@ export function parseLocation(pathname: string, search: string): Route {
 /** L'indirizzo negli avvisi di sicurezza: apre le impostazioni su quella pagina. */
 export const versoSicurezza = (search: string): boolean => new URLSearchParams(search).get('settings') === 'sicurezza';
 
+/** L'indirizzo negli avvisi di un assistente che spedisce: apre la posta in uscita. */
+export const versoUscita = (search: string): boolean => new URLSearchParams(search).get('outbox') === '1';
+
 export function buildUrl(route: Route): string {
   if (route.calendar) return '/calendar';
   const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : '/';

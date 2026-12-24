@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { DomainName, NotificationContent, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
+import { useAccounts } from '../hooks';
 import { handlerTemplate } from '../mailto';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
@@ -50,11 +51,62 @@ function VersioneApp({ server }: { server: string }) {
   );
 }
 
+/** La firma di tutte le caselle e, per chi ne ha più di una, quelle diverse. */
+function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
+  const caselle = useAccounts(true).data ?? [];
+  const [casella, setCasella] = useState('');
+  const sua = casella ? prefs.signatures[casella] : undefined;
+  const salvata = casella ? (sua ?? '') : prefs.signature;
+  const [testo, setTesto] = useState(salvata);
+  const metti = (s: string | undefined) => {
+    if (!casella) return save({ ...prefs, signature: s ?? '' });
+    const { [casella]: _, ...altre } = prefs.signatures;
+    return save({ ...prefs, signatures: s === undefined ? altre : { ...altre, [casella]: s } });
+  };
+  const scegli = (id: string) => {
+    setCasella(id);
+    setTesto(id ? (prefs.signatures[id] ?? '') : prefs.signature);
+  };
+  return (
+    <div>
+      <label className="label" htmlFor="firma">
+        Firma
+      </label>
+      {caselle.length > 1 && (
+        <select className="select" style={{ marginBottom: 8 }} aria-label="Casella della firma" value={casella} onChange={(e) => scegli(e.target.value)}>
+          <option value="">Tutte le caselle</option>
+          {caselle.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+              {prefs.signatures[c.id] !== undefined && ' (diversa)'}
+            </option>
+          ))}
+        </select>
+      )}
+      {casella && (
+        <label className="check" style={{ marginBottom: 8 }}>
+          <input
+            type="checkbox"
+            checked={sua !== undefined}
+            onChange={(e) => {
+              setTesto(e.target.checked ? prefs.signature : '');
+              void metti(e.target.checked ? prefs.signature : undefined);
+            }}
+          />{' '}
+          Firma diversa per questa casella
+        </label>
+      )}
+      {(!casella || sua !== undefined) && (
+        <textarea id="firma" className="input area" rows={3} maxLength={2000} placeholder="Nessuna firma" value={testo} onChange={(e) => setTesto(e.target.value)} onBlur={() => testo !== salvata && void metti(testo)} />
+      )}
+    </div>
+  );
+}
+
 export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; initialTab?: Tab; onClose: () => void }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [v, setV] = useState(prefs);
-  const [signature, setSignature] = useState(prefs.signature);
   const [error, setError] = useState<string | null>(null);
 
   const save = async (next: Preferences) => {
@@ -164,12 +216,7 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="label" htmlFor="firma">
-                  Firma
-                </label>
-                <textarea id="firma" className="input area" rows={3} maxLength={2000} value={signature} onChange={(e) => setSignature(e.target.value)} onBlur={() => signature !== v.signature && void save({ ...v, signature })} />
-              </div>
+              <Firme prefs={v} save={save} />
               <ImageDomains />
               <EmailLinks />
             </>

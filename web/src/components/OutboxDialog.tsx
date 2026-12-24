@@ -36,19 +36,28 @@ export function OutboxDialog({ items, accounts, onEdit, onSendNow, onDiscard, on
         <div className="dialog-body">
           {items.length === 0 && <div className="muted">Niente in attesa: tutto è partito.</div>}
           {items.map((i) => {
-            const off = busy !== null || i.state === 'sending';
+            const partito = i.state === 'sent' || i.state === 'saving';
+            const off = busy !== null || i.state === 'sending' || i.state === 'saving';
             return (
               <div className={`outbox-item ${i.state}`} key={i.id}>
                 <div className="grow">
                   <div className="outbox-subject">{i.subject || '(senza oggetto)'}</div>
                   <div className="sub">
                     A {i.to.map(displayName).join(', ') || '(solo destinatari nascosti)'} · {accounts.get(i.accountId)?.name ?? 'Casella'}
+                    {i.assistant && <b> · scritto da “{i.assistant}”</b>}
                   </div>
                   <div className="outbox-when">
                     {i.state === 'failed' ? (
                       <span className="error-text">{i.error ?? 'Non è partito'}</span>
                     ) : i.state === 'sending' ? (
                       'Sta partendo…'
+                    ) : i.state === 'saving' ? (
+                      'Partito. Salvo la copia in Inviati…'
+                    ) : i.state === 'sent' ? (
+                      <>
+                        Partito. Manca la copia in Inviati: riprovo {formatSnoozeTime(i.sendAt)}
+                        {i.error && <span className="error-text"> · {i.error}</span>}
+                      </>
                     ) : (
                       <>
                         <Clock size={12} /> {i.attempts > 0 ? 'Riprovo' : 'Parte'} {formatSnoozeTime(i.sendAt)}
@@ -57,13 +66,15 @@ export function OutboxDialog({ items, accounts, onEdit, onSendNow, onDiscard, on
                     )}
                   </div>
                 </div>
-                <button className="icon-btn" title={i.state === 'failed' ? 'Riprova' : 'Invia ora'} disabled={off} onClick={() => void run(i, onSendNow)}>
-                  {i.state === 'failed' ? <RotateCw size={16} /> : <Send size={16} />}
+                <button className="icon-btn" title={partito ? 'Riprova la copia' : i.state === 'failed' ? 'Riprova' : 'Invia ora'} disabled={off} onClick={() => void run(i, onSendNow)}>
+                  {partito || i.state === 'failed' ? <RotateCw size={16} /> : <Send size={16} />}
                 </button>
-                <button className="icon-btn" title="Ferma e modifica" disabled={off} onClick={() => void run(i, onEdit)}>
-                  <Pencil size={16} />
-                </button>
-                <button className="icon-btn" title="Elimina" disabled={off} onClick={() => void run(i, onDiscard)}>
+                {!partito && (
+                  <button className="icon-btn" title="Ferma e modifica" disabled={off} onClick={() => void run(i, onEdit)}>
+                    <Pencil size={16} />
+                  </button>
+                )}
+                <button className="icon-btn" title={partito ? 'Rinuncia alla copia' : 'Elimina'} disabled={off} onClick={() => void run(i, onDiscard)}>
                   <Trash2 size={16} />
                 </button>
               </div>

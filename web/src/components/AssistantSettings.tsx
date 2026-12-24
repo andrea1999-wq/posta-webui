@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
-import type { AssistantScope } from '../../../shared/types';
+import type { AssistantEvent, AssistantScope } from '../../../shared/types';
 import { api } from '../api';
 import { useAccounts } from '../hooks';
 import { LINGUA } from '../util';
@@ -10,12 +10,72 @@ const PERMESSI: [AssistantScope, string, string][] = [
   ['mail:read', 'Leggere la posta', ''],
   ['mail:organize', 'Riordinarla', 'segna, archivia, sposta, cestina; mai elimina per sempre'],
   ['mail:draft', 'Preparare bozze', 'le rileggi e le spedisci tu'],
-  ['mail:send', 'Spedire da solo', 'hai un minuto per fermarlo, da «In uscita»'],
+  ['mail:send', 'Spedire da solo', 'ricevi un avviso e hai un minuto per fermarlo'],
   ['calendar:read', 'Leggere i calendari', ''],
   ['calendar:write', 'Creare e cambiare eventi', ''],
 ];
 const DURATE: [string, string][] = [['30', '30 giorni'], ['90', '3 mesi'], ['365', 'Un anno'], ['', 'Senza scadenza']];
 const data = (iso: string) => new Date(iso).toLocaleDateString(LINGUA, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Strumento -> che cosa ha fatto, che cosa ha provato a fare. */
+const FATTI: Record<string, [string, string]> = {
+  list_mailboxes: ["Ha guardato l'elenco delle caselle", "guardare l'elenco delle caselle"],
+  search_messages: ['Ha cercato messaggi', 'cercare messaggi'],
+  read_message: ['Ha letto un messaggio', 'leggere un messaggio'],
+  check_message: ['Ha controllato un messaggio', 'controllare un messaggio'],
+  update_messages: ['Ha riordinato messaggi', 'riordinare messaggi'],
+  create_draft: ['Ha preparato una bozza', 'preparare una bozza'],
+  send_message: ['Ha messo in uscita un messaggio', 'spedire un messaggio'],
+  list_calendars: ["Ha guardato l'elenco dei calendari", "guardare l'elenco dei calendari"],
+  list_events: ['Ha letto gli eventi', 'leggere gli eventi'],
+  create_event: ['Ha creato un evento', 'creare un evento'],
+  update_event: ['Ha cambiato un evento', 'cambiare un evento'],
+  delete_event: ['Ha eliminato un evento', 'eliminare un evento'],
+};
+const AZIONI: Record<string, string> = {
+  mark_read: 'Ha segnato come letti', mark_unread: 'Ha segnato da leggere', star: 'Ha segnato come importanti', unstar: 'Ha tolto da importanti', archive: 'Ha archiviato', trash: 'Ha messo nel cestino', move: 'Ha spostato',
+};
+/** Una riga del registro in parole: "Ha archiviato 3 messaggi". */
+export function descrivi(e: Pick<AssistantEvent, 'tool' | 'detail' | 'failed'>): string {
+  const [fatto, provato] = FATTI[e.tool] ?? [e.tool, e.tool];
+  if (e.failed) return `Ha provato a ${provato}, senza riuscirci`;
+  if (e.tool === 'send_message' && e.detail) return `${fatto} per ${e.detail}`;
+  const [azione = '', n = ''] = e.detail.split(':');
+  if (e.tool === 'update_messages' && AZIONI[azione]) return `${AZIONI[azione]} ${n === '1' ? 'un messaggio' : `${n} messaggi`}`;
+  return fatto;
+}
+const POCHI = 8;
+function Registro() {
+  const { data: eventi = [], error } = useQuery({ queryKey: ['assistants', 'activity'], queryFn: api.assistantActivity });
+  const [tutti, setTutti] = useState(false);
+  if (!eventi.length && !error) return null;
+  return (
+    <div>
+      <label className="label">Che cosa hanno fatto</label>
+      <ul className="device-list">
+        {eventi.slice(0, tutti ? undefined : POCHI).map((e) => (
+          <li key={e.id}>
+            <span className="grow">
+              <span className={e.failed ? 'error-text' : undefined}>
+                {descrivi(e)}
+                {e.times > 1 && ` (${e.times} volte)`}
+              </span>
+              <span className="sub">
+                {[e.assistant, e.mailbox, new Date(e.at).toLocaleString(LINGUA, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!tutti && eventi.length > POCHI && (
+        <button type="button" className="btn" onClick={() => setTutti(true)}>
+          Mostra tutto
+        </button>
+      )}
+      {error && <div className="error-text">{(error as Error).message}</div>}
+    </div>
+  );
+}
 
 function DaCopiare({ testo }: { testo: string }) {
   const [fatto, setFatto] = useState(false);
@@ -141,6 +201,7 @@ export function AssistantSettings() {
           ) : (
             <div><button className="btn primary" onClick={() => setNuovo(true)}>Collega un assistente</button></div>
           )}
+          {!nuovo && <Registro />}
         </>
       )}
       {errore && <div className="error-text" role="alert">{errore}</div>}

@@ -24,17 +24,24 @@ pub struct Centro {
     riprova: Mutex<HashMap<String, (i64, i64)>>,
     da_preparare: Mutex<HashSet<String>>, controlli: Mutex<HashSet<(String, String)>>, ricontrolli: Mutex<HashSet<(String, String)>>,
     sveglia_uscita: Notify, sveglia_posticipi: Notify,
+    invii: Arc<tokio::sync::Semaphore>,
 }
 
 /// Messaggio in attesa di partire (cifrato nell'archivio). `crudo` contiene ancora il Bcc.
 #[derive(Serialize, Deserialize)]
-pub struct Busta { pub crudo: String, pub answering: Option<Rif> }
+pub struct Busta {
+    pub crudo: String, pub answering: Option<Rif>,
+    /// Nome dell'assistente che l'ha scritto, se non è stato l'utente.
+    #[serde(default)] pub assistente: Option<String>,
+}
 
 #[derive(Default)]
 struct Novita { uid: Option<u32>, validita: String, da: Option<Indirizzo>, oggetto: String, anteprima: String }
 
 const DURATA_NOTIFICA: u32 = 24 * 3600;
 const MAX_TENTATIVI: u32 = 8;
+/// Messaggi che partono insieme: ognuno sta in memoria con i suoi allegati.
+const INVII_INSIEME: u32 = 4;
 const MAX_RECENTI: usize = 50;
 const MAX_DISPOSITIVI: usize = 20;
 pub const MAX_FUTURO: i64 = 5 * 366 * 86_400_000;
@@ -90,7 +97,7 @@ impl Centro {
             posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio)), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
             presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
-            sveglia_uscita: Notify::new(), sveglia_posticipi: Notify::new(),
+            sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
         });
         let w = Arc::downgrade(&c);
         let _ = c.posta.avviso.set(Box::new(move |u| if let Some(c) = w.upgrade() { c.evento(u, json!({"type": "threads"})) }));
@@ -361,68 +368,147 @@ impl Centro {
     // ---- posta in uscita -------------------------------------------------------------------------------
 
     pub fn accoda(&self, utente: &str, casella: &str, quando: i64, programmato: bool, busta: &Busta) -> Esito<String> {
-        if self.db.uscita(utente)?.len() >= 200 { return Err(Errore::Dati("Ci sono già troppi messaggi in attesa di partire".into())) }
-        let id = self.db.accoda(casella, quando, programmato, &serde_json::to_vec(busta).map_err(|e| Errore::Interno(e.to_string()))?)?;
+        let id = self.db.accoda(casella, quando, programmato, &serde_json::to_vec(busta).map_err(|e| Errore::Interno(e.to_string()))?)?.ok_or_else(|| Errore::Dati("Ci sono già troppi messaggi in attesa di partire".into()))?;
         self.sveglia_uscita.notify_one();
         self.evento(utente, json!({"type": "outbox"}));
         Ok(id)
     }
-    pub fn busta(&self, u: &InUscita) -> Esito<(Vec<u8>, Option<Rif>)> {
+    pub fn busta(&self, u: &InUscita) -> Esito<(Vec<u8>, Busta)> {
         use base64::Engine;
         let x: Busta = serde_json::from_slice(&self.db.apri_uscita(u)?).map_err(|e| Errore::Interno(e.to_string()))?;
-        Ok((base64::engine::general_purpose::STANDARD.decode(x.crudo).map_err(|e| Errore::Interno(e.to_string()))?, x.answering))
+        Ok((base64::engine::general_purpose::STANDARD.decode(&x.crudo).map_err(|e| Errore::Interno(e.to_string()))?, x))
     }
+    /// Un assistente ha messo in coda un messaggio: il minuto per fermarlo serve solo se l'utente lo sa.
+    pub async fn avvisa_assistente(&self, utente: &str, id: &str, nome: &str, a: &str, oggetto_: &str, durata: u32) {
+        self.evento(utente, json!({"type": "outbox", "assistant": nome}));
+        let minima = self.db.utente(utente).ok().flatten().is_none_or(|u| u.preferenze.notification_content == "minimal");
+        let che = if minima { String::new() } else { format!("\nA {}: {}", taglia(a, 100), oggetto(oggetto_, 100)) };
+        self.spingi(utente, &json!({"title": format!("“{nome}” sta per spedire un messaggio"), "body": format!("Parte fra un minuto: apri per fermarlo.{che}"), "tag": format!("uscita:{id}"), "url": "/?outbox=1"}), durata, true).await;
+    }
+    /// Il messaggio di un assistente non parte più: via l'avviso.
+    pub async fn togli_avviso_uscita(&self, utente: &str, id: &str) { self.spingi(utente, &json!({"type": "clear", "tags": [format!("uscita:{id}")]}), DURATA_NOTIFICA, false).await; }
     pub fn sveglia(&self) { self.sveglia_uscita.notify_one() }
     async fn giro_uscita(self: &Arc<Self>) {
-        for u in self.db.uscita_scaduta(adesso()).unwrap_or_default() {
-            // Chi riesce a cambiare lo stato è l'unico che spedisce.
-            if self.db.stato_uscita(&u.id, "waiting", "sending", None, None).unwrap_or(false) { let s = self.clone(); tokio::spawn(async move { s.spedisci_attesa(u).await }); }
+        let scaduti = self.db.uscita_scaduta(adesso()).unwrap_or_else(|e| { tracing::error!(errore = %e, "la posta in uscita non si legge"); vec![] });
+        for id in scaduti {
+            // Prima il posto, poi il messaggio: in memoria ce ne sono al massimo quanti ne stanno partendo.
+            let posto = self.posto().await;
+            let Ok(Some(u)) = self.db.una_uscita(&id) else { continue };
+            // Chi riesce a cambiare lo stato è l'unico che spedisce, o che salva la copia.
+            let copia = u.state == "sent";
+            let (da, a) = if copia { ("sent", "saving") } else { ("waiting", "sending") };
+            if !self.db.stato_uscita(&id, da, a, None, None).unwrap_or(false) { continue }
+            let s = self.clone();
+            tokio::spawn(async move { let _posto = posto; if copia { s.riprova_copia(u).await } else { s.spedisci_attesa(u).await } });
         }
         let fra = self.db.prossima_uscita().ok().flatten().map_or(60_000, |t| (t - adesso()).clamp(20, 60_000));
         tokio::select! { _ = sleep(Duration::from_millis(fra as u64)) => {}, _ = self.sveglia_uscita.notified() => {} }
     }
+    /// Permesso di spedire: pochi alla volta, e nessuno dopo `ferma`.
+    async fn posto(&self) -> tokio::sync::OwnedSemaphorePermit { self.invii.clone().acquire_owned().await.expect("mai chiuso") }
+    /// Il server si spegne: non parte più niente e si aspetta chi sta già partendo, così non resta un invio dall'esito incerto.
+    pub async fn ferma(&self) { if let Ok(p) = self.invii.acquire_many(INVII_INSIEME).await { p.forget() } }
+    /// L'esito di un invio va scritto: un disco pieno o occupato di solito passa. Se non passa la riga resta com'è, e com'è non riparte.
+    async fn insisti<T>(&self, f: impl Fn(&Archivio) -> Esito<T>) -> Esito<T> {
+        let mut attese = [1, 5, 15].into_iter();
+        loop {
+            match (f(&self.db), attese.next()) {
+                (Err(e), Some(s)) => { tracing::warn!(errore = %e, "esito di un invio non scritto, riprovo"); sleep(Duration::from_secs(s)).await }
+                (Err(e), None) => { tracing::error!(errore = %e, "esito di un invio non scritto"); return Err(e) }
+                (ok, _) => return ok,
+            }
+        }
+    }
+    /// Spedisce subito e dice com'è andata: copia salvata e avviso. L'invio finisce anche se chi ha chiesto se ne va; se
+    /// poi non riesce, e non c'è più nessuno a cui dirlo, il messaggio resta nella coda.
+    pub async fn spedisci_ora(self: &Arc<Self>, utente: &str, a: Account, busta: Busta, crudo: Vec<u8>) -> Esito<(bool, Option<String>)> {
+        let (dillo, esito) = tokio::sync::oneshot::channel();
+        let (c, utente) = (self.clone(), utente.to_string());
+        tokio::spawn(async move {
+            let _posto = c.posto().await;
+            let id = match serde_json::to_vec(&busta).map_err(|e| Errore::Interno(e.to_string())).and_then(|x| c.db.accoda_subito(&a.id, &x)).and_then(|x| x.ok_or_else(|| Errore::Assente("Casella non trovata".into()))) {
+                Ok(id) => id,
+                Err(e) => { let _ = dillo.send(Err(e)); return }
+            };
+            match scrivi::spedisci(&a, &crudo, adesso(), c.cfg.host_interni).await {
+                Ok(via) => { let _ = dillo.send(Ok(c.dopo_invio(&utente, &a, &via, busta.answering.as_ref(), &id).await)); }
+                Err(e) => {
+                    let m = e.to_string();
+                    if dillo.send(Err(e)).is_ok() { let _ = c.insisti(|db| db.togli_uscita(&id)).await; }
+                    else { let _ = c.insisti(|db| db.stato_uscita(&id, "sending", "failed", None, Some(&m))).await; }
+                }
+            }
+            c.evento(&utente, json!({"type": "outbox"}));
+        });
+        esito.await.unwrap_or_else(|_| Err(Errore::Interno("invio interrotto".into())))
+    }
     async fn spedisci_attesa(self: Arc<Self>, u: InUscita) {
         let esito = async {
-            let (crudo, answering) = self.busta(&u)?;
+            let (crudo, busta) = self.busta(&u)?;
             let a = self.db.casella(&u.user_id, &u.account_id)?;
             let via = scrivi::spedisci(&a, &crudo, adesso(), self.cfg.host_interni).await?;
-            Ok::<_, Errore>((a, via, answering))
+            Ok::<_, Errore>((a, via, busta))
         }.await;
         match esito {
-            Ok((a, via, answering)) => {
-                let _ = self.db.togli_uscita(&u.id);
-                let (_, avviso) = self.dopo_invio(&u.user_id, &a, &via, answering.as_ref()).await;
+            Ok((a, via, busta)) => {
+                let (_, avviso) = self.dopo_invio(&u.user_id, &a, &via, busta.answering.as_ref(), &u.id).await;
                 self.evento(&u.user_id, json!({"type": "outbox", "sent": u.id, "warning": avviso}));
+                // Prende il posto dell'avviso di prima: chi non c'era deve sapere che cosa è partito a suo nome.
+                if let Some(n) = busta.assistente { self.spingi(&u.user_id, &json!({"title": format!("“{n}” ha spedito un messaggio"), "body": "Lo trovi in Inviati.", "tag": format!("uscita:{}", u.id), "url": "/"}), DURATA_NOTIFICA, false).await; }
             }
             Err(Errore::Rete(m)) if u.attempts + 1 < MAX_TENTATIVI => {
                 let fra = (30_000i64 << u.attempts).min(3_600_000);
                 tracing::info!(casella = u.account_id, errore = m, fra, "invio rimandato");
-                let _ = self.db.stato_uscita(&u.id, "sending", "waiting", Some(adesso() + fra), Some(&m));
+                let _ = self.insisti(|db| db.stato_uscita(&u.id, "sending", "waiting", Some(adesso() + fra), Some(&m))).await;
                 self.evento(&u.user_id, json!({"type": "outbox"}));
                 self.sveglia_uscita.notify_one();
             }
             Err(e) => {
-                let _ = self.db.stato_uscita(&u.id, "sending", "failed", None, Some(&e.to_string()));
+                let _ = self.insisti(|db| db.stato_uscita(&u.id, "sending", "failed", None, Some(&e.to_string()))).await;
                 self.evento(&u.user_id, json!({"type": "outbox", "failed": u.id, "error": e.to_string()}));
                 if !self.davanti(&u.user_id) { self.spingi(&u.user_id, &json!({"title": "Messaggio non inviato", "body": "Apri Posta per vedere il motivo e riprovare.", "tag": format!("uscita:{}", u.id), "url": "/"}), DURATA_NOTIFICA, true).await; }
             }
         }
     }
-    /// Il messaggio è partito: da qui i problemi sono avvisi, non errori.
-    pub async fn dopo_invio(&self, utente: &str, a: &Account, via: &[u8], answering: Option<&Rif>) -> (bool, Option<String>) {
+    /// Il messaggio è partito: da qui i problemi sono avvisi, non errori. La copia in Inviati resta nella coda finché non
+    /// è salva; `id` è la sua riga.
+    pub async fn dopo_invio(&self, utente: &str, a: &Account, via: &[u8], answering: Option<&Rif>, id: &str) -> (bool, Option<String>) {
         let (mut salvato, mut avviso) = (false, None);
         if a.append_sent {
-            match self.posta.speciale(utente, &a.id, Uso::Sent).await {
-                Ok(Some(c)) => match self.posta.aggiungi(utente, &a.id, &c, via, "\\Seen").await {
-                    Ok(_) => { salvato = true; self.evento(utente, json!({"type": "mailbox", "accountId": a.id, "folder": c})) }
-                    Err(e) => avviso = Some(format!("Messaggio inviato, ma non salvato in Inviati: {e}")),
-                },
-                Ok(None) => avviso = Some("Messaggio inviato, ma questa casella non ha una cartella Inviati.".into()),
-                Err(e) => avviso = Some(format!("Messaggio inviato, ma non salvato in Inviati: {e}")),
+            let busta = serde_json::to_vec(&Busta { crudo: cifra::b64(via), answering: None, assistente: None }).unwrap_or_default();
+            let scritto = self.insisti(|db| db.spedito(id, &busta)).await;
+            match self.salva_copia(utente, &a.id, via, false).await {
+                Ok(c) => {
+                    salvato = c;
+                    if !c { avviso = Some("Questa casella non ha una cartella Inviati: la copia non c'è.".into()) }
+                    let _ = self.insisti(|db| db.togli_uscita(id)).await;
+                }
+                Err(e) => avviso = Some(match scritto {
+                    Ok(()) => { self.rimanda_copia(id, 1, &e).await; format!("La copia in Inviati non è riuscita, ci riprovo da solo: {e}") }
+                    Err(_) => format!("La copia in Inviati non è riuscita: {e}"),
+                }),
             }
-        }
+        } else { let _ = self.insisti(|db| db.togli_uscita(id)).await; }
         if let Some(r) = answering { self.posta.risposto(utente, r).await }
         (salvato, avviso)
+    }
+    /// Falso se la casella non ha una cartella Inviati. `forse`: un tentativo di prima può essere riuscito senza dirlo, quindi prima si guarda se la copia c'è già.
+    async fn salva_copia(&self, utente: &str, casella: &str, via: &[u8], forse: bool) -> Esito<bool> {
+        let Some(c) = self.posta.speciale(utente, casella, Uso::Sent).await? else { return Ok(false) };
+        if forse && let Some(id) = msg::leggi(via).filo.message_id && self.posta.contiene(utente, casella, &c, &id).await? { return Ok(true) }
+        self.posta.aggiungi(utente, casella, &c, via, "\\Seen").await?;
+        self.evento(utente, json!({"type": "mailbox", "accountId": casella, "folder": c}));
+        Ok(true)
+    }
+    async fn rimanda_copia(&self, id: &str, tentativi: u32, e: &Errore) {
+        let fra = (60_000i64 << tentativi.min(6)).min(3_600_000);
+        let _ = self.insisti(|db| db.stato_uscita(id, "saving", "sent", Some(adesso() + fra), Some(&e.to_string()))).await;
+        self.sveglia_uscita.notify_one();
+    }
+    async fn riprova_copia(self: Arc<Self>, u: InUscita) {
+        let esito = async { let (via, _) = self.busta(&u)?; self.salva_copia(&u.user_id, &u.account_id, &via, true).await }.await;
+        match esito { Ok(_) => { let _ = self.insisti(|db| db.togli_uscita(&u.id)).await; } Err(e) => self.rimanda_copia(&u.id, u.attempts + 1, &e).await }
+        self.evento(&u.user_id, json!({"type": "outbox"}));
     }
 
     // ---- messaggi posticipati ----------------------------------------------------------------------------

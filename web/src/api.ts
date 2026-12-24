@@ -4,6 +4,7 @@ import type {
   ActionResult,
   AccountInput,
   AccountView,
+  AssistantEvent,
   AssistantScope,
   AssistantView,
   CalendarSource,
@@ -152,6 +153,7 @@ export const api = {
 
   assistants: () => request<{ url: string; tokens: AssistantView[] }>('GET', '/api/assistants'),
   createAssistant: (a: { name: string; scopes: AssistantScope[]; accounts: string[] | null; days: number | null; password: string }) => request<{ token: string }>('POST', '/api/assistants', a),
+  assistantActivity: () => request<AssistantEvent[]>('GET', '/api/assistants/activity'),
   deleteAssistant: (id: string) => request<{ ok: true }>('DELETE', `/api/assistants/${encodeURIComponent(id)}`),
 
   folders: () => request<AccountFolders[]>('GET', '/api/folders'),
@@ -181,6 +183,7 @@ export const api = {
       timeoutMs: MESSAGE_TIMEOUT_MS,
     }),
   /** Antivirus e segni di truffa, sul nostro server. */
+  unsubscribe: (r: MessageRef) => request<{ ok: true; host: string }>('POST', '/api/message/unsubscribe', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity }, { timeoutMs: 30_000 }),
   checkMessage: (r: MessageRef) => request<MessageCheck>('POST', '/api/message/check', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity }, { timeoutMs: 95_000 }),
   /** By part for messages that were opened without downloading them whole, else by index. */
   attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>) =>

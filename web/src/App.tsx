@@ -17,10 +17,10 @@ import { SettingsDialog } from './components/SettingsDialog';
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useTheme, useToasts, type OutboxEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
-import { blankComposer, composerFor, composerForMailto } from './replies';
+import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
-import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, viewKey, type Route } from './routing';
+import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, type Direction, type UndoStep } from './swipe';
 import { formatSnoozeTime } from './snooze';
@@ -137,7 +137,7 @@ export function App() {
   // Posta smart: la posta nuova in schede. Quello che si apre da qui resta nella sua scheda finché
   // non si cambia vista o si aggiorna, così l'elenco non salta mentre si legge.
   const prefs = me.data?.preferences;
-  const signature = prefs?.signature ?? '';
+  const firma = useCallback((casella: string) => firmaDi(prefs, casella), [prefs]);
   const smart = !!prefs?.smartInbox && !query && !route.unread && (effectiveSel.accountId === null || effectiveSel.folder.toUpperCase() === 'INBOX');
   const [opened, setOpened] = useState<{ view: string; keys: Set<string> }>({ view: '', keys: new Set() });
   useEffect(() => {
@@ -179,7 +179,8 @@ export function App() {
   );
   const onOutboxEvent = useCallback(
     (ev: OutboxEvent) => {
-      if (ev.failed) push(`Messaggio non inviato: ${ev.error ?? 'errore'}`, true, { label: 'Vedi', run: () => openOverlay('outbox') }, 12_000);
+      if (ev.assistant) push(`“${ev.assistant}” sta per spedire un messaggio: parte fra un minuto.`, false, { label: 'Vedi', run: () => openOverlay('outbox') }, 30_000);
+      else if (ev.failed) push(`Messaggio non inviato: ${ev.error ?? 'errore'}`, true, { label: 'Vedi', run: () => openOverlay('outbox') }, 12_000);
       else if (ev.sent && ev.warning) push(`Inviato. ${ev.warning}`, true);
     },
     [push, openOverlay],
@@ -200,6 +201,12 @@ export function App() {
     window.history.replaceState(window.history.state, '', '/');
     openSettings('sicurezza');
   }, [loggedIn, openSettings]);
+  // Aperta dall'avviso di un assistente che sta per spedire.
+  useEffect(() => {
+    if (!loggedIn || !versoUscita(window.location.search)) return;
+    window.history.replaceState(window.history.state, '', '/');
+    openOverlay('outbox');
+  }, [loggedIn, openOverlay]);
 
   // Notifications: register the service worker, keep this device's subscription current, and
   // follow taps on a notification while the app is already open.
@@ -213,6 +220,7 @@ export function App() {
       const u = new URL(target, window.location.origin);
       if (takeMailtoParam(u.search)) return false;
       if (versoSicurezza(u.search)) openSettings('sicurezza');
+      else if (versoUscita(u.search)) openOverlay('outbox');
       else go(parseLocation(u.pathname, u.search));
       return true;
     };
@@ -378,7 +386,7 @@ export function App() {
   );
   const compose = () => {
     const account = (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
-    if (account) startCompose(blankComposer(account, prefs?.signature));
+    if (account) startCompose(blankComposer(account, firma(account.id)));
   };
   /** Compose from a mailto: link, from the current account (or the first one). */
   const composeMailto = useCallback(
@@ -387,9 +395,9 @@ export function App() {
       const account = (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
       if (!fields || !account) return;
       if (composerRef.current && composerDirty.current && !window.confirm('Buttare il messaggio che stai scrivendo?')) return;
-      startCompose(composerForMailto(fields, account, signature));
+      startCompose(composerForMailto(fields, account, firma(account.id)));
     },
-    [effectiveSel.accountId, accountMap, accounts, startCompose, signature],
+    [effectiveSel.accountId, accountMap, accounts, startCompose, firma],
   );
   // Opened for a mailto: link (see main.tsx): compose once signed in and there is an account.
   useEffect(() => {
@@ -414,9 +422,9 @@ export function App() {
   const reply = useCallback(
     (kind: ReplyKind, d: MessageDetail) => {
       const account = accountMap.get(d.accountId);
-      if (account) startCompose(composerFor(kind, d, account, signature));
+      if (account) startCompose(composerFor(kind, d, account, firma(account.id)));
     },
-    [accountMap, startCompose, signature],
+    [accountMap, startCompose, firma],
   );
 
   /** Close the composer from its own UI without leaving a dead history entry. */
@@ -719,6 +727,7 @@ export function App() {
           key={composeId}
           init={composer}
           accounts={accounts}
+          firma={firma}
           onClose={closeComposer}
           dirtyRef={composerDirty}
           onToast={push}
@@ -738,7 +747,8 @@ export function App() {
           onEdit={(i) => backToDraft(i.id, i.accountId, null)}
           onSendNow={(i) => outboxAction(() => api.sendNow(i.id))}
           onDiscard={async (i) => {
-            if (window.confirm(`Eliminare “${i.subject || '(senza oggetto)'}” senza inviarlo?`)) await outboxAction(() => api.discardSend(i.id));
+            const che = i.subject || '(senza oggetto)';
+            if (window.confirm(i.state === 'sent' ? `“${che}” è già partito. Rinunciare alla copia in Inviati?` : `Eliminare “${che}” senza inviarlo?`)) await outboxAction(() => api.discardSend(i.id));
           }}
         />
       )}

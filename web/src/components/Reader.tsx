@@ -10,6 +10,7 @@ import {
   FolderInput,
   Forward,
   ImageOff,
+  MailX,
   LoaderCircle,
   Mail,
   MailOpen,
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
@@ -396,6 +397,35 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
   );
 }
 
+/** Disiscrizione da una newsletter, come l'ha prevista chi la manda. Senza un sì non parte niente. */
+export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void }) {
+  const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
+  const chiedi = () => {
+    if (!window.confirm(`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi? Chi li manda saprà che li hai aperti. Se è spam, meglio di no.`)) return;
+    setStato('chiede');
+    api.unsubscribe(msgRef).then(
+      () => setStato('fatto'),
+      (e: Error) => setStato({ errore: e.message }),
+    );
+  };
+  if (stato === 'fatto') return <div className="notice"><Check size={16} /><span className="grow">Richiesta accettata. Può servire qualche giorno perché smettano.</span></div>;
+  return (
+    <div className="notice">
+      <MailX size={16} />
+      <span className={`grow ${typeof stato === 'object' ? 'error-text' : ''}`}>{typeof stato === 'object' ? stato.errore : 'È una newsletter o una lista.'}</span>
+      {come.kind === 'pagina' ? (
+        <a className="btn" href={come.url} target="_blank" rel="noopener noreferrer nofollow" title={`Apre ${come.host}`}>
+          Disiscriviti sul sito
+        </a>
+      ) : (
+        <button className="btn" disabled={stato === 'chiede'} title={come.kind === 'mail' ? 'Prepara il messaggio da spedire' : undefined} onClick={() => (come.kind === 'mail' ? onMailto(come.mailto) : chiedi())}>
+          {stato === 'chiede' ? 'Chiedo…' : 'Disiscriviti'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** One message of the open conversation: just a summary line when collapsed. */
 function MessageCard({
   msgRef,
@@ -585,6 +615,8 @@ function MessageCard({
           ) : (
             viewToggles
           )}
+
+          {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} />}
 
           {listedAttachments(d, images).length > 0 && (
             <div className="attachments">

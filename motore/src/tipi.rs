@@ -178,12 +178,14 @@ pub struct Preferenze {
     /// Notifiche solo per i messaggi scritti da persone.
     pub notify_people_only: bool,
     pub signature: String,
+    /// Firme diverse per singole caselle (id -> testo). Vuota = nessuna firma; se manca vale `signature`.
+    pub signatures: HashMap<String, String>,
 }
 impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "minimal".into(), contact_photos: false, undo_send_seconds: 10, smart_inbox: true, notify_people_only: false, signature: String::new(),
+            notification_content: "minimal".into(), contact_photos: false, undo_send_seconds: 10, smart_inbox: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
         }
     }
 }
@@ -194,6 +196,8 @@ impl Preferenze {
             && ["preview", "full", "minimal"].contains(&self.notification_content.as_str())
             && self.undo_send_seconds <= 60
             && self.signature.len() <= 5000
+            && self.signatures.len() <= 100
+            && self.signatures.iter().all(|(c, f)| c.len() <= 64 && f.len() <= 5000)
     }
 }
 

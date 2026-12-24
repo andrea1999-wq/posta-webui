@@ -33,7 +33,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
         .route("/api/microsoft", get(app_microsoft).put(salva_app_microsoft)).route("/api/microsoft/start", post(accesso_microsoft)).route("/api/microsoft/start/{id}", get(stato_microsoft)).route("/auth/microsoft/ritorno", get(ritorno_microsoft))
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
-        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
+        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/outbox", get(uscita)).route("/api/outbox/{id}", delete(scarta_uscita)).route("/api/outbox/{id}/cancel", post(annulla_uscita)).route("/api/outbox/{id}/send-now", post(uscita_ora))
         .route("/api/calendars", get(calendari)).route("/api/calendars/{id}", put(cambia_calendario)).route("/api/calendar-sources", post(collega_calendario)).route("/api/calendar-sources/{id}", delete(scollega_calendario)).route("/api/calendar-sources/{id}/refresh", post(rileggi_calendario))
@@ -334,7 +334,12 @@ async fn collega_microsoft(a: &App, r: &microsoft::Ritorno, codice: &str) -> Esi
 }
 
 async fn elimina_casella(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
-    if !a.c.db.elimina_casella(&io.u.id, &id)? { return Err(Errore::Assente("Casella non trovata".into())) }
+    if !a.c.db.elimina_casella(&io.u.id, &id)? {
+        return Err(match a.c.db.quanti_in_uscita(&io.u.id, &id)? {
+            0 => Errore::Assente("Casella non trovata".into()),
+            n => Errore::Codice(409, format!("Questa casella ha ancora {} in uscita. Apri \"In uscita\" e spedisci, riporta in Bozze o elimina, poi riprova.", if n == 1 { "un messaggio".into() } else { format!("{n} messaggi") })),
+        })
+    }
     a.c.casella_cambiata(&io.u.id, &id);
     Ok(Json(json!({"ok": true})))
 }
@@ -384,6 +389,14 @@ pub async fn controlla_messaggio(a: &App, u: &str, r: &Rif) -> Esito<crate::cont
         let crudo = a.c.posta.crudo(u, r).await?;
         Ok(crate::controllo::controlla(a.c.cfg.antivirus.as_deref(), crudo).await)
     }).await.map_err(|_| Errore::Tempo("Il controllo impiega troppo: il messaggio è molto grande o il server è occupato. Riprova fra poco.".into()))?
+}
+/// Disiscrizione con un clic (RFC 8058). L'indirizzo si rilegge dal messaggio: chi chiama non può sceglierlo.
+async fn disdici(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Risposta {
+    rif_valido(&r)?;
+    a.limiti.prova(&[(&format!("disdici:{}", io.u.id), 60)]).map_err(|_| Errore::Codice(429, "Troppe richieste. Riprova fra qualche minuto.".into()))?;
+    let Some(msg::Disdetta::Clic { url, host }) = a.c.posta.disdetta(&io.u.id, &r).await? else { return Err(Errore::Dati("Questo messaggio non permette la disiscrizione con un clic".into())) };
+    crate::rete::disdici(&url, a.c.cfg.disdette_finte.as_ref()).await?;
+    Ok(Json(json!({"ok": true, "host": host})))
 }
 async fn allegato(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Esito<Response> {
     let r = q.rif()?;
@@ -517,11 +530,11 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let mut out = json!({"messageId": p.id, "savedToSent": false, "warning": null});
     if quando.is_some() || attesa > 0 {
         let t = quando.unwrap_or(adesso() + attesa as i64 * 1000);
-        let id = a.c.accoda(u, &casella.id, t, quando.is_some(), &Busta { crudo: cifra::b64(&p.crudo), answering: b.answering.clone() })?;
+        let id = a.c.accoda(u, &casella.id, t, quando.is_some(), &Busta { crudo: cifra::b64(&p.crudo), answering: b.answering.clone(), assistente: None })?;
         out["queued"] = json!({"id": id, "sendAt": iso(t), "scheduled": quando.is_some()});
     } else {
-        let via = scrivi::spedisci(&casella, &p.crudo, adesso(), a.c.cfg.host_interni).await?;
-        let (salvato, avviso) = a.c.dopo_invio(u, &casella, &via, b.answering.as_ref()).await;
+        let busta = Busta { crudo: cifra::b64(&p.crudo), answering: b.answering.clone(), assistente: None };
+        let (salvato, avviso) = a.c.spedisci_ora(u, casella, busta, p.crudo).await?;
         out["savedToSent"] = salvato.into();
         out["warning"] = avviso.into();
     }
@@ -545,35 +558,41 @@ async fn bozza(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
 async fn uscita(State(a): State<App>, io: Io) -> Risposta {
     let mut l = vec![];
     for x in a.c.db.uscita(&io.u.id)? {
-        let (crudo, _) = a.c.busta(&x)?;
+        let (crudo, busta) = a.c.busta(&x)?;
         let r = msg::riepilogo(&crudo[..crudo.windows(4).position(|w| w == b"\r\n\r\n").map_or(crudo.len(), |p| p + 4)], None, 0, None);
-        l.push(json!({"id": x.id, "accountId": x.account_id, "sendAt": iso(x.due), "scheduled": x.scheduled, "state": x.state, "attempts": x.attempts, "error": x.error, "subject": r.subject, "to": r.to}));
+        l.push(json!({"id": x.id, "accountId": x.account_id, "sendAt": iso(x.due), "scheduled": x.scheduled, "state": x.state, "attempts": x.attempts, "error": x.error, "subject": r.subject, "to": r.to, "assistant": busta.assistente}));
     }
     Ok(Json(l.into()))
 }
-fn mio(a: &App, u: &str, id: &str) -> Esito<crate::db::InUscita> { a.c.db.uscita(u)?.into_iter().find(|x| x.id == id).ok_or_else(|| Errore::Codice(410, "Il messaggio è già partito".into())) }
+fn mio(a: &App, u: &str, id: &str) -> Esito<crate::db::InUscita> { a.c.db.una_uscita(id)?.filter(|x| x.user_id == u).ok_or_else(|| Errore::Codice(410, "Il messaggio è già partito".into())) }
+fn via_avviso(a: &App, u: &str, id: &str) { let (c, u, id) = (a.c.clone(), u.to_string(), id.to_string()); tokio::spawn(async move { c.togli_avviso_uscita(&u, &id).await }); }
 /// Ferma l'invio e riporta il messaggio in Bozze.
 async fn annulla_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
     let x = mio(&a, &io.u.id, &id)?;
+    if ["sent", "saving"].contains(&x.state.as_str()) { return Err(Errore::Codice(410, "Il messaggio è già partito: manca solo la copia in Inviati".into())) }
     if x.state == "sending" || !a.c.db.stato_uscita(&id, &x.state, "sending", None, None)? { return Err(Errore::Codice(410, "Il messaggio sta già partendo".into())) }
     let esito = async { let (crudo, _) = a.c.busta(&x)?; in_bozze(&a, &io.u.id, &x.account_id, &crudo).await }.await;
     match esito {
-        Ok(v) => { a.c.db.togli_uscita(&id)?; a.c.evento(&io.u.id, json!({"type": "outbox"})); Ok(Json(v)) }
+        Ok(v) => { a.c.db.togli_uscita(&id)?; a.c.evento(&io.u.id, json!({"type": "outbox"})); via_avviso(&a, &io.u.id, &id); Ok(Json(v)) }
         // Non parte e non si perde: resta in attesa di una decisione.
         Err(e) => { a.c.db.stato_uscita(&id, "sending", "failed", None, Some("Invio annullato, ma non è stato possibile salvarlo in Bozze"))?; Err(e) }
     }
 }
 async fn uscita_ora(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
     let x = mio(&a, &io.u.id, &id)?;
-    if x.state == "sending" || !a.c.db.stato_uscita(&id, &x.state, "waiting", Some(adesso()), None)? { return Err(Errore::Codice(410, "Il messaggio sta già partendo".into())) }
+    // Un messaggio già partito non riparte mai: si riprova solo la copia in Inviati.
+    let poi = if x.state == "sent" { "sent" } else { "waiting" };
+    if ["sending", "saving"].contains(&x.state.as_str()) || !a.c.db.stato_uscita(&id, &x.state, poi, Some(adesso()), None)? { return Err(Errore::Codice(410, "Il messaggio sta già partendo".into())) }
     a.c.sveglia();
     Ok(Json(json!({"ok": true})))
 }
 async fn scarta_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
     let x = mio(&a, &io.u.id, &id)?;
-    if x.state == "sending" || !a.c.db.stato_uscita(&id, &x.state, "sending", None, None)? { return Err(Errore::Codice(410, "Il messaggio sta già partendo".into())) }
+    let intanto = if x.state == "sent" { "saving" } else { "sending" };
+    if ["sending", "saving"].contains(&x.state.as_str()) || !a.c.db.stato_uscita(&id, &x.state, intanto, None, None)? { return Err(Errore::Codice(410, "Il messaggio sta già partendo".into())) }
     a.c.db.togli_uscita(&id)?;
     a.c.evento(&io.u.id, json!({"type": "outbox"}));
+    via_avviso(&a, &io.u.id, &id);
     Ok(Json(json!({"ok": true})))
 }
 

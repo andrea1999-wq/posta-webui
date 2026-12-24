@@ -121,7 +121,13 @@ pub fn destinatari_di(crudo: &[u8]) -> Vec<String> {
     l
 }
 
-fn di_smtp(e: lettre::transport::smtp::Error, host: &str) -> Errore {
+/// Che cosa fare quando non si sa se un messaggio è partito. `copia`: la copia in Inviati la salva Posta, e solo dopo la
+/// conferma, quindi lì il messaggio non si troverebbe comunque.
+pub fn incerto(copia: bool) -> &'static str {
+    if copia { "Potrebbe essere partito lo stesso, e in Inviati non lo vedresti: chiedi al destinatario prima di rispedirlo." }
+    else { "Potrebbe essere partito lo stesso: guarda in Inviati prima di rispedirlo." }
+}
+fn di_smtp(e: lettre::transport::smtp::Error, host: &str, copia: bool) -> Errore {
     let testo = { let mut s = e.to_string(); let mut c = std::error::Error::source(&e); while let Some(x) = c { s = format!("{s}: {x}"); c = x.source(); } s };
     if let Some(c) = e.status() {
         let c = c.to_string();
@@ -134,14 +140,14 @@ fn di_smtp(e: lettre::transport::smtp::Error, host: &str) -> Errore {
     if e.is_client() { return Errore::Server(format!("SMTP {host}: {testo}")) }
     if testo.starts_with("Connection error") { return Errore::Rete(format!("SMTP {host}: impossibile collegarsi ({testo})")) }
     // Il collegamento è caduto a metà: il messaggio potrebbe essere partito, quindi non si ritenta da soli.
-    Errore::Server(format!("SMTP {host}: il server non ha confermato l'invio ({testo}). Controlla in Inviati prima di riprovare."))
+    Errore::Server(format!("SMTP {host}: il server non ha confermato l'invio ({testo}). {}", incerto(copia)))
 }
 async fn trasporto(s: &Server, interni: bool) -> Esito<AsyncSmtpTransport<Tokio1Executor>> {
     let s = &crate::microsoft::pronto(s).await?;
     // Ci si collega proprio all'indirizzo controllato; il nome serve per verificare il certificato.
     let ind = rete::risolvi(&s.host, s.port, interni).await.map_err(|e| match e { Errore::Rete(m) => Errore::Rete(format!("SMTP {}: {m}", s.host)), Errore::Server(m) => Errore::Server(format!("SMTP {}: {m}", s.host)), e => e })?;
     let ip = ind.iter().find(|a| a.is_ipv4()).or(ind.first()).expect("almeno uno").ip().to_string();
-    let par = || TlsParameters::new(s.host.clone()).map_err(|e| di_smtp(e, &s.host));
+    let par = || TlsParameters::new(s.host.clone()).map_err(|e| di_smtp(e, &s.host, false));
     let mut b = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(ip).port(s.port).timeout(Some(Duration::from_secs(60)))
         .hello_name(lettre::transport::smtp::extension::ClientId::Domain("localhost".into()))
         .tls(match s.tls { Tls::Tls => LTls::Wrapper(par()?), Tls::Starttls => LTls::Required(par()?), Tls::None => LTls::None });
@@ -150,7 +156,7 @@ async fn trasporto(s: &Server, interni: bool) -> Esito<AsyncSmtpTransport<Tokio1
     Ok(b.build())
 }
 pub async fn prova_smtp(s: &Server, interni: bool) -> Esito<()> {
-    let ok = trasporto(s, interni).await?.test_connection().await.map_err(|e| { crate::microsoft::scorda(s); di_smtp(e, &s.host) })?;
+    let ok = trasporto(s, interni).await?.test_connection().await.map_err(|e| { crate::microsoft::scorda(s); di_smtp(e, &s.host, false) })?;
     ok.then_some(()).ok_or_else(|| Errore::Rete(format!("SMTP {}: il server non risponde", s.host)))
 }
 /// Errore::Rete = si può riprovare: il messaggio non è stato accettato.
@@ -159,7 +165,7 @@ pub async fn spedisci(a: &Account, crudo: &[u8], quando: i64, interni: bool) -> 
     let dest = destinatari_di(crudo).iter().map(|d| ind(d)).collect::<Esito<Vec<_>>>()?;
     let busta = Envelope::new(Some(ind(&a.email)?), dest).map_err(|_| Errore::Dati("Aggiungi almeno un destinatario".into()))?;
     let via = per_invio(crudo, quando);
-    trasporto(&a.smtp, interni).await?.send_raw(&busta, &via).await.map_err(|e| { crate::microsoft::scorda(&a.smtp); di_smtp(e, &a.smtp.host) })?;
+    trasporto(&a.smtp, interni).await?.send_raw(&busta, &via).await.map_err(|e| { crate::microsoft::scorda(&a.smtp); di_smtp(e, &a.smtp.host, a.append_sent) })?;
     Ok(via)
 }
 

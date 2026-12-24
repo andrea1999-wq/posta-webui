@@ -29,6 +29,8 @@ export class Motore {
   dati = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-prova-'));
   chiave = crypto.randomBytes(48).toString('base64');
   spinte: Spinta[] = [];
+  /** Richieste di disiscrizione arrivate al servizio finto. */
+  disdette: { url: string; corpo: string; cookie: string | undefined }[] = [];
   diario = '';
   base = '';
   private processo: ChildProcess | null = null;
@@ -47,6 +49,12 @@ export class Motore {
         }
         let b = '';
         req.on('data', (d) => (b += d)).on('end', () => {
+          if (u.pathname === '/disdette') {
+            const url = u.searchParams.get('url')!;
+            this.disdette.push({ url, corpo: b, cookie: req.headers.cookie });
+            res.writeHead(url.includes('rotta') ? 500 : 200).end();
+            return;
+          }
           this.spinte.push(JSON.parse(b) as Spinta);
           res.writeHead(201).end();
         });
@@ -59,7 +67,7 @@ export class Motore {
     this.processo = spawn(process.env.POSTA_BIN!, [], {
       env: {
         POSTA_ASCOLTO: `127.0.0.1:${porta}`, POSTA_INDIRIZZO: this.base, POSTA_CHIAVE: this.chiave, POSTA_DATI: this.dati, POSTA_WEB: '/nessuna', POSTA_HOST_INTERNI: '1',
-        POSTA_SVILUPPO: '1', POSTA_PROVA_IMMAGINI: `${f}/immagini`, POSTA_PROVA_PUSH: `${f}/push`, ...this.env,
+        POSTA_SVILUPPO: '1', POSTA_PROVA_IMMAGINI: `${f}/immagini`, POSTA_PROVA_PUSH: `${f}/push`, POSTA_PROVA_DISDETTE: `${f}/disdette`, ...this.env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

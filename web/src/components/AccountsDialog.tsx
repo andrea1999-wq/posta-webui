@@ -444,7 +444,7 @@ export function AccountsDialog({
         ) : (
           <>
             <div className="dialog-body">
-              {avviso && <div className="banner">{avviso}</div>}
+              {avviso && <div className="banner" role="status">{avviso}</div>}
               {accounts.length === 0 && <div className="muted">Ancora nessuna casella.</div>}
               {accounts.map((a) => (
                 <div className="account-card" key={a.id}>
@@ -462,9 +462,10 @@ export function AccountsDialog({
                     className="icon-btn"
                     title="Togli"
                     onClick={async () => {
-                      if (!window.confirm(`Togliere ${a.name}? La posta sul server resta dov'è; i messaggi programmati da questa casella non partiranno.`)) return;
-                      await api.deleteAccount(a.id);
-                      refresh();
+                      if (!window.confirm(`Togliere ${a.name}? La posta sul server resta dov'è.`)) return;
+                      setAvviso(null);
+                      // Con posta ancora in uscita il server rifiuta e dice che cosa fare.
+                      await api.deleteAccount(a.id).then(refresh, (err: Error) => setAvviso(err.message));
                     }}
                   >
                     <Trash2 size={16} />

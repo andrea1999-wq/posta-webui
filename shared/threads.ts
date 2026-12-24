@@ -97,7 +97,9 @@ export function groupConversations(listed: MessageSummary[], related: MessageSum
   const groups = new Map<number, MessageSummary[]>();
   all.forEach((m, i) => {
     const root = find(i);
-    groups.set(root, [...(groups.get(root) ?? []), m]);
+    const group = groups.get(root);
+    if (group) group.push(m);
+    else groups.set(root, [m]);
   });
 
   const rows: ConversationRow[] = [];

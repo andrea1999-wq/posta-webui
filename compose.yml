@@ -4,6 +4,7 @@ services:
     build: .
     image: posta:locale
     restart: unless-stopped
+    stop_grace_period: 30s # prima di fermarsi finisce gli invii in corso
     environment:
       POSTA_INDIRIZZO: ${POSTA_INDIRIZZO:?manca in .env, per esempio https://posta.example.com}
       POSTA_REGISTRAZIONE: ${POSTA_REGISTRAZIONE:-primo} # dopo il primo utente si chiude da sola

@@ -10,7 +10,7 @@ import { Motore } from './motore.js';
  * Davanti a GreenMail c'è un passante che la rallenta o la rifiuta, e che sa fingersi Gmail.
  */
 const gm = inject('greenmail');
-const modo = { attesa: 0, rifiuta: false, gmail: false };
+const modo = { attesa: 0, rifiuta: false, sorda: false, gmail: false };
 let comandi: string[] = [];
 let collegati = 0;
 let ctx: Motore;
@@ -82,6 +82,7 @@ beforeAll(async () => {
       const f = /UID FETCH (\S+) \(UID X-GM-THRID\)/.exec(r);
       if (f) return void c.write(numeri(f[1]!).map((u) => `* ${u} FETCH (UID ${u} X-GM-THRID 1893456789012345678)\r\n`).join('') + `${tag} OK fatto\r\n`);
       if (/UID SEARCH .*X-GM-THRID/.test(r)) return void c.write(`* SEARCH ${Array.from({ length: quanti }, (_, i) => i + 1).join(' ')}\r\n${tag} OK fatto\r\n`);
+      if (modo.sorda && /UID SEARCH .*(SUBJECT|TEXT) /.test(r)) return void c.write(`${tag} NO non so cercare\r\n`);
       if (/HEADER REFERENCES/.test(r)) {
         if (modo.rifiuta) return void c.write(`${tag} NO troppo complicato\r\n`);
         if (modo.attesa) return void setTimeout(() => d.writable && d.write(b), modo.attesa);
@@ -138,6 +139,17 @@ describe('elenco svelto', () => {
     await pausa(300);
     expect(comandi.filter((c) => /HEADER REFERENCES/.test(c))).toEqual([]);
     modo.rifiuta = false;
+  });
+  it('se il server rifiuta di cercare lo si dice: non è "nessun risultato"', async () => {
+    await riempi('sorda');
+    const a = await casella('sorda');
+    modo.sorda = true;
+    const r = await elenco(a, '&q=Domanda');
+    modo.sorda = false;
+    expect(r.messages).toEqual([]);
+    expect(r.errors).toMatchObject([{ accountId: a }]);
+    expect(oggetti((await elenco(a, '&q=Domanda')).messages)).toEqual(['Domanda']);
+    expect((await elenco(a, '&q=inesistente')).errors).toEqual([]);
   });
   it('su Gmail usa il numero della conversazione e non cerca mai nelle intestazioni', async () => {
     modo.gmail = true;

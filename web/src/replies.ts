@@ -1,4 +1,4 @@
-import type { AccountView, Address, MessageDetail } from '../../shared/types';
+import type { AccountView, Address, MessageDetail, Preferences } from '../../shared/types';
 import type { ComposerInit } from './components/Composer';
 import type { ReplyKind } from './components/Reader';
 import type { MailtoFields } from './mailto';
@@ -23,7 +23,23 @@ function originalBody(d: MessageDetail): string {
 
 /** La firma (testo semplice, dalle impostazioni) come HTML da mettere sotto il messaggio. */
 export function firmaHtml(firma: string): string {
-  return firma.trim() ? `<div>-- <br>${textToHtml(firma.trim())}</div>` : '';
+  return firma.trim() ? `<div data-firma="">-- <br>${textToHtml(firma.trim())}</div>` : '';
+}
+/** La firma di una casella: la sua, se ne ha una, altrimenti quella di tutte. */
+export function firmaDi(p: Pick<Preferences, 'signature' | 'signatures'> | undefined, casella: string): string {
+  return p?.signatures?.[casella] ?? p?.signature ?? '';
+}
+/** Cambiando casella mentre si scrive cambia la firma, a meno che non sia stata ritoccata a mano. */
+export function cambiaFirma(editor: HTMLElement, prima: string, dopo: string, nuovo: boolean) {
+  if (prima.trim() === dopo.trim()) return;
+  const c = editor.ownerDocument.createElement('div');
+  c.innerHTML = firmaHtml(prima);
+  const messa = editor.querySelector<HTMLElement>('[data-firma]');
+  if (messa) {
+    if (messa.textContent !== c.textContent) return;
+    c.innerHTML = firmaHtml(dopo);
+    messa.replaceWith(...c.childNodes);
+  } else if (nuovo && !prima.trim()) editor.insertAdjacentHTML('beforeend', firmaHtml(dopo));
 }
 
 export function blankComposer(account: AccountView, signature = ''): ComposerInit {

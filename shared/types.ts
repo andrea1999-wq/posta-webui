@@ -150,6 +150,8 @@ export interface AttachmentView {
 export type HtmlStyle = 'simple' | 'designed';
 
 export interface MessageDetail {
+  /** Come disiscriversi da una newsletter; manca se il mittente risulta falso. */
+  unsubscribe?: Unsubscribe;
   accountId: string;
   folder: string;
   uid: number;
@@ -270,11 +272,14 @@ export interface OutboxItem {
   accountId: string;
   sendAt: string;
   scheduled: boolean;
-  state: 'waiting' | 'sending' | 'failed';
+  /** saving, sent: già partito, manca la copia in Inviati (si riprova da soli, senza rispedire). */
+  state: 'waiting' | 'sending' | 'failed' | 'saving' | 'sent';
   attempts: number;
   error: string | null;
   subject: string;
   to: Address[];
+  /** Nome dell'assistente che l'ha scritto. */
+  assistant: string | null;
 }
 
 export interface DraftResult {
@@ -301,6 +306,8 @@ export interface Preferences {
   notifyPeopleOnly: boolean;
   /** Firma in testo semplice, aggiunta ai messaggi nuovi e alle risposte. */
   signature: string;
+  /** Firme diverse per singole caselle; vuota = nessuna. Dove manca vale `signature`. */
+  signatures: Record<string, string>;
 }
 
 /** A browser's Web Push subscription, as produced by PushSubscription.toJSON(). */
@@ -346,8 +353,8 @@ export type ServerEvent =
   | { type: 'threads' }
   /** A snoozed message is back in the inbox (uid is null if the server couldn't tell). */
   | { type: 'snoozeEnded'; accountId: string; uidValidity: string; uid: number | null; from: string; subject: string }
-  /** La posta in uscita è cambiata; `sent` o `failed` dicono quale messaggio è partito o no. */
-  | { type: 'outbox'; sent?: string; warning?: string | null; failed?: string; error?: string }
+  /** La posta in uscita è cambiata; `sent` o `failed` dicono quale messaggio è partito o no, `assistant` chi ne ha appena messo in coda uno. */
+  | { type: 'outbox'; assistant?: string; sent?: string; warning?: string | null; failed?: string; error?: string }
   | { type: 'hello' };
 
 /**
@@ -501,6 +508,23 @@ export interface AssistantView {
   lastUsed: string | null;
   lastIp: string | null;
 }
+
+/** Una riga del registro degli assistenti (GET /api/assistants/activity). */
+export interface AssistantEvent {
+  id: number;
+  at: string;
+  assistant: string;
+  tool: string;
+  /** Nomi delle caselle toccate; vuoto = non riguarda una casella precisa. */
+  mailbox: string;
+  /** Destinatari di un invio, oppure "azione:quanti". */
+  detail: string;
+  failed: boolean;
+  times: number;
+}
+
+/** click: lo chiede il server; mail: un messaggio da spedire; pagina: un sito da aprire. */
+export type Unsubscribe = { kind: 'clic'; host: string } | { kind: 'mail'; mailto: string } | { kind: 'pagina'; url: string; host: string };
 
 /** Cosa è stato segnato letto con "Segna tutto come letto". */
 export interface ReadAllResult {

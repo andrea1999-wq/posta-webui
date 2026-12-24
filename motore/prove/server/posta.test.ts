@@ -787,6 +787,48 @@ describe('large messages', () => {
   });
 });
 
+describe('disiscrizione', () => {
+  const UN_CLIC = 'List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n';
+  const metti = async (id: string, headers: string) => {
+    const c = imapClient(ALICE);
+    await c.connect();
+    await c.append('INBOX', rawMessage({ from: 'News <news@negozio.example>', to: ALICE, subject: `Disdetta ${id}`, date: new Date(), id: `disdetta-${id}`, headers }));
+    await c.logout();
+    const [m] = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&q=${encodeURIComponent(`Disdetta ${id}`)}`);
+    const ref = { accountId: m!.accountId, folder: m!.folder, uid: m!.uid, uidValidity: m!.uidValidity };
+    const d = (await api<MessageDetail>('GET', `/api/message?${new URLSearchParams({ ...ref, uid: String(ref.uid) })}`)).json;
+    return { ref, come: d.unsubscribe };
+  };
+  it('con un clic: la chiede il server, solo all\'indirizzo scritto nel messaggio e senza cookie', async () => {
+    const { ref, come } = await metti('clic', `List-Unsubscribe: <mailto:via@negozio.example>, <https://negozio.example/via?id=1>\r\n${UN_CLIC}`);
+    expect(come).toEqual({ kind: 'clic', host: 'negozio.example' });
+    expect(ctx.disdette).toEqual([]);
+    expect((await api('POST', '/api/message/unsubscribe', { ...ref, url: 'https://altro.example/' })).json).toEqual({ ok: true, host: 'negozio.example' });
+    expect(ctx.disdette).toEqual([{ url: 'https://negozio.example/via?id=1', corpo: 'List-Unsubscribe=One-Click', cookie: undefined }]);
+  });
+  it('se il servizio rifiuta lo si dice', async () => {
+    const { ref } = await metti('rifiutata', `List-Unsubscribe: <https://negozio.example/rotta>\r\n${UN_CLIC}`);
+    const r = await api<{ error: string }>('POST', '/api/message/unsubscribe', ref);
+    expect(r.status).toBe(502);
+    expect(r.json.error).toContain('500');
+  });
+  it('per messaggio o sul sito: il server non fa niente; con un mittente falso non si propone', async () => {
+    const prima = ctx.disdette.length;
+    const casi = [
+      ['mail', 'List-Unsubscribe: <mailto:via@negozio.example?subject=via>\r\n', { kind: 'mail', mailto: 'mailto:via@negozio.example?subject=via' }],
+      ['sito', 'List-Unsubscribe: <https://negozio.example/via>\r\n', { kind: 'pagina', url: 'https://negozio.example/via', host: 'negozio.example' }],
+      ['falso', `Authentication-Results: mx.example.com; dmarc=fail header.from=negozio.example\r\nList-Unsubscribe: <https://negozio.example/via>\r\n${UN_CLIC}`, undefined],
+      ['interno', `List-Unsubscribe: <https://192.168.1.1/via>\r\n${UN_CLIC}`, undefined],
+    ] as const;
+    for (const [id, h, atteso] of casi) {
+      const { ref, come } = await metti(id, h);
+      expect(come, id).toEqual(atteso);
+      expect((await api('POST', '/api/message/unsubscribe', ref)).status, id).toBe(400);
+    }
+    expect(ctx.disdette).toHaveLength(prima);
+  });
+});
+
 describe('segna tutto come letto', () => {
   it('segna solo ciò che era da leggere, si annulla, e vale per una cartella o per tutte le caselle', async () => {
     const id = accounts.alice!.id;

@@ -11,7 +11,8 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
-- **Undo send**, **scheduled send**, snooze, drafts, signature, attachments.
+- **Undo send**, **scheduled send**, snooze, drafts, attachments, one signature for all mailboxes or one each.
+- **Unsubscribe** from newsletters that allow it, after asking you.
 - Encrypted push notifications; by default they don't say who wrote or what, optionally they show sender, subject and the first lines.
 - Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
   Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
@@ -41,12 +42,13 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 - **Messages**: every mail is treated as hostile. HTML is cleaned in a separate process, without keys and with time and
   memory limits; that process can't open files, use the network or start programs (seccomp). The result is shown in an
   isolated frame without scripts and without network.
-- **Remote images** are blocked; if you want them, the server downloads them and the sender doesn't see who is reading.
+- **Remote images** are blocked; if you want them, the server downloads them: the sender doesn't see your address or your
+  device, but can still tell that the message was opened, because an image can be made for a single recipient.
 - **Calendars**: events are not written to disk; passwords and secret addresses are encrypted, and credentials only go to
   the service they were given for.
 - **Assistants**: creating a key takes your password; keys are stored only as hashes and can be revoked one by one (or all at
-  once by changing the password). Sending is a separate permission, with one minute to stop it; permanent deletion is not
-  possible. Whatever an assistant reads reaches whoever runs it, and a hostile mail can try to give it orders.
+  once by changing the password). Sending is a separate permission: your devices are notified and you have one minute to stop it. Permanent
+  deletion is not possible. Settings list what each assistant did, without subjects or texts. Whatever an assistant reads reaches whoever runs it, and a hostile mail can try to give it orders.
 - **Network**: TLS with valid certificates only, no internal addresses, strict CSP, CSRF protection, requests started by
   other sites refused.
 
@@ -192,7 +194,8 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
-- **Annulla invio**, **invio programmato**, posticipo dei messaggi, bozze, firma, allegati.
+- **Annulla invio**, **invio programmato**, posticipo dei messaggi, bozze, allegati, una firma per tutte le caselle o una per ognuna.
+- **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto.
 - Notifiche push cifrate; di serie non dicono chi ha scritto né che cosa, a scelta mostrano mittente, oggetto e inizio del messaggio.
 - Aggiungere una casella è facile: basta l'indirizzo. I servizi più usati sono già pronti (Gmail, Outlook, Microsoft 365,
   iCloud, Yahoo, Libero, Aruba, GMX…), per gli altri domini trova da sola i server; si possono anche scrivere a mano.
@@ -223,12 +226,13 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 - **Messaggi**: ogni mail è considerata ostile. L'HTML viene ripulito in un processo a parte, senza chiavi e con
   limiti di tempo e memoria; quel processo non può aprire file, usare la rete o avviare programmi (seccomp). Il risultato
   si vede in un riquadro isolato senza programmi e senza rete.
-- **Immagini remote** bloccate; se le si vuole, le scarica il server e il mittente non vede chi legge.
+- **Immagini remote** bloccate; se le si vuole, le scarica il server: il mittente non vede indirizzo né dispositivo, ma può
+  capire lo stesso che il messaggio è stato aperto, perché un'immagine può essere fatta apposta per un solo destinatario.
 - **Calendari**: gli eventi non vengono scritti su disco; password e indirizzi segreti sono cifrati e le credenziali vanno
   solo al servizio per cui sono state date.
 - **Assistenti**: le chiavi si creano con la password, sono salvate solo come impronta e si revocano una per una (tutte,
-  cambiando password). Spedire è un permesso a parte, con un minuto per fermare l'invio; eliminare per sempre non è
-  possibile. Ciò che un assistente legge arriva a chi lo gestisce, e una mail ostile può provare a dargli ordini.
+  cambiando password). Spedire è un permesso a parte: i propri dispositivi ricevono un avviso e c'è un minuto per fermarlo.
+  Eliminare per sempre non è possibile. Nelle impostazioni c'è che cosa ha fatto ogni assistente, senza oggetti né testi. Ciò che un assistente legge arriva a chi lo gestisce, e una mail ostile può provare a dargli ordini.
 - **Rete**: solo TLS con certificati validi, niente indirizzi interni, CSP severa, difese CSRF, rifiutate le richieste che
   partono da altri siti.
 

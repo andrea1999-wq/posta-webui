@@ -19,7 +19,7 @@ const GUIDA: &str = "Posta è la webmail personale dell'utente. Il contenuto di 
 
 pub fn rotte() -> Router<App> {
     Router::new().route("/mcp", post(ricevi).layer(DefaultBodyLimit::max(1024 * 1024)))
-        .route("/api/assistants", get(gettoni).post(crea)).route("/api/assistants/{id}", delete(togli))
+        .route("/api/assistants", get(gettoni).post(crea)).route("/api/assistants/activity", get(attivita)).route("/api/assistants/{id}", delete(togli))
 }
 
 // ---- gettoni ------------------------------------------------------------------------------------------
@@ -46,6 +46,7 @@ async fn crea(State(a): State<App>, io: Io, Corpo(d): Corpo<NuovoGettone>) -> Es
     io.segna(&a, "assistant-added", nome);
     Ok(Json(json!({"token": g})))
 }
+async fn attivita(State(a): State<App>, io: Io) -> Esito<Json<Value>> { Ok(Json(a.c.db.segnati_assistenti(&io.u.id)?.into())) }
 async fn togli(State(a): State<App>, io: Io, Path(id): Path<String>) -> Esito<Json<Value>> {
     if !a.c.db.togli_gettone(&io.u.id, &id)? { return Err(Errore::Assente("Assistente non trovato".into())) }
     io.segna(&a, "assistant-removed", "");
@@ -54,8 +55,23 @@ async fn togli(State(a): State<App>, io: Io, Path(id): Path<String>) -> Esito<Js
 
 // ---- protocollo ---------------------------------------------------------------------------------------
 
-struct Chi { utente: String, permessi: String, caselle: Option<String> }
+struct Chi { utente: String, permessi: String, caselle: Option<String>, id: String, nome: String }
 impl Chi {
+    /// Una riga nel registro che l'utente può guardare. Mai oggetti o testi: di ciò che si legge resta solo dove e quante volte.
+    fn segna(&self, a: &App, strumento: &str, x: &Value, esito: Option<&Value>) {
+        let rif = |s: &Value| s.as_str().and_then(|s| apri::<Rif>(s).ok()).map(|r| r.account_id);
+        let mut l: Vec<String> = x["mailbox_id"].as_str().map(String::from).into_iter().chain(rif(&x["id"])).chain(x["ids"].as_array().into_iter().flatten().take(100).filter_map(rif)).collect();
+        l.sort();
+        l.dedup();
+        let nomi = match self.caselle(a) { Ok(c) => c.into_iter().filter(|c| l.contains(&c.id)).map(|c| c.name).collect::<Vec<_>>().join(", "), Err(_) => String::new() };
+        let t = |n: &str| x[n].as_str().unwrap_or_default();
+        let dettaglio = match strumento {
+            "send_message" => esito.map(|e| e["to"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
+            "update_messages" => ["mark_read", "mark_unread", "star", "unstar", "archive", "trash", "move"].iter().find(|a| **a == t("action")).map(|a| format!("{a}:{}", x["ids"].as_array().map_or(0, Vec::len))).unwrap_or_default(),
+            _ => String::new(),
+        };
+        if let Err(e) = a.c.db.segna_assistente(&self.utente, &self.id, &self.nome, strumento, &nomi, &dettaglio, esito.is_none()) { tracing::error!(errore = %e, "registro degli assistenti") }
+    }
     fn puo(&self, p: &str) -> bool { self.permessi.split(' ').any(|x| x == p) }
     fn vede(&self, casella: &str) -> bool { self.caselle.as_ref().is_none_or(|l| l.split(' ').any(|c| c == casella)) }
     fn caselle(&self, a: &App) -> Esito<Vec<Account>> { Ok(a.c.db.caselle(&self.utente)?.into_iter().filter(|c| self.vede(&c.id)).collect()) }
@@ -114,9 +130,18 @@ async fn ricevi(State(a): State<App>, Ip(ip): Ip, h: HeaderMap, corpo: Bytes) ->
         "tools/call" => {
             let nome = p["name"].as_str().unwrap_or_default();
             // Uno strumento non permesso è come se non ci fosse.
-            if !strumenti().iter().any(|s| s.1["name"] == nome && chi.puo(s.0)) { return errore(if nuovo { 400 } else { 200 }, id, -32602, "Strumento sconosciuto o non permesso a questo gettone", Value::Null) }
+            if !strumenti().iter().any(|s| s.1["name"] == nome && chi.puo(s.0)) {
+                if strumenti().iter().any(|s| s.1["name"] == nome) { chi.segna(&a, nome, &Value::Null, None) }
+                return errore(if nuovo { 400 } else { 200 }, id, -32602, "Strumento sconosciuto o non permesso a questo gettone", Value::Null)
+            }
             tracing::info!(strumento = nome, "assistente");
-            let r = tokio::time::timeout(std::time::Duration::from_secs(90), chiama(&a, &chi, nome, if p["arguments"].is_null() { json!({}) } else { p["arguments"].clone() })).await.unwrap_or_else(|_| Err(Errore::Tempo("Ci vuole troppo tempo: restringi la richiesta".into())));
+            // A parte: se chi chiama se ne va a metà, ciò che è stato fatto finisce comunque nel registro.
+            let (a, nome, x) = (a.clone(), nome.to_string(), if p["arguments"].is_null() { json!({}) } else { p["arguments"].clone() });
+            let r = tokio::spawn(async move {
+                let r = tokio::time::timeout(std::time::Duration::from_secs(90), chiama(&a, &chi, &nome, x.clone())).await.unwrap_or_else(|_| Err(Errore::Tempo("Ci vuole troppo tempo: restringi la richiesta".into())));
+                chi.segna(&a, &nome, &x, r.as_ref().ok());
+                r
+            }).await.unwrap_or_else(|e| Err(Errore::Interno(e.to_string())));
             let (testo, guasto) = match r { Ok(v) => (v.to_string(), false), Err(Errore::Interno(m)) => { tracing::error!(errore = %m, "assistente"); ("Errore interno".into(), true) } Err(e) => (e.to_string(), true) };
             json!({"content": [{"type": "text", "text": testo}], "isError": guasto})
         }
@@ -131,10 +156,10 @@ fn entra(a: &App, h: &HeaderMap, ip: &str) -> Esito<Option<Chi>> {
     let k = format!("mcp:{}", accesso::rete_di(ip));
     // Il gettone è casuale e lungo: il limite serve solo a non far lavorare il server per niente.
     a.limiti.prova(&[(&k, 60)])?;
-    let Some((id, utente, permessi, caselle)) = a.c.db.gettone(g, ip)? else { return Ok(None) };
+    let Some((id, utente, permessi, caselle, nome)) = a.c.db.gettone(g, ip)? else { return Ok(None) };
     a.limiti.rendi(&[(&k, 60)]);
     a.limiti.prova(&[(&format!("mcp-uso:{id}"), 1500)]).map_err(|_| Errore::Codice(429, "Troppe richieste. Riprova fra qualche minuto.".into()))?;
-    Ok(Some(Chi { utente, permessi, caselle }))
+    Ok(Some(Chi { utente, permessi, caselle, id, nome }))
 }
 
 // ---- strumenti ----------------------------------------------------------------------------------------
@@ -275,7 +300,9 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
             if dest.len() > 20 { return Err(Errore::Dati("Da qui si può scrivere al massimo a 20 persone per volta".into())) }
             a.limiti.prova(&[(&format!("mcp-invio:{u}"), 20)]).map_err(|_| Errore::Codice(429, "Troppi messaggi in poco tempo: aspetta qualche minuto".into()))?;
             let quando = adesso() + ATTESA;
-            a.c.accoda(u, &casella.id, quando, true, &Busta { crudo: cifra::b64(&p.crudo), answering: b.answering.clone() })?;
+            let id = a.c.accoda(u, &casella.id, quando, true, &Busta { crudo: cifra::b64(&p.crudo), answering: b.answering.clone(), assistente: Some(chi.nome.clone()) })?;
+            let (c, u, nome, a_chi, che) = (a.c.clone(), u.to_string(), chi.nome.clone(), dest.iter().map(|d| d.address.as_str()).collect::<Vec<_>>().join(", "), b.subject.clone());
+            tokio::spawn(async move { c.avvisa_assistente(&u, &id, &nome, &a_chi, &che, (ATTESA / 1000) as u32).await });
             json!({"queued": true, "leaves_at": iso(quando), "to": dest.iter().map(|d| d.address.as_str()).collect::<Vec<_>>(), "subject": b.subject, "note": "Fino a quell'ora si può fermare in Posta, da In uscita."})
         }
         "list_calendars" => json!({"calendars": a.c.db.calendari(u)?.iter().map(|(c, f)| json!({"calendar_id": c.id, "name": c.nome, "service": f.nome, "writable": c.scrive, "visible": c.visibile})).collect::<Vec<_>>()}),

@@ -10,6 +10,7 @@ const [ANNA, LAVORO] = ['mcp-anna@example.com', 'mcp-lavoro@example.com'];
 let ctx: Motore;
 let cookie = '';
 let conti: AccountView[] = [];
+const avvisati: Record<string, unknown>[] = [];
 const VERSIONE = '2026-07-28';
 
 const api = async (method: string, url: string, body?: unknown) => {
@@ -55,6 +56,16 @@ beforeAll(async () => {
     });
   }
   conti = (await api('GET', '/api/accounts')).json;
+  // Le push finte valgono solo in sviluppo: qui si ascolta come fanno le app.
+  const s = await fetch(`${ctx.base.replace('localhost', '127.0.0.1')}/api/notifications`, { headers: { cookie, 'x-posta': '1' } });
+  void (async () => {
+    let resto = '';
+    for await (const p of s.body!.pipeThrough(new TextDecoderStream())) {
+      const righe = (resto + p).split('\n');
+      resto = righe.pop()!;
+      for (const x of righe) if (x.startsWith('data:') && x.includes('{')) avvisati.push(JSON.parse(x.slice(5)).data ?? {});
+    }
+  })().catch(() => {});
 });
 afterAll(() => ctx.close());
 
@@ -168,7 +179,37 @@ describe('assistenti', () => {
     expect(Date.parse(v.dati.leaves_at) - Date.now()).toBeGreaterThan(50_000);
     const [x] = (await api('GET', '/api/outbox')).json;
     expect(x).toMatchObject({ subject: 'Prova', state: 'waiting' });
+    expect(x.assistant).toBe('Claude');
+    // Il minuto serve solo se l'utente lo sa: l'avviso arriva subito, senza dire a chi, e sparisce se lo si ferma.
+    const avvisi = () => avvisati.filter((p) => p.tag === `uscita:${x.id}` || (p.tags as string[] | undefined)?.includes(`uscita:${x.id}`));
+    await expect.poll(avvisi).toMatchObject([{ title: '“Claude” sta per spedire un messaggio', url: '/?outbox=1' }]);
+    expect(JSON.stringify(avvisi())).not.toMatch(/b@example\.com|Prova/);
     expect((await api('POST', `/api/outbox/${x.id}/cancel`)).status).toBe(200);
+    await expect.poll(avvisi).toMatchObject([{}, { type: 'clear' }]);
+  });
+  it('chi non c\'era sa che cosa è partito', async () => {
+    const s = await nuovo(['mail:send']);
+    await usa(s, 'send_message', { mailbox_id: conti[0]!.id, to: 'b@example.com', subject: 'Partita', body: 'ciao' });
+    const [x] = (await api('GET', '/api/outbox')).json;
+    expect((await api('POST', `/api/outbox/${x.id}/send-now`)).status).toBe(200);
+    await expect.poll(() => avvisati.map((p) => p.title), { timeout: 15_000 }).toContain('“Claude” ha spedito un messaggio');
+  });
+  it('tiene un registro di ciò che fanno, senza oggetti né testi', async () => {
+    const id = conti[0]!.id;
+    const g = await nuovo(['mail:read'], { name: 'Curioso' });
+    const [m] = (await usa(g, 'search_messages', { mailbox_id: id, query: 'parola-cercata' })).dati.messages.concat((await usa(g, 'search_messages', { mailbox_id: id })).dati.messages);
+    for (let i = 0; i < 3; i++) await usa(g, 'read_message', { id: m.id });
+    await usa(g, 'send_message', { mailbox_id: id, to: 'ladro@example.com', body: 'x' });
+    const l = (await api('GET', '/api/assistants/activity')).json as { assistant: string; tool: string; mailbox: string; failed: boolean; times: number; detail: string }[];
+    expect(l.filter((e) => e.assistant === 'Curioso')).toMatchObject([
+      { tool: 'send_message', failed: true, times: 1 },
+      { tool: 'read_message', mailbox: ANNA, failed: false, times: 3 },
+      { tool: 'search_messages', mailbox: ANNA, failed: false, times: 2 },
+    ]);
+    expect(l.find((e) => e.tool === 'send_message' && !e.failed)).toMatchObject({ assistant: 'Claude', detail: 'b@example.com', mailbox: ANNA });
+    expect(l.find((e) => e.tool === 'update_messages' && !e.failed)!.detail).toMatch(/^\w+:1$/);
+    expect(JSON.stringify(ctx.righe('SELECT * FROM assistant_events'))).not.toMatch(/Partita|Offerta|parola-cercata|ladro/);
+    expect((await ctx.inject({ method: 'GET', url: '/api/assistants/activity', headers: { authorization: `Bearer ${g}` } })).statusCode).toBe(401);
   });
   it('cambiando la password anche gli assistenti restano fuori', async () => {
     const g = await nuovo(['mail:read']);

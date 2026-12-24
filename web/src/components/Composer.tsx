@@ -19,6 +19,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
+import { cambiaFirma } from '../replies';
 import { formatAddress, formatSize } from '../util';
 import { SnoozeMenu } from './SnoozeMenu';
 
@@ -126,6 +127,8 @@ function Tool({ title, cmd, arg, children, onRun }: { title: string; cmd?: strin
 interface Props {
   init: ComposerInit;
   accounts: AccountView[];
+  /** La firma di ogni casella. */
+  firma: (accountId: string) => string;
   onClose: () => void;
   onToast: (msg: string, error?: boolean) => void;
   /** Una bozza è cambiata: gli elenchi vanno riletti. */
@@ -137,7 +140,7 @@ interface Props {
   dirtyRef?: { current: boolean };
 }
 
-export function Composer({ init, accounts, onClose, onToast, onSent, onChanged, undoSeconds, dirtyRef }: Props) {
+export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, dirtyRef }: Props) {
   const [accountId, setAccountId] = useState(init.accountId);
   const [to, setTo] = useState(init.to);
   const [cc, setCc] = useState(init.cc);
@@ -274,7 +277,13 @@ export function Composer({ init, accounts, onClose, onToast, onSent, onChanged, 
       </div>
       <div className="field">
         <label>Da</label>
-        <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+        <select
+          value={accountId}
+          onChange={(e) => {
+            if (editor.current) cambiaFirma(editor.current, firma(accountId), firma(e.target.value), !init.inReplyTo && !init.forwardFrom);
+            setAccountId(e.target.value);
+          }}
+        >
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.displayName ? `${a.displayName} <${a.email}>` : a.email}

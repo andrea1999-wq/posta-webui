@@ -60,12 +60,20 @@ async fn servi() -> Result<(), String> {
         let mut t = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("segnali");
         tokio::select! { _ = t.recv() => {}, _ = tokio::signal::ctrl_c() => {} }
     };
-    let s = std::future::IntoFuture::into_future(axum::serve(porta, api::rotte(app).into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(async {
+    let (fatto, finito) = tokio::sync::oneshot::channel();
+    let s = std::future::IntoFuture::into_future(axum::serve(porta, api::rotte(app).into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(async move {
         fine.await;
         // I canali aperti non finiscono da soli: dopo pochi secondi si chiude comunque.
-        tokio::spawn(async { tokio::time::sleep(std::time::Duration::from_secs(5)).await; std::process::exit(0) });
+        tokio::spawn(async move {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(20), centro.ferma()).await;
+            let _ = fatto.send(());
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            std::process::exit(0)
+        });
     }));
-    s.await.map_err(|e| e.to_string())
+    s.await.map_err(|e| e.to_string())?;
+    let _ = finito.await;
+    Ok(())
 }
 fn main() -> ExitCode {
     tracing_subscriber::fmt().with_target(false).with_max_level(if std::env::var("POSTA_DIARIO").is_ok_and(|v| v == "debug") { tracing::Level::DEBUG } else { tracing::Level::INFO }).init();

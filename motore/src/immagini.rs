@@ -1,5 +1,5 @@
 //! Immagini remote dei messaggi e foto dei mittenti. Le scarica il server e le mette nel messaggio:
-//! chi ha spedito non vede mai l'indirizzo di chi legge, e il browser non contatta nessuno.
+//! chi ha spedito non vede l'indirizzo di chi legge (ma può capire che ha aperto), e il browser non contatta nessuno.
 use crate::{cifra, messaggio::norma_dominio, pulizia::immagine_remota, rete};
 use futures::{StreamExt, stream};
 use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant}};

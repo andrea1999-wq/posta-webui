@@ -207,6 +207,29 @@ pub struct Letto {
     pub allegati: Vec<Allegato>,
     /// Primo Authentication-Results: l'unico scritto dal server che ci ha consegnato il messaggio.
     pub verifica: Option<String>,
+    pub disdetta: Option<Disdetta>,
+}
+
+/// Come smettere di ricevere una newsletter, secondo le intestazioni che ha messo chi la manda.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Disdetta {
+    /// Il server lo chiede da sé, dopo un sì dell'utente.
+    Clic { #[serde(skip)] url: url::Url, host: String },
+    /// Un messaggio da spedire.
+    Mail { mailto: String },
+    /// Una pagina da aprire.
+    Pagina { url: String, host: String },
+}
+fn disdetta(elenco: &str, un_clic: bool) -> Option<Disdetta> {
+    static VOCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<\s*([^<>]{1,4000}?)\s*>").unwrap());
+    // Un indirizzo lungo può essere spezzato su più righe: dentro le parentesi gli spazi non contano.
+    let voci: Vec<url::Url> = VOCE.captures_iter(elenco).take(10).filter_map(|c| url::Url::parse(&c[1].split_whitespace().collect::<String>()).ok()).collect();
+    let web = voci.iter().find(|u| u.scheme() == "https" && matches!(u.host(), Some(url::Host::Domain(_))) && u.username().is_empty() && u.password().is_none());
+    let host = |u: &url::Url| u.host_str().map(|h| idna::domain_to_unicode(h).0).unwrap_or_default();
+    if un_clic && let Some(u) = web { return Some(Disdetta::Clic { url: u.clone(), host: host(u) }) }
+    if let Some(m) = voci.iter().find(|u| u.scheme() == "mailto" && u.path().contains('@')) { return Some(Disdetta::Mail { mailto: m.to_string() }) }
+    web.map(|u| Disdetta::Pagina { url: u.to_string(), host: host(u) })
 }
 
 fn tipo_di(p: &MessagePart) -> String {
@@ -241,11 +264,12 @@ fn corpo(p: &MessagePart, prof: usize, allegati: &mut Vec<Allegato>) -> (Option<
 pub fn leggi(crudo: &[u8]) -> Letto {
     let vuoto: &[u8] = b"\r\n";
     let m = lettore().parse(crudo).or_else(|| lettore().parse(vuoto));
-    let Some(m) = m else { return Letto { filo: Filo::default(), oggetto: String::new(), da: vec![], a: vec![], cc: vec![], bcc: vec![], rispondi_a: vec![], data: None, html: None, testo: None, allegati: vec![], verifica: None } };
+    let Some(m) = m else { return Letto { filo: Filo::default(), oggetto: String::new(), da: vec![], a: vec![], cc: vec![], bcc: vec![], rispondi_a: vec![], data: None, html: None, testo: None, allegati: vec![], verifica: None, disdetta: None } };
     let mut allegati = vec![];
     let (html, testo) = corpo(&m.root_part(), 0, &mut allegati);
     Letto { filo: filo(&m), oggetto: m.subject().unwrap_or("").into(), da: indirizzi(m.from()), a: indirizzi(m.to()), cc: indirizzi(m.cc()), bcc: indirizzi(m.bcc()), rispondi_a: indirizzi(m.reply_to()),
-        data: data(&m), html, testo, allegati, verifica: grezzo(&m, "Authentication-Results") }
+        data: data(&m), html, testo, allegati, verifica: grezzo(&m, "Authentication-Results"),
+        disdetta: grezzo(&m, "List-Unsubscribe").and_then(|l| disdetta(&l, grezzo(&m, "List-Unsubscribe-Post").is_some_and(|p| p.eq_ignore_ascii_case("List-Unsubscribe=One-Click")))) }
 }
 
 #[derive(Serialize)]
@@ -330,6 +354,15 @@ pub fn dmarc_fallito(m: &Letto, dominio: &str) -> bool { esito_verifica(m, "dmar
 mod prove {
     use super::*;
     use crate::imap::valori::Lettore;
+    #[test]
+    fn disiscrizione() {
+        let d = |l: &str, p: &str| leggi(format!("From: a@x.it\r\nList-Unsubscribe: {l}\r\n{p}\r\nciao").as_bytes()).disdetta;
+        const UN_CLIC: &str = "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n";
+        assert!(matches!(d("<mailto:via@x.it?subject=x>, <https://x.it/via?\r\n id=1>", UN_CLIC), Some(Disdetta::Clic { url, host }) if url.as_str() == "https://x.it/via?id=1" && host == "x.it"));
+        assert_eq!(d("<https://x.it/via>, <mailto:via@x.it?subject=x>", ""), Some(Disdetta::Mail { mailto: "mailto:via@x.it?subject=x".into() }));
+        assert!(matches!(d("<https://x.it/via>", ""), Some(Disdetta::Pagina { .. })));
+        for l in ["<http://x.it/via>", "<https://127.0.0.1/via>", "<https://a:b@x.it/>", "<javascript:alert(1)>", "https://x.it/senza-parentesi", "<>"] { assert_eq!(d(l, UN_CLIC), None, "{l}") }
+    }
     #[test]
     fn strutture() {
         let s = Lettore::tutto(b"(((\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" 10 1 NIL NIL NIL)(\"TEXT\" \"HTML\" NIL NIL NIL \"BASE64\" 104 2) \"ALTERNATIVE\" (\"BOUNDARY\" \"x\"))(\"IMAGE\" \"PNG\" (\"NAME\" \"a.png\") \"<Foto@X>\" NIL \"BASE64\" 78000 NIL (\"INLINE\" NIL) NIL)(\"APPLICATION\" \"PDF\" NIL NIL NIL \"BASE64\" 4 NIL (\"ATTACHMENT\" (\"FILENAME*0*\" \"utf-8''Fatt%C3%BCra\" \"FILENAME*1*\" \"%20x.pdf\")))(\"MESSAGE\" \"RFC822\" NIL NIL NIL \"7BIT\" 50 (NIL NIL) (\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 1 1) 3) \"MIXED\")");

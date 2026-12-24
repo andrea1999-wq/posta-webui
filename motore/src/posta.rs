@@ -566,6 +566,13 @@ impl Posta {
         if m as usize > self.max_messaggio { return Err(Errore::Server(format!("Il messaggio è troppo grande per essere mostrato ({} MB)", m / 1048576))) }
         Ok(())
     }
+    /// Come disiscriversi, letto dalle sole intestazioni. Niente se il mittente risulta falso.
+    pub async fn disdetta(&self, utente: &str, r: &Rif) -> Esito<Option<msg::Disdetta>> {
+        let mut i = self.presa(utente, &r.account_id).await?;
+        apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
+        let m = msg::leggi(&sezione(&mut i, r.uid, "[HEADER]").await?);
+        Ok(if msg::dominio_mittente(&m).is_some_and(|d| msg::dmarc_fallito(&m, &d)) { None } else { m.disdetta })
+    }
     pub async fn crudo(&self, utente: &str, r: &Rif) -> Esito<Vec<u8>> {
         let mut i = self.presa(utente, &r.account_id).await?;
         apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
@@ -602,6 +609,8 @@ impl Posta {
         let permesso = match (&dominio, remoto) { (Some(d), None) => msg::dominio_permesso(d, &self.db.domini(utente)?), _ => None };
         let falso = permesso.is_some() && msg::dmarc_fallito(&m, dominio.as_deref().unwrap_or(""));
         let carica = remoto.unwrap_or(permesso.is_some() && !falso);
+        // Se il mittente è falso, chiedere di uscire dall'elenco conferma solo che l'indirizzo è vivo.
+        let disdetta = m.disdetta.clone().filter(|_| !dominio.as_deref().is_some_and(|d| msg::dmarc_fallito(&m, d)));
         let mut scaricate = HashMap::new();
         if carica && m.html.is_some() {
             let p = pulisci_a_parte(m.html.as_deref().unwrap_or(""), &msg::fonti(&m, parti.as_deref(), false, HashMap::new())).await;
@@ -622,6 +631,7 @@ impl Posta {
             "allowlistSkipped": falso.then_some("dmarc-fail"), "attachments": allegati,
         });
         if parti.is_some() { v["partial"] = true.into() }
+        if let Some(d) = &disdetta { v["unsubscribe"] = serde_json::to_value(d).unwrap_or_default() }
         if let Some(t) = self.db.posticipati(&r.account_id, &r.folder, &r.uid_validity)?.get(&r.uid) { v["snoozedUntil"] = iso(*t).into() }
         Ok(v)
     }
@@ -746,6 +756,12 @@ impl Posta {
     pub async fn aggiungi(&self, utente: &str, casella: &str, cartella: &str, crudo: &[u8], flag: &str) -> Esito<Option<(String, u32)>> {
         self.presa(utente, casella).await?.aggiungi(cartella, flag, None, crudo).await
     }
+    /// Se in quella cartella c'è già un messaggio con questo Message-ID.
+    pub async fn contiene(&self, utente: &str, casella: &str, cartella: &str, id: &str) -> Esito<bool> {
+        let mut i = self.presa(utente, casella).await?;
+        i.apri(cartella).await?;
+        Ok(per_id(&mut i, id).await?.is_some())
+    }
     pub async fn togli_bozza(&self, utente: &str, r: &Rif) -> Esito<()> {
         let mut i = self.presa(utente, &r.account_id).await?;
         if i.apri(&r.folder).await?.validita == r.uid_validity { i.elimina(&[r.uid]).await? }
@@ -785,14 +801,16 @@ async fn cerca_con_ripieghi(i: &mut Imap, f: &Filtro, sotto: Option<u32>) -> Esi
     if f.non_letti { a += "UNSEEN " }
     if f.testo.is_empty() { return i.cerca(&[P::C(a.trim_end())], true).await }
     let q = || P::S(&f.testo);
+    let mut rifiuto = None;
     for c in [
         vec![P::C(&a), P::C("OR OR SUBJECT "), q(), P::C(" FROM "), q(), P::C(" OR TO "), q(), P::C(" BODY "), q()],
         vec![P::C(&a), P::C("TEXT "), q()],
         vec![P::C(&a), P::C("SUBJECT "), q()],
     ] {
-        match i.cerca(&c, true).await { Err(Errore::Server(_)) => {} r => return r }
+        match i.cerca(&c, true).await { Err(e @ Errore::Server(_)) => rifiuto = Some(e), r => return r }
     }
-    Ok(vec![])
+    // Rifiutate tutte: dire "nessun risultato" farebbe credere che il messaggio non esista.
+    Err(rifiuto.unwrap_or_else(|| Errore::Server("ricerca rifiutata".into())))
 }
 
 #[cfg(test)]

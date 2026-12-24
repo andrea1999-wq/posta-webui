@@ -72,6 +72,18 @@ pub fn client_http() -> reqwest::Client {
         .timeout(Duration::from_secs(15)).connect_timeout(Duration::from_secs(8)).no_proxy().build().expect("client HTTP")
 }
 
+/// Richiesta di disiscrizione: niente cookie, niente reindirizzamenti, solo HTTPS verso un nome pubblico.
+pub async fn disdici(u: &url::Url, finto: Option<&url::Url>) -> Esito<()> {
+    if u.scheme() != "https" || !matches!(u.host(), Some(url::Host::Domain(_))) { return Err(Errore::Dati("Indirizzo di disiscrizione non valido".into())) }
+    let (client, vero) = match finto {
+        Some(f) => { let mut x = f.clone(); x.query_pairs_mut().append_pair("url", u.as_str()); (reqwest::Client::builder().no_proxy().tls_backend_preconfigured(config_tls()).build().map_err(|e| Errore::Interno(e.to_string()))?, x) }
+        None => (client_http(), u.clone()),
+    };
+    let r = client.post(vero.as_str()).header("content-type", "application/x-www-form-urlencoded").body("List-Unsubscribe=One-Click").send().await
+        .map_err(|_| Errore::Rete("Il servizio della newsletter non risponde: riprova più tardi".into()))?;
+    if r.status().is_success() { Ok(()) } else { Err(Errore::Server(format!("Il servizio della newsletter non ha accettato la richiesta ({})", r.status().as_u16()))) }
+}
+
 #[cfg(test)]
 mod prove {
     use super::*;

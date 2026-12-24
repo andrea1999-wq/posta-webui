@@ -66,6 +66,11 @@ CREATE TABLE security_events (
   id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL,
   kind TEXT NOT NULL, failed INTEGER NOT NULL, ip TEXT NOT NULL, user_agent TEXT NOT NULL, detail TEXT NOT NULL);
 CREATE INDEX security_events_user ON security_events(user_id, failed, id);
+", "
+CREATE TABLE assistant_events (
+  id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL, token_id TEXT NOT NULL,
+  assistant TEXT NOT NULL, tool TEXT NOT NULL, mailbox TEXT NOT NULL, detail TEXT NOT NULL, failed INTEGER NOT NULL, times INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX assistant_events_user ON assistant_events(user_id, id);
 "];
 
 /// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
@@ -75,6 +80,9 @@ pub const DURATA_MASSIMA: i64 = 90 * 86_400_000;
 /// Righe del registro degli accessi per utente. I tentativi falliti hanno il loro posto: chi ne fa a migliaia
 /// non deve poter cancellare le tracce del resto.
 const MAX_EVENTI_SICUREZZA: i64 = 200;
+const MAX_EVENTI_ASSISTENTI: i64 = 1000;
+/// Messaggi in attesa di partire per utente.
+const MAX_IN_USCITA: i64 = 200;
 const MAX_ISCRIZIONI: i64 = 20;
 
 #[derive(Clone, Debug)]
@@ -311,8 +319,9 @@ impl Archivio {
         }
         Ok(Account { id, ..a.clone() })
     }
+    /// Falso se non c'è o se ha ancora posta in uscita: quei messaggi sparirebbero con lei, e possono essere l'unica copia.
     pub fn elimina_casella(&self, utente: &str, id: &str) -> Esito<bool> {
-        Ok(self.esegui("DELETE FROM accounts WHERE user_id = ? AND id = ?", [utente, id])? > 0)
+        Ok(self.esegui("DELETE FROM accounts WHERE user_id = ? AND id = ? AND NOT EXISTS (SELECT 1 FROM outbox WHERE account_id = accounts.id)", [utente, id])? > 0)
     }
 
     // ---- app di Microsoft ---------------------------------------------------------------------
@@ -399,19 +408,35 @@ impl Archivio {
         self.esegui("INSERT INTO mcp_tokens (id, user_id, token_hash, name, scopes, accounts, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)", params![cifra::nuovo_id(), utente, cifra::sha256(g.as_bytes()), nome, permessi, caselle, adesso(), scade])?;
         Ok(g)
     }
-    /// (id, utente, permessi, caselle ammesse)
-    pub fn gettone(&self, g: &str, ip: &str) -> Esito<Option<(String, String, String, Option<String>)>> {
+    /// (id, utente, permessi, caselle ammesse, nome)
+    pub fn gettone(&self, g: &str, ip: &str) -> Esito<Option<(String, String, String, Option<String>, String)>> {
         let ora = adesso();
-        let r: Option<(String, String, String, Option<String>, Option<i64>)> = self.db().query_row("SELECT id, user_id, scopes, accounts, last_used FROM mcp_tokens WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)",
-            params![cifra::sha256(g.as_bytes()), ora], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional()?;
-        let Some((id, u, p, c, ultimo)) = r else { return Ok(None) };
+        let r: Option<(String, String, String, Option<String>, Option<i64>, String)> = self.db().query_row("SELECT id, user_id, scopes, accounts, last_used, name FROM mcp_tokens WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)",
+            params![cifra::sha256(g.as_bytes()), ora], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).optional()?;
+        let Some((id, u, p, c, ultimo, nome)) = r else { return Ok(None) };
         if ultimo.is_none_or(|t| ora - t > 60_000) { self.esegui("UPDATE mcp_tokens SET last_used = ?, last_ip = ? WHERE id = ?", params![ora, ip, id])?; }
-        Ok(Some((id, u, p, c)))
+        Ok(Some((id, u, p, c, nome)))
     }
     pub fn gettoni(&self, utente: &str) -> Esito<Vec<serde_json::Value>> {
         self.elenco("SELECT id, name, scopes, accounts, created_at, expires_at, last_used, last_ip FROM mcp_tokens WHERE user_id = ? ORDER BY created_at DESC", [utente], |r| {
             Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "scopes": r.get::<_, String>(2)?.split(' ').filter(|s| !s.is_empty()).collect::<Vec<_>>(),
                 "accounts": r.get::<_, Option<String>>(3)?.map(|c| c.split(' ').map(String::from).collect::<Vec<_>>()), "createdAt": iso(r.get(4)?), "expiresAt": r.get::<_, Option<i64>>(5)?.map(iso), "lastUsed": r.get::<_, Option<i64>>(6)?.map(iso), "lastIp": r.get::<_, Option<String>>(7)?}))
+        })
+    }
+    /// Registro di ciò che fanno gli assistenti. Letture uguali e ravvicinate stanno in una riga sola, con quante volte.
+    pub fn segna_assistente(&self, utente: &str, gettone: &str, nome: &str, strumento: &str, casella: &str, dettaglio: &str, fallito: bool) -> Esito<()> {
+        let (ora, dettaglio) = (adesso(), dettaglio.chars().take(300).collect::<String>());
+        let uguale = self.esegui("UPDATE assistant_events SET times = times + 1, at = ?8 WHERE id = (SELECT max(id) FROM assistant_events WHERE user_id = ?1)
+            AND token_id = ?2 AND assistant = ?3 AND tool = ?4 AND mailbox = ?5 AND detail = ?6 AND failed = ?7 AND at > ?8 - 600000 AND tool NOT IN ('send_message', 'create_draft', 'create_event', 'update_event', 'delete_event')",
+            params![utente, gettone, nome, strumento, casella, dettaglio, fallito, ora])?;
+        if uguale > 0 { return Ok(()) }
+        self.esegui("INSERT INTO assistant_events (user_id, at, token_id, assistant, tool, mailbox, detail, failed) VALUES (?,?,?,?,?,?,?,?)", params![utente, ora, gettone, nome, strumento, casella, dettaglio, fallito])?;
+        self.esegui("DELETE FROM assistant_events WHERE user_id = ?1 AND id <= (SELECT id FROM assistant_events WHERE user_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)", params![utente, MAX_EVENTI_ASSISTENTI]).map(drop)
+    }
+    pub fn segnati_assistenti(&self, utente: &str) -> Esito<Vec<serde_json::Value>> {
+        self.elenco("SELECT id, at, assistant, tool, mailbox, detail, failed, times FROM assistant_events WHERE user_id = ? ORDER BY id DESC LIMIT 200", [utente], |r| {
+            Ok(serde_json::json!({"id": r.get::<_, i64>(0)?, "at": iso(r.get(1)?), "assistant": r.get::<_, String>(2)?, "tool": r.get::<_, String>(3)?, "mailbox": r.get::<_, String>(4)?,
+                "detail": r.get::<_, String>(5)?, "failed": r.get::<_, bool>(6)?, "times": r.get::<_, i64>(7)?}))
         })
     }
     pub fn togli_gettoni(&self, utente: &str) -> Esito<()> { self.esegui("DELETE FROM mcp_tokens WHERE user_id = ?", [utente]).map(drop) }
@@ -513,11 +538,17 @@ impl Archivio {
     fn riga_uscita(r: &Row) -> rusqlite::Result<InUscita> {
         Ok(InUscita { id: r.get(0)?, user_id: r.get(1)?, account_id: r.get(2)?, due: r.get(3)?, state: r.get(4)?, scheduled: r.get(5)?, attempts: r.get(6)?, error: r.get(7)?, sigillato: r.get(8)? })
     }
-    pub fn accoda(&self, casella: &str, quando: i64, programmato: bool, contenuto: &[u8]) -> Esito<String> {
+    /// Niente se l'utente ne ha già troppi. Contare e aggiungere sono un comando solo: due richieste insieme non superano il limite.
+    pub fn accoda(&self, casella: &str, quando: i64, programmato: bool, contenuto: &[u8]) -> Esito<Option<String>> { self.metti_in_uscita(casella, quando, programmato, contenuto, "waiting", MAX_IN_USCITA) }
+    /// Un messaggio che parte subito, mentre l'utente aspetta. Nasce `sending`: se il server si ferma se ne sa qualcosa, ma non riparte da solo.
+    pub fn accoda_subito(&self, casella: &str, contenuto: &[u8]) -> Esito<Option<String>> { self.metti_in_uscita(casella, adesso(), false, contenuto, "sending", i64::MAX) }
+    fn metti_in_uscita(&self, casella: &str, quando: i64, programmato: bool, contenuto: &[u8], stato: &str, massimo: i64) -> Esito<Option<String>> {
         let id = cifra::nuovo_id();
         let s = cifra::cifra(&self.chiavi.uscita, contenuto, &format!("uscita:{id}"));
-        self.esegui("INSERT INTO outbox (id, account_id, due, state, scheduled, sealed, created_at) VALUES (?,?,?,'waiting',?,?,?)", params![id, casella, quando, programmato, s, adesso()])?;
-        Ok(id)
+        let n = self.esegui("INSERT INTO outbox (id, account_id, due, state, scheduled, sealed, created_at) SELECT ?1,?2,?3,?4,?5,?6,?7
+            WHERE (SELECT count(*) FROM outbox o JOIN accounts a ON a.id = o.account_id WHERE o.state != 'sent' AND a.user_id = (SELECT user_id FROM accounts WHERE id = ?2)) < ?8",
+            params![id, casella, quando, stato, programmato, s, adesso(), massimo])?;
+        Ok((n > 0).then_some(id))
     }
     pub fn apri_uscita(&self, u: &InUscita) -> Esito<Vec<u8>> {
         cifra::decifra(&self.chiavi.uscita, &u.sigillato, &format!("uscita:{}", u.id))
@@ -525,23 +556,43 @@ impl Archivio {
     pub fn uscita(&self, utente: &str) -> Esito<Vec<InUscita>> {
         self.elenco(&format!("{} WHERE a.user_id = ? ORDER BY o.due", Self::USCITA), [utente], Self::riga_uscita)
     }
-    pub fn uscita_scaduta(&self, ora: i64) -> Esito<Vec<InUscita>> {
-        self.elenco(&format!("{} WHERE o.state = 'waiting' AND o.due <= ? ORDER BY o.due LIMIT 20", Self::USCITA), [ora], Self::riga_uscita)
+    pub fn una_uscita(&self, id: &str) -> Esito<Option<InUscita>> {
+        Ok(self.elenco(&format!("{} WHERE o.id = ?", Self::USCITA), [id], Self::riga_uscita)?.pop())
+    }
+    pub fn quanti_in_uscita(&self, utente: &str, casella: &str) -> Esito<i64> {
+        Ok(self.db().query_row("SELECT count(*) FROM outbox o JOIN accounts a ON a.id = o.account_id WHERE a.user_id = ? AND a.id = ?", [utente, casella], |r| r.get(0))?)
+    }
+    /// Da spedire (`waiting`) o già spediti a cui manca la copia in Inviati (`sent`). Solo gli id: i messaggi si leggono uno alla volta.
+    pub fn uscita_scaduta(&self, ora: i64) -> Esito<Vec<String>> {
+        self.elenco("SELECT id FROM outbox WHERE state IN ('waiting', 'sent') AND due <= ? ORDER BY due LIMIT 20", [ora], |r| r.get(0))
     }
     pub fn prossima_uscita(&self) -> Esito<Option<i64>> {
-        Ok(self.db().query_row("SELECT MIN(due) FROM outbox WHERE state = 'waiting'", [], |r| r.get(0))?)
+        Ok(self.db().query_row("SELECT MIN(due) FROM outbox WHERE state IN ('waiting', 'sent')", [], |r| r.get(0))?)
     }
     /// Passa da uno stato a un altro solo se nessuno l'ha cambiato nel frattempo: è ciò che impedisce
     /// di annullare un messaggio già in partenza o di spedirlo due volte.
     pub fn stato_uscita(&self, id: &str, da: &str, a: &str, quando: Option<i64>, errore: Option<&str>) -> Esito<bool> {
-        Ok(self.esegui("UPDATE outbox SET state = ?3, due = COALESCE(?4, due), error = ?5, attempts = attempts + (?3 = 'sending') WHERE id = ?1 AND state = ?2", params![id, da, a, quando, errore])? > 0)
+        Ok(self.esegui("UPDATE outbox SET state = ?3, due = COALESCE(?4, due), error = ?5, attempts = attempts + (?3 IN ('sending', 'saving')) WHERE id = ?1 AND state = ?2", params![id, da, a, quando, errore])? > 0)
     }
     pub fn togli_uscita(&self, id: &str) -> Esito<()> {
         self.esegui("DELETE FROM outbox WHERE id = ?", [id]).map(drop)
     }
-    /// All'avvio: se il server si è fermato durante un invio non si sa se è partito, quindi non si ritenta.
+    /// Il messaggio è partito ma va ancora copiato in Inviati: da qui non può più essere spedito. Si tiene ciò che è
+    /// partito davvero, così la copia è identica anche se si salva ore dopo.
+    pub fn spedito(&self, id: &str, contenuto: &[u8]) -> Esito<()> {
+        let s = cifra::cifra(&self.chiavi.uscita, contenuto, &format!("uscita:{id}"));
+        self.esegui("UPDATE outbox SET state = 'saving', attempts = 1, error = NULL, due = ?2, sealed = ?3 WHERE id = ?1", params![id, adesso(), s]).map(drop)
+    }
+    /// All'avvio: se il server si è fermato durante un invio non si sa se è partito, quindi non si ritenta. Una copia in
+    /// Inviati rimasta a metà invece si riprende.
     pub fn uscita_interrotta(&self) -> Esito<usize> {
-        self.esegui("UPDATE outbox SET state = 'failed', error = 'Il server si è fermato durante l''invio: controlla in Inviati se è partito prima di rispedirlo.' WHERE state = 'sending'", [])
+        self.esegui("UPDATE outbox SET state = 'sent', due = ? WHERE state = 'saving'", [adesso()])?;
+        let mut n = 0;
+        for copia in [true, false] {
+            n += self.esegui("UPDATE outbox SET state = 'failed', error = ?1 WHERE state = 'sending' AND account_id IN (SELECT id FROM accounts WHERE append_sent = ?2)",
+                params![format!("Il server si è fermato durante l'invio. {}", crate::scrivi::incerto(copia)), copia])?;
+        }
+        Ok(n)
     }
 }
 
@@ -583,6 +634,18 @@ mod prove {
         for _ in 0..MAX_EVENTI_SICUREZZA + 20 { a.segna(&u, "wrong-password", true, "192.0.2.9", "x", "").unwrap() }
         let n = |f: bool| a.db().query_row("SELECT count(*) FROM security_events WHERE failed = ?", [f], |r| r.get::<_, i64>(0)).unwrap();
         assert_eq!((n(false), n(true)), (1, MAX_EVENTI_SICUREZZA));
+    }
+    #[test]
+    fn registro_degli_assistenti() {
+        let a = nuovo();
+        let (u, v) = (a.crea_utente("anna", None).unwrap().unwrap(), a.crea_utente("bruno", None).unwrap().unwrap());
+        for _ in 0..3 { a.segna_assistente(&u, "g", "Claude", "read_message", "Casa", "", false).unwrap() }
+        for _ in 0..2 { a.segna_assistente(&u, "g", "Claude", "send_message", "Casa", "b@x.it", false).unwrap() }
+        let l = a.segnati_assistenti(&u).unwrap();
+        assert_eq!(l.iter().map(|x| (x["tool"].as_str().unwrap(), x["times"].as_i64().unwrap())).collect::<Vec<_>>(), [("send_message", 1), ("send_message", 1), ("read_message", 3)]);
+        assert!(a.segnati_assistenti(&v).unwrap().is_empty());
+        for i in 0..MAX_EVENTI_ASSISTENTI + 5 { a.segna_assistente(&u, "g", "Claude", "read_message", &i.to_string(), "", false).unwrap() }
+        assert_eq!(a.db().query_row("SELECT count(*) FROM assistant_events", [], |r| r.get::<_, i64>(0)).unwrap(), MAX_EVENTI_ASSISTENTI);
     }
     #[test]
     fn copia_mentre_gira() {
