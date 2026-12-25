@@ -298,7 +298,7 @@ pub fn fonti(m: &Letto, da_dopo: Option<&[Parte]>, remote: bool, scaricate: Hash
     for a in &m.allegati {
         if let Some(c) = &a.cid && IMMAGINE.is_match(&a.tipo) && a.dati.len() <= MAX_INCORPORATA { cid.insert(c.clone(), Allegata::Dati(format!("data:{};base64,{}", a.tipo, cifra::b64(&a.dati)))); }
     }
-    Fonti { remote, scaricate, cid }
+    Fonti { remote, scaricate, cid, nostre: String::new() }
 }
 /// Allegati da elencare, senza le immagini già mostrate nel testo.
 pub fn allegati(m: &Letto, da_dopo: Option<&[Parte]>, p: Option<&pulizia::Pulito>) -> Vec<VistaAllegato> {

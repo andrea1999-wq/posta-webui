@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, UndoInfo } from '../../shared/types';
 import { groupConversations, rowOf, type ConversationRow } from '../../shared/threads';
+import { mergePages } from '../../shared/pagine';
 import { inboxUnread } from '../../shared/unread';
 import { api, ApiError, SCADUTA, type MailboxSel } from './api';
 import { AccountsDialog } from './components/AccountsDialog';
@@ -35,7 +36,7 @@ export function App() {
   const qc = useQueryClient();
   const me = useMe();
   const loggedIn = me.isSuccess;
-  const theme = useTheme(me.data?.preferences.theme);
+  const theme = useTheme(me.data?.preferences.theme, me.data?.preferences.accent);
   const accountsQ = useAccounts(loggedIn);
   const accounts = useMemo(() => (loggedIn ? (accountsQ.data ?? []) : []), [accountsQ.data, loggedIn]);
   const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
@@ -117,7 +118,7 @@ export function App() {
     [sel, accounts],
   );
   const messagesQ = useMessages(effectiveSel, query, route.unread, loggedIn && accounts.length > 0);
-  const serverMessages = useMemo(() => messagesQ.data?.pages.flatMap((p) => p.messages) ?? [], [messagesQ.data]);
+  const serverMessages = useMemo(() => mergePages(messagesQ.data?.pages ?? []), [messagesQ.data]);
 
   // "Unread only": messages read in this view stay listed (dimmed) until the view changes or is
   // refreshed. Both the sticky keys and the last shown list are tied to the current view.
@@ -134,6 +135,7 @@ export function App() {
     lastShown.current = { view: currentView, list: messages };
   }, [currentView, messages]);
   const listErrors = messagesQ.data?.pages.at(-1)?.errors ?? [];
+  const listPending = messagesQ.data?.pages.at(-1)?.pending ?? [];
 
   const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
   const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
@@ -668,6 +670,16 @@ export function App() {
         onCompose={compose}
         onAccounts={() => openOverlay('accounts')}
         onSettings={() => openSettings('aspetto')}
+        accent={me.data!.preferences.accent}
+        onAccent={(accent) => {
+          const before = me.data!;
+          const next = { ...before.preferences, accent };
+          qc.setQueryData(['me'], { ...before, preferences: next });
+          api.savePreferences(next).catch((e: Error) => {
+            push(e.message, true);
+            void qc.invalidateQueries({ queryKey: ['me'] });
+          });
+        }}
         outbox={{ count: outbox.data?.length ?? 0, failed: !!outbox.data?.some((i) => i.state === 'failed') }}
         onOutbox={() => openOverlay('outbox')}
         onLogout={() => void logout()}
@@ -693,6 +705,8 @@ export function App() {
             loading={messagesQ.isLoading && accounts.length > 0}
             fetchingMore={messagesQ.isFetchingNextPage}
             hasMore={!!messagesQ.hasNextPage}
+            busy={messagesQ.isFetchingNextPage || messagesQ.isLoading || !!messagesQ.data?.pages[0]?.stale}
+            pending={listPending}
             errors={listErrors}
             listError={messagesQ.error ? (messagesQ.error as Error).message : null}
             openKey={open ? refKey(open) : null}
@@ -713,7 +727,13 @@ export function App() {
               })
             }
             onCheckAll={(on) => setChecked(on ? new Set(rows.map(refKey)) : new Set())}
-            onLoadMore={() => void messagesQ.fetchNextPage()}
+            onLoadMore={() => {
+              // Whoever scrolls comes first: a reload under way is interrupted and done again afterwards.
+              const interrupted = messagesQ.isFetching && !messagesQ.isFetchingNextPage;
+              void messagesQ.fetchNextPage().then(() => {
+                if (interrupted) void qc.invalidateQueries({ queryKey: ['messages'] }, { cancelRefetch: false });
+              });
+            }}
             unreadOnly={route.unread}
             onUnreadOnly={(on) => {
               setChecked(new Set());
@@ -791,6 +811,7 @@ export function App() {
           discardRef={scartaScrittura}
           onToast={push}
           undoSeconds={me.data!.preferences.undoSendSeconds}
+          trackOpens={me.data!.preferences.trackOpens}
           onChanged={refreshMail}
           onSent={onSent}
         />

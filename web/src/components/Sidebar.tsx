@@ -12,6 +12,7 @@ import {
   Inbox,
   LogOut,
   MailX,
+  Palette,
   PenSquare,
   Send,
   Settings,
@@ -22,9 +23,10 @@ import {
   Layers,
 } from 'lucide-react';
 import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } from 'react';
-import type { AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
+import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../lingua';
+import { SceltaColore, Segno } from './Colore';
 
 const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
   inbox: <Inbox size={16} />,
@@ -81,6 +83,8 @@ interface Props {
   onCompose: () => void;
   onAccounts: () => void;
   onSettings: () => void;
+  accent: AccentColor;
+  onAccent: (c: AccentColor) => void;
   /** Messaggi nella posta in uscita; la voce compare solo se ce ne sono. */
   outbox: { count: number; failed: boolean };
   onOutbox: () => void;
@@ -88,7 +92,8 @@ interface Props {
   userLabel: string;
 }
 
-export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onSubscriptions, onReadAll, onCompose, onAccounts, onSettings, outbox, onOutbox, onLogout, userLabel }: Props) {
+export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onSubscriptions, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
+  const [tinte, setTinte] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [rail, setRail] = useState(() => localStorage.getItem('navRail') === '1');
   useEffect(() => localStorage.setItem('navRail', rail ? '1' : '0'), [rail]);
@@ -113,10 +118,14 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
   return (
     <aside className={`pane sidebar ${rail ? 'rail' : ''}`} onContextMenu={(e) => e.preventDefault()}>
       <div className="brand">
-        <img className="brand-mark" src="/favicon.svg" alt="" />
+        <Segno />
         <span className="name desktop-only" style={{ flex: 1 }}>Posta</span>
         <span className="mobile-only">{tr`Cartelle`}</span>
+        <button className={`icon-btn name ${tinte ? 'active' : ''}`} onClick={() => setTinte(!tinte)} aria-expanded={tinte} title={tr`Cambia colore`} aria-label={tr`Cambia colore`}>
+          <Palette size={17} />
+        </button>
       </div>
+      {tinte && <SceltaColore value={accent} onChange={onAccent} />}
       <button className="btn primary compose-btn" onClick={onCompose} disabled={accounts.length === 0} title={tr`Scrivi`}>
         <PenSquare size={16} /> <span className="name">{tr`Scrivi`}</span>
       </button>

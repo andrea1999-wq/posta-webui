@@ -168,7 +168,13 @@ impl Imap {
     async fn comando(&mut self, pezzi: &[P<'_>]) -> Esito<(Vec<Risposta>, Stato)> {
         if self.a_meta { return Err(scaduto()); }
         self.a_meta = true;
+        let ora = std::time::Instant::now();
         let r = self.comando_ora(pezzi).await;
+        // Solo il nome del comando: il resto può contenere nomi, ricerche e password.
+        if ora.elapsed() > Duration::from_secs(1) && let Some(P::C(c)) = pezzi.first() {
+            let nome = c.split_whitespace().take(if c.starts_with("UID") { 2 } else { 1 }).collect::<Vec<_>>().join(" ");
+            tracing::info!(comando = nome, ms = ora.elapsed().as_millis() as u64, "comando lento");
+        }
         // Solo un rifiuto esplicito lascia la connessione in uno stato noto.
         if matches!(r, Ok(_) | Err(Errore::Server(_))) { self.a_meta = false; }
         r

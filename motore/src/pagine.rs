@@ -28,12 +28,13 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <h2>Che cosa usa</h2>
 <p>I messaggi, le cartelle e l'indirizzo delle caselle che colleghi tu, solo per mostrarteli e per fare quello che chiedi: inviare, spostare, cancellare, cercare, avvisarti della posta nuova. Se colleghi un calendario, anche l'elenco dei tuoi calendari e i loro eventi, per mostrarli e per creare, cambiare o cancellare quelli che dici tu.</p>
 <h2>Che cosa conserva</h2>
-<p>I messaggi ricevuti restano nella tua casella: il server li legge quando servono e non li scrive su disco. Lo stesso vale per gli eventi, che restano nel loro calendario. Su disco tiene, cifrati, i permessi d'accesso a caselle e calendari, i messaggi in attesa di partire e quelli che stai ancora scrivendo; in più i nomi dei calendari, le impostazioni e il registro degli accessi.</p>
+<p>I messaggi ricevuti restano nella tua casella: il server li legge quando servono e non li scrive su disco. Lo stesso vale per gli eventi, che restano nel loro calendario. Su disco tiene, cifrati, i permessi d'accesso a caselle e calendari, i messaggi in attesa di partire e quelli che stai ancora scrivendo; in più i nomi dei calendari, le impostazioni e il registro degli accessi. Se per un messaggio che spedisci chiedi di sapere se viene aperto, tiene anche quando e quante volte è stato aperto, per un anno al massimo.</p>
 <h2>Che cosa esce dal server</h2>
 <ul>
 <li>Niente viene venduto, usato per la pubblicità o per addestrare modelli di intelligenza artificiale.</li>
-<li>Per la foto di un mittente il server chiede a Gravatar e Libravatar con un'impronta del suo indirizzo, oppure l'icona al sito del suo dominio.</li>
+<li>Per la foto di un mittente il server chiede a Gravatar e Libravatar con un'impronta del suo indirizzo, oppure prende il logo pubblicato dal suo dominio o l'icona del suo sito.</li>
 <li>Le immagini esterne di un messaggio le scarica il server, se lo permetti: chi le ha mandate può sapere che sono state aperte.</li>
+<li>Nei messaggi che spedisci chiedendo di sapere se vengono aperti c'è un'immagine invisibile, presa da questo server quando il messaggio si apre. Di chi lo apre Posta non conserva né l'indirizzo di rete né il programma.</li>
 <li>Gli avvisi sul browser passano, cifrati, dal servizio di chi lo produce.</li>
 <li>Un assistente esterno legge la posta e i calendari solo se lo colleghi tu, con i permessi che scegli e finché non li togli.</li>
 </ul>
@@ -43,12 +44,13 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <h2>What it uses</h2>
 <p>The messages, folders and address of the mailboxes you connect, only to show them to you and to do what you ask: send, move, delete, search and notify you of new mail. If you connect a calendar, also the list of your calendars and their events, to show them and to create, change or delete the ones you choose.</p>
 <h2>What it stores</h2>
-<p>Received messages stay in your mailbox: the server reads them when they are needed and does not write them to disk. The same goes for events, which stay in their calendar. On disk it keeps, encrypted, the access tokens of mailboxes and calendars, the messages waiting to be sent and the drafts you are still writing, plus the names of your calendars, your settings and the sign-in log.</p>
+<p>Received messages stay in your mailbox: the server reads them when they are needed and does not write them to disk. The same goes for events, which stay in their calendar. On disk it keeps, encrypted, the access tokens of mailboxes and calendars, the messages waiting to be sent and the drafts you are still writing, plus the names of your calendars, your settings and the sign-in log. If you ask to know whether a message you send is opened, it also keeps when and how many times it was opened, for one year at most.</p>
 <h2>What leaves the server</h2>
 <ul>
 <li>Nothing is sold, used for advertising or used to train artificial intelligence models.</li>
-<li>For a sender's picture the server asks Gravatar and Libravatar using a hash of the address, or fetches the icon from the website of the sender's domain.</li>
+<li>For a sender's picture the server asks Gravatar and Libravatar using a hash of the address, or fetches the logo published by the sender's domain or its website icon.</li>
 <li>External images in a message are downloaded by the server, if you allow it: whoever sent them may learn that they were opened.</li>
+<li>Messages you send asking to know whether they are opened contain an invisible image, fetched from this server when the message is opened. Posta stores neither the network address nor the program of whoever opens it.</li>
 <li>Browser notifications travel, encrypted, through the service of the browser's maker.</li>
 <li>An external assistant can read your mail and calendars only if you connect it yourself, with the permissions you choose and until you remove them.</li>
 </ul>
@@ -58,12 +60,13 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <h2>Was verwendet wird</h2>
 <p>Die Nachrichten, die Ordner und die Adresse der Postfächer, die du verbindest – nur um sie dir anzuzeigen und um zu tun, was du verlangst: senden, verschieben, löschen, suchen und dich über neue E-Mails benachrichtigen. Wenn du einen Kalender verbindest, auch die Liste deiner Kalender und ihre Termine, um sie anzuzeigen und um die Termine anzulegen, zu ändern oder zu löschen, die du auswählst.</p>
 <h2>Was gespeichert wird</h2>
-<p>Empfangene Nachrichten bleiben in deinem Postfach: Der Server liest sie bei Bedarf und schreibt sie nicht auf die Festplatte. Dasselbe gilt für Termine, die in ihrem Kalender bleiben. Verschlüsselt gespeichert werden die Zugriffsrechte für Postfächer und Kalender, die Nachrichten, die noch gesendet werden, und die, an denen du noch schreibst; dazu kommen die Namen der Kalender, die Einstellungen und das Anmeldeprotokoll.</p>
+<p>Empfangene Nachrichten bleiben in deinem Postfach: Der Server liest sie bei Bedarf und schreibt sie nicht auf die Festplatte. Dasselbe gilt für Termine, die in ihrem Kalender bleiben. Verschlüsselt gespeichert werden die Zugriffsrechte für Postfächer und Kalender, die Nachrichten, die noch gesendet werden, und die, an denen du noch schreibst; dazu kommen die Namen der Kalender, die Einstellungen und das Anmeldeprotokoll. Wenn du bei einer gesendeten Nachricht wissen möchtest, ob sie geöffnet wird, wird höchstens ein Jahr lang auch gespeichert, wann und wie oft sie geöffnet wurde.</p>
 <h2>Was den Server verlässt</h2>
 <ul>
 <li>Nichts wird verkauft, für Werbung oder zum Trainieren von Modellen künstlicher Intelligenz verwendet.</li>
-<li>Für das Bild eines Absenders fragt der Server bei Gravatar und Libravatar mit einem Hashwert der Adresse an oder holt das Symbol von der Website der Domain.</li>
+<li>Für das Bild eines Absenders fragt der Server bei Gravatar und Libravatar mit einem Hashwert der Adresse an oder holt das von der Domain veröffentlichte Logo oder das Symbol ihrer Website.</li>
 <li>Externe Bilder einer Nachricht lädt der Server herunter, wenn du es erlaubst: Wer sie geschickt hat, kann erfahren, dass sie geöffnet wurden.</li>
+<li>Nachrichten, bei denen du wissen möchtest, ob sie geöffnet werden, enthalten ein unsichtbares Bild, das beim Öffnen von diesem Server geladen wird. Von der Person, die sie öffnet, speichert Posta weder die Netzwerkadresse noch das Programm.</li>
 <li>Benachrichtigungen im Browser laufen verschlüsselt über den Dienst des Browser-Herstellers.</li>
 <li>Ein externer Assistent liest deine E-Mails und Kalender nur, wenn du ihn selbst verbindest, mit den Rechten, die du auswählst, und bis du sie entziehst.</li>
 </ul>

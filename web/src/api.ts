@@ -167,7 +167,7 @@ export const api = {
   },
 
   /** quick: whatever the server remembers of the first page, at once (`stale`), if it does. */
-  messages: (sel: MailboxSel, cursor: string | null, q: string, unread: boolean, quick = false) => {
+  messages: (sel: MailboxSel, cursor: string | null, q: string, unread: boolean, quick = false, fast = false) => {
     const p = new URLSearchParams();
     if (sel.accountId) {
       p.set('accountId', sel.accountId);
@@ -177,6 +177,7 @@ export const api = {
     if (q) p.set('q', q);
     if (unread) p.set('unread', '1');
     if (quick) p.set('quick', '1');
+    if (fast) p.set('fast', '1');
     if (!cursor && Date.now() < freshUntil) p.set('fresh', '1');
     return request<ListResponse>('GET', `/api/messages?${p.toString()}`);
   },

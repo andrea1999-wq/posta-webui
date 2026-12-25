@@ -1,6 +1,8 @@
 import {
   Bold,
   CalendarClock,
+  Eye,
+  EyeOff,
   Italic,
   Link,
   List,
@@ -40,6 +42,8 @@ export interface ComposerInit {
   answering: MessageRef | null;
   /** Ripreso da un salvataggio automatico: il suo id. */
   autosave?: string;
+  /** Già deciso se sapere quando viene aperto; altrimenti valgono le impostazioni. */
+  track?: boolean;
 }
 
 function AddressInput({ label, value, onChange, extra }: { label: string; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
@@ -140,13 +144,15 @@ interface Props {
   onSent: (result: SendResult, answering: MessageRef | null) => void;
   /** Secondi per annullare l'invio (dalle impostazioni). */
   undoSeconds: number;
+  /** Dalle impostazioni: di serie si chiede di sapere se viene aperto. */
+  trackOpens: boolean;
   /** Mirrors the unsaved-changes state, so browser Back can ask before discarding. */
   dirtyRef?: { current: boolean };
   /** Per chi chiude da fuori (tasto Indietro): butta via anche il salvataggio automatico. */
   discardRef?: { current: () => void };
 }
 
-export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, dirtyRef, discardRef }: Props) {
+export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, trackOpens, dirtyRef, discardRef }: Props) {
   const [accountId, setAccountId] = useState(init.accountId);
   const [to, setTo] = useState(init.to);
   const [cc, setCc] = useState(init.cc);
@@ -160,6 +166,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [busy, setBusy] = useState<'send' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [maximized, setMaximized] = useState(false);
+  const [track, setTrack] = useState(init.track ?? trackOpens);
   // Un messaggio ripreso non è ancora al sicuro da nessun'altra parte.
   const [dirty, setDirty] = useState(!!init.autosave);
   const [salvataggio, setSalvataggio] = useState<StatoSalvataggio>({ tipo: 'fermo' });
@@ -195,7 +202,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const adesso = useRef<() => Parameters<typeof api.putAutosave>[1]>(null!);
   adesso.current = () => ({
     accountId, to, cc, bcc, subject, html: area.current?.innerHTML ?? '', inReplyTo: init.inReplyTo, references: init.references,
-    forwardFrom: fwdSource, forwardAttachments: fwd, replaceDraft: draft, answering: init.answering, files: files.map((f) => f.name),
+    forwardFrom: fwdSource, forwardAttachments: fwd, replaceDraft: draft, answering: init.answering, files: files.map((f) => f.name), track,
   });
   const [auto] = useState(() => new Autosalva(() => api.putAutosave(autoId, adesso.current()), setSalvataggio));
   const cambiato = () => {
@@ -244,6 +251,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     replaceDraft: draft,
     answering: init.answering,
     autosave: autoId,
+    track,
   });
 
   const send = async (at?: Date) => {
@@ -467,6 +475,14 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         />
         <button className="icon-btn" title={tr`Allega file`} onClick={() => fileInput.current?.click()}>
           <Paperclip size={17} />
+        </button>
+        <button
+          className={`icon-btn ${track ? 'active' : ''}`}
+          aria-pressed={track}
+          title={track ? tr`Saprai se viene aperto: tocca per spegnere` : tr`Fammi sapere se viene aperto`}
+          onClick={() => setTrack((t) => !t)}
+        >
+          {track ? <Eye size={17} /> : <EyeOff size={17} />}
         </button>
         {error ? <span className="grow error-text">{error}</span> : (
           <span className={`grow ${salvataggio.tipo === 'errore' ? 'error-text' : 'muted'}`} role="status">

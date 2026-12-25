@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ClientEvent, MessageAction, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../shared/types';
+import type { ClientEvent, MessageAction, MessageDetail, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../shared/types';
 import { api, SCADUTA, type MailboxSel } from './api';
 import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists, type ActionOutcome } from './messageActions';
 import { FUSO } from './calendario';
@@ -25,7 +25,14 @@ export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled
   const list = useInfiniteQuery({
     queryKey,
     // Nothing on screen yet: take what the server remembers, the real list follows right after.
-    queryFn: ({ pageParam }) => fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && !q && !unread && qc.getQueryData(queryKey) === undefined)),
+    queryFn: ({ pageParam }) => {
+      const state = qc.getQueryState(queryKey);
+      const first = state?.data === undefined;
+      // Slow mailboxes may come later only in pages being added: when reloading, their messages
+      // would disappear from the screen for a moment.
+      const adding = first || !!(state.fetchMeta as { fetchMore?: unknown } | null)?.fetchMore;
+      return fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && !q && !unread && first, adding));
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.cursor,
     enabled,
@@ -39,6 +46,12 @@ export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled
   useEffect(() => {
     if (stale && !actionsPending(qc)) void refetch();
   }, [stale, key, refetch, qc]);
+  // Some mailboxes were too slow for the last page: the next one brings them.
+  const pending = !!list.data?.pages.at(-1)?.pending?.length;
+  const { isFetching, isError, fetchNextPage } = list;
+  useEffect(() => {
+    if (pending && !isFetching && !isError) void fetchNextPage();
+  }, [pending, isFetching, isError, fetchNextPage]);
   return list;
 }
 
@@ -83,13 +96,22 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
     let stopped = false;
     let backoff = 1000;
     let retry: number | null = null;
-    const refresh = () => {
+    let since: number | null = null;
+    let withFolders = false;
+    const refresh = (folders = false) => {
+      withFolders ||= folders;
+      since ??= Date.now();
       if (timer.current) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
+        // Reloading now would throw away the page on its way and ask for everything again: with
+        // several mailboxes the requests would pile up on the server. One reload at the end is enough.
+        if (qc.isFetching({ queryKey: ['messages'] }) && Date.now() - since! < 60_000) return refresh();
+        since = null;
         // While actions are under way the last one to finish refetches; a list fetched now could
         // still show what they are removing.
         if (!actionsPending(qc)) void qc.invalidateQueries({ queryKey: ['messages'] });
-        void qc.invalidateQueries({ queryKey: ['folders'] });
+        if (withFolders) void qc.invalidateQueries({ queryKey: ['folders'] });
+        withFolders = false;
       }, 400);
     };
     const sendPresence = () => {
@@ -106,10 +128,14 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
       ws.onmessage = (e) => {
         const ev = JSON.parse(String(e.data)) as ServerEvent;
         if (ev.type === 'reset') void qc.resetQueries({ queryKey: ['messages'] });
-        else if (ev.type === 'mailbox' || ev.type === 'changed') refresh();
-        else if (ev.type === 'threads') {
-          if (!actionsPending(qc)) void qc.invalidateQueries({ queryKey: ['messages'] });
-        } else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
+        else if (ev.type === 'mailbox' || ev.type === 'changed') refresh(true);
+        else if (ev.type === 'threads') refresh();
+        else if (ev.type === 'reads') {
+          const suo = (m: { accountId: string; messageId: string | null }) => m.accountId === ev.accountId && m.messageId === ev.messageId;
+          updateMessageLists(qc, (m) => (suo(m) ? { ...m, reads: ev.reads } : m));
+          qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) => (d && suo(d) ? { ...d, reads: ev.reads } : d));
+        }
+        else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
         else if (ev.type === 'outbox') {
           void qc.invalidateQueries({ queryKey: ['outbox'] });
           outbox.current?.(ev);
@@ -135,7 +161,7 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
 
 export type ResolvedTheme = 'light' | 'dark';
 
-export function useTheme(pref: Preferences['theme'] | undefined): ResolvedTheme {
+export function useTheme(pref: Preferences['theme'] | undefined, accent: Preferences['accent'] = 'blue'): ResolvedTheme {
   const [system, setSystem] = useState<ResolvedTheme>(() =>
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
   );
@@ -149,6 +175,9 @@ export function useTheme(pref: Preferences['theme'] | undefined): ResolvedTheme 
   // Applied during render (idempotent) so children that read CSS variables, such as the message
   // iframe palette, already see the new theme in the same render.
   if (document.documentElement.dataset.theme !== theme) document.documentElement.dataset.theme = theme;
+  const root = document.documentElement;
+  if (accent === 'blue') delete root.dataset.accent;
+  else if (root.dataset.accent !== accent) root.dataset.accent = accent;
   useEffect(() => applyThemeColor(document, theme), [theme]);
   return theme;
 }

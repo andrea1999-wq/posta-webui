@@ -84,9 +84,9 @@ describe('app icons', () => {
     expect(opaque).toBeGreaterThan(500);
   });
 
-  it('le icone usano il blu dei pulsanti, uguale nei due temi', () => {
+  it('le icone usano il blu dei pulsanti, uguale nei due temi, finché non se ne sceglie un altro', () => {
     const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
-    const fill = css.match(/--accent-fill:[^;]*;/g)!;
+    const fill = css.match(/--accent-fill: #[^;]*;/g)!;
     expect(fill).toHaveLength(1);
     const blu = fill[0]!.match(/#[0-9a-f]{6}/)![0];
     for (const file of ['favicon.svg', '../icons-src/icon.svg', '../icons-src/full-bleed.svg']) {

@@ -33,5 +33,8 @@ posta.example.com {
 #		}
 #	}
 #
+# Se il proxy lascia passare solo certi paesi, /i/* va lasciato aperto a tutti: le immagini che dicono se un messaggio è stato
+# aperto le chiedono spesso i server di Gmail, Apple e altri, che stanno altrove. Lì non c'è altro.
+#
 # Se davanti c'è un WAF, va escluso da /api/*, /auth/* e /mcp: una mail con del codice dentro sembrerebbe un attacco,
 # e il WAF vedrebbe password e messaggi.

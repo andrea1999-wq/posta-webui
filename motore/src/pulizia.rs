@@ -30,6 +30,10 @@ pub struct Fonti {
     pub scaricate: HashMap<String, Option<String>>,
     /// Immagini allegate, per Content-ID normalizzato.
     pub cid: HashMap<String, Allegata>,
+    /// Come cominciano le immagini con cui questo server sa se un messaggio è stato aperto: rileggere un proprio messaggio, o
+    /// una risposta che lo cita, non è un'apertura, e non sono contenuti di altri da segnalare.
+    #[serde(default)]
+    pub nostre: String,
 }
 #[derive(Default)]
 struct Conto { bloccate: usize, segnali: usize, immagini: usize, tabelle: usize, viste: Vec<String>, cid: HashSet<String> }
@@ -59,6 +63,7 @@ fn risorsa(u: &str, f: &Fonti, c: &mut Conto) -> Option<Allegata> {
     let intero = if u.starts_with("//") { format!("https:{u}") } else { u.to_string() };
     let basso = intero.to_lowercase();
     if basso.starts_with("http://") || basso.starts_with("https://") {
+        if !f.nostre.is_empty() && basso.starts_with(&f.nostre) { return None }
         if immagine_remota(&intero).is_some() {
             c.viste.push(intero.clone());
             if f.remote && let Some(Some(d)) = f.scaricate.get(&intero) && DATI_SICURI.is_match(d) { return Some(Allegata::Dati(d.clone())) }
@@ -179,7 +184,7 @@ pub fn scappa(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").
 /// tempo e memoria: se si blocca o cade, il server non se ne accorge.
 #[derive(Serialize, Deserialize)]
 pub enum Lavoro<'a> { Arrivo { html: Cow<'a, str>, fonti: Cow<'a, Fonti> }, Uscita { html: Cow<'a, str> } }
-impl Clone for Fonti { fn clone(&self) -> Self { Fonti { remote: self.remote, scaricate: self.scaricate.clone(), cid: self.cid.clone() } } }
+impl Clone for Fonti { fn clone(&self) -> Self { Fonti { remote: self.remote, scaricate: self.scaricate.clone(), cid: self.cid.clone(), nostre: self.nostre.clone() } } }
 
 const TEMPO: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -262,7 +267,7 @@ mod prove {
         let p = pulisci(html, Fonti { cid: cid(), ..Default::default() }.into());
         if !remote { return p }
         let m = p.remote.iter().map(|u| (u.clone(), dati.map(String::from))).collect();
-        pulisci(html, Fonti { remote: true, scaricate: m, cid: cid() }.into())
+        pulisci(html, Fonti { remote: true, scaricate: m, cid: cid(), ..Default::default() }.into())
     }
     fn innocuo(nome: &str, p: &Pulito) {
         let tutto = format!("{}\n{}", p.html, p.css).replace("&quot;", "\"").replace("&#39;", "'");

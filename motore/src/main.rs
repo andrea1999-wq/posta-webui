@@ -16,6 +16,7 @@ mod errore;
 mod imap;
 mod immagini;
 mod iscrizioni;
+mod letture;
 mod mcp;
 mod messaggio;
 mod oauth;

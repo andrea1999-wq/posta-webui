@@ -10,7 +10,7 @@ import { Motore } from './motore.js';
  * Davanti a GreenMail c'è un passante che la rallenta o la rifiuta, e che sa fingersi Gmail.
  */
 const gm = inject('greenmail');
-const modo = { attesa: 0, rifiuta: false, sorda: false, gmail: false };
+const modo = { attesa: 0, rifiuta: false, sorda: false, gmail: false, tarda: 0 };
 let comandi: string[] = [];
 let collegati = 0;
 let ctx: Motore;
@@ -68,6 +68,7 @@ beforeAll(async () => {
     collegati++;
     const d = net.connect(gm.imapPort, gm.host);
     let quanti = 0;
+    let tarda = false;
     d.on('data', (b) => {
       const s = b.toString('latin1');
       const n = /\* (\d+) EXISTS/.exec(s);
@@ -79,6 +80,8 @@ beforeAll(async () => {
       const r = b.toString('latin1');
       comandi.push(r.trim());
       const tag = r.split(' ')[0];
+      tarda ||= /LOGIN|AUTHENTICATE/.test(r) && r.includes('tarda@');
+      if (tarda && modo.tarda) return void setTimeout(() => d.writable && d.write(b), modo.tarda);
       const f = /UID FETCH (\S+) \(UID X-GM-THRID\)/.exec(r);
       if (f) return void c.write(numeri(f[1]!).map((u) => `* ${u} FETCH (UID ${u} X-GM-THRID 1893456789012345678)\r\n`).join('') + `${tag} OK fatto\r\n`);
       if (/UID SEARCH .*X-GM-THRID/.test(r)) return void c.write(`* SEARCH ${Array.from({ length: quanti }, (_, i) => i + 1).join(' ')}\r\n${tag} OK fatto\r\n`);
@@ -211,4 +214,64 @@ describe('elenco svelto', () => {
     c.abort();
     cookie = mio;
   });
+  it('una casella lenta non trattiene le altre: i suoi messaggi arrivano con la pagina dopo, tutti e una volta sola', async () => {
+    const mio = cookie;
+    cookie = await ctx.entra('due');
+    for (const n of ['svelta', 'tarda']) await conImap(n, async (c) => { for (let i = 0; i < 4; i++) await c.append('INBOX', crudo(`${n}-${i}`, `${n} ${i}`), []); });
+    const svelta = await casella('svelta');
+    const tarda = await casella('tarda');
+    const unito = async (extra: string) => {
+      const t = Date.now();
+      const r = await ctx.inject({ method: 'GET', url: `/api/messages?${extra}`, headers: { ...H, cookie } });
+      expect(r.statusCode, r.body).toBe(200);
+      return { ...(JSON.parse(r.body) as ListResponse), ms: Date.now() - t };
+    };
+    modo.tarda = 1200;
+    const uno = await unito('fast=1&limit=5');
+    expect(uno.pending).toEqual([tarda]);
+    expect(uno.errors).toEqual([]);
+    expect(uno.ms).toBeLessThan(4000);
+    expect(uno.messages.map((m) => m.accountId)).toEqual(Array(4).fill(svelta));
+    // Un elenco monco non è quello da ritrovare alla prossima apertura.
+    expect((await unito('quick=1&fast=1&limit=5')).stale).toBeUndefined();
+    const pagine = [uno];
+    while (pagine.at(-1)!.cursor) pagine.push(await unito(`fast=1&limit=5&cursor=${pagine.at(-1)!.cursor}`));
+    expect(pagine[1]!.pending).toEqual([]);
+    expect(pagine.some((p) => p.reset)).toBe(false);
+    const tutti = pagine.flatMap((p) => p.messages.map((m) => m.subject));
+    expect(tutti.sort()).toEqual(['svelta', 'tarda'].flatMap((n) => [0, 1, 2, 3].map((i) => `${n} ${i}`)));
+    // Chi non ha fretta (gli aggiornamenti, gli assistenti) le aspetta tutte.
+    const intero = await unito('limit=50');
+    expect(intero.pending).toEqual([]);
+    expect(intero.messages).toHaveLength(8);
+    modo.tarda = 0;
+    expect(ctx.diario).toMatch(/casella lenta/);
+    cookie = mio;
+  }, 90_000);
+  it('richieste uguali in fila diventano una sola, e intanto un messaggio si apre senza aspettarle', async () => {
+    const mio = cookie;
+    cookie = await ctx.entra('tre');
+    await riempi('tarda');
+    const a = await casella('tarda');
+    const m = (await elenco(a)).messages[0]!;
+    const apri = `/api/message?${new URLSearchParams({ accountId: a, folder: 'INBOX', uid: String(m.uid), uidValidity: m.uidValidity })}`;
+    expect((await ctx.inject({ method: 'GET', url: apri, headers: { ...H, cookie } })).statusCode).toBe(200);
+    await pausa(1500);
+    modo.tarda = 700;
+    comandi = [];
+    // Più dispositivi e più aggiornamenti insieme: una lettura in corso, una sola in fila.
+    const tutte = Promise.all(Array.from({ length: 8 }, () => elenco(a)));
+    await pausa(100);
+    const t = Date.now();
+    const cartelle = ctx.inject({ method: 'GET', url: '/api/folders', headers: { ...H, cookie } });
+    expect((await ctx.inject({ method: 'GET', url: apri, headers: { ...H, cookie } })).statusCode).toBe(200);
+    const aperto = Date.now() - t;
+    const l = await tutte;
+    expect((await cartelle).statusCode).toBe(200);
+    modo.tarda = 0;
+    for (const x of l) expect(oggetti(x.messages)).toEqual(oggetti(l[0]!.messages));
+    expect(comandi.filter((c) => /UID FLAGS INTERNALDATE\)/.test(c)).length).toBeLessThanOrEqual(2);
+    expect(aperto).toBeLessThan(5000);
+    cookie = mio;
+  }, 60_000);
 });

@@ -187,7 +187,7 @@ mod prove {
     }
     fn bozza() -> Bozza {
         Bozza { account_id: "1".into(), to: "Bruno \"B\" <b@y.it>, c@z.it".into(), cc: String::new(), bcc: "nascosto@w.it".into(), subject: "Città\r\nBcc: x@y.it".into(), html: "<p>Ciao</p><img src=\"data:image/png;base64,AAAA\">".into(),
-            in_reply_to: Some("<1@x>".into()), references: vec!["<0@x>".into(), "rotto".into()], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None }
+            in_reply_to: Some("<1@x>".into()), references: vec!["<0@x>".into(), "rotto".into()], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None, track: false }
     }
     #[test]
     fn composizione() {

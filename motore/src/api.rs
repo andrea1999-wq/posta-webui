@@ -1,5 +1,5 @@
 //! Rotte HTTP e WebSocket.
-use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, lingua::{self, Lingua}, messaggio as msg, oauth::{self, Chi, Scopo}, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
+use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, letture, lingua::{self, Lingua}, messaggio as msg, oauth::{self, Chi, Scopo}, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -25,7 +25,7 @@ pub fn rotte(a: App) -> Router {
     let web = a.c.cfg.web.clone();
     let mut r = Router::new()
         .route("/healthz", get(|| async { Json(json!({"ok": true})) }))
-        .merge(accesso::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte())
+        .merge(accesso::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(letture::rotte())
         .route("/api/me", get(io)).route("/api/preferences", put(preferenze))
         .route("/api/push", get(chiave_push)).route("/api/push/subscriptions", post(iscrivi).delete(disiscrivi)).route("/api/push/test", post(prova_push))
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))
@@ -83,6 +83,8 @@ async fn intestazioni(r: Request, avanti: Next, https: bool) -> Response {
     let h = x.headers_mut();
     for (k, v) in [("x-content-type-options", "nosniff"), ("referrer-policy", "no-referrer"), ("x-frame-options", "DENY"), ("permissions-policy", "camera=(), microphone=(), geolocation=(), display-capture=(), midi=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()"), ("cross-origin-opener-policy", "same-origin"), ("cross-origin-resource-policy", "same-origin")] { h.insert(k, HeaderValue::from_static(v)); }
     h.entry(header::CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static(CSP));
+    // Le altre webmail la mostrano dentro le loro pagine.
+    if p.starts_with(letture::DOVE) { h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin")); }
     if https { h.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000")); }
     let cache = if p.starts_with("/api") || p.starts_with("/auth") || p == "/mcp" { "private, no-store" } else if p.starts_with("/assets/") && ok && !html { "public, max-age=31536000, immutable" } else { "no-cache" };
     h.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static(cache));
@@ -388,7 +390,7 @@ async fn cartelle(State(a): State<App>, io: Io) -> Risposta {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Elenco { account_id: Option<String>, folder: Option<String>, cursor: Option<String>, q: Option<String>, unread: Option<String>, limit: Option<usize>, quick: Option<String> }
+struct Elenco { account_id: Option<String>, folder: Option<String>, cursor: Option<String>, q: Option<String>, unread: Option<String>, limit: Option<usize>, quick: Option<String>, fast: Option<String> }
 async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Risposta {
     let u = &io.u.id;
     let testo = q.q.unwrap_or_default().trim().to_string();
@@ -400,8 +402,18 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
     };
     let f = Filtro { testo, non_letti: q.unread.as_deref() == Some("1") };
     let (cursore, limite) = (q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize));
-    if q.quick.as_deref() == Some("1") && cursore.is_none() && f.testo.is_empty() && !f.non_letti && let Some(v) = a.c.posta.pronto(u, &s, limite)? { return Ok(Json(v)) }
-    Ok(Json(a.c.posta.elenca(u, &s, cursore, limite, &f, true).await?))
+    if q.quick.as_deref() == Some("1") && cursore.is_none() && f.testo.is_empty() && !f.non_letti && let Some(v) = a.c.posta.pronto(u, &s, limite)? { return con_letture(&a, u, v) }
+    let v = a.c.posta.elenca(u, &s, cursore, limite, &f, true, q.fast.as_deref() == Some("1")).await?;
+    con_letture(&a, u, v)
+}
+/// Accanto ai messaggi spediti chiedendo di saperlo, se e quando sono stati aperti.
+fn con_letture(a: &App, u: &str, mut v: Value) -> Risposta {
+    for k in ["messages", "related"] {
+        for m in v[k].as_array_mut().into_iter().flatten() {
+            if let (Some(c), Some(id)) = (m["accountId"].as_str(), m["messageId"].as_str()) && let Some(l) = a.c.db.lettura(u, c, id)? { m["reads"] = l }
+        }
+    }
+    Ok(Json(v))
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -410,8 +422,9 @@ impl Quale { fn rif(&self) -> Esito<Rif> { let r = Rif { account_id: self.accoun
 async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
     let remoto = match q.remote.as_deref() { None => None, Some("1") => Some(true), Some("0") => Some(false), _ => return Err(Errore::Dati(tr!("Richiesta non valida"))) };
     let r = q.rif()?;
-    let v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, &a.c.immagini)).await
+    let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, &a.c.immagini)).await
         .map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))??;
+    if let Some(id) = v["messageId"].as_str() && let Some(l) = a.c.db.lettura(&io.u.id, &r.account_id, id)? { v["reads"] = l }
     Ok(Json(v))
 }
 async fn controlla(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Esito<Json<crate::controllo::Referto>> { controlla_messaggio(&a, &io.u.id, &r).await.map(Json) }
@@ -579,8 +592,12 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let (b, file) = leggi_bozza(&a, u, m).await?;
     let quando = b.send_at.as_deref().map(ora_futura).transpose()?;
     let casella = a.c.db.casella(u, &b.account_id)?;
-    let (p, dest) = scrivi::componi(&casella, &b, uscita_a_parte(&b.html).await?, &file)?;
+    let (mut html, testo) = uscita_a_parte(&b.html).await?;
+    let segno = b.track.then(letture::nuovo_segno);
+    if let Some(s) = &segno { html += &letture::immagine(&letture::prefisso(&a.c.cfg.base), s) }
+    let (p, dest) = scrivi::componi(&casella, &b, (html, testo), &file)?;
     if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }
+    if let Some(s) = &segno { a.c.db.traccia(u, &casella.id, s, &p.id)? }
     let attesa = b.undo_seconds.min(60);
     let mut out = json!({"messageId": p.id, "savedToSent": false, "warning": null});
     if quando.is_some() || attesa > 0 {

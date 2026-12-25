@@ -90,6 +90,30 @@
   color-scheme: dark;
 }
 
+/* Colore scelto dall'utente (--tinta per fondi e tema chiaro, --tinta-chiara per testo e icone su scuro). Senza, il blu di sopra. */
+[data-accent='teal'] { --tinta: #0f7480; --tinta-chiara: #5cc8d6; }
+[data-accent='green'] { --tinta: #157a3c; --tinta-chiara: #5fd38a; }
+[data-accent='orange'] { --tinta: #bd4d08; --tinta-chiara: #ffa05c; }
+[data-accent='red'] { --tinta: #d0232e; --tinta-chiara: #ff8585; }
+[data-accent='pink'] { --tinta: #c4257e; --tinta-chiara: #ff8cc6; }
+[data-accent='purple'] { --tinta: #7442d0; --tinta-chiara: #bb9dfb; }
+[data-accent='graphite'] { --tinta: #525866; --tinta-chiara: #b4bac8; }
+[data-accent] {
+  --accent: var(--tinta);
+  --accent-fill: var(--tinta);
+  --accent-hover: color-mix(in srgb, var(--tinta) 84%, #000);
+  --accent-soft: color-mix(in srgb, var(--tinta) 13%, var(--surface));
+  --active: color-mix(in srgb, var(--tinta) 11%, transparent);
+  --unread-dot: var(--tinta);
+}
+[data-accent][data-theme='dark'] {
+  --accent: var(--tinta-chiara);
+  --accent-hover: color-mix(in srgb, var(--tinta) 86%, #fff);
+  --accent-soft: color-mix(in srgb, var(--tinta-chiara) 18%, transparent);
+  --active: color-mix(in srgb, var(--tinta-chiara) 18%, transparent);
+  --unread-dot: var(--tinta-chiara);
+}
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {
@@ -322,6 +346,8 @@ a.btn { text-decoration: none; }
 .row .flag { color: var(--flag); }
 .row .ind { color: var(--muted); }
 .row-count { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pending-accounts { display: flex; align-items: center; gap: 8px; padding: 4px 16px 10px; font-size: 13px; color: var(--muted); }
+.pending-accounts .spinner { width: 14px; height: 14px; }
 .list-footer { padding: 14px; display: flex; justify-content: center; }
 .banner { margin: 0 0 12px; padding: 12px 16px; border-radius: 20px; background: var(--accent-soft); font-size: 13.5px; }
 .banner.error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
@@ -462,6 +488,10 @@ legend + * { clear: both; }
 .check input[type=checkbox]:disabled { opacity: 0.45; cursor: default; }
 .notify-row .check { flex: 1; }
 .swatches { display: flex; gap: 10px; }
+.swatches.tinte { flex-wrap: wrap; }
+.sidebar .tinte { flex-wrap: nowrap; justify-content: space-between; gap: 0; padding: 2px 20px 12px; }
+.sidebar .tinte .swatch { width: 20px; height: 20px; }
+.sidebar.rail .tinte { display: none; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 0; cursor: pointer; }
 .swatch.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
 .account-card { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 16px; background: var(--fill); border-radius: 20px; }

@@ -80,6 +80,15 @@ export interface Address {
   address: string;
 }
 
+/** Aperture di un messaggio spedito chiedendo di saperlo. */
+export interface Reads {
+  opens: number;
+  first: string | null;
+  last: string | null;
+  /** L'immagine l'ha chiesta anche un programma che lo fa da solo, senza che nessuno legga. */
+  auto: boolean;
+}
+
 export interface MessageSummary {
   accountId: string;
   folder: string;
@@ -100,8 +109,11 @@ export interface MessageSummary {
   draft: boolean;
   hasAttachments: boolean;
   size: number;
+  /** When it reached the mailbox (ms): what merged lists are ordered by. */
+  arrived: number;
   /** Gruppo della posta smart. */
   category: Category;
+  reads?: Reads;
   /** ISO time the message returns to the inbox, while it waits in the Snoozed folder. */
   snoozedUntil?: string;
 }
@@ -132,6 +144,8 @@ export interface ListResponse {
   reset: boolean;
   /** Remembered from last time to have something to show at once: ask again for the real one. */
   stale?: boolean;
+  /** Accounts too slow for this page: their messages come with the next one. Only when asked to be fast. */
+  pending?: string[];
 }
 
 export interface AttachmentView {
@@ -192,6 +206,7 @@ export interface MessageDetail {
    * browser fills in (from the attachment with that part) once they have loaded.
    */
   partial?: boolean;
+  reads?: Reads;
   /** ISO time the message returns to the inbox, while it waits in the Snoozed folder. */
   snoozedUntil?: string;
 }
@@ -260,6 +275,8 @@ export interface ComposePayload {
   undoSeconds?: number;
   /** Il salvataggio automatico di questo messaggio, che da qui in poi non serve più. */
   autosave?: string;
+  /** Chiede di sapere se viene aperto. */
+  track?: boolean;
 }
 
 /** Un messaggio che si sta scrivendo, salvato da solo. Dei file allegati c'è solo il nome. */
@@ -277,6 +294,7 @@ export interface Autosave {
   replaceDraft: MessageRef | null;
   answering: MessageRef | null;
   files: string[];
+  track: boolean;
 }
 export interface AutosaveInfo {
   id: string;
@@ -316,8 +334,12 @@ export interface DraftResult {
 /** full: sender and subject in phone notifications; minimal: only "New message" and the account. */
 export type NotificationContent = 'preview' | 'full' | 'minimal';
 
+/** Colore di pulsanti e icone. */
+export type AccentColor = 'blue' | 'teal' | 'green' | 'orange' | 'red' | 'pink' | 'purple' | 'graphite';
+
 export interface Preferences {
   theme: 'system' | 'light' | 'dark';
+  accent: AccentColor;
   /** null: la lingua del dispositivo. */
   language: 'it' | 'en' | 'de' | null;
   pageSize: number;
@@ -331,6 +353,8 @@ export interface Preferences {
   undoSendSeconds: number;
   /** Raggruppa la posta in arrivo in persone, notifiche e newsletter. */
   smartInbox: boolean;
+  /** Per i messaggi nuovi chiede di serie di sapere se vengono aperti. */
+  trackOpens: boolean;
   /** Notifiche solo per i messaggi scritti da persone. */
   notifyPeopleOnly: boolean;
   /** Firma in testo semplice, aggiunta ai messaggi nuovi e alle risposte. */
@@ -386,6 +410,8 @@ export type ServerEvent =
   | { type: 'snoozeEnded'; accountId: string; uidValidity: string; uid: number | null; from: string; subject: string }
   /** La posta in uscita è cambiata; `sent` o `failed` dicono quale messaggio è partito o no, `assistant` chi ne ha appena messo in coda uno. */
   | { type: 'outbox'; assistant?: string; sent?: string; warning?: string | null; failed?: string; error?: string }
+  /** Un messaggio spedito è stato aperto. */
+  | { type: 'reads'; accountId: string; messageId: string; reads: Reads }
   | { type: 'hello' };
 
 /**

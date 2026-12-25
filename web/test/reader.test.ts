@@ -71,6 +71,20 @@ function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: Re
   );
 }
 
+describe('messaggio spedito chiedendo di sapere se viene aperto', () => {
+  const niente = { opens: 0, first: null, last: null, auto: false };
+  const una = { opens: 1, first: '2026-10-18T10:05:00Z', last: '2026-10-18T10:05:00Z', auto: true };
+  it('dice solo ciò che si sa', () => {
+    expect(render(detail())).not.toMatch(/apert[oa]/i);
+    expect(render(detail({ reads: niente }))).toContain('Non risulta aperto');
+    expect(render(detail({ reads: { ...niente, auto: true } }))).toContain('Forse aperto');
+    expect(render(detail({ reads: una }))).toContain('Aperto: ');
+    expect(render(detail({ reads: una }))).not.toContain('volte');
+    expect(render(detail({ reads: { ...una, opens: 3 } }))).toContain('3 volte');
+    expect(render(detail({ reads: una, cc: [{ name: '', address: 'b@example.com' }] }))).toContain('almeno un destinatario');
+  });
+});
+
 describe('message header', () => {
   it('makes the sender name a collapsed toggle that reveals the email address', () => {
     const html = render(detail());

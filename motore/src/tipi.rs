@@ -94,13 +94,19 @@ pub struct Riepilogo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<String>,
     /// Ora di arrivo (ms): ordina le liste unite.
-    #[serde(skip)]
+    #[serde(rename = "arrived")]
     pub arrivo: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Posizione { pub uid_validity: String, pub before_uid: u32, pub done: bool }
+pub struct Posizione {
+    /// Vuota: la casella non ha ancora risposto nemmeno una volta.
+    pub uid_validity: String, pub before_uid: u32, pub done: bool,
+    /// Una pagina è già uscita senza questa casella: dalla prossima la si aspetta.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tardi: bool,
+}
 pub type Cursore = HashMap<String, Posizione>;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -160,6 +166,9 @@ pub struct Bozza {
     /// Il salvataggio automatico di questo messaggio: da qui in poi non serve più.
     #[serde(default)]
     pub autosave: Option<String>,
+    /// Vuole sapere se viene aperto (vedi letture.rs).
+    #[serde(default)]
+    pub track: bool,
 }
 /// Un messaggio che si sta scrivendo, come lo conosce la finestra di scrittura. Dei file allegati c'è solo il nome.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -178,6 +187,8 @@ pub struct AMeta {
     pub replace_draft: Option<Rif>,
     pub answering: Option<Rif>,
     pub files: Vec<String>,
+    #[serde(default)]
+    pub track: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -189,6 +200,8 @@ pub enum Scorri { None, Delete, Archive, ToggleRead, ToggleFlag, Snooze }
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferenze {
     pub theme: String,
+    /// Colore di pulsanti e icone.
+    pub accent: String,
     /// Scelta nelle impostazioni; `None`: quella del dispositivo.
     pub language: Option<String>,
     pub page_size: u32,
@@ -199,6 +212,8 @@ pub struct Preferenze {
     pub contact_photos: bool,
     pub undo_send_seconds: u32,
     pub smart_inbox: bool,
+    /// Per i messaggi nuovi chiede di serie di sapere se vengono aperti.
+    pub track_opens: bool,
     /// Notifiche solo per i messaggi scritti da persone.
     pub notify_people_only: bool,
     pub signature: String,
@@ -208,14 +223,15 @@ pub struct Preferenze {
 impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
-            theme: "system".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "minimal".into(), contact_photos: false, undo_send_seconds: 10, smart_inbox: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
+            theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
+            notification_content: "minimal".into(), contact_photos: false, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
         }
     }
 }
 impl Preferenze {
     pub fn valide(&self) -> bool {
         ["system", "light", "dark"].contains(&self.theme.as_str())
+            && ["blue", "teal", "green", "orange", "red", "pink", "purple", "graphite"].contains(&self.accent.as_str())
             && self.language.as_ref().is_none_or(|l| Lingua::da(l).is_some())
             && (10..=200).contains(&self.page_size)
             && ["preview", "full", "minimal"].contains(&self.notification_content.as_str())

@@ -6,6 +6,8 @@ import {
   Check,
   CircleAlert,
   Download,
+  Eye,
+  EyeOff,
   Flag,
   FolderInput,
   Forward,
@@ -25,6 +27,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe } from '../../../shared/types';
 import { api, ApiError } from '../api';
+import { aperture } from '../aperture';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
@@ -615,6 +618,13 @@ function MessageCard({
             </div>
           ) : (
             viewToggles
+          )}
+
+          {d.reads && (
+            <div className="notice">
+              {d.reads.opens ? <Eye size={16} /> : <EyeOff size={16} />}
+              <span className="grow">{aperture(d.reads, d.to.length + d.cc.length + d.bcc.length > 1)}</span>
+            </div>
           )}
 
           {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} />}

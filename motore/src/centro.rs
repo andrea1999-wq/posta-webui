@@ -1,6 +1,6 @@
 //! Ciò che lavora da solo: sorveglia la posta in arrivo, avvisa browser e telefoni, spedisce la posta
 //! in attesa e riporta i messaggi posticipati.
-use crate::{caldav::Calendari, cifra, config::Config, db::{Archivio, InUscita, Sospeso}, errore::{Errore, Esito}, imap::Imap, immagini::Immagini, lingua, messaggio as msg, posta::{Filtro, Posta, Sorgente}, push::{Consegna, MAX_CONTENUTO, Push}, scrivi, tipi::*};
+use crate::{caldav::Calendari, cifra, config::Config, db::{Archivio, InUscita, Sospeso}, errore::{Errore, Esito}, imap::Imap, immagini::Immagini, letture, lingua, messaggio as msg, posta::{Filtro, Posta, Sorgente}, push::{Consegna, MAX_CONTENUTO, Push}, scrivi, tipi::*};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet, VecDeque}, sync::{Arc, Mutex, MutexGuard, atomic::{AtomicU64, Ordering}}, time::{Duration, Instant}};
@@ -96,7 +96,7 @@ impl Centro {
         db.oauth = cfg.oauth.clone();
         let db = Arc::new(db);
         let c = Arc::new(Centro {
-            posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio)), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
+            posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, letture::prefisso(&cfg.base))), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
             presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
             prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
@@ -231,7 +231,7 @@ impl Centro {
             if b(&c.presenti).get(&u).is_some_and(|l| l.values().any(|p| !p.dispositivo)) { return }
             let (Ok(Some(io)), Ok(l)) = (c.db.utente(&u), c.db.caselle(&u)) else { return };
             let s: Vec<Sorgente> = l.into_iter().map(|a| Sorgente { casella: a.id, cartella: "INBOX".into() }).collect();
-            if !s.is_empty() && let Err(e) = c.posta.elenca(&u, &s, None, io.preferenze.page_size as usize, &Filtro::default(), true).await { tracing::info!(errore = %e, "elenco non preparato") }
+            if !s.is_empty() && let Err(e) = c.posta.elenca(&u, &s, None, io.preferenze.page_size as usize, &Filtro::default(), true, false).await { tracing::info!(errore = %e, "elenco non preparato") }
         });
     }
     async fn guardia(self: Arc<Self>, utente: String, casella: String) {

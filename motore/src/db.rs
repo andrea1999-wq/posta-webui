@@ -92,6 +92,11 @@ ALTER TABLE accounts DROP COLUMN microsoft;
 DROP TABLE oauth_clients;
 ", "
 ALTER TABLE users ADD COLUMN lingua TEXT NOT NULL DEFAULT 'it';
+", "
+CREATE TABLE tracked (
+  token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL, created_at INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, auto_opens INTEGER NOT NULL DEFAULT 0, first_open INTEGER, last_open INTEGER);
+CREATE INDEX tracked_message ON tracked(user_id, account_id, message_id);
 "];
 
 /// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
@@ -108,6 +113,11 @@ const MAX_ISCRIZIONI: i64 = 20;
 /// Messaggi lasciati a metà per utente, e per quanto si tengono.
 const MAX_SALVATI: i64 = 20;
 const DURATA_SALVATI: i64 = 30 * 86_400_000;
+/// Messaggi di cui si guarda se vengono aperti, per utente, e per quanto si guarda.
+const MAX_TRACCIATI: i64 = 5000;
+const DURATA_TRACCIATI: i64 = 365 * 86_400_000;
+/// Lo stesso programma può chiedere l'immagine più volte di fila: entro questo tempo è un'apertura sola.
+const STESSA_APERTURA: i64 = 60_000;
 
 #[derive(Clone, Debug)]
 pub struct Utente { pub id: String, pub username: String, pub preferenze: Preferenze, pub totp: bool, /** Di avvisi e lavori in secondo piano: quella dell'interfaccia, l'ultima volta che l'ha aperta. */ pub lingua: Lingua }
@@ -521,6 +531,24 @@ impl Archivio {
         self.esegui("INSERT INTO unsubscriptions VALUES (?,?,?,?) ON CONFLICT (account_id, address) DO UPDATE SET at = excluded.at", params![utente, casella, indirizzo.to_lowercase(), adesso()]).map(drop)
     }
 
+    // ---- aperture dei messaggi spediti -----------------------------------------------------------
+    pub fn traccia(&self, utente: &str, casella: &str, segno: &str, messaggio: &str) -> Esito<()> {
+        self.esegui("INSERT INTO tracked (token, user_id, account_id, message_id, created_at) VALUES (?,?,?,?,?)", params![segno, utente, casella, messaggio, adesso()])?;
+        self.esegui("DELETE FROM tracked WHERE created_at < ?1 OR (user_id = ?2 AND token NOT IN (SELECT token FROM tracked WHERE user_id = ?2 ORDER BY created_at DESC LIMIT ?3))", params![adesso() - DURATA_TRACCIATI, utente, MAX_TRACCIATI]).map(drop)
+    }
+    /// Di chi è il messaggio: utente, casella, Message-ID. `da_solo`: l'ha chiesta un programma che lo fa anche senza che nessuno legga.
+    pub fn segna_apertura(&self, segno: &str, da_solo: bool) -> Esito<Option<(String, String, String)>> {
+        let sql = if da_solo { "UPDATE tracked SET auto_opens = auto_opens + 1 WHERE token = ?1 AND ?2 > 0 AND ?3 > 0 RETURNING user_id, account_id, message_id" }
+            else { "UPDATE tracked SET opens = opens + (last_open IS NULL OR last_open < ?2 - ?3), first_open = coalesce(first_open, ?2), last_open = ?2 WHERE token = ?1 RETURNING user_id, account_id, message_id" };
+        Ok(self.elenco(sql, params![segno, adesso(), STESSA_APERTURA], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.pop())
+    }
+    /// Niente se di quel messaggio non si è chiesto di saperlo.
+    pub fn lettura(&self, utente: &str, casella: &str, messaggio: &str) -> Esito<Option<serde_json::Value>> {
+        Ok(self.elenco("SELECT opens, first_open, last_open, auto_opens > 0 FROM tracked WHERE user_id = ? AND account_id = ? AND message_id = ?", [utente, casella, messaggio], |r| {
+            Ok(serde_json::json!({"opens": r.get::<_, i64>(0)?, "first": r.get::<_, Option<i64>>(1)?.map(iso), "last": r.get::<_, Option<i64>>(2)?.map(iso), "auto": r.get::<_, bool>(3)?}))
+        })?.pop())
+    }
+
     // ---- notifiche push -----------------------------------------------------------------------
     /// L'iscrizione appartiene alla sessione: chiudendo la sessione il dispositivo non riceve più nulla.
     pub fn aggiungi_iscrizione(&self, utente: &str, sessione: &str, i: &Iscrizione) -> Esito<()> {
@@ -803,6 +831,26 @@ mod prove {
         assert!(a.segnati_assistenti(&v).unwrap().is_empty());
         for i in 0..MAX_EVENTI_ASSISTENTI + 5 { a.segna_assistente(&u, "g", "Claude", "read_message", &i.to_string(), "", false).unwrap() }
         assert_eq!(a.db().query_row("SELECT count(*) FROM assistant_events", [], |r| r.get::<_, i64>(0)).unwrap(), MAX_EVENTI_ASSISTENTI);
+    }
+    #[test]
+    fn aperture() {
+        let a = nuovo();
+        let (u, v) = (a.crea_utente("anna", None).unwrap().unwrap(), a.crea_utente("bruno", None).unwrap().unwrap());
+        a.db().execute("INSERT INTO accounts (id, user_id, name, display_name, email, color, imap, imap_password, smtp, smtp_password, append_sent, position, created_at) VALUES ('c', ?1, '', '', 'a@x.it', '', '', x'', '', x'', 1, 0, 1)", [&u]).unwrap();
+        a.traccia(&u, "c", "segno", "<1@x>").unwrap();
+        let l = |a: &Archivio| a.lettura(&u, "c", "<1@x>").unwrap().unwrap();
+        assert_eq!(l(&a), serde_json::json!({"opens": 0, "first": null, "last": null, "auto": false}));
+        assert!(a.segna_apertura("altro", false).unwrap().is_none() && a.lettura(&v, "c", "<1@x>").unwrap().is_none() && a.lettura(&u, "d", "<1@x>").unwrap().is_none());
+        a.segna_apertura("segno", true).unwrap().unwrap();
+        assert!(l(&a)["opens"] == 0 && l(&a)["auto"] == true && l(&a)["first"].is_null());
+        for _ in 0..3 { assert_eq!(a.segna_apertura("segno", false).unwrap().unwrap(), (u.clone(), "c".into(), "<1@x>".into())) }
+        assert_eq!(l(&a)["opens"], 1, "richieste di fila: un'apertura sola");
+        a.esegui("UPDATE tracked SET first_open = 1000, last_open = 1000", []).unwrap();
+        a.segna_apertura("segno", false).unwrap();
+        assert!(l(&a)["opens"] == 2 && l(&a)["first"] == iso(1000) && l(&a)["last"] != iso(1000));
+        a.esegui("UPDATE tracked SET created_at = 1", []).unwrap();
+        a.traccia(&u, "c", "nuovo", "<2@x>").unwrap();
+        assert!(a.lettura(&u, "c", "<1@x>").unwrap().is_none() && a.lettura(&u, "c", "<2@x>").unwrap().is_some());
     }
     #[test]
     fn copia_mentre_gira() {

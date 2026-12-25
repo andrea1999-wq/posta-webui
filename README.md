@@ -13,6 +13,8 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
 - **Undo send**, **scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
+- **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
+  Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
 - **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page lists who sends them to any of
   your mailboxes and how many, and moves everything a sender sent to the bin.
 - Encrypted push notifications; by default they don't say who wrote or what, optionally they show sender, subject and the first lines.
@@ -48,6 +50,8 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   isolated frame without scripts and without network.
 - **Remote images** are blocked; if you want them, the server downloads them: the sender doesn't see your address or your
   device, but can still tell that the message was opened, because an image can be made for a single recipient.
+- **Opened messages**: only for the messages you choose, Posta keeps when and how many times they were opened, never by whom or
+  from where. See [how it works](#knowing-whether-a-message-was-opened).
 - **Calendars**: events are not written to disk; passwords and secret addresses are encrypted, and credentials only go to
   the service they were given for.
 - **Assistants**: creating a key takes your password; keys are stored only as hashes and can be revoked one by one (or all at
@@ -235,6 +239,32 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 `posta reimposta <user>` creates a new password and removes the second factor and passkeys for someone who is locked out;
 `posta copia <file>` copies the database, `posta verifica <file>` checks a copy, `posta ripristina <file>` puts it back.
 
+## Knowing whether a message was opened
+
+Off by default. Turn it on for a single message with the eye next to "Attach files", or for all new ones in Settings → Mail. In Sent, an
+open eye means that the message was opened and a crossed-out one that no opening is known; inside the message you find when and how many times.
+
+**How it works.** The message carries an invisible 1×1 image (a "tracking pixel") with a random address of its own on your server,
+`https://posta.example.com/i/….gif`. When the recipient's program shows the images it asks your server for it, and Posta notes the time.
+It keeps only when and how many times, for a year at most: no network address and no program. Your proxy may still write them in its own log.
+
+**What it can't tell you.** It is a hint, not proof:
+
+- people who block images don't show up, even if they read the message;
+- Apple Mail can download images without anyone opening the message: when Posta recognises this it says "Maybe opened";
+- there is one image per message: with several recipients you know that somebody opened it, not who;
+- reading your own copy in Posta doesn't count, but in another program (Gmail, Spark…) it does;
+- Posta blocks these images for its own users: a message read in a mailbox on the same server never shows as opened.
+
+**The proxy.** `/i/*` must be reachable from anywhere. If your proxy only lets some countries in, make an exception for that path: Gmail and
+others download images from their own servers, which are often elsewhere. Nothing else is served there, and a made-up address gets the same
+empty image. In Caddy, inside the matcher that shuts the others out:
+
+    not path_regexp ^/i/[A-Za-z0-9_-]{22}\.gif$
+
+**Be fair.** The recipient doesn't see the image but can find it. For business mail, the law may require you to tell them or to have
+their consent first (in the EU, for example): in doubt, leave it off.
+
 ## Assistants (MCP)
 
 The address is `https://…/mcp`; create the key in Settings, Assistants, and send it as `Authorization: Bearer posta_…`.
@@ -303,6 +333,8 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
 - **Annulla invio**, **invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
+- **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
+  impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto. La pagina **Iscrizioni** elenca chi ne manda in tutte le
   caselle, quante e da quando, e sposta nel cestino tutto ciò che ha mandato un mittente.
 - Notifiche push cifrate; di serie non dicono chi ha scritto né che cosa, a scelta mostrano mittente, oggetto e inizio del messaggio.
@@ -338,6 +370,8 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   si vede in un riquadro isolato senza programmi e senza rete.
 - **Immagini remote** bloccate; se le si vuole, le scarica il server: il mittente non vede indirizzo né dispositivo, ma può
   capire lo stesso che il messaggio è stato aperto, perché un'immagine può essere fatta apposta per un solo destinatario.
+- **Messaggi aperti**: solo per i messaggi che si scelgono, Posta conserva quando e quante volte sono stati aperti, mai da chi né da
+  dove. Vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **Calendari**: gli eventi non vengono scritti su disco; password e indirizzi segreti sono cifrati e le credenziali vanno
   solo al servizio per cui sono state date.
 - **Assistenti**: le chiavi si creano con la password, sono salvate solo come impronta e si revocano una per una (tutte,
@@ -525,6 +559,32 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 
 `posta reimposta <utente>` crea una nuova password e toglie secondo fattore e passkey a chi resta chiuso fuori;
 `posta copia <file>` copia il database, `posta verifica <file>` controlla una copia, `posta ripristina <file>` la rimette.
+
+## Sapere se un messaggio è stato aperto
+
+Di serie è spento. Si accende per un solo messaggio con l'occhio accanto a "Allega file", oppure per tutti quelli nuovi da Impostazioni →
+Posta. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte.
+
+**Come funziona.** Il messaggio porta un'immagine invisibile di 1×1 (un "tracking pixel") con un indirizzo casuale tutto suo sul proprio
+server, `https://posta.example.com/i/….gif`. Quando il programma del destinatario mostra le immagini la chiede al server, e Posta segna l'ora.
+Conserva solo quando e quante volte, per un anno al massimo: niente indirizzo di rete e niente programma. Il proxy può comunque scriverli nel suo registro.
+
+**Che cosa non può dire.** È un indizio, non una prova:
+
+- chi blocca le immagini non risulta, anche se ha letto;
+- Apple Mail può scaricare le immagini senza che nessuno apra il messaggio: quando Posta lo riconosce dice "Forse aperto";
+- l'immagine è una per messaggio: con più destinatari si sa che qualcuno ha aperto, non chi;
+- rileggere la propria copia in Posta non conta, in un altro programma (Gmail, Spark…) sì;
+- Posta blocca queste immagini per chi la usa: un messaggio letto in una casella dello stesso server non risulta mai aperto.
+
+**Il proxy.** `/i/*` deve essere raggiungibile da ovunque. Se il proxy lascia entrare solo alcuni paesi serve un'eccezione per quel percorso:
+Gmail e altri scaricano le immagini dai loro server, che spesso stanno altrove. Lì non c'è altro, e un indirizzo inventato riceve la stessa
+immagine vuota. In Caddy, dentro il filtro che lascia fuori gli altri:
+
+    not path_regexp ^/i/[A-Za-z0-9_-]{22}\.gif$
+
+**Correttezza.** Il destinatario non vede l'immagine ma può scoprirla. Per la posta di lavoro la legge può chiedere di dirglielo o di avere
+prima il suo consenso (nell'Unione europea, per esempio): nel dubbio, lasciarlo spento.
 
 ## Assistenti (MCP)
 

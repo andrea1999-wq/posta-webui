@@ -38,6 +38,9 @@ describe('lingua', () => {
     expect(p.language).toBeNull();
     expect((await api('PUT', '/api/preferences', { ...p, language: 'de' })).json.language).toBe('de');
     expect((await api('PUT', '/api/preferences', { ...p, language: 'fr' })).status).toBe(400);
+    expect(p.accent).toBe('blue');
+    expect((await api('PUT', '/api/preferences', { ...p, accent: 'red' })).json.accent).toBe('red');
+    expect((await api('PUT', '/api/preferences', { ...p, accent: 'x"}' })).status).toBe(400);
     expect((await api('PUT', '/api/preferences', { ...p, language: null })).json.language).toBeNull();
   });
   it('gli avvisi parlano la lingua dell’ultimo dispositivo che ha aperto Posta', async () => {

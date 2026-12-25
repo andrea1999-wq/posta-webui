@@ -1,4 +1,4 @@
-import { AlarmClock, Archive, Bell, Check, CheckCheck, ChevronDown, Flag, FolderInput, Mail, MailCheck, MailOpen, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, Star, Trash2, Users, X } from 'lucide-react';
+import { AlarmClock, Archive, Bell, Check, CheckCheck, ChevronDown, Eye, EyeOff, Flag, FolderInput, Mail, MailCheck, MailOpen, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, Star, Trash2, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../shared/types';
@@ -6,6 +6,7 @@ import { useStretto } from '../hooks';
 import { sectionTitle, type Section, type SectionId } from '../smart';
 import { formatSnoozeTime } from '../snooze';
 import type { Direction } from '../swipe';
+import { aperture } from '../aperture';
 import { displayName, formatListDate, LINGUA, refKey } from '../util';
 import { Avatar } from './Avatar';
 import { MoveMenu } from './MoveMenu';
@@ -29,6 +30,10 @@ interface Props {
   loading: boolean;
   fetchingMore: boolean;
   hasMore: boolean;
+  /** The next page is already on its way, or the first one isn't the real one yet. */
+  busy: boolean;
+  /** Accounts whose messages are still on their way. */
+  pending: string[];
   errors: { accountId: string; error: string }[];
   listError: string | null;
   openKey: string | null;
@@ -75,7 +80,9 @@ export function MessageList(p: Props) {
   const stretto = useStretto();
   /** Sul telefono il titolo grande è scorso via: ne compare uno piccolo nella barra. */
   const [scorsa, setScorsa] = useState(false);
-  const { hasMore, fetchingMore, onLoadMore } = p;
+  const { hasMore, busy, onLoadMore } = p;
+  // Well before the end, so the next page is usually there already. Not when searching: that costs the mail server a lot.
+  const ahead = p.query ? 300 : 3000;
 
   useEffect(() => setQ(p.query), [p.query]);
 
@@ -83,11 +90,11 @@ export function MessageList(p: Props) {
     const el = sentinel.current;
     if (!el) return;
     const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting) && hasMore && !fetchingMore) onLoadMore();
-    });
+      if (entries.some((e) => e.isIntersecting) && hasMore && !busy) onLoadMore();
+    }, { root: el.closest('.rows'), rootMargin: `0px 0px ${ahead}px 0px` });
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, fetchingMore, onLoadMore]);
+  }, [hasMore, busy, onLoadMore, ahead]);
 
   const checkedMsgs = p.messages.filter((m) => p.checked.has(refKey(m)));
   const sameAccount = checkedMsgs.length > 0 && checkedMsgs.every((m) => m.accountId === checkedMsgs[0]!.accountId);
@@ -138,6 +145,11 @@ export function MessageList(p: Props) {
               {who}
               {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}
             </span>
+            {m.reads && (
+              <span className="ind" title={aperture(m.reads, m.to.length > 1)} style={m.reads.opens ? { color: 'var(--accent)' } : undefined}>
+                {m.reads.opens ? <Eye size={13} /> : <EyeOff size={13} />}
+              </span>
+            )}
             {m.answered && <Reply size={13} className="ind" />}
             {m.hasAttachments && <Paperclip size={13} className="ind" />}
             {m.flagged && <Star size={13} className="flag" fill="currentColor" />}
@@ -271,6 +283,11 @@ export function MessageList(p: Props) {
             {p.accounts.get(e.accountId)?.name ?? tr`Casella`}: {e.error}
           </div>
         ))}
+        {p.pending.length > 0 && !p.listError && (
+          <div className="pending-accounts" role="status">
+            <div className="spinner" /> {tr`In arrivo: ${p.pending.map((id) => p.accounts.get(id)?.name ?? tr`Casella`).join(', ')}`}
+          </div>
+        )}
         {p.loading && (
           <div className="center" style={{ height: 120 }}>
             <div className="spinner" />

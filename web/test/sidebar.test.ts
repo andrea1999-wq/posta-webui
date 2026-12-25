@@ -21,6 +21,8 @@ function render(folders: Parameters<typeof Sidebar>[0]['folders']) {
       onCompose: noop,
       onAccounts: noop,
       onSettings: noop,
+      accent: 'blue',
+      onAccent: noop,
       outbox: { count: 0, failed: false },
       onOutbox: noop,
       onLogout: noop,

@@ -89,6 +89,8 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
       forwardFrom: ref,
       forwardAttachments: d.attachments.filter((a) => !a.inline),
       replaceDraft: ref,
+      // Tornato in Bozze dopo "Annulla": la scelta resta quella.
+      ...(d.reads && { track: true }),
     };
   }
 

@@ -10,6 +10,7 @@ import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { currentEnvironment, currentSubscription, disablePush, enablePush, pushAvailability, type PushAvailability } from '../push';
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../lingua';
+import { SceltaColore } from './Colore';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['none', tr`Niente`],
@@ -174,6 +175,10 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                 </div>
               </div>
               <div>
+                <label className="label">{tr`Colore`}</label>
+                <SceltaColore value={v.accent} onChange={(accent) => void save({ ...v, accent })} />
+              </div>
+              <div>
                 <label className="label" htmlFor="lingua">{tr`Lingua`}</label>
                 <select id="lingua" className="select" value={v.language ?? ''} onChange={(e) => void save({ ...v, language: (e.target.value || null) as Lingua | null })}>
                   <option value="">{tr`Come il dispositivo`}</option>
@@ -244,6 +249,15 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                     </option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <label className="check">
+                  <input type="checkbox" checked={v.trackOpens} onChange={(e) => void save({ ...v, trackOpens: e.target.checked })} />
+                  {tr`Fammi sapere se i messaggi che invio vengono aperti`}
+                </label>
+                <div className="hint">
+                  {tr`Aggiunge un'immagine invisibile, che il destinatario non vede ma può scoprire. Si accende e si spegne anche per un solo messaggio, con l'occhio accanto a "Allega file". Non è una prova: chi blocca le immagini non risulta, e Apple Mail le scarica anche senza aprire.`}
+                </div>
               </div>
               <Firme prefs={v} save={save} />
               <ImageDomains />
