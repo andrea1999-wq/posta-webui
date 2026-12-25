@@ -210,6 +210,8 @@ pub struct Preferenze {
     pub swipe_right: Scorri,
     pub notification_content: String,
     pub contact_photos: bool,
+    /// I pixel di tracciamento non si scaricano mai, nemmeno mostrando le immagini.
+    pub block_trackers: bool,
     pub undo_send_seconds: u32,
     pub smart_inbox: bool,
     /// Per i messaggi nuovi chiede di serie di sapere se vengono aperti.
@@ -226,7 +228,7 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "minimal".into(), contact_photos: false, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
+            notification_content: "minimal".into(), contact_photos: false, block_trackers: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
         }
     }
 }

@@ -1,9 +1,9 @@
 //! Ogni messaggio è considerato ostile. Qui si toglie tutto ciò che non è semplice formattazione;
 //! il browser poi mostra il risultato in un riquadro isolato, senza script e senza rete.
-use crate::{cifra, css, errore::{Errore, Esito}};
+use crate::{cifra, css, errore::{Errore, Esito}, tracciatori};
 use regex::Regex;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::{borrow::Cow, cell::RefCell, collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex}};
+use std::{borrow::Cow, cell::RefCell, collections::{BTreeSet, HashMap, HashSet}, sync::{Arc, LazyLock, Mutex}};
 
 macro_rules! re { ($n:ident, $r:expr) => { static $n: LazyLock<Regex> = LazyLock::new(|| Regex::new($r).unwrap()); } }
 re!(DATI_SICURI, r"(?i)^data:image/(png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/=]+$");
@@ -34,12 +34,15 @@ pub struct Fonti {
     /// una risposta che lo cita, non è un'apertura, e non sono contenuti di altri da segnalare.
     #[serde(default)]
     pub nostre: String,
+    /// I pixel di tracciamento si trattano come le altre immagini. Di serie no: non si scaricano nemmeno con le immagini accese.
+    #[serde(default)]
+    pub lascia_pixel: bool,
 }
 #[derive(Default)]
-struct Conto { bloccate: usize, segnali: usize, immagini: usize, tabelle: usize, viste: Vec<String>, cid: HashSet<String> }
+struct Conto { bloccate: usize, segnali: usize, immagini: usize, tabelle: usize, viste: Vec<String>, cid: HashSet<String>, invisibili: HashSet<String>, pixel: HashSet<String>, chi: BTreeSet<String> }
 
 #[derive(Serialize, Deserialize)]
-pub struct Pulito { pub html: String, pub css: String, pub bloccate: usize, pub elaborato: bool, pub cid: HashSet<String>, /** Immagini remote incontrate. */ pub remote: Vec<String> }
+pub struct Pulito { pub html: String, pub css: String, pub bloccate: usize, pub elaborato: bool, pub cid: HashSet<String>, /** Immagini remote incontrate. */ pub remote: Vec<String>, /** Pixel di tracciamento e chi c'è dietro: non contano fra le bloccate. */ pub pixel: usize, pub traccia: Vec<String> }
 
 /// Indirizzo che il server accetta di andare a prendere.
 pub fn immagine_remota(u: &str) -> Option<url::Url> {
@@ -60,10 +63,15 @@ fn risorsa(u: &str, f: &Fonti, c: &mut Conto) -> Option<Allegata> {
         let d: String = u.chars().filter(|c| !c.is_whitespace()).collect();
         return DATI_SICURI.is_match(&d).then_some(Allegata::Dati(d));
     }
-    let intero = if u.starts_with("//") { format!("https:{u}") } else { u.to_string() };
+    let intero = tracciatori::intero(u);
     let basso = intero.to_lowercase();
     if basso.starts_with("http://") || basso.starts_with("https://") {
         if !f.nostre.is_empty() && basso.starts_with(&f.nostre) { return None }
+        if let Ok(x) = url::Url::parse(&intero) && let Some(chi) = tracciatori::noto(&x).or_else(|| c.invisibili.contains(&intero).then(|| tracciatori::nome(&x))) {
+            c.pixel.insert(intero.clone());
+            c.chi.insert(chi);
+            if !f.lascia_pixel { return None }
+        }
         if immagine_remota(&intero).is_some() {
             c.viste.push(intero.clone());
             if f.remote && let Some(Some(d)) = f.scaricate.get(&intero) && DATI_SICURI.is_match(d) { return Some(Allegata::Dati(d.clone())) }
@@ -92,7 +100,7 @@ fn fogli(html: &str) -> Vec<&str> {
 }
 
 pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
-    let conto = RefCell::new(Conto::default());
+    let conto = RefCell::new(Conto { invisibili: tracciatori::invisibili(html), ..Default::default() });
     let css = fogli(html).iter().map(|s| css::foglio(s, &mut |u| solo_dati(risorsa(u, &f, &mut conto.borrow_mut())))).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
     if css::quante_regole(&css) >= 5 { conto.borrow_mut().segnali += 2 }
 
@@ -149,7 +157,7 @@ pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
     let da_dopo = Regex::new(&format!(r#" src="{}([0-9.]+)""#, regex::escape(&segno))).expect("espressione valida");
     c.viste.sort();
     c.viste.dedup();
-    Pulito { html: da_dopo.replace_all(&out, " data-posta-part=\"$1\"").into_owned(), css, bloccate: c.bloccate, elaborato: c.segnali >= 3, cid: c.cid, remote: c.viste }
+    Pulito { html: da_dopo.replace_all(&out, " data-posta-part=\"$1\"").into_owned(), css, bloccate: c.bloccate, elaborato: c.segnali >= 3, cid: c.cid, remote: c.viste, pixel: c.pixel.len(), traccia: c.chi.into_iter().collect() }
 }
 
 /// HTML scritto dall'utente nell'editor: anche questo viene ripulito prima di partire.
@@ -184,7 +192,7 @@ pub fn scappa(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").
 /// tempo e memoria: se si blocca o cade, il server non se ne accorge.
 #[derive(Serialize, Deserialize)]
 pub enum Lavoro<'a> { Arrivo { html: Cow<'a, str>, fonti: Cow<'a, Fonti> }, Uscita { html: Cow<'a, str> } }
-impl Clone for Fonti { fn clone(&self) -> Self { Fonti { remote: self.remote, scaricate: self.scaricate.clone(), cid: self.cid.clone(), nostre: self.nostre.clone() } } }
+impl Clone for Fonti { fn clone(&self) -> Self { Fonti { remote: self.remote, scaricate: self.scaricate.clone(), cid: self.cid.clone(), nostre: self.nostre.clone(), lascia_pixel: self.lascia_pixel } } }
 
 const TEMPO: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -337,6 +345,19 @@ mod prove {
         assert!(si.css.contains(PIXEL) && si.html.contains(PIXEL) && si.bloccate == 0);
         let no = giro(sfondo, true, None);
         assert!(no.css.contains("color: red") && no.html.contains("padding: 4px") && no.bloccate == 2 && !no.html.contains("url("));
+    }
+    #[test]
+    fn pixel_di_tracciamento() {
+        let h = r#"<img src="https://img.example.com/foto.png" width="600"><img src="https://x.awstrack.me/I0/1"><img src="https://negozio.example.com/a?u=7" width="1" height="1"><div style="background:url(https://www.google-analytics.com/collect?a)">x</div>"#;
+        for immagini in [false, true] {
+            let p = giro(h, immagini, Some(PIXEL));
+            assert_eq!((p.pixel, p.traccia.join(","), p.remote.len(), p.bloccate), (3, "Amazon,Google,negozio.example.com".into(), 1, usize::from(!immagini)), "{}", p.html);
+            assert_eq!(p.html.matches(PIXEL).count(), usize::from(immagini));
+        }
+        let p = pulisci(h, Fonti { lascia_pixel: true, ..Default::default() }.into());
+        assert_eq!((p.pixel, p.remote.len(), p.bloccate), (3, 4, 4));
+        let nostro = pulisci(r#"<img src="https://posta.example.com/i/a.gif" width="1" height="1">"#, Fonti { nostre: "https://posta.example.com/i/".into(), ..Default::default() }.into());
+        assert_eq!((nostro.pixel, nostro.bloccate), (0, 0));
     }
     #[test]
     fn semplici_ed_elaborati() {

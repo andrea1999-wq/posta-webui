@@ -57,6 +57,9 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   isolated frame without scripts and without network.
 - **Remote images** are blocked; if you want them, the server downloads them: the sender doesn't see your address or your
   device, but can still tell that the message was opened, because an image can be made for a single recipient.
+- **Tracking pixels** (Amazon, Google, Meta, Mailchimp, SendGrid and others, plus any invisible image) are never downloaded, not even when you
+  show images, and the open message says who was behind them. On by default; it can be turned off in Settings → Mail. A visible image from an unknown
+  service can't be told apart from a photo, and links that pass through a tracking address still work as they are.
 - **Opened messages**: only for the messages you choose, Posta keeps when and how many times they were opened, never by whom or
   from where. See [how it works](#knowing-whether-a-message-was-opened).
 - **Calendars**: events are not written to disk; passwords and secret addresses are encrypted, and credentials only go to
@@ -376,6 +379,9 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   si vede in un riquadro isolato senza programmi e senza rete.
 - **Immagini remote** bloccate; se le si vuole, le scarica il server: il mittente non vede indirizzo né dispositivo, ma può
   capire lo stesso che il messaggio è stato aperto, perché un'immagine può essere fatta apposta per un solo destinatario.
+- **Pixel di tracciamento** (Amazon, Google, Meta, Mailchimp, SendGrid e altri, più qualsiasi immagine invisibile): non si scaricano mai, nemmeno
+  mostrando le immagini, e il messaggio aperto dice chi c'era dietro. Acceso di serie, si spegne in Impostazioni → Posta. Un'immagine visibile di un
+  servizio sconosciuto non si distingue da una foto, e i link che passano da un indirizzo di tracciamento restano come sono.
 - **Messaggi aperti**: solo per i messaggi che si scelgono, Posta conserva quando e quante volte sono stati aperti, mai da chi né da
   dove. Vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **Calendari**: gli eventi non vengono scritti su disco; password e indirizzi segreti sono cifrati e le credenziali vanno

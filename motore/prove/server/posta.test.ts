@@ -121,7 +121,7 @@ beforeAll(async () => {
     'INBOX',
     rawMessage({
       from: BOB, to: ALICE, subject: 'A3 newest html', date: new Date(base + 4 * 3600e3), id: 'a3',
-      html: '<p onclick="steal()">Hello <b>Alice</b></p><img src="https://tracker.example.com/pixel.gif"><script>evil()</script>',
+      html: '<p onclick="steal()">Hello <b>Alice</b></p><img src="https://tracker.example.com/pixel.gif"><img src="https://x.awstrack.me/I0/1" width="1" height="1"><script>evil()</script>',
     }),
     [],
     new Date(base + 4 * 3600e3),
@@ -235,6 +235,15 @@ describe('reading', () => {
     expect(withImages.remoteContentLoaded).toBe(true);
     expect(withImages.html).not.toMatch(/https?:\/\/|\/api\//);
     expect(withImages.remoteContentBlocked).toBe(1);
+
+    // I pixel di tracciamento si annunciano e non si scaricano nemmeno con le immagini accese, finché il blocco è acceso.
+    const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
+    expect(preferences.blockTrackers).toBe(true);
+    for (const x of [d, withImages]) expect(x.trackers).toEqual({ count: 1, names: ['Amazon'], blocked: true });
+    await api('PUT', '/api/preferences', { ...preferences, blockTrackers: false });
+    const libero = (await api<MessageDetail>('GET', `/api/message?${q}&remote=1`)).json;
+    expect([libero.trackers!.blocked, libero.remoteContentBlocked]).toEqual([false, 2]);
+    await api('PUT', '/api/preferences', preferences);
 
     // The old image proxy endpoint is gone.
     expect((await ctx.inject({ method: 'GET', url: '/api/proxy/image?u=x', headers: { cookie } })).statusCode).toBe(404);

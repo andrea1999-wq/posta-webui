@@ -705,7 +705,8 @@ impl Posta {
         Ok((l, m.flag, m.arrivo, Some(piano.allegati)))
     }
     /// `remoto`: vero = carica le immagini, falso = tienile bloccate, assente = decide l'elenco dei domini fidati.
-    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, immagini: &Immagini) -> Esito<Value> {
+    /// `ferma_pixel`: quelli di tracciamento restano fuori anche con le immagini accese.
+    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, ferma_pixel: bool, immagini: &Immagini) -> Esito<Value> {
         let (m, flag, arrivo, parti) = self.carica(utente, r).await?;
         let dominio = msg::dominio_mittente(&m);
         let permesso = match (&dominio, remoto) { (Some(d), None) => msg::dominio_permesso(d, &self.db.domini(utente)?), _ => None };
@@ -715,10 +716,10 @@ impl Posta {
         let disdetta = m.disdetta.clone().filter(|_| !dominio.as_deref().is_some_and(|d| msg::dmarc_fallito(&m, d)));
         let mut scaricate = HashMap::new();
         if carica && m.html.is_some() {
-            let p = pulisci_a_parte(m.html.as_deref().unwrap_or(""), &Fonti { nostre: self.nostre.clone(), ..msg::fonti(&m, parti.as_deref(), false, HashMap::new()) }).await;
+            let p = pulisci_a_parte(m.html.as_deref().unwrap_or(""), &Fonti { nostre: self.nostre.clone(), lascia_pixel: !ferma_pixel, ..msg::fonti(&m, parti.as_deref(), false, HashMap::new()) }).await;
             scaricate = immagini.scarica_tutte(utente, p.map(|p| p.remote).unwrap_or_default()).await;
         }
-        let p = match &m.html { Some(h) => pulisci_a_parte(h, &Fonti { nostre: self.nostre.clone(), ..msg::fonti(&m, parti.as_deref(), carica, scaricate) }).await, None => None };
+        let p = match &m.html { Some(h) => pulisci_a_parte(h, &Fonti { nostre: self.nostre.clone(), lascia_pixel: !ferma_pixel, ..msg::fonti(&m, parti.as_deref(), carica, scaricate) }).await, None => None };
         let allegati = msg::allegati(&m, parti.as_deref(), p.as_ref());
         // Senza versione leggibile si dice perché, invece di mostrare una pagina vuota.
         let testo = m.testo.or_else(|| (m.html.is_some() && p.is_none()).then(|| tr!("Questo messaggio non si può mostrare: è costruito in modo anomalo, forse apposta per bloccare i programmi di posta.")));
@@ -733,6 +734,7 @@ impl Posta {
             "allowlistSkipped": falso.then_some("dmarc-fail"), "attachments": allegati,
         });
         if parti.is_some() { v["partial"] = true.into() }
+        if let Some(p) = p.as_ref().filter(|p| p.pixel > 0) { v["trackers"] = json!({ "count": p.pixel, "names": p.traccia, "blocked": ferma_pixel }) }
         if let Some(d) = &disdetta { v["unsubscribe"] = serde_json::to_value(d).unwrap_or_default() }
         if let Some(t) = self.db.posticipati(&r.account_id, &r.folder, &r.uid_validity)?.get(&r.uid) { v["snoozedUntil"] = iso(*t).into() }
         Ok(v)

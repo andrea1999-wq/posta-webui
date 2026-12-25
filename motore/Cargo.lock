@@ -1871,7 +1871,7 @@ checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
 name = "posta"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "aes-gcm",
  "ammonia",
@@ -1887,6 +1887,7 @@ dependencies = [
  "hkdf",
  "hmac",
  "html2text",
+ "html5ever",
  "idna",
  "lettre",
  "libc",
