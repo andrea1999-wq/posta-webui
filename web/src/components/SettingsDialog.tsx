@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { DomainName, NotificationContent, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
+import { ATTESE, nomeAttesa } from '../attesa';
 import { useAccounts } from '../hooks';
 import { handlerTemplate } from '../mailto';
 import { AssistantSettings } from './AssistantSettings';
@@ -241,14 +242,15 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                 {tr`Segna come letti i messaggi aperti`}
               </label>
               <div>
-                <label className="label">{tr`Annulla invio`}</label>
-                <select className="select" value={v.undoSendSeconds} onChange={(e) => void save({ ...v, undoSendSeconds: Number(e.target.value) })}>
-                  {[...new Set([0, 5, 10, 20, 30, v.undoSendSeconds])].sort((a, b) => a - b).map((n) => (
+                <label className="label" htmlFor="attesa">{tr`Dopo “Invia” aspetta`}</label>
+                <select id="attesa" className="select" value={v.undoSendSeconds} onChange={(e) => void save({ ...v, undoSendSeconds: Number(e.target.value) })}>
+                  {[...new Set([...ATTESE, v.undoSendSeconds])].sort((a, b) => a - b).map((n) => (
                     <option key={n} value={n}>
-                      {n === 0 ? tr`No, parte subito` : tr`Entro ${n} secondi`}
+                      {nomeAttesa(n)}
                     </option>
                   ))}
                 </select>
+                <div className="hint">{tr`Finché non parte puoi fermare il messaggio con “Annulla” o da “In uscita”. Parte anche se chiudi Posta.`}</div>
               </div>
               <div>
                 <label className="check">
@@ -257,6 +259,9 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                 </label>
                 <div className="hint">
                   {tr`Aggiunge un'immagine invisibile, che il destinatario non vede ma può scoprire. Si accende e si spegne anche per un solo messaggio, con l'occhio accanto a "Allega file". Non è una prova: chi blocca le immagini non risulta, e Apple Mail le scarica anche senza aprire.`}
+                </div>
+                <div className="hint">
+                  <b>{tr`Chiedi prima il permesso al destinatario: in Italia, in Germania e nel resto dell'Unione Europea di regola serve il suo consenso.`}</b>
                 </div>
               </div>
               <Firme prefs={v} save={save} />

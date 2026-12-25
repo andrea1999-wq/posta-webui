@@ -220,6 +220,8 @@ pub struct Preferenze {
     /// Firme diverse per singole caselle (id -> testo). Vuota = nessuna firma; se manca vale `signature`.
     pub signatures: HashMap<String, String>,
 }
+/// Il più a lungo che un messaggio può aspettare dopo "Invia", in secondi; oltre c'è l'invio programmato.
+pub const MAX_ATTESA: u32 = 600;
 impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
@@ -235,7 +237,7 @@ impl Preferenze {
             && self.language.as_ref().is_none_or(|l| Lingua::da(l).is_some())
             && (10..=200).contains(&self.page_size)
             && ["preview", "full", "minimal"].contains(&self.notification_content.as_str())
-            && self.undo_send_seconds <= 60
+            && self.undo_send_seconds <= MAX_ATTESA
             && self.signature.len() <= 5000
             && self.signatures.len() <= 100
             && self.signatures.iter().all(|(c, f)| c.len() <= 64 && f.len() <= 5000)

@@ -16,6 +16,7 @@ import { OutboxDialog } from './components/OutboxDialog';
 import { quotableDetail, Reader, replyTarget, type ReplyKind } from './components/Reader';
 import { SettingsDialog } from './components/SettingsDialog';
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
+import { Conto } from './components/Conto';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
 import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useTheme, useToasts, type OutboxEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
@@ -190,13 +191,29 @@ export function App() {
     },
     [push, go],
   );
+  /** Messaggi spediti da questa pagina che aspettano ancora, col loro avviso: di questi si dice quando partono davvero. */
+  const inPartenza = useRef(new Map<string, number>());
+  const viaConto = useCallback(
+    (id: string) => {
+      const avviso = inPartenza.current.get(id);
+      if (avviso !== undefined) dismiss(avviso);
+      return inPartenza.current.delete(id);
+    },
+    [dismiss],
+  );
   const onOutboxEvent = useCallback(
     (ev: OutboxEvent) => {
       if (ev.assistant) push(tr`“${ev.assistant}” sta per spedire un messaggio: parte fra un minuto.`, false, { label: tr`Vedi`, run: () => openOverlay('outbox') }, 30_000);
-      else if (ev.failed) push(tr`Messaggio non inviato: ${ev.error ?? tr`errore`}`, true, { label: tr`Vedi`, run: () => openOverlay('outbox') }, 12_000);
-      else if (ev.sent && ev.warning) push(tr`Inviato. ${ev.warning}`, true);
+      else if (ev.failed) {
+        viaConto(ev.failed);
+        push(tr`Messaggio non inviato: ${ev.error ?? tr`errore`}`, true, { label: tr`Vedi`, run: () => openOverlay('outbox') }, 12_000);
+      } else if (ev.sent) {
+        const mio = viaConto(ev.sent);
+        if (ev.warning) push(tr`Inviato. ${ev.warning}`, true);
+        else if (mio) push(tr`Inviato`);
+      }
     },
-    [push, openOverlay],
+    [push, openOverlay, viaConto],
   );
   useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent);
 
@@ -513,6 +530,7 @@ export function App() {
   const backToDraft = (id: string, accountId: string, answering: MessageRef | null) =>
     outboxAction(async () => {
       const { draft } = await api.cancelSend(id);
+      viaConto(id);
       refreshMail();
       const account = accountMap.get(accountId);
       if (!draft || !account || (composerRef.current && composerDirty.current)) return void push(tr`Invio annullato: il messaggio è in Bozze.`);
@@ -531,7 +549,11 @@ export function App() {
       void backToDraft(q.id, item?.accountId ?? from ?? accounts[0]!.id, answering);
     };
     if (q.scheduled) push(tr`Parte ${formatSnoozeTime(q.sendAt)}`, false, { label: tr`Annulla§disfa`, run: undo });
-    else push(tr`Inviato`, false, { label: tr`Annulla§disfa`, run: undo }, Math.max(1000, new Date(q.sendAt).getTime() - Date.now()));
+    else {
+      // Mai più dell'attesa scelta, anche se l'orologio del dispositivo è indietro.
+      const ms = Math.min(Math.max(1000, new Date(q.sendAt).getTime() - Date.now()), me.data!.preferences.undoSendSeconds * 1000);
+      inPartenza.current.set(q.id, push('', false, { label: tr`Annulla§disfa`, run: undo }, ms, Date.now() + ms));
+    }
   };
 
   const setCategory = async (address: string, category: Category | null) => {
@@ -839,7 +861,11 @@ export function App() {
           onSendNow={(i) => outboxAction(() => api.sendNow(i.id))}
           onDiscard={async (i) => {
             const che = i.subject || tr`(senza oggetto)`;
-            if (window.confirm(i.state === 'sent' ? tr`“${che}” è già partito. Rinunciare alla copia in Inviati?` : tr`Eliminare “${che}” senza inviarlo?`)) await outboxAction(() => api.discardSend(i.id));
+            const sicuro = window.confirm(i.state === 'sent' ? tr`“${che}” è già partito. Rinunciare alla copia in Inviati?` : tr`Eliminare “${che}” senza inviarlo?`);
+            if (sicuro) await outboxAction(async () => {
+              await api.discardSend(i.id);
+              viaConto(i.id);
+            });
           }}
         />
       )}
@@ -855,7 +881,7 @@ export function App() {
         )}
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.error ? 'error' : ''}`}>
-            <span>{t.text}</span>
+            <span>{t.parte ? <Conto parte={t.parte} /> : t.text}</span>
             {t.action && (
               <button
                 onClick={() => {

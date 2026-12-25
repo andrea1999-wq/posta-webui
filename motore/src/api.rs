@@ -598,7 +598,7 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let (p, dest) = scrivi::componi(&casella, &b, (html, testo), &file)?;
     if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }
     if let Some(s) = &segno { a.c.db.traccia(u, &casella.id, s, &p.id)? }
-    let attesa = b.undo_seconds.min(60);
+    let attesa = b.undo_seconds.min(MAX_ATTESA);
     let mut out = json!({"messageId": p.id, "savedToSent": false, "warning": null});
     if quando.is_some() || attesa > 0 {
         let t = quando.unwrap_or(adesso() + attesa as i64 * 1000);

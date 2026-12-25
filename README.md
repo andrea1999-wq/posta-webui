@@ -12,7 +12,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
-- **Undo send**, **scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
+- **Undo send**: messages wait before leaving, from 5 seconds to 10 minutes as you choose, with a countdown to stop them. **Scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
 - **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page lists who sends them to any of
@@ -248,6 +248,12 @@ open eye means that the message was opened and a crossed-out one that no opening
 `https://posta.example.com/i/….gif`. When the recipient's program shows the images it asks your server for it, and Posta notes the time.
 It keeps only when and how many times, for a year at most: no network address and no program. Your proxy may still write them in its own log.
 
+**Ask first.** In the European Union you normally need the recipient's consent *before* sending them such an image; telling them is not
+enough. The [European guidelines](https://www.edpb.europa.eu/system/files/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf)
+name tracking pixels in emails explicitly, and so does the [Italian authority](https://www.garanteprivacy.it/temi/tracking-pixel); in Germany the rule is
+[§ 25 TDDDG](https://www.gesetze-im-internet.de/ttdsg/__25.html). We found no clear exception for private individuals. This is not legal advice:
+whoever uses the feature is responsible for it.
+
 **What it can't tell you.** It is a hint, not proof:
 
 - people who block images don't show up, even if they read the message;
@@ -332,7 +338,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
-- **Annulla invio**, **invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
+- **Annulla invio**: i messaggi aspettano prima di partire, da 5 secondi a 10 minuti a scelta, con un conto alla rovescia per fermarli. **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
   impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto. La pagina **Iscrizioni** elenca chi ne manda in tutte le
@@ -568,6 +574,12 @@ Posta. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello 
 **Come funziona.** Il messaggio porta un'immagine invisibile di 1×1 (un "tracking pixel") con un indirizzo casuale tutto suo sul proprio
 server, `https://posta.example.com/i/….gif`. Quando il programma del destinatario mostra le immagini la chiede al server, e Posta segna l'ora.
 Conserva solo quando e quante volte, per un anno al massimo: niente indirizzo di rete e niente programma. Il proxy può comunque scriverli nel suo registro.
+
+**Chiedere prima.** Nell'Unione Europea di regola serve il consenso del destinatario *prima* di mandargli un'immagine del genere; avvisarlo
+non basta. Le [linee guida europee](https://www.edpb.europa.eu/system/files/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf)
+citano proprio i tracking pixel nelle mail, e così il [Garante italiano](https://www.garanteprivacy.it/temi/tracking-pixel); in Germania la regola è il
+[§ 25 TDDDG](https://www.gesetze-im-internet.de/ttdsg/__25.html). Un'eccezione chiara per i privati non l'abbiamo trovata. Non è un parere legale:
+chi usa la funzione ne risponde.
 
 **Che cosa non può dire.** È un indizio, non una prova:
 

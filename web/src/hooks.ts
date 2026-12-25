@@ -187,16 +187,19 @@ export interface Toast {
   text: string;
   error: boolean;
   action?: { label: string; run: () => void };
+  /** Ora (in ms) in cui parte il messaggio: l'avviso mostra il conto alla rovescia al posto di `text`. */
+  parte?: number;
 }
 
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const push = useCallback(
-    (text: string, error = false, action?: Toast['action'], ms?: number) => {
+    (text: string, error = false, action?: Toast['action'], ms?: number, parte?: number) => {
       const id = Date.now() + Math.random();
-      setToasts((t) => [...t.slice(-3), { id, text, error, action }]);
+      setToasts((t) => [...t.filter((x, i) => x.parte || i >= t.length - 3), { id, text, error, action, parte }]);
       window.setTimeout(() => dismiss(id), ms ?? (action ? 7000 : error ? 6000 : 3500));
+      return id;
     },
     [dismiss],
   );

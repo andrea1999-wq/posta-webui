@@ -74,6 +74,22 @@ describe('posta in uscita', () => {
     expect(m.crudo).not.toMatch(/x-mailer|user-agent/i);
     expect(await uscita()).toEqual([]);
   });
+  it('aspetta quanto si è scelto nelle impostazioni, fino a dieci minuti, e nel frattempo si può annullare', async () => {
+    const p = (await api<{ preferences: object }>('GET', '/api/me')).json;
+    const salva = async (undoSendSeconds: number) => (await api('PUT', '/api/preferences', { ...p.preferences, undoSendSeconds })).status;
+    expect(await salva(300)).toBe(200);
+    expect(await salva(601)).toBe(400);
+    for (const [chiesti, veri] of [[300, 300], [5000, 600]] as const) {
+      const prima = Date.now();
+      const { queued } = (await invia('Attesa lunga', { undoSeconds: chiesti })).json;
+      const attesa = (Date.parse(queued!.sendAt) - prima) / 1000;
+      expect(attesa).toBeGreaterThan(veri - 1);
+      expect(attesa).toBeLessThan(veri + 15);
+      expect((await api('POST', `/api/outbox/${queued!.id}/cancel`, {})).status).toBe(200);
+    }
+    expect(await uscita()).toEqual([]);
+    expect(await quanti('Attesa lunga')).toBe(0);
+  });
   it('annullato non parte e torna in Bozze completo', async () => {
     const { queued } = (await invia('Da annullare', { undoSeconds: 3 })).json;
     const r = await api<{ draft: { uid: number; uidValidity: string } }>('POST', `/api/outbox/${queued!.id}/cancel`, {});
