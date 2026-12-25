@@ -14,7 +14,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 |---|---|
 | **posta-api** (this one) | the server, with the installation guide |
 | [posta-webui](https://github.com/andrea1999-wq/posta-webui) | the interface, already included in the server |
-| [posta-windows](https://github.com/andrea1999-wq/posta-windows) | the Windows app · [download](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
+| [posta-windows](https://github.com/andrea1999-wq/posta-windows) | the Windows and Linux app · [download](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | the Android app · [download](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
@@ -294,6 +294,7 @@ on that path only. From Claude Code:
 They show the server's pages and keep a connection open for notifications: no Google or Microsoft in between.
 The page can't give orders to the app. A self-made certificate is accepted only after comparing its fingerprint.
 
+- **Linux**: [download the AppImage](https://github.com/andrea1999-wq/posta-windows/releases/latest), make it executable and open it (Ubuntu 22.04, Debian 12 or newer).
 - **Windows**: [download the installer](https://github.com/andrea1999-wq/posta-windows/releases/latest). The signature is self-made, so SmartScreen warns on first start.
 - **Android**: [download the APK](https://github.com/andrea1999-wq/posta-android/releases/latest) and allow your browser to install apps.
 
@@ -336,7 +337,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 |---|---|
 | **posta-api** (questo) | il server, con la guida all'installazione |
 | [posta-webui](https://github.com/andrea1999-wq/posta-webui) | l'interfaccia, già compresa nel server |
-| [posta-windows](https://github.com/andrea1999-wq/posta-windows) | l'app per Windows · [scarica](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
+| [posta-windows](https://github.com/andrea1999-wq/posta-windows) | l'app per Windows e Linux · [scarica](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | l'app per Android · [scarica](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
@@ -617,6 +618,7 @@ solo su quel percorso. Da Claude Code:
 Mostrano le pagine del server e tengono un collegamento aperto per gli avvisi: niente Google o Microsoft in mezzo.
 La pagina non può dare ordini all'app. Un certificato fatto in casa si accetta solo dopo averne confrontato l'impronta.
 
+- **Linux**: [si scarica l'AppImage](https://github.com/andrea1999-wq/posta-windows/releases/latest), si rende eseguibile e si apre (Ubuntu 22.04, Debian 12 o più recenti).
 - **Windows**: [si scarica l'installer](https://github.com/andrea1999-wq/posta-windows/releases/latest). La firma è fatta in casa, quindi SmartScreen avvisa alla prima apertura.
 - **Android**: [si scarica l'APK](https://github.com/andrea1999-wq/posta-android/releases/latest) e si permette al browser di installare app.
 
