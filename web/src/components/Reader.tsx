@@ -20,12 +20,13 @@ import {
   PenSquare,
   Reply,
   ReplyAll,
+  ScanEye,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Trackers, Unsubscribe } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { aperture } from '../aperture';
 import type { ResolvedTheme } from '../hooks';
@@ -430,6 +431,13 @@ export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; com
   );
 }
 
+/** Avviso sui pixel di tracciamento: chi c'è dietro e che fine hanno fatto. */
+export function avvisoPixel(t: Trackers, immagini: boolean): string {
+  const chi = t.names.slice(0, 3).join(', ') + (t.names.length > 3 ? '…' : '');
+  if (t.blocked) return tr`Pixel di tracciamento bloccato (${chi}): serviva a sapere se e quando apri il messaggio.`;
+  return immagini ? tr`Questo messaggio ha un pixel di tracciamento (${chi}): chi l'ha mandato può sapere che l'hai aperto.` : tr`Questo messaggio ha un pixel di tracciamento (${chi}): si attiva se mostri le immagini.`;
+}
+
 /** One message of the open conversation: just a summary line when collapsed. */
 function MessageCard({
   msgRef,
@@ -618,6 +626,13 @@ function MessageCard({
             </div>
           ) : (
             viewToggles
+          )}
+
+          {d.trackers && (
+            <div className={`notice ${d.trackers.blocked ? '' : 'warn'}`} title={d.trackers.names.join(', ')}>
+              <ScanEye size={16} />
+              <span className="grow">{avvisoPixel(d.trackers, d.remoteContentLoaded)}</span>
+            </div>
           )}
 
           {d.reads && (

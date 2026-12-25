@@ -71,6 +71,16 @@ function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: Re
   );
 }
 
+describe('pixel di tracciamento', () => {
+  const con = (blocked: boolean, loaded = false) => render(detail({ trackers: { count: 2, names: ['Amazon', 'Google'], blocked }, remoteContentLoaded: loaded }));
+  it('avvisa nel messaggio e dice chi c’è dietro', () => {
+    expect(con(true)).toContain('Pixel di tracciamento bloccato (Amazon, Google)');
+    expect(con(false)).toContain('si attiva se mostri le immagini');
+    expect(con(false, true)).toContain('può sapere che l&#x27;hai aperto');
+    expect(render(detail())).not.toContain('tracciamento');
+  });
+});
+
 describe('messaggio spedito chiedendo di sapere se viene aperto', () => {
   const niente = { opens: 0, first: null, last: null, auto: false };
   const una = { opens: 1, first: '2026-10-18T10:05:00Z', last: '2026-10-18T10:05:00Z', auto: true };

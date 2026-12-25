@@ -707,5 +707,10 @@
   "Aperto: {0}": "Geöffnet: {0}",
   "{0} volte, l'ultima {1}": "{0}-mal, zuletzt {1}",
   "Forse aperto: il programma del destinatario scarica le immagini da solo, quindi non si può dire.": "Vielleicht geöffnet: Das Programm des Empfängers lädt Bilder von selbst, daher lässt es sich nicht sagen.",
-  "Non risulta aperto. Se il destinatario blocca le immagini, non si può sapere.": "Bisher nicht als geöffnet erkannt. Wenn der Empfänger Bilder blockiert, lässt es sich nicht feststellen."
+  "Non risulta aperto. Se il destinatario blocca le immagini, non si può sapere.": "Bisher nicht als geöffnet erkannt. Wenn der Empfänger Bilder blockiert, lässt es sich nicht feststellen.",
+  "Pixel di tracciamento bloccato ({0}): serviva a sapere se e quando apri il messaggio.": "Tracking-Pixel blockiert ({0}): Er sollte melden, ob und wann du die Nachricht öffnest.",
+  "Questo messaggio ha un pixel di tracciamento ({0}): chi l'ha mandato può sapere che l'hai aperto.": "Diese Nachricht enthält einen Tracking-Pixel ({0}): Der Absender kann sehen, dass du sie geöffnet hast.",
+  "Questo messaggio ha un pixel di tracciamento ({0}): si attiva se mostri le immagini.": "Diese Nachricht enthält einen Tracking-Pixel ({0}): Er wird aktiv, wenn du Bilder anzeigst.",
+  "Blocca i pixel di tracciamento degli altri": "Tracking-Pixel anderer blockieren",
+  "Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.": "Unsichtbare Bilder von Amazon, Google, Mailchimp und ähnlichen werden nie geladen, auch nicht, wenn du Bilder anzeigst oder für eine Domain erlaubst. Die geöffnete Nachricht weist dich darauf hin."
 }

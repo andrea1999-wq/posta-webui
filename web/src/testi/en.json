@@ -707,5 +707,10 @@
   "Aperto: {0}": "Opened: {0}",
   "{0} volte, l'ultima {1}": "{0} times, last on {1}",
   "Forse aperto: il programma del destinatario scarica le immagini da solo, quindi non si può dire.": "Maybe opened: the recipient's program downloads images by itself, so there is no way to tell.",
-  "Non risulta aperto. Se il destinatario blocca le immagini, non si può sapere.": "Not opened as far as we know. If the recipient blocks images, there is no way to tell."
+  "Non risulta aperto. Se il destinatario blocca le immagini, non si può sapere.": "Not opened as far as we know. If the recipient blocks images, there is no way to tell.",
+  "Pixel di tracciamento bloccato ({0}): serviva a sapere se e quando apri il messaggio.": "Tracking pixel blocked ({0}): it was there to tell whether and when you open the message.",
+  "Questo messaggio ha un pixel di tracciamento ({0}): chi l'ha mandato può sapere che l'hai aperto.": "This message has a tracking pixel ({0}): the sender can tell that you opened it.",
+  "Questo messaggio ha un pixel di tracciamento ({0}): si attiva se mostri le immagini.": "This message has a tracking pixel ({0}): it fires if you show images.",
+  "Blocca i pixel di tracciamento degli altri": "Block other people’s tracking pixels",
+  "Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.": "Invisible images from Amazon, Google, Mailchimp and the like are never downloaded, not even when you show images or allow them for a domain. The open message tells you if there is one."
 }

@@ -199,6 +199,8 @@ export interface MessageDetail {
   imagesAllowedBy: DomainName | null;
   /** The sender is allowlisted, but the message failed DMARC so images were not loaded automatically. */
   allowlistSkipped: 'dmarc-fail' | null;
+  /** Pixel di tracciamento trovati nel messaggio, se ce ne sono: non contano in `remoteContentBlocked` quando sono bloccati. */
+  trackers?: Trackers;
   attachments: AttachmentView[];
   /**
    * The message is large, so only its headers and text were downloaded: attachments are fetched
@@ -209,6 +211,15 @@ export interface MessageDetail {
   reads?: Reads;
   /** ISO time the message returns to the inbox, while it waits in the Snoozed folder. */
   snoozedUntil?: string;
+}
+
+/** Immagini che servono solo a far sapere a chi ha spedito se e quando il messaggio viene aperto. */
+export interface Trackers {
+  count: number;
+  /** Chi c'è dietro: il nome del servizio, se è noto, o il suo server. */
+  names: string[];
+  /** Falso solo se il blocco è spento nelle impostazioni. */
+  blocked: boolean;
 }
 
 /** A domain in its stored ASCII (punycode) form and its human-readable form. */
@@ -349,6 +360,8 @@ export interface Preferences {
   notificationContent: NotificationContent;
   /** Show senders' pictures (Gravatar, Libravatar, their domain's icon) instead of initials. */
   contactPhotos: boolean;
+  /** I pixel di tracciamento non si scaricano mai, nemmeno mostrando le immagini. */
+  blockTrackers: boolean;
   /** Secondi per annullare un invio (0 = parte subito). */
   undoSendSeconds: number;
   /** Raggruppa la posta in arrivo in persone, notifiche e newsletter. */

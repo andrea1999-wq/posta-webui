@@ -141,6 +141,7 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
       await api.savePreferences(next);
       await qc.invalidateQueries({ queryKey: ['me'] });
       await qc.invalidateQueries({ queryKey: ['messages'] });
+      if (next.blockTrackers !== v.blockTrackers) await qc.invalidateQueries({ queryKey: ['message'] });
     } catch (err) {
       setError((err as Error).message);
     }
@@ -262,6 +263,15 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                 </div>
                 <div className="hint">
                   <b>{tr`Chiedi prima il permesso al destinatario: in Italia, in Germania e nel resto dell'Unione Europea di regola serve il suo consenso.`}</b>
+                </div>
+              </div>
+              <div>
+                <label className="check">
+                  <input type="checkbox" checked={v.blockTrackers} onChange={(e) => void save({ ...v, blockTrackers: e.target.checked })} />
+                  {tr`Blocca i pixel di tracciamento degli altri`}
+                </label>
+                <div className="hint">
+                  {tr`Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.`}
                 </div>
               </div>
               <Firme prefs={v} save={save} />
