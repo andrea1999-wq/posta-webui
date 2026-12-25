@@ -678,5 +678,8 @@
   "A": "To",
   "nome@example.com": "name@example.com",
   "Si apre il sito di Google e ti chiede il permesso per i calendari, separato da quello per la posta. Avvisa che l’app non è verificata perché questo server è privato: «Avanzate», poi «Apri».": "This opens Google’s website, which asks for permission to use your calendars, separate from the one for mail. It warns that the app isn’t verified because this server is private: “Advanced”, then “Go to…”.",
-  "Usa l’indirizzo segreto iCal, in sola lettura": "Use the secret iCal address, read-only"
+  "Usa l’indirizzo segreto iCal, in sola lettura": "Use the secret iCal address, read-only",
+  "Avvia all'avvio di Windows": "Start when Windows starts",
+  "Avvia insieme al PC": "Start when the PC starts",
+  "Posta parte da sola quando accedi al PC e resta vicino all'orologio.": "Posta starts by itself when you sign in to the PC and stays next to the clock."
 }

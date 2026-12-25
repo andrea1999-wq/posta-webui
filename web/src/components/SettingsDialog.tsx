@@ -52,6 +52,28 @@ function VersioneApp({ server }: { server: string }) {
   );
 }
 
+/** Solo nell'app per PC, che dice com'è adesso con `window.postaAvvio`; le versioni che non lo dicono non mostrano nulla. */
+function AvvioConIlPc() {
+  const leggi = () => (window as { postaAvvio?: boolean }).postaAvvio;
+  const [acceso, setAcceso] = useState(leggi);
+  useEffect(() => {
+    const f = () => setAcceso(leggi());
+    f();
+    window.addEventListener('posta-avvio', f);
+    return () => window.removeEventListener('posta-avvio', f);
+  }, []);
+  if (acceso === undefined || !versioneApp(navigator.userAgent)) return null;
+  return (
+    <div>
+      <label className="check">
+        <input type="checkbox" checked={acceso} onChange={(e) => window.location.assign(e.target.checked ? 'posta-app:avvio-si' : 'posta-app:avvio-no')} />
+        {/Windows/.test(navigator.userAgent) ? tr`Avvia all'avvio di Windows` : tr`Avvia insieme al PC`}
+      </label>
+      <div className="hint">{tr`Posta parte da sola quando accedi al PC e resta vicino all'orologio.`}</div>
+    </div>
+  );
+}
+
 /** La firma di tutte le caselle e, per chi ne ha più di una, quelle diverse. */
 function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
   const caselle = useAccounts(true).data ?? [];
@@ -198,6 +220,7 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                   ))}
                 </select>
               </div>
+              <AvvioConIlPc />
               <VersioneApp server={version} />
               <div className="hint">
                 {trn`Posta è software libero (AGPL-3.0), derivato da ${<a href="https://github.com/magnuspihl/Ratatoskr" target="_blank" rel="noopener noreferrer">

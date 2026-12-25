@@ -103,11 +103,13 @@ fn finestra_posta(h: &AppHandle, visibile: bool) -> tauri::Result<Option<Webview
         .on_navigation(move |v| {
             // Il pulsante nelle impostazioni della pagina: cerca soltanto, e installa solo ciò che è firmato.
             if v.as_str() == "posta-app:aggiorna" { h1.state::<Arc<Stato>>().cerca.notify_one(); return false }
+            // Come sopra: la pagina può solo chiedere che Posta parta o non parta con il PC.
+            if let Some(si) = match v.as_str() { "posta-app:avvio-si" => Some(true), "posta-app:avvio-no" => Some(false), _ => None } { avvio(&h1, Some(si)); return false }
             let ok = v.origin() == casa || ["about", "blob"].contains(&v.scheme()); if !ok { fuori(&h1, v) }
             ok
         })
         .on_document_title_changed(|w, t| w.state::<Arc<Stato>>().scrive.store(t.ends_with("scrivi"), Ordering::Relaxed))
-        .on_page_load(|w, p| if p.event() == PageLoadEvent::Finished { tauri::async_runtime::spawn(segui_lingua(w.app_handle().clone())); })
+        .on_page_load(|w, p| if p.event() == PageLoadEvent::Finished { avvio(w.app_handle(), None); tauri::async_runtime::spawn(segui_lingua(w.app_handle().clone())); })
         // Una scheda nuova di Posta (un indirizzo toccato in un messaggio) si apre in questa stessa finestra.
         .on_new_window(move |v, _| { if v.origin() == casa2 { apri(&h2, Some(&match v.query() { Some(q) => format!("{}?{q}", v.path()), None => v.path().into() })) } else { fuori(&h2, &v) } NewWindowResponse::Deny });
     if cfg!(windows) {
@@ -134,9 +136,23 @@ fn finestra_posta(h: &AppHandle, visibile: bool) -> tauri::Result<Option<Webview
     }
     barra(&w);
     let h3 = h.clone();
-    w.on_window_event(move |e| if let WindowEvent::CloseRequested { api, .. } = e { api.prevent_close(); if let Some(w) = h3.get_webview_window("posta") { let _ = w.hide(); } });
+    w.on_window_event(move |e| match e {
+        WindowEvent::CloseRequested { api, .. } => { api.prevent_close(); if let Some(w) = h3.get_webview_window("posta") { let _ = w.hide(); } }
+        // Nel frattempo può averlo cambiato Gestione attività.
+        WindowEvent::Focused(true) => avvio(&h3, None),
+        _ => {}
+    });
     Ok(Some(w))
 }
+/// Se Posta parte insieme al PC: lo cambia, se richiesto, e mette d'accordo il menu e le impostazioni della pagina.
+fn avvio(h: &AppHandle, nuovo: Option<bool>) {
+    let a = h.autolaunch();
+    if let Some(si) = nuovo && let Err(e) = if si { a.enable() } else { a.disable() } { eprintln!("avvio con il PC: {e}") }
+    let ora = a.is_enabled().unwrap_or(false);
+    if let Some(v) = h.try_state::<VoceAvvio>() { let _ = v.0.set_checked(ora); }
+    if let Some(w) = h.get_webview_window("posta") { let _ = w.eval(format!("window.postaAvvio={ora};window.dispatchEvent(new Event('posta-avvio'))")); }
+}
+struct VoceAvvio(CheckMenuItem<tauri::Wry>);
 pub fn finestra_collega(h: &AppHandle) {
     if let Some(w) = h.get_webview_window("collega") { let _ = w.show(); let _ = w.set_focus(); return }
     if let Err(e) = WebviewWindowBuilder::new(h, "collega", WebviewUrl::default()).title(tr!("Posta – collega il server")).initialization_script(lingua::per_pagine()).inner_size(560.0, 640.0).center().on_navigation(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost")).on_new_window(|_, _| NewWindowResponse::Deny).build().map(|w| barra(&w)) { eprintln!("finestra: {e}") }
@@ -198,11 +214,12 @@ fn vassoio(h: &AppHandle) -> tauri::Result<()> {
     let voce = |id: &str| MenuItem::with_id(h, id, "", true, None::<&str>);
     let (apri_, server, aggiorna, esci) = (voce("apri")?, voce("server")?, voce("aggiorna")?, voce("esci")?);
     let avvisi = CheckMenuItem::with_id(h, "avvisi", "", true, s.leggi().avvisi, None::<&str>)?;
-    let avvio = CheckMenuItem::with_id(h, "avvio", "", true, h.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
+    let avvio_ = CheckMenuItem::with_id(h, "avvio", "", true, h.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
     let hello = CheckMenuItem::with_id(h, "blocco", "", cfg!(windows), s.leggi().blocco && cfg!(windows), None::<&str>)?;
     h.manage(blocco::Voce(hello.clone()));
-    let menu = Menu::with_items(h, &[&apri_, &PredefinedMenuItem::separator(h)?, &avvisi, &avvio, &hello, &server, &aggiorna, &PredefinedMenuItem::separator(h)?, &esci])?;
-    let (avvisi2, avvio2, hello2) = (avvisi.clone(), avvio.clone(), hello.clone());
+    h.manage(VoceAvvio(avvio_.clone()));
+    let menu = Menu::with_items(h, &[&apri_, &PredefinedMenuItem::separator(h)?, &avvisi, &avvio_, &hello, &server, &aggiorna, &PredefinedMenuItem::separator(h)?, &esci])?;
+    let (avvisi2, avvio2, hello2) = (avvisi.clone(), avvio_.clone(), hello.clone());
     let scritte = Scritte(Box::new(move || {
         for (v, t) in [(&apri_, tr!("Apri Posta")), (&server, tr!("Cambia server…")), (&aggiorna, tr!("Cerca aggiornamenti ({0})", env!("CARGO_PKG_VERSION"))), (&esci, tr!("Esci"))] { let _ = v.set_text(t); }
         for (v, t) in [(&avvisi2, tr!("Avvisi di posta nuova")), (&avvio2, tr!("Avvia insieme al PC")), (&hello2, tr!("Chiedi Windows Hello per aprire"))] { let _ = v.set_text(t); }
@@ -214,7 +231,7 @@ fn vassoio(h: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(move |h, e| match e.id().as_ref() {
             "apri" => apri(h, None),
             "avvisi" => { let v = avvisi.is_checked().unwrap_or(true); s.cambia(|i| i.avvisi = v); s.sveglia.notify_one() }
-            "avvio" => { let a = h.autolaunch(); let _ = if avvio.is_checked().unwrap_or(false) { a.enable() } else { a.disable() }; let _ = avvio.set_checked(a.is_enabled().unwrap_or(false)); }
+            "avvio" => avvio(h, Some(avvio_.is_checked().unwrap_or(false))),
             // La spunta cambia solo dopo la verifica, sia per accenderlo sia per spegnerlo.
             "blocco" => { let ora = s.leggi().blocco; let _ = hello.set_checked(ora); blocco::mostra(h, blocco::Poi::Cambia(!ora)) }
             "server" => if blocco::chiuso(h) { blocco::mostra(h, blocco::Poi::Server) } else { finestra_collega(h) },
