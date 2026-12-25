@@ -197,7 +197,7 @@ export interface MessageDetail {
   senderDomain: DomainName | null;
   /** Allowlisted domain that made remote images load automatically. */
   imagesAllowedBy: DomainName | null;
-  /** The sender is allowlisted, but the message failed DMARC so images were not loaded automatically. */
+  /** Images would load by themselves (allowlist or `alwaysShowImages`), but the message failed DMARC so images were not loaded automatically. */
   allowlistSkipped: 'dmarc-fail' | null;
   /** Pixel di tracciamento trovati nel messaggio, se ce ne sono: non contano in `remoteContentBlocked` quando sono bloccati. */
   trackers?: Trackers;
@@ -360,6 +360,8 @@ export interface Preferences {
   notificationContent: NotificationContent;
   /** Show senders' pictures (Gravatar, Libravatar, their domain's icon) instead of initials. */
   contactPhotos: boolean;
+  /** Le immagini esterne si vedono subito, tranne in spam e cestino e con un mittente falso. */
+  alwaysShowImages: boolean;
   /** I pixel di tracciamento non si scaricano mai, nemmeno mostrando le immagini. */
   blockTrackers: boolean;
   /** Secondi per annullare un invio (0 = parte subito). */

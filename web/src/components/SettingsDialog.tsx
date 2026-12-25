@@ -141,7 +141,7 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
       await api.savePreferences(next);
       await qc.invalidateQueries({ queryKey: ['me'] });
       await qc.invalidateQueries({ queryKey: ['messages'] });
-      if (next.blockTrackers !== v.blockTrackers) await qc.invalidateQueries({ queryKey: ['message'] });
+      if (next.blockTrackers !== v.blockTrackers || next.alwaysShowImages !== v.alwaysShowImages) await qc.invalidateQueries({ queryKey: ['message'] });
     } catch (err) {
       setError((err as Error).message);
     }
@@ -267,6 +267,15 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
               </div>
               <div>
                 <label className="check">
+                  <input type="checkbox" checked={v.alwaysShowImages} onChange={(e) => void save({ ...v, alwaysShowImages: e.target.checked })} />
+                  {tr`Mostra sempre le immagini`}
+                </label>
+                <div className="hint">
+                  {tr`Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.`}
+                </div>
+              </div>
+              <div>
+                <label className="check">
                   <input type="checkbox" checked={v.blockTrackers} onChange={(e) => void save({ ...v, blockTrackers: e.target.checked })} />
                   {tr`Blocca i pixel di tracciamento degli altri`}
                 </label>
@@ -275,7 +284,7 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                 </div>
               </div>
               <Firme prefs={v} save={save} />
-              <ImageDomains />
+              {!v.alwaysShowImages && <ImageDomains />}
               <EmailLinks />
             </>
           )}

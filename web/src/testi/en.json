@@ -712,5 +712,7 @@
   "Questo messaggio ha un pixel di tracciamento ({0}): chi l'ha mandato può sapere che l'hai aperto.": "This message has a tracking pixel ({0}): the sender can tell that you opened it.",
   "Questo messaggio ha un pixel di tracciamento ({0}): si attiva se mostri le immagini.": "This message has a tracking pixel ({0}): it fires if you show images.",
   "Blocca i pixel di tracciamento degli altri": "Block other people’s tracking pixels",
-  "Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.": "Invisible images from Amazon, Google, Mailchimp and the like are never downloaded, not even when you show images or allow them for a domain. The open message tells you if there is one."
+  "Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.": "Invisible images from Amazon, Google, Mailchimp and the like are never downloaded, not even when you show images or allow them for a domain. The open message tells you if there is one.",
+  "Mostra sempre le immagini": "Always show images",
+  "Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.": "External images appear as soon as you open a message, without asking. They stay blocked in spam, in the trash and when the sender looks forged. The server downloads them, but the sender can tell that you opened the message."
 }
