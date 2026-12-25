@@ -1,0 +1,900 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, UndoInfo } from '../../shared/types';
+import { groupConversations, rowOf, type ConversationRow } from '../../shared/threads';
+import { mergePages } from '../../shared/pagine';
+import { inboxUnread } from '../../shared/unread';
+import { api, ApiError, SCADUTA, type MailboxSel } from './api';
+import { AccountsDialog } from './components/AccountsDialog';
+import { Barra } from './components/Barra';
+import { CalendarsDialog } from './components/CalendarsDialog';
+import { CalendarView } from './components/CalendarView';
+import { Composer, type ComposerInit } from './components/Composer';
+import { Login } from './components/Login';
+import { MessageList } from './components/MessageList';
+import { OutboxDialog } from './components/OutboxDialog';
+import { quotableDetail, Reader, replyTarget, type ReplyKind } from './components/Reader';
+import { SettingsDialog } from './components/SettingsDialog';
+import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
+import { Conto } from './components/Conto';
+import { SubscriptionsDialog } from './components/SubscriptionsDialog';
+import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useTheme, useToasts, type OutboxEvent, type SnoozeEndedEvent } from './hooks';
+import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
+import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
+import { useRouter, type Location } from './router';
+import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
+import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
+import { updateSticky, withSticky } from './sticky';
+import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
+import { versioneApp } from './dispositivi';
+import { esito } from './esito';
+import { num, tr, usaLingua } from './lingua';
+import { formatSnoozeTime } from './snooze';
+import { smartSections } from './smart';
+import { formatFullDate, refKey, toRef } from './util';
+
+export function App() {
+  const qc = useQueryClient();
+  const me = useMe();
+  const loggedIn = me.isSuccess;
+  const theme = useTheme(me.data?.preferences.theme, me.data?.preferences.accent);
+  const accountsQ = useAccounts(loggedIn);
+  const accounts = useMemo(() => (loggedIn ? (accountsQ.data ?? []) : []), [accountsQ.data, loggedIn]);
+  const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const folders = useFolders(loggedIn && accounts.length > 0);
+  const outbox = useOutbox(loggedIn && accounts.length > 0);
+  const { toasts, push, dismiss } = useToasts();
+
+  // Il server non riconosce più la sessione: si rilegge chi siamo e compare l'accesso.
+  useEffect(() => {
+    if (!loggedIn) return;
+    const on = () => void qc.invalidateQueries({ queryKey: ['me'] });
+    window.addEventListener(SCADUTA, on);
+    return () => window.removeEventListener(SCADUTA, on);
+  }, [qc, loggedIn]);
+
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [composer, setComposer] = useState<ComposerInit | null>(null);
+  /** Bumped for every new composer, so it starts fresh even if the previous one looked alike. */
+  const [composeId, setComposeId] = useState(0);
+  const [lastOpenKey, setLastOpenKey] = useState<string | null>(null);
+  const [snoozeSignal, setSnoozeSignal] = useState(0);
+  const composerDirty = useRef(false);
+  // La lingua scelta segue l'utente su ogni dispositivo. Cambiarla ricarica la pagina: non mentre si scrive.
+  const lingua = me.data?.preferences.language;
+  useEffect(() => {
+    if (lingua !== undefined && !composer) usaLingua(lingua);
+  }, [lingua, composer]);
+  const scartaScrittura = useRef(() => {});
+  /** Entries pushed while the (non-modal) composer stayed open on top of them. */
+  const composeNavs = useRef(0);
+
+  // Browser Back/Forward: close the composer when leaving its entry; ignore stale overlay entries.
+  const onPop = useCallback((prev: Location, next: Location) => {
+    if (prev.state?.overlay === 'compose' && next.state?.overlay !== 'compose' && composerRef.current) {
+      if (composerDirty.current && !window.confirm(tr`Buttare questo messaggio?`)) {
+        // Stay: put the compose entry back.
+        router.current.reopen('compose');
+        return;
+      }
+      scartaScrittura.current();
+      setComposer(null);
+    }
+    composeNavs.current = Math.max(0, composeNavs.current - 1);
+    if (next.state?.overlay === 'compose' && !composerRef.current) router.current.clear();
+  }, []);
+  const { loc, navigate, openOverlay, closeOverlay, clearOverlay, back } = useRouter(onPop);
+  const composerRef = useRef(composer);
+  composerRef.current = composer;
+  const router = useRef({ reopen: openOverlay, clear: clearOverlay });
+  router.current = { reopen: (o) => openOverlay(o), clear: clearOverlay };
+
+  const route = loc.route;
+  const overlay = loc.state?.overlay;
+  const sel: MailboxSel = useMemo(() => ({ accountId: route.accountId, folder: route.folder }), [route.accountId, route.folder]);
+  const query = route.q;
+  const open: MessageRef | null = useMemo(
+    () => (route.open ? { accountId: route.open.accountId, folder: openMessageFolder(route), uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
+    [route],
+  );
+  const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' ? overlay : null;
+  const view = overlay === 'nav' ? 'nav' : route.calendar ? 'calendar' : open ? 'reader' : 'list';
+
+  useEffect(() => {
+    if (open) setLastOpenKey(refKey(open));
+  }, [open]);
+
+  /** Navigate, keeping a non-modal composer open on top of the new entry. */
+  const go = useCallback(
+    (r: Route, replace = false) => {
+      if (composerRef.current) composeNavs.current++;
+      navigate(r, { replace, keepOverlay: !!composerRef.current });
+    },
+    [navigate],
+  );
+
+  // With a single account the unified view is just that account's inbox.
+  const effectiveSel = useMemo<MailboxSel>(
+    () => (sel.accountId === null && accounts.length === 1 ? { accountId: accounts[0]!.id, folder: 'INBOX' } : sel),
+    [sel, accounts],
+  );
+  const messagesQ = useMessages(effectiveSel, query, route.unread, loggedIn && accounts.length > 0);
+  const serverMessages = useMemo(() => mergePages(messagesQ.data?.pages ?? []), [messagesQ.data]);
+
+  // "Unread only": messages read in this view stay listed (dimmed) until the view changes or is
+  // refreshed. Both the sticky keys and the last shown list are tied to the current view.
+  const currentView = viewKey(route);
+  const [sticky, setSticky] = useState<{ view: string; keys: Set<string> }>({ view: '', keys: new Set() });
+  const lastShown = useRef<{ view: string; list: MessageSummary[] }>({ view: '', list: [] });
+  const messages = useMemo(() => {
+    if (!route.unread) return serverMessages;
+    const keys = sticky.view === currentView ? sticky.keys : new Set<string>();
+    const prev = lastShown.current.view === currentView ? lastShown.current.list : [];
+    return withSticky(prev, serverMessages, keys, refKey);
+  }, [serverMessages, sticky, currentView, route.unread]);
+  useEffect(() => {
+    lastShown.current = { view: currentView, list: messages };
+  }, [currentView, messages]);
+  const listErrors = messagesQ.data?.pages.at(-1)?.errors ?? [];
+  const listPending = messagesQ.data?.pages.at(-1)?.pending ?? [];
+
+  const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
+  const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
+  const isSentLike = folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
+  const inSnoozed = folderInfo?.specialUse === 'snoozed';
+  const inDrafts = folderInfo?.specialUse === 'drafts';
+
+  // One row per conversation, Gmail-style, including your replies found in Sent.
+  const related = useMemo(() => messagesQ.data?.pages.flatMap((p) => p.related ?? []) ?? [], [messagesQ.data]);
+  const grouped = useMemo(() => groupConversations(messages, related, { group: !inDrafts }), [messages, related, inDrafts]);
+
+  // Posta smart: la posta nuova in schede. Quello che si apre da qui resta nella sua scheda finché
+  // non si cambia vista o si aggiorna, così l'elenco non salta mentre si legge.
+  const prefs = me.data?.preferences;
+  const firma = useCallback((casella: string) => firmaDi(prefs, casella), [prefs]);
+  const smart = !!prefs?.smartInbox && !query && !route.unread && (effectiveSel.accountId === null || effectiveSel.folder.toUpperCase() === 'INBOX');
+  const [opened, setOpened] = useState<{ view: string; keys: Set<string> }>({ view: '', keys: new Set() });
+  useEffect(() => {
+    if (!open) return;
+    const k = refKey(open);
+    setOpened((o) => (o.view !== currentView ? { view: currentView, keys: new Set([k]) } : o.keys.has(k) ? o : { ...o, keys: new Set(o.keys).add(k) }));
+  }, [open, currentView]);
+  const wasNew = useRef(new Set<string>());
+  const sections = useMemo(() => {
+    if (!smart) return null;
+    // Solo i messaggi visti da leggere restano nella scheda: aprirne uno già letto non lo sposta.
+    for (const r of grouped) if (!r.seen) for (const m of r.members) wasNew.current.add(refKey(m));
+    const kept = opened.view === currentView ? opened.keys : new Set<string>();
+    return smartSections(grouped, (r) => r.members.some((m) => kept.has(refKey(m)) && wasNew.current.has(refKey(m))));
+  }, [smart, grouped, opened, currentView]);
+  const rows = useMemo<ConversationRow[]>(() => sections?.flatMap((x) => x.rows) ?? grouped, [sections, grouped]);
+  /** Actions on a conversation apply to all of its messages in the listed folder. */
+  const expand = useCallback(
+    (refs: MessageRef[]) => {
+      const out = new Map<string, MessageRef>();
+      for (const r of refs) {
+        const row = rowOf(rows, r);
+        const list = row && row.members.some((m) => refKey(m) === refKey(r)) ? row.members.map(toRef) : [r];
+        for (const m of list) out.set(refKey(m), m);
+      }
+      return [...out.values()];
+    },
+    [rows],
+  );
+
+  // A snoozed message is back: say so while the app is open (phones get a notification instead).
+  const onSnoozeEnded = useCallback(
+    (ev: SnoozeEndedEvent) => {
+      const text = tr`È tornato: ${`${ev.subject || tr`(senza oggetto)`}${ev.from ? ` (${ev.from})` : ''}`}`;
+      const target = ev.uid && ev.uidValidity ? { accountId: ev.accountId, uidValidity: ev.uidValidity, uid: ev.uid } : null;
+      push(text, false, target ? { label: tr`Apri`, run: () => go({ ...HOME, open: target }) } : undefined);
+    },
+    [push, go],
+  );
+  /** Messaggi spediti da questa pagina che aspettano ancora, col loro avviso: di questi si dice quando partono davvero. */
+  const inPartenza = useRef(new Map<string, number>());
+  const viaConto = useCallback(
+    (id: string) => {
+      const avviso = inPartenza.current.get(id);
+      if (avviso !== undefined) dismiss(avviso);
+      return inPartenza.current.delete(id);
+    },
+    [dismiss],
+  );
+  const onOutboxEvent = useCallback(
+    (ev: OutboxEvent) => {
+      if (ev.assistant) push(tr`“${ev.assistant}” sta per spedire un messaggio: parte fra un minuto.`, false, { label: tr`Vedi`, run: () => openOverlay('outbox') }, 30_000);
+      else if (ev.failed) {
+        viaConto(ev.failed);
+        push(tr`Messaggio non inviato: ${ev.error ?? tr`errore`}`, true, { label: tr`Vedi`, run: () => openOverlay('outbox') }, 12_000);
+      } else if (ev.sent) {
+        const mio = viaConto(ev.sent);
+        if (ev.warning) push(tr`Inviato. ${ev.warning}`, true);
+        else if (mio) push(tr`Inviato`);
+      }
+    },
+    [push, openOverlay, viaConto],
+  );
+  useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent);
+
+  const [settingsTab, setSettingsTab] = useState<'aspetto' | 'sicurezza'>('aspetto');
+  const openSettings = useCallback(
+    (tab: 'aspetto' | 'sicurezza') => {
+      setSettingsTab(tab);
+      openOverlay('settings');
+    },
+    [openOverlay],
+  );
+  // Aperta da un avviso di sicurezza quando la pagina non c'era ancora.
+  useEffect(() => {
+    if (!loggedIn || !versoSicurezza(window.location.search)) return;
+    window.history.replaceState(window.history.state, '', '/');
+    openSettings('sicurezza');
+  }, [loggedIn, openSettings]);
+  // Aperta dall'avviso di un assistente che sta per spedire.
+  useEffect(() => {
+    if (!loggedIn || !versoUscita(window.location.search)) return;
+    window.history.replaceState(window.history.state, '', '/');
+    openOverlay('outbox');
+  }, [loggedIn, openOverlay]);
+
+  // Notifications: register the service worker, keep this device's subscription current, and
+  // follow taps on a notification while the app is already open.
+  useEffect(() => {
+    if (!loggedIn) return;
+    registerServiceWorker();
+    void syncPush().catch(() => {});
+    const open = (url: unknown) => {
+      const target = notificationTarget(url, window.location.origin);
+      if (!target) return false;
+      const u = new URL(target, window.location.origin);
+      if (takeMailtoParam(u.search)) return false;
+      if (versoSicurezza(u.search)) openSettings('sicurezza');
+      else if (versoUscita(u.search)) openOverlay('outbox');
+      else go(parseLocation(u.pathname, u.search));
+      return true;
+    };
+    // Dalle app per PC e Android: se nessuno risponde (pagina non pronta) caricano loro l'indirizzo.
+    const fromApp = (e: Event) => open((e as CustomEvent).detail) && e.preventDefault();
+    const onMessage = (e: MessageEvent) => {
+      const data = e.data as { type?: string; url?: unknown } | null;
+      if (data?.type === 'open') open(data.url);
+    };
+    window.addEventListener('posta-apri', fromApp);
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('posta-apri', fromApp);
+      navigator.serviceWorker?.removeEventListener('message', onMessage);
+    };
+  }, [loggedIn, go, openSettings]);
+
+  // Unread count across all inboxes on the app icon (installed app).
+  useEffect(() => {
+    if (folders.data) setAppBadge(inboxUnread(folders.data));
+  }, [folders.data]);
+
+  // Deep link to an account that doesn't exist (any more): back to the unified inbox, quietly.
+  useEffect(() => {
+    if (accountsQ.isSuccess && route.accountId && !accountMap.has(route.accountId)) {
+      navigate(HOME, { replace: true });
+      push(tr`Quella casella non c’è più.`);
+    }
+  }, [accountsQ.isSuccess, route.accountId, accountMap, navigate, push]);
+
+  // UIDVALIDITY changed under an open cursor: start the list over.
+  useEffect(() => {
+    if (messagesQ.data?.pages.some((p) => p.reset)) void qc.resetQueries({ queryKey: ['messages'] });
+  }, [messagesQ.data, qc]);
+
+  // Le app leggono il titolo: mentre si scrive non si aggiornano, o il messaggio andrebbe perso.
+  useEffect(() => {
+    // Le app per PC e Android riconoscono da questo titolo che si sta scrivendo: lì non si vede e non si traduce.
+    document.title = !composer ? 'Posta' : versioneApp(navigator.userAgent) ? 'Posta – scrivi' : tr`Posta – scrivi`;
+  }, [composer]);
+
+  // First run: open the account dialog.
+  useEffect(() => {
+    if (loggedIn && accountsQ.isSuccess && accounts.length === 0) openOverlay('accounts');
+  }, [loggedIn, accountsQ.isSuccess, accounts.length, openOverlay]);
+
+  const runAction = useMessageAction(useCallback((m: string) => push(m, true), [push]));
+
+  const title = effectiveSel.accountId
+    ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
+    : tr`Tutte le caselle`;
+
+  /** Opening a message pushes an entry; switching to another one while open replaces it. */
+  const openMessage = (m: MessageSummary) => {
+    go({ ...route, open: { accountId: m.accountId, uidValidity: m.uidValidity, uid: m.uid } }, !!route.open);
+  };
+  const setOpenRef = (r: MessageRef | null) => go({ ...route, open: r ? { accountId: r.accountId, uidValidity: r.uidValidity, uid: r.uid } : null }, true);
+
+  /** Move the selection to the neighbour of `ref`'s row (after archive/delete or j/k). */
+  const rowIndex = useCallback(
+    (ref: MessageRef) => {
+      const row = rowOf(rows, ref);
+      return row ? rows.indexOf(row) : -1;
+    },
+    [rows],
+  );
+  const neighbour = useCallback(
+    (ref: MessageRef, dir: 1 | -1) => {
+      const i = rowIndex(ref);
+      return i === -1 ? null : (rows[i + dir] ?? rows[i - dir] ?? null);
+    },
+    [rows, rowIndex],
+  );
+
+  const runUndo = useCallback(
+    async (steps: UndoStep[]) => {
+      for (const step of steps) await runAction(step.refs, step.action);
+      push(tr`Annullato`);
+    },
+    [runAction, push],
+  );
+
+  const act = useCallback(
+    async (picked: MessageRef[], action: MessageAction) => {
+      const refs = expand(picked);
+      // Snoozing again from the Snoozed folder only changes the time; the message stays.
+      const removes = removesFromList(action) && !(action.type === 'snooze' && inSnoozed);
+      if (removes && open && refs.some((r) => refKey(r) === refKey(open))) {
+        const next = neighbour(open, 1);
+        if (next && !refs.some((r) => refKey(r) === refKey(next))) setOpenRef(toRef(next));
+        else back(listRoute(route));
+      }
+      if (removes) setChecked(new Set());
+      if (route.unread) {
+        const view = viewKey(route);
+        setSticky((s) => ({ view, keys: updateSticky(s.view === view ? s.keys : new Set(), refs.map(refKey), action) }));
+      }
+      const res = await runAction(refs, action);
+      if (!res.ok) return;
+      const n = picked.length;
+      const conversations = refs.length > picked.length;
+      const label =
+        action.type === 'archive' || action.type === 'unsnooze' ? esito(action.type, n, conversations)
+          : action.type === 'delete' ? esito(res.result?.permanent ? 'forever' : 'delete', n, conversations)
+          : action.type === 'move' ? esito('move', n, conversations, action.destination)
+          : action.type === 'snooze' ? esito('snooze', n, conversations, formatSnoozeTime(action.until)) : null;
+      for (const f of res.result?.createdFolders ?? []) push(tr`Ho creato la cartella "${f}".`);
+      const undo = res.undo;
+      if (label) push(label, false, undo ? { label: tr`Annulla§disfa`, run: () => void runUndo(undo) } : undefined);
+      else if (undo && picked.length > 1) push(esito('update', n, conversations), false, { label: tr`Annulla§disfa`, run: () => void runUndo(undo) });
+      return undo;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [open, neighbour, expand, runAction, runUndo, route, back, push, inSnoozed],
+  );
+
+  /** Segna letto tutto quello che c'è da leggere in una cartella (o in arrivo ovunque), anche se non è nell'elenco. */
+  const readAll = async (where: MailboxSel) => {
+    try {
+      const r = await api.readAll({ accountId: where.accountId, folder: where.folder });
+      const refs = r.marked.flatMap(({ uids, ...m }) => uids.map((uid) => ({ ...m, uid })));
+      const steps: UndoStep[] = [];
+      for (let i = 0; i < refs.length; i += 1000) steps.push({ refs: refs.slice(i, i + 1000), action: { type: 'seen', value: false } });
+      for (const e of r.errors) push(`${accountMap.get(e.accountId)?.name ?? ''}: ${e.error}`, true);
+      if (refs.length) push(refs.length === 1 ? tr`Un messaggio segnato letto` : tr`${refs.length} messaggi segnati letti`, false, { label: tr`Annulla§disfa`, run: () => void runUndo(steps) }, 12_000);
+      else if (!r.errors.length) push(tr`Non c'era niente da leggere`);
+    } catch (err) {
+      push((err as Error).message, true);
+    }
+    for (const queryKey of [['messages'], ['message'], ['folders']]) void qc.invalidateQueries({ queryKey });
+  };
+
+  /** Tutta la posta di lista di un mittente nel cestino, a pezzi. Anche se si ferma a metà, ciò che è già spostato si può annullare. */
+  const trashSender = async (s: SubscriptionSender) => {
+    const undo: UndoInfo[] = [];
+    let moved = 0;
+    const rileggi = () => [['messages'], ['message'], ['folders'], ['subscriptions']].forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+    try {
+      for (;;) {
+        const r = await api.trashSubscription(s.accountId, s.address);
+        undo.push(...r.undo);
+        moved += r.moved;
+        if (!r.moved || !r.remaining) break;
+      }
+    } catch (err) {
+      push((err as Error).message, true);
+    }
+    const steps = undoPlan({ type: 'delete' }, [], { undo, permanent: false, createdFolders: [] }, () => undefined);
+    if (moved) push(moved === 1 ? tr`Una mail nel cestino` : tr`${num(moved)} mail nel cestino`, false, steps ? { label: tr`Annulla§disfa`, run: () => void runUndo(steps).then(rileggi) } : undefined, 15_000);
+    rileggi();
+  };
+
+  /** Swipe actions: same as toolbar actions, with an undo toast for read/flag toggles too. */
+  const swipeFor = (dir: Direction) => (dir === 'left' ? prefs?.swipeLeft : prefs?.swipeRight) ?? 'none';
+  const isTrash = (m: MessageRef) =>
+    folders.data?.find((f) => f.accountId === m.accountId)?.folders.find((f) => f.path === m.folder)?.specialUse === 'trash';
+  /** Dal cestino si elimina per sempre: si chiede prima. */
+  const askDelete = (refs: MessageRef[]) => !refs.some(isTrash) || window.confirm(refs.length === 1 ? tr`Eliminare per sempre?` : tr`Eliminare per sempre ${refs.length} messaggi?`);
+  const actAsked = (refs: MessageRef[], action: MessageAction) => (action.type !== 'delete' || askDelete(refs) ? act(refs, action) : undefined);
+  const onSwipe = async (m: MessageSummary, dir: Direction) => {
+    const action = swipeToAction(swipeFor(dir), m);
+    if (!action) return;
+    const undo = await act([toRef(m)], action);
+    if (!removesFromList(action) && undo) {
+      const text =
+        action.type === 'seen' ? (action.value ? tr`Segnato letto` : tr`Segnato da leggere`) : action.type === 'flagged' ? (action.value ? tr`Segnato importante` : tr`Non più importante`) : tr`Fatto`;
+      push(text, false, { label: tr`Annulla§disfa`, run: () => void runUndo(undo) });
+    }
+  };
+
+
+  const startCompose = useCallback(
+    (init: ComposerInit) => {
+      setComposer(init);
+      setComposeId((n) => n + 1);
+      composerDirty.current = false;
+      composeNavs.current = 0;
+      openOverlay('compose');
+    },
+    [openOverlay],
+  );
+  const compose = () => {
+    const account = (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
+    if (account) startCompose(blankComposer(account, firma(account.id)));
+  };
+  /** Compose from a mailto: link, from the mailbox it came from, the current one or the first one. */
+  const composeMailto = useCallback(
+    (mailto: string, casella?: string) => {
+      const fields = parseMailto(mailto);
+      const account = (casella && accountMap.get(casella)) || (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
+      if (!fields || !account) return;
+      if (composerRef.current && composerDirty.current && !window.confirm(tr`Buttare il messaggio che stai scrivendo?`)) return;
+      if (composerRef.current) scartaScrittura.current();
+      startCompose(composerForMailto(fields, account, firma(account.id)));
+    },
+    [effectiveSel.accountId, accountMap, accounts, startCompose, firma],
+  );
+  // Opened for a mailto: link (see main.tsx): compose once signed in and there is an account.
+  useEffect(() => {
+    if (!loggedIn || !accountsQ.isSuccess || accounts.length === 0) return;
+    const pending = sessionStorage.getItem(PENDING_MAILTO_KEY);
+    if (!pending) return;
+    sessionStorage.removeItem(PENDING_MAILTO_KEY);
+    composeMailto(pending);
+  }, [loggedIn, accountsQ.isSuccess, accounts.length, composeMailto]);
+  // Nelle app non ci sono schede nuove: un indirizzo toccato in un messaggio apre qui la scrittura.
+  useEffect(() => {
+    const fromApp = (e: Event) => {
+      const target = notificationTarget((e as CustomEvent).detail, window.location.origin);
+      const m = target && takeMailtoParam(new URL(target, window.location.origin).search);
+      if (!m) return;
+      e.preventDefault();
+      if (m.mailto) composeMailto(m.mailto);
+    };
+    window.addEventListener('posta-apri', fromApp);
+    return () => window.removeEventListener('posta-apri', fromApp);
+  }, [composeMailto]);
+  const reply = useCallback(
+    (kind: ReplyKind, d: MessageDetail) => {
+      const account = accountMap.get(d.accountId);
+      if (account) startCompose(composerFor(kind, d, account, firma(account.id)));
+    },
+    [accountMap, startCompose, firma],
+  );
+
+  // Messaggi rimasti a metà quando la finestra si è chiusa all'improvviso: si propongono all'apertura, uno alla volta.
+  const [rimasti, setRimasti] = useState<AutosaveInfo[]>([]);
+  const aMeta = rimasti[0];
+  useEffect(() => {
+    if (loggedIn) api.autosaves().then(setRimasti, () => {});
+    // Sessione finita mentre si scriveva: dopo l'accesso il testo si riprende dal salvataggio.
+    else setComposer(null);
+  }, [loggedIn]);
+  const togliRimasto = (x: AutosaveInfo) => setRimasti((l) => l.filter((y) => y.id !== x.id));
+  const riprendi = async (x: AutosaveInfo) => {
+    try {
+      const { files, ...m } = await api.autosave(x.id);
+      const account = accountMap.get(m.accountId) ?? accounts[0];
+      if (!account) return;
+      startCompose({ ...m, accountId: account.id, autosave: x.id });
+      if (files.length) push(tr`Allegati da rimettere: ${files.join(', ')}`, false, undefined, 12_000);
+      togliRimasto(x);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) togliRimasto(x);
+      push((err as Error).message, true);
+    }
+  };
+  const eliminaAMeta = async (x: AutosaveInfo) => {
+    if (!window.confirm(tr`Eliminare questo messaggio non finito?`)) return;
+    await api.deleteAutosave(x.id).then(() => togliRimasto(x), (err: Error) => push(err.message, true));
+  };
+
+  /** Close the composer from its own UI without leaving a dead history entry. */
+  const closeComposer = () => {
+    setComposer(null);
+    if (overlay === 'compose') {
+      if (composeNavs.current === 0) closeOverlay('compose');
+      else clearOverlay();
+    }
+  };
+
+  const refreshMail = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ['messages'] });
+    void qc.invalidateQueries({ queryKey: ['folders'] });
+  }, [qc]);
+
+  /** Operazione sulla posta in uscita: se nel frattempo il messaggio è partito, lo si dice. */
+  const outboxAction = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+    } catch (err) {
+      push((err as Error).message, true);
+    }
+    await qc.invalidateQueries({ queryKey: ['outbox'] });
+  };
+  /** Ferma un invio e riapre il messaggio, che intanto è tornato in Bozze. */
+  const backToDraft = (id: string, accountId: string, answering: MessageRef | null) =>
+    outboxAction(async () => {
+      const { draft } = await api.cancelSend(id);
+      viaConto(id);
+      refreshMail();
+      const account = accountMap.get(accountId);
+      if (!draft || !account || (composerRef.current && composerDirty.current)) return void push(tr`Invio annullato: il messaggio è in Bozze.`);
+      const d = await api.message(draft, 'block');
+      startCompose({ ...composerFor('editDraft', d, account), answering });
+      push(tr`Invio annullato`);
+    });
+  const onSent = (res: SendResult, answering: MessageRef | null) => {
+    refreshMail();
+    const q = res.queued;
+    if (!q) return push(res.warning ? tr`Inviato. ${res.warning}` : tr`Inviato`, !!res.warning);
+    void qc.invalidateQueries({ queryKey: ['outbox'] });
+    const from = composer?.accountId;
+    const undo = () => {
+      const item = qc.getQueryData<OutboxItem[]>(['outbox'])?.find((i) => i.id === q.id);
+      void backToDraft(q.id, item?.accountId ?? from ?? accounts[0]!.id, answering);
+    };
+    if (q.scheduled) push(tr`Parte ${formatSnoozeTime(q.sendAt)}`, false, { label: tr`Annulla§disfa`, run: undo });
+    else {
+      // Mai più dell'attesa scelta, anche se l'orologio del dispositivo è indietro.
+      const ms = Math.min(Math.max(1000, new Date(q.sendAt).getTime() - Date.now()), me.data!.preferences.undoSendSeconds * 1000);
+      inPartenza.current.set(q.id, push('', false, { label: tr`Annulla§disfa`, run: undo }, ms, Date.now() + ms));
+    }
+  };
+
+  const setCategory = async (address: string, category: Category | null) => {
+    try {
+      await api.setCategory(address, category);
+      push(category ? tr`Fatto: vale anche per i prossimi messaggi.` : tr`Deciderò dal contenuto dei messaggi.`);
+      await qc.invalidateQueries({ queryKey: ['messages'] });
+    } catch (err) {
+      push((err as Error).message, true);
+    }
+  };
+
+  // The open message is gone (deleted elsewhere) or its folder's UIDVALIDITY changed: fall back to
+  // the list with a quiet notice.
+  const onGone = useCallback(
+    (stale: boolean) => {
+      navigate(listRoute(route), { replace: true, keepOverlay: true });
+      push(stale ? tr`La cartella è cambiata sul server: ho ricaricato l’elenco.` : tr`Quel messaggio non c’è più.`);
+      if (stale) void qc.resetQueries({ queryKey: ['messages'] });
+    },
+    [navigate, route, push, qc],
+  );
+
+  // Keyboard shortcuts (ignored while typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (composer || dialog || route.calendar || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+      const cur = open ? rowOf(rows, open) : undefined;
+      switch (e.key) {
+        case 'j':
+        case 'k': {
+          const next = open ? neighbour(open, e.key === 'j' ? 1 : -1) : rows[0];
+          if (next && (!open || next !== cur)) {
+            const idx = rows.indexOf(next);
+            const curIdx = open ? rowIndex(open) : -1;
+            if (!open || (e.key === 'j' ? idx > curIdx : idx < curIdx)) {
+              if (open) setOpenRef(toRef(next));
+              else openMessage(next);
+            }
+          }
+          break;
+        }
+        case 'c':
+          compose();
+          break;
+        case 'e':
+          if (open) void act([open], { type: 'archive' });
+          break;
+        case 'b':
+          if (open) setSnoozeSignal((n) => n + 1);
+          break;
+        case '#':
+        case 'Delete':
+          if (open) void actAsked([open], { type: 'delete' });
+          break;
+        case 's':
+          if (open && cur) void act([open], { type: 'flagged', value: !cur.flagged });
+          break;
+        case 'u':
+          if (open) void act([open], { type: 'seen', value: false });
+          break;
+        case 'r':
+        case 'a':
+        case 'f': {
+          if (!open) break;
+          const d = qc.getQueryData<MessageDetail>(['message', refKey(replyTarget(cur, open)), 'auto']);
+          const kind = e.key === 'r' ? 'reply' : e.key === 'a' ? 'replyAll' : 'forward';
+          if (d) void quotableDetail(qc, d).then((quoted) => reply(kind, quoted), (err: Error) => push(err.message, true));
+          break;
+        }
+        case 'Escape':
+          setChecked(new Set());
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (me.isLoading) {
+    return (
+      <div className="center">
+        <div className="spinner" />
+      </div>
+    );
+  }
+  if (me.error) {
+    if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
+    return <div className="center error-text">{tr`Server non raggiungibile: ${(me.error as Error).message}`}</div>;
+  }
+
+  const logout = async () => {
+    // Stop this device's notifications along with the session.
+    await disablePush().catch(() => {});
+    setAppBadge(0);
+    const { redirect } = await api.logout();
+    qc.clear();
+    window.location.href = redirect;
+  };
+
+  const notice = me.data!.hasPassword && !me.data!.twoFactor && accounts.length > 0 && (
+    <div className="banner">
+      <span className="grow">{tr`Proteggi la tua posta con la verifica in due passaggi.`}</span>
+      <button className="btn primary" onClick={() => openSettings('sicurezza')}>
+        {tr`Attiva`}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="app" data-view={view}>
+      <Sidebar
+        accounts={accounts}
+        folders={folders.data}
+        sel={effectiveSel}
+        onSelect={(s) => {
+          setChecked(new Set());
+          // From the phone drawer, the folder replaces the drawer entry: Back then returns to the
+          // previous folder rather than reopening the drawer.
+          const r: Route = { accountId: s.accountId, folder: s.folder, q: '', unread: false, open: null };
+          if (overlay === 'nav') navigate(r, { replace: true });
+          else go(r);
+        }}
+        calendar={!!route.calendar}
+        onCalendar={() => {
+          if (overlay === 'nav') navigate(CALENDAR, { replace: true });
+          else if (!route.calendar) go(CALENDAR);
+        }}
+        onSubscriptions={() => openOverlay('subscriptions')}
+        onReadAll={(s) => void readAll(s)}
+        onCompose={compose}
+        onAccounts={() => openOverlay('accounts')}
+        onSettings={() => openSettings('aspetto')}
+        accent={me.data!.preferences.accent}
+        onAccent={(accent) => {
+          const before = me.data!;
+          const next = { ...before.preferences, accent };
+          qc.setQueryData(['me'], { ...before, preferences: next });
+          api.savePreferences(next).catch((e: Error) => {
+            push(e.message, true);
+            void qc.invalidateQueries({ queryKey: ['me'] });
+          });
+        }}
+        outbox={{ count: outbox.data?.length ?? 0, failed: !!outbox.data?.some((i) => i.state === 'failed') }}
+        onOutbox={() => openOverlay('outbox')}
+        onLogout={() => void logout()}
+        userLabel={me.data!.name || me.data!.email}
+      />
+      {route.calendar ? (
+        <CalendarView onManage={() => openOverlay('calendars')} onToast={push} />
+      ) : (
+        <>
+          <MessageList
+            title={title}
+            unread={isSentLike ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
+            unified={effectiveSel.accountId === null}
+            isSentLike={isSentLike}
+            accounts={accountMap}
+            folders={folders.data}
+            messages={rows}
+            sections={sections}
+            contactPhotos={me.data!.preferences.contactPhotos}
+            notice={notice}
+            onCompose={compose}
+            onRows={(list, action) => void actAsked(list.map(toRef), action)}
+            loading={messagesQ.isLoading && accounts.length > 0}
+            fetchingMore={messagesQ.isFetchingNextPage}
+            hasMore={!!messagesQ.hasNextPage}
+            busy={messagesQ.isFetchingNextPage || messagesQ.isLoading || !!messagesQ.data?.pages[0]?.stale}
+            pending={listPending}
+            errors={listErrors}
+            listError={messagesQ.error ? (messagesQ.error as Error).message : null}
+            openKey={open ? refKey(open) : null}
+            checked={checked}
+            query={query}
+            onQuery={(q) => {
+              if (q === route.q) return;
+              setChecked(new Set());
+              go({ ...route, q, open: null });
+            }}
+            onOpen={openMessage}
+            onCheck={(m, on) =>
+              setChecked((c) => {
+                const n = new Set(c);
+                if (on) n.add(refKey(m));
+                else n.delete(refKey(m));
+                return n;
+              })
+            }
+            onCheckAll={(on) => setChecked(on ? new Set(rows.map(refKey)) : new Set())}
+            onLoadMore={() => {
+              // Whoever scrolls comes first: a reload under way is interrupted and done again afterwards.
+              const interrupted = messagesQ.isFetching && !messagesQ.isFetchingNextPage;
+              void messagesQ.fetchNextPage().then(() => {
+                if (interrupted) void qc.invalidateQueries({ queryKey: ['messages'] }, { cancelRefetch: false });
+              });
+            }}
+            unreadOnly={route.unread}
+            onUnreadOnly={(on) => {
+              setChecked(new Set());
+              go({ ...route, unread: on, open: null });
+            }}
+            onReadAll={() => void readAll(effectiveSel)}
+            onRefresh={() => {
+              // An explicit refresh also lets read messages leave the unread-only list.
+              setSticky({ view: '', keys: new Set() });
+              setOpened({ view: '', keys: new Set() });
+              api.requestFresh();
+              void qc.invalidateQueries({ queryKey: ['messages'] });
+              void qc.invalidateQueries({ queryKey: ['folders'] });
+            }}
+            onBulk={(action) => void actAsked(rows.filter((m) => checked.has(refKey(m))).map(toRef), action)}
+            lastOpenKey={lastOpenKey}
+            swipeLeft={prefs?.swipeLeft ?? 'none'}
+            swipeRight={prefs?.swipeRight ?? 'none'}
+            swipeRemoves={(m, d) => {
+              const a = swipeToAction(swipeFor(d), m);
+              return !!a && removesFromList(a);
+            }}
+            confirmSwipe={(m, d) => swipeFor(d) !== 'delete' || askDelete([m])}
+            onSwipe={(m, d) => void onSwipe(m, d)}
+          />
+          <Reader
+            openRef={open}
+            conversation={open ? rowOf(rows, open) : undefined}
+            account={open ? accountMap.get(open.accountId) : undefined}
+            multipleAccounts={accounts.length > 1}
+            folders={open ? folders.data?.find((f) => f.accountId === open.accountId) : undefined}
+            isDrafts={
+              !!open &&
+              folders.data?.find((f) => f.accountId === open.accountId)?.folders.find((f) => f.path === open.folder)?.specialUse === 'drafts'
+            }
+            theme={theme}
+            markReadOnOpen={me.data!.preferences.markReadOnOpen}
+            contactPhotos={me.data!.preferences.contactPhotos}
+            onAction={(refs, a) => void actAsked(refs, a)}
+            onCategory={smart ? (address, category) => void setCategory(address, category) : undefined}
+            snoozeSignal={snoozeSignal}
+            onReply={reply}
+            onMailto={(m) => composeMailto(m, open?.accountId)}
+            onBack={() => back(listRoute(route))}
+            onGone={open ? onGone : () => {}}
+          />
+        </>
+      )}
+      <Barra
+        view={view}
+        unread={folders.data ? inboxUnread(folders.data) : 0}
+        onMail={() => {
+          // Sempre alla posta in arrivo; se è già lì, in cima all'elenco.
+          const casa = viewKey(route) === viewKey(HOME) && !route.calendar;
+          setChecked(new Set());
+          if (!casa) navigate(HOME, { replace: overlay === 'nav' });
+          else if (overlay === 'nav') closeOverlay('nav');
+          else document.querySelector('.rows')?.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onCalendar={() => {
+          if (overlay === 'nav' && route.calendar) closeOverlay('nav');
+          else if (!route.calendar) navigate(CALENDAR, { replace: overlay === 'nav' });
+        }}
+        onFolders={() => overlay !== 'nav' && openOverlay('nav')}
+        onSettings={() => openSettings('aspetto')}
+      />
+      {composer && (
+        <Composer
+          key={composeId}
+          init={composer}
+          accounts={accounts}
+          firma={firma}
+          onClose={closeComposer}
+          dirtyRef={composerDirty}
+          discardRef={scartaScrittura}
+          onToast={push}
+          undoSeconds={me.data!.preferences.undoSendSeconds}
+          trackOpens={me.data!.preferences.trackOpens}
+          onChanged={refreshMail}
+          onSent={onSent}
+        />
+      )}
+      {dialog === 'accounts' && <AccountsDialog accounts={accounts} defaults={me.data!.accountDefaults} accessi={me.data!.oauth} startWithNew={accounts.length === 0} onClose={() => closeOverlay('accounts')} />}
+      {dialog === 'calendars' && <CalendarsDialog accounts={accounts} accessi={me.data!.oauth} onClose={() => closeOverlay('calendars')} />}
+      {dialog === 'settings' && <SettingsDialog key={settingsTab} prefs={me.data!.preferences} hasPassword={me.data!.hasPassword} version={me.data!.version} initialTab={settingsTab} onClose={() => closeOverlay('settings')} />}
+      {dialog === 'subscriptions' && (
+        <SubscriptionsDialog
+          accounts={accountMap}
+          contactPhotos={me.data!.preferences.contactPhotos}
+          onMailto={composeMailto}
+          onShow={(s) => go({ ...HOME, accountId: s.accountId, q: s.address })}
+          onTrash={trashSender}
+          onToast={push}
+          onClose={() => closeOverlay('subscriptions')}
+        />
+      )}
+      {dialog === 'outbox' && (
+        <OutboxDialog
+          items={outbox.data ?? []}
+          accounts={accountMap}
+          onClose={() => closeOverlay('outbox')}
+          onEdit={(i) => backToDraft(i.id, i.accountId, null)}
+          onSendNow={(i) => outboxAction(() => api.sendNow(i.id))}
+          onDiscard={async (i) => {
+            const che = i.subject || tr`(senza oggetto)`;
+            const sicuro = window.confirm(i.state === 'sent' ? tr`“${che}” è già partito. Rinunciare alla copia in Inviati?` : tr`Eliminare “${che}” senza inviarlo?`);
+            if (sicuro) await outboxAction(async () => {
+              await api.discardSend(i.id);
+              viaConto(i.id);
+            });
+          }}
+        />
+      )}
+      <div className="toast-stack" role="status" aria-live="polite">
+        {aMeta && !composer && (
+          <div className="toast">
+            <span>
+              {tr`Non avevi finito di scrivere “${aMeta.subject || aMeta.to || tr`senza oggetto`}” (${formatFullDate(aMeta.updatedAt)})`}
+            </span>
+            <button onClick={() => void riprendi(aMeta)}>{tr`Riprendi`}</button>
+            <button onClick={() => void eliminaAMeta(aMeta)}>{tr`Elimina`}</button>
+          </div>
+        )}
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.error ? 'error' : ''}`}>
+            <span>{t.parte ? <Conto parte={t.parte} /> : t.text}</span>
+            {t.action && (
+              <button
+                onClick={() => {
+                  dismiss(t.id);
+                  t.action!.run();
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
