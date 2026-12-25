@@ -198,6 +198,13 @@ fn uso_di(l: &[VoceLista], v: &VoceLista) -> Option<Uso> {
 fn cartella_per(l: &[VoceLista], uso: Uso) -> Option<&VoceLista> {
     l.iter().find(|v| dichiarato(v) == Some(uso)).or_else(|| l.iter().find(|v| apribile(v) && dichiarato(v).is_none() && per_nome(v) == Some(uso)))
 }
+/// Spam e cestino, comprese le loro sottocartelle e i doppioni riconosciuti solo dal nome. `None`: cartella sconosciuta.
+fn sospetta(l: &[VoceLista], cartella: &str) -> Option<bool> {
+    l.iter().any(|v| v.path == cartella).then(|| l.iter().any(|v| {
+        matches!(dichiarato(v).or_else(|| per_nome(v)), Some(Uso::Junk | Uso::Trash))
+            && cartella.strip_prefix(v.path.as_str()).is_some_and(|r| r.is_empty() || !v.delim.is_empty() && r.starts_with(v.delim.as_str()))
+    }))
+}
 fn apribile(v: &VoceLista) -> bool { !v.attr.contains("\\noselect") && !v.attr.contains("\\nonexistent") }
 
 pub struct Riemerso { pub uid: Option<u32>, pub validita: Option<String>, pub da: Option<Indirizzo>, pub oggetto: String }
@@ -704,14 +711,23 @@ impl Posta {
         l.allegati.clear();
         Ok((l, m.flag, m.arrivo, Some(piano.allegati)))
     }
-    /// `remoto`: vero = carica le immagini, falso = tienile bloccate, assente = decide l'elenco dei domini fidati.
+    /// Nel dubbio (elenco non leggibile, cartella che non c'è) la cartella vale come spam.
+    async fn da_spam(&self, utente: &str, r: &Rif) -> bool {
+        for fresche in [false, true] {
+            match self.voci(utente, &r.account_id, fresche).await { Err(_) => return true, Ok(l) => if let Some(s) = sospetta(&l, &r.folder) { return s } }
+        }
+        true
+    }
+    /// `remoto`: vero = carica le immagini, falso = tienile bloccate, assente = decidono `sempre` e l'elenco dei domini fidati.
+    /// `sempre`: da tutti, tranne che in spam e cestino, senza un mittente valido o se il mittente è falso.
     /// `ferma_pixel`: quelli di tracciamento restano fuori anche con le immagini accese.
-    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, ferma_pixel: bool, immagini: &Immagini) -> Esito<Value> {
+    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: bool, ferma_pixel: bool, immagini: &Immagini) -> Esito<Value> {
         let (m, flag, arrivo, parti) = self.carica(utente, r).await?;
         let dominio = msg::dominio_mittente(&m);
         let permesso = match (&dominio, remoto) { (Some(d), None) => msg::dominio_permesso(d, &self.db.domini(utente)?), _ => None };
-        let falso = permesso.is_some() && msg::dmarc_fallito(&m, dominio.as_deref().unwrap_or(""));
-        let carica = remoto.unwrap_or(permesso.is_some() && !falso);
+        let tutti = sempre && remoto.is_none() && permesso.is_none() && dominio.is_some() && !self.da_spam(utente, r).await;
+        let falso = (permesso.is_some() || tutti) && msg::dmarc_fallito(&m, dominio.as_deref().unwrap_or(""));
+        let carica = remoto.unwrap_or((permesso.is_some() || tutti) && !falso);
         // Se il mittente è falso, chiedere di uscire dall'elenco conferma solo che l'indirizzo è vivo.
         let disdetta = m.disdetta.clone().filter(|_| !dominio.as_deref().is_some_and(|d| msg::dmarc_fallito(&m, d)));
         let mut scaricate = HashMap::new();
@@ -930,6 +946,14 @@ mod prove {
         let v = |p: &str, a: &[&str]| VoceLista { path: p.into(), delim: "/".into(), attr: a.iter().map(|x| x.to_string()).collect(), non_letti: None, totale: None };
         let l = [v("INBOX", &[]), v("Archivio", &[]), v("Archive", &["\\archive"]), v("Bozze", &[]), v("Drafts", &[])];
         assert_eq!(l.iter().map(|x| uso_di(&l, x)).collect::<Vec<_>>(), [Some(Uso::Inbox), None, Some(Uso::Archive), Some(Uso::Drafts), None]);
+    }
+    #[test]
+    fn spam_e_cestino() {
+        let v = |p: &str, a: &[&str]| VoceLista { path: p.into(), delim: "/".into(), attr: a.iter().map(|x| x.to_string()).collect(), non_letti: None, totale: None };
+        let l = [v("INBOX", &[]), v("Roba", &["\\junk"]), v("INBOX/Spam", &[]), v("Trash", &[]), v("Trash/Vecchi", &[]), v("Trashy", &[]), v("Lavoro", &[])];
+        for p in ["Roba", "INBOX/Spam", "Trash", "Trash/Vecchi"] { assert_eq!(sospetta(&l, p), Some(true), "{p}") }
+        for p in ["INBOX", "Trashy", "Lavoro"] { assert_eq!(sospetta(&l, p), Some(false), "{p}") }
+        assert_eq!(sospetta(&l, "Ignota"), None);
     }
     #[test]
     fn unione() {

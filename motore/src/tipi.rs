@@ -210,6 +210,8 @@ pub struct Preferenze {
     pub swipe_right: Scorri,
     pub notification_content: String,
     pub contact_photos: bool,
+    /// Le immagini esterne si vedono subito, tranne in spam e cestino e con un mittente falso.
+    pub always_show_images: bool,
     /// I pixel di tracciamento non si scaricano mai, nemmeno mostrando le immagini.
     pub block_trackers: bool,
     pub undo_send_seconds: u32,
@@ -228,7 +230,7 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "minimal".into(), contact_photos: false, block_trackers: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
+            notification_content: "minimal".into(), contact_photos: false, always_show_images: false, block_trackers: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
         }
     }
 }

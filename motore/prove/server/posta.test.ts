@@ -635,6 +635,37 @@ describe('sender-domain image allowlist', () => {
     expect(d.html).not.toContain('data:image/png');
   });
 
+  it('shows images from everyone when asked to, except in spam, in the trash and from forged senders', async () => {
+    const a = imapClient(ALICE);
+    await a.connect();
+    const altrove: string[] = [];
+    for (const f of ['Spam', 'Spam/Vecchi', 'Trash']) {
+      await a.mailboxCreate(f.split('/')).catch(() => undefined);
+      await a.append(f.replace('/', a.namespace ? a.namespace.delimiter : '/'), rawMessage({ from: 'Shop <news@news.example.com>', to: ALICE, subject: `immagini ${f}`, date: new Date(), id: `sempre-${f.replace('/', '-')}`, html }), [], new Date());
+    }
+    await a.logout();
+    const cartelle = (await api<AccountFolders[]>('GET', '/api/folders')).json.find((f) => f.accountId === accounts.alice!.id)!.folders.map((f) => f.path);
+    for (const f of cartelle.filter((p) => /^(Spam|Trash)/.test(p))) {
+      const m = (await listAll(`accountId=${accounts.alice!.id}&folder=${encodeURIComponent(f)}`)).find((x) => x.subject.startsWith('immagini '))!;
+      altrove.push(`accountId=${m.accountId}&folder=${encodeURIComponent(f)}&uid=${m.uid}&uidValidity=${m.uidValidity}`);
+    }
+    expect(altrove).toHaveLength(3);
+    const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
+    expect(preferences.alwaysShowImages).toBe(false);
+    await api('PUT', '/api/preferences', { ...preferences, alwaysShowImages: true });
+    try {
+      for (const name of ['plain', 'passed', 'lookalike']) expect(await message(name), name).toMatchObject({ remoteContentLoaded: true, remoteContentBlocked: 0, imagesAllowedBy: null });
+      expect(await message('spoofed')).toMatchObject({ remoteContentLoaded: false, remoteContentBlocked: 1, allowlistSkipped: 'dmarc-fail' });
+      expect((await message('plain', '0')).remoteContentLoaded).toBe(false);
+      for (const q of altrove) {
+        expect((await api<MessageDetail>('GET', `/api/message?${q}`)).json, q).toMatchObject({ remoteContentLoaded: false, remoteContentBlocked: 1 });
+        expect((await api<MessageDetail>('GET', `/api/message?${q}&remote=1`)).json.remoteContentLoaded, q).toBe(true);
+      }
+    } finally {
+      await api('PUT', '/api/preferences', preferences);
+    }
+  });
+
   it('validates domains and requires the CSRF header', async () => {
     expect((await api('GET', '/api/image-domains')).json).toEqual([]);
     for (const domain of ['com', 'not a domain', '127.0.0.1', 'a..example.com', '']) {
