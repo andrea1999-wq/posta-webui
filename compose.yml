@@ -1,8 +1,8 @@
 # Prima dell'avvio, nella stessa cartella: vedi "Installazione" nel README.
 services:
   posta:
-    build: .
-    image: posta:locale
+    build: . # solo se si parte dal codice; altrimenti si scarica l'immagine pronta
+    image: ghcr.io/andrea1999-wq/posta-api:latest
     restart: unless-stopped
     stop_grace_period: 30s # prima di fermarsi finisce gli invii in corso
     environment:

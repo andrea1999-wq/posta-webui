@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView, ListResponse, SubscriptionSender, SubscriptionsResponse, UndoInfo } from '../../../shared/types.js';
+import type { AccountView, ListResponse, SubscriptionSender, SubscriptionsResponse, UndoInfo } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 
 /** La pagina delle iscrizioni, contro un vero server IMAP: due caselle, liste, posta normale. */

@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CalendarEvent, CalendarSource } from '../../../shared/types.js';
+import type { CalendarEvent, CalendarSource } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 import { ascolta } from './oauth-finto.js';
 

@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView } from '../../../shared/types.js';
+import type { AccountView } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 import { ascolta, finto, imapFinto, smtpFinto } from './oauth-finto.js';
 

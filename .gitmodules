@@ -1,0 +1,3 @@
+[submodule "webui"]
+	path = webui
+	url = https://github.com/andrea1999-wq/posta-webui.git

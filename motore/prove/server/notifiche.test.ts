@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Motore, type Spinta } from './motore.js';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView } from '../../../shared/types.js';
+import type { AccountView } from '../../../webui/shared/types.js';
 
 /**
  * Phone notifications end to end: real IMAP IDLE against GreenMail, with Web Push delivery

@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView, AssistantView } from '../../../shared/types.js';
+import type { AccountView, AssistantView } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 
 /** Posta per gli assistenti: permessi, caselle ammesse, protocollo attuale e precedente. */

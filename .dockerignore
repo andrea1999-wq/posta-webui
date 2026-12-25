@@ -1,11 +1,10 @@
 # Nell'immagine entra solo ciò che serve a compilare: mai chiavi, dati o pacchetti firmati.
 *
-!package.json
-!package-lock.json
-!tsconfig.json
 !LICENSE
-!shared
-!web
+!webui
+webui/.git
+webui/node_modules
+webui/dist
 !motore/Cargo.toml
 !motore/Cargo.lock
 !motore/src

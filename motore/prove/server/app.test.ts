@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView, DiscoveredServers } from '../../../shared/types.js';
+import type { AccountView, DiscoveredServers } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 
 /** Ciò che serve alle app per PC e Android: il canale degli avvisi e la ricerca dei server. */

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { ListResponse, MessageCheck } from '../../../shared/types.js';
+import type { ListResponse, MessageCheck } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 
 /** Il controllo di un messaggio, con un clamd finto che parla il protocollo vero (INSTREAM a pezzi). */

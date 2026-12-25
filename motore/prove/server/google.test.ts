@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView } from '../../../shared/types.js';
+import type { AccountView } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 import { ascolta, finto, imapFinto, smtpFinto } from './oauth-finto.js';
 

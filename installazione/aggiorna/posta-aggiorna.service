@@ -1,8 +1,0 @@
-[Unit]
-Description=Aggiorna Posta dal proprio GitLab
-After=network-online.target pve-guests.service
-Wants=network-online.target
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/posta-aggiorna
-TimeoutStartSec=20min

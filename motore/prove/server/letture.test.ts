@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { MessageDetail, MessageSummary, Reads } from '../../../shared/types.js';
+import type { MessageDetail, MessageSummary, Reads } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 
 /** Sapere se un messaggio spedito è stato aperto: solo se lo si chiede, e senza contare chi l'ha scritto. */

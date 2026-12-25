@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView } from '../../../shared/types.js';
+import type { AccountView } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 
 /** Errori, pagine e avvisi nella lingua di chi legge. */

@@ -1,5 +1,5 @@
 # Dependencies and build output
-node_modules/
+node_modules
 dist/
 coverage/
 *.tsbuildinfo
@@ -29,6 +29,6 @@ client_secret*.json
 motore/target/
 
 # Chiavi di firma e pacchetti: mai nel repo
-android/firma/
-app/firma/
+android/firma
+app/firma
 uscita/

@@ -1,7 +1,7 @@
 import { ImapFlow } from 'imapflow';
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView, ListResponse, MessageDetail } from '../../../shared/types.js';
+import type { AccountView, ListResponse, MessageDetail } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 
 /** Quello che proverebbe chi vuole entrare, leggere la posta di un altro o fermare il server. */

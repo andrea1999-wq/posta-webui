@@ -2,8 +2,8 @@ import crypto from 'node:crypto';
 import { Motore } from './motore.js';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { groupConversations } from '../../../shared/threads.js';
-import type { AccountView, ListResponse } from '../../../shared/types.js';
+import { groupConversations } from '../../../webui/shared/threads.js';
+import type { AccountView, ListResponse } from '../../../webui/shared/types.js';
 
 /**
  * Conversations end to end against GreenMail: a reply sent from another mail client only exists

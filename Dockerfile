@@ -1,10 +1,10 @@
 # Compila tutto da sola: sul server basta Docker. La prima volta servono qualche GB di RAM e alcuni minuti.
+# L'interfaccia sta in un altro repo, collegato nella cartella webui (git clone --recurse-submodules).
 FROM node:24-alpine AS web
 WORKDIR /s
-COPY package.json package-lock.json tsconfig.json ./
+COPY webui/package.json webui/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY shared shared
-COPY web web
+COPY webui/ ./
 RUN npm run build:web
 
 FROM rust:1-alpine AS motore

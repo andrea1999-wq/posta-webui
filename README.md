@@ -10,6 +10,13 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 
 [Installation](#installation) · [Security](#security) · [Apps](#windows-and-android-apps) · [Development](#development)
 
+| Repository | What it is |
+|---|---|
+| **posta-api** (this one) | the server, with the installation guide |
+| [posta-webui](https://github.com/andrea1999-wq/posta-webui) | the interface, already included in the server |
+| [posta-windows](https://github.com/andrea1999-wq/posta-windows) | the Windows app · [download](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
+| [posta-android](https://github.com/andrea1999-wq/posta-android) | the Android app · [download](https://github.com/andrea1999-wq/posta-android/releases/latest) |
+
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
 - **Undo send**: messages wait before leaving, from 5 seconds to 10 minutes as you choose, with a countdown to stop them. **Scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
@@ -75,15 +82,17 @@ HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends 
 
 ### With Docker
 
-    git clone https://github.com/andrea1999-wq/posta && cd posta
-    cp .env.example .env            # then write your own address in POSTA_INDIRIZZO
+    mkdir posta && cd posta
+    curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-api/main/compose.yml
+    curl -fL -o .env https://raw.githubusercontent.com/andrea1999-wq/posta-api/main/.env.example   # then write your own address in POSTA_INDIRIZZO
     mkdir -p dati segreti
     head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti
     sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
-    sudo docker compose up -d --build
+    sudo docker compose pull && sudo docker compose up -d
 
-The first run compiles everything: it takes a few minutes and a few GB of RAM, afterwards 384 MB are enough.
+384 MB of RAM are enough. The image is built by GitHub from this code; to compile it yourself, get the code with
+`git clone --recurse-submodules` and use `sudo docker compose up -d --build` (a few minutes and a few GB of RAM).
 
 1. **Proxy**: Posta only listens on `127.0.0.1:8090`. In front of it goes a proxy on the same machine that handles HTTPS,
    forwards WebSockets, keeps `Host` and sets `X-Forwarded-For`. With Caddy this is all it takes:
@@ -114,17 +123,15 @@ sent may have left after the copy was made, so they don't leave again on their o
     sudo docker compose run --rm posta ripristina /dati/copia.db
     sudo docker compose up -d
 
-**Updating**: `git pull && sudo docker compose up -d --build`, after making a backup.
+**Updating**: `sudo docker compose pull && sudo docker compose up -d`, after making a backup.
 
 To try it on your own PC without a proxy, set `POSTA_INDIRIZZO=http://localhost:8090`.
 
 ### On Proxmox, without Docker
 
-    # needs Node, Rust with x86_64-unknown-linux-musl and a C compiler for musl
-    installazione/pacchetto.sh      # creates dist/pacchetto
-
-Copy `dist/pacchetto/*` and `installazione/lxc/*` into a single folder on the host and run `crea.sh` there (usage is at the top of
-the file). It creates a Debian container with Posta as a restricted service, nginx for HTTPS and a firewall that isolates it
+Unpack `posta-server.tgz` from the [latest release](https://github.com/andrea1999-wq/posta-api/releases/latest) into an empty folder on the host and run
+`crea.sh` there (usage is at the top of the file). To update, copy the new `posta-server.tgz` into the container as `/root/posta-nuova.tgz` and run
+`aggiorna.sh <version>`, from the same package, there: if the new version doesn't answer, the previous one comes back with its data. `crea.sh` creates a Debian container with Posta as a restricted service, nginx for HTTPS and a firewall that isolates it
 from the rest of the network: only the proxy can reach it. `prova.sh`, run inside the container, checks it with fake data.
 
 ### Antivirus (optional)
@@ -284,36 +291,22 @@ on that path only. From Claude Code:
 They show the server's pages and keep a connection open for notifications: no Google or Microsoft in between.
 The page can't give orders to the app. A self-made certificate is accepted only after comparing its fingerprint.
 
-There are no ready-made apps to download: everyone builds and signs their own, on Linux. On first start they ask for the server address.
+- **Windows**: [download the installer](https://github.com/andrea1999-wq/posta-windows/releases/latest). The signature is self-made, so SmartScreen warns on first start.
+- **Android**: [download the APK](https://github.com/andrea1999-wq/posta-android/releases/latest) and allow your browser to install apps.
 
-    node scripts/windows.mjs   # app/ (Rust, Tauri) -> uscita/Posta-…-installa.exe
-    node scripts/android.mjs   # android/ (Java, no Gradle) -> uscita/Posta-….apk
-
-The tools are looked up in `../posta-strumenti` (or in `POSTA_STRUMENTI`):
-
-- **Android** (`android/`, or `POSTA_ANDROID`): `android.jar` from Android 36, `bt/` with build-tools 36, `jdk/` with Java 17 or newer.
-- **Windows**: Rust with `x86_64-pc-windows-gnullvm` and a C compiler for the same target (for example llvm-mingw), `makensis`,
-  `jsign.jar` ([Jsign](https://github.com/ebourg/jsign), or `POSTA_JSIGN`) and the same `jdk/` (or `POSTA_JDK`).
+On first start they ask for the address of your server: they contain no address, no account and no key. They then update themselves from
+those pages, and only install what is signed with this project's key.
 
 Without the apps you can still install Posta from the browser ("Add to Home Screen"), notifications included.
 
-The signing keys are created on first use in `app/firma/` and `android/firma/`: they don't belong in the repo and must be
-kept safe, because without the Android one updates can't be installed over the old version. The Windows signature is
-self-made, so SmartScreen warns on first start.
-
-## Automatic updates (optional)
-
-If you run your own GitLab, server and apps can update themselves with packages signed with your own key:
-[installazione/aggiorna](installazione/aggiorna/README.md) (in Italian). Without it, the apps you build don't look for updates.
-
 ## Development
 
-`motore/` is the server in Rust, `web/` the interface, `shared/` the common types. `npm test` tests the interface,
-`cargo test` the parts of the server, `npm run test:server` the whole program against a fake mail server
+`motore/` is the server in Rust, `webui/` the [interface](https://github.com/andrea1999-wq/posta-webui), as a submodule.
+`cargo test` tests the parts of the server, `npm run test:server` the whole program against a fake mail server
 (variables `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` for calendars), attacks included (`attacchi.test.ts`).
 
-The texts in the code are in Italian and are the keys of their translations, in `web/src/testi/`, `motore/src/testi.json`,
-`app/src/testi.json` and `android/java/it/posta/app/Testi.java`; the tests fail if one is missing.
+The texts in the code are in Italian and are the keys of their translations, in `motore/src/testi.json`
+and in the other repositories; the tests fail if one is missing.
 
 ## License
 
@@ -335,6 +328,13 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 > scegliere un'altra. Commenti del codice, registro e riga di comando sono solo in italiano.
 
 [Installazione](#installazione) · [Sicurezza](#sicurezza) · [App](#app-per-windows-e-android) · [Sviluppo](#sviluppo)
+
+| Repo | Che cos'è |
+|---|---|
+| **posta-api** (questo) | il server, con la guida all'installazione |
+| [posta-webui](https://github.com/andrea1999-wq/posta-webui) | l'interfaccia, già compresa nel server |
+| [posta-windows](https://github.com/andrea1999-wq/posta-windows) | l'app per Windows · [scarica](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
+| [posta-android](https://github.com/andrea1999-wq/posta-android) | l'app per Android · [scarica](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
@@ -402,15 +402,17 @@ HTTPS. La casella resta dov'è: Posta la legge via IMAP e spedisce via SMTP, non
 
 ### Con Docker
 
-    git clone https://github.com/andrea1999-wq/posta && cd posta
-    cp .env.example .env            # e si scrive il proprio indirizzo in POSTA_INDIRIZZO
+    mkdir posta && cd posta
+    curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-api/main/compose.yml
+    curl -fL -o .env https://raw.githubusercontent.com/andrea1999-wq/posta-api/main/.env.example   # e si scrive il proprio indirizzo in POSTA_INDIRIZZO
     mkdir -p dati segreti
     head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti
     sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
-    sudo docker compose up -d --build
+    sudo docker compose pull && sudo docker compose up -d
 
-La prima volta compila tutto: ci vogliono alcuni minuti e qualche GB di RAM, poi ne bastano 384 MB.
+Bastano 384 MB di RAM. L'immagine la costruisce GitHub da questo codice; per compilarla da sé si prende il codice con
+`git clone --recurse-submodules` e si usa `sudo docker compose up -d --build` (alcuni minuti e qualche GB di RAM).
 
 1. **Proxy**: Posta ascolta solo su `127.0.0.1:8090`. Davanti va un proxy sulla stessa macchina che faccia HTTPS, inoltri
    i WebSocket, mantenga `Host` e scriva `X-Forwarded-For`. Con Caddy bastano due righe:
@@ -441,17 +443,15 @@ partire possono essere partiti dopo la copia, quindi non ripartono da soli: si t
     sudo docker compose run --rm posta ripristina /dati/copia.db
     sudo docker compose up -d
 
-**Aggiornare**: `git pull && sudo docker compose up -d --build`, dopo aver fatto una copia.
+**Aggiornare**: `sudo docker compose pull && sudo docker compose up -d`, dopo aver fatto una copia.
 
 Per provarla sul proprio PC senza proxy si mette `POSTA_INDIRIZZO=http://localhost:8090`.
 
 ### Su Proxmox, senza Docker
 
-    # servono Node, Rust con x86_64-unknown-linux-musl e un compilatore C per musl
-    installazione/pacchetto.sh      # crea dist/pacchetto
-
-Si copiano `dist/pacchetto/*` e `installazione/lxc/*` in una sola cartella sull'host e lì si esegue `crea.sh` (in cima al file
-c'è come). Crea un contenitore Debian con Posta come servizio ristretto, nginx per HTTPS e un firewall che la isola dal
+Si apre `posta-server.tgz` dell'[ultima versione](https://github.com/andrea1999-wq/posta-api/releases/latest) in una cartella vuota sull'host e lì si esegue
+`crea.sh` (in cima al file c'è come). Per aggiornare si copia il nuovo `posta-server.tgz` nel contenitore come `/root/posta-nuova.tgz` e lì si esegue
+`aggiorna.sh <versione>`, che è nello stesso pacchetto: se la versione nuova non risponde, torna quella di prima con i suoi dati. `crea.sh` crea un contenitore Debian con Posta come servizio ristretto, nginx per HTTPS e un firewall che la isola dal
 resto della rete: la raggiunge solo il proxy. `prova.sh`, da eseguire nel contenitore, la verifica con dati finti.
 
 ### Antivirus (facoltativo)
@@ -611,36 +611,22 @@ solo su quel percorso. Da Claude Code:
 Mostrano le pagine del server e tengono un collegamento aperto per gli avvisi: niente Google o Microsoft in mezzo.
 La pagina non può dare ordini all'app. Un certificato fatto in casa si accetta solo dopo averne confrontato l'impronta.
 
-Non ci sono app già pronte da scaricare: ognuno compila e firma le proprie, su Linux. All'avvio chiedono l'indirizzo del server.
+- **Windows**: [si scarica l'installer](https://github.com/andrea1999-wq/posta-windows/releases/latest). La firma è fatta in casa, quindi SmartScreen avvisa alla prima apertura.
+- **Android**: [si scarica l'APK](https://github.com/andrea1999-wq/posta-android/releases/latest) e si permette al browser di installare app.
 
-    node scripts/windows.mjs   # app/ (Rust, Tauri) -> uscita/Posta-…-installa.exe
-    node scripts/android.mjs   # android/ (Java, senza Gradle) -> uscita/Posta-….apk
-
-Gli strumenti si cercano in `../posta-strumenti` (o in `POSTA_STRUMENTI`):
-
-- **Android** (`android/`, o `POSTA_ANDROID`): `android.jar` di Android 36, `bt/` con i build-tools 36, `jdk/` con Java 17 o più nuovo.
-- **Windows**: Rust con `x86_64-pc-windows-gnullvm` e un compilatore C per lo stesso sistema (per esempio llvm-mingw), `makensis`,
-  `jsign.jar` ([Jsign](https://github.com/ebourg/jsign), o `POSTA_JSIGN`) e lo stesso `jdk/` (o `POSTA_JDK`).
+All'avvio chiedono l'indirizzo del proprio server: dentro non hanno indirizzi, account né chiavi. Poi si aggiornano da sole da quelle
+pagine, e installano solo ciò che è firmato con la chiave di questo progetto.
 
 Senza app si può comunque installare Posta dal browser ("Aggiungi a schermata Home"), notifiche comprese.
 
-Le chiavi di firma nascono al primo uso in `app/firma/` e `android/firma/`: non vanno nel repo e vanno conservate,
-senza quella di Android gli aggiornamenti non si installano sopra. La firma per Windows è fatta in casa, quindi
-SmartScreen avvisa alla prima apertura.
-
-## Aggiornamenti automatici (facoltativi)
-
-Chi ha un proprio GitLab può far aggiornare da soli server e app, con pacchetti firmati con la propria chiave:
-[installazione/aggiorna](installazione/aggiorna/README.md). Senza, le app compilate non cercano nulla in rete.
-
 ## Sviluppo
 
-`motore/` è il server in Rust, `web/` l'interfaccia, `shared/` i tipi comuni. `npm test` prova l'interfaccia,
-`cargo test` le parti del server, `npm run test:server` il programma intero contro un server di posta finto
+`motore/` è il server in Rust, `webui/` l'[interfaccia](https://github.com/andrea1999-wq/posta-webui), come sottomodulo.
+`cargo test` prova le parti del server, `npm run test:server` il programma intero contro un server di posta finto
 (variabili `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` per i calendari), attacchi compresi (`attacchi.test.ts`).
 
-I testi nel codice sono in italiano e fanno da chiave per le traduzioni, in `web/src/testi/`, `motore/src/testi.json`,
-`app/src/testi.json` e `android/java/it/posta/app/Testi.java`; se ne manca una, le prove non passano.
+I testi nel codice sono in italiano e fanno da chiave per le traduzioni, in `motore/src/testi.json`
+e negli altri repo; se ne manca una, le prove non passano.
 
 ## Licenza
 

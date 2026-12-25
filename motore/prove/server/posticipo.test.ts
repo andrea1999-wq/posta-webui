@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Motore, type Spinta } from './motore.js';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountFolders, AccountView, ActionResult, ListResponse, MessageDetail, MessageSummary } from '../../../shared/types.js';
+import type { AccountFolders, AccountView, ActionResult, ListResponse, MessageDetail, MessageSummary } from '../../../webui/shared/types.js';
 
 /**
  * Snoozing end to end against GreenMail: the Snoozed folder, the wake-up timer putting mail back

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import net, { type AddressInfo } from 'node:net';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { ListResponse, ServerEvent } from '../../../shared/types.js';
+import type { ListResponse, ServerEvent } from '../../../webui/shared/types.js';
 import { Motore } from './motore.js';
 
 /**
