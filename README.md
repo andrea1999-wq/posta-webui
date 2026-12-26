@@ -99,17 +99,16 @@ HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends 
 
 ### With Docker
 
-    mkdir posta && cd posta
-    curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-api/main/compose.yml
-    curl -fL -o .env https://raw.githubusercontent.com/andrea1999-wq/posta-api/main/.env.example   # then write your own address in POSTA_INDIRIZZO
+    git clone https://github.com/vinciraia99/posta-webui posta && cd posta   # private: it asks for a GitHub login
+    cp .env.example .env   # then write your own address in POSTA_INDIRIZZO
     mkdir -p dati segreti
     head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti
     sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
-    sudo docker compose pull && sudo docker compose up -d
+    sudo docker compose up -d --build
 
-384 MB of RAM are enough. The image is built by GitHub from this code; to compile it yourself, get the code with
-`git clone --recurse-submodules` and use `sudo docker compose up -d --build` (a few minutes and a few GB of RAM).
+384 MB of RAM are enough. Building takes a few minutes and a few GB of RAM. On a small server, build elsewhere with `docker compose build`,
+move the image with `docker save` and `docker load`, and start with `sudo docker compose up -d`: `compose.yml` never downloads it.
 
 1. **Proxy**: Posta only listens on `127.0.0.1:8090`. In front of it goes a proxy on the same machine that handles HTTPS,
    forwards WebSockets, keeps `Host` and sets `X-Forwarded-For`. With Caddy this is all it takes:
@@ -140,7 +139,7 @@ sent may have left after the copy was made, so they don't leave again on their o
     sudo docker compose run --rm posta ripristina /dati/copia.db
     sudo docker compose up -d
 
-**Updating**: `sudo docker compose pull && sudo docker compose up -d`, after making a backup.
+**Updating**: after making a backup, `git pull` and `sudo docker compose up -d --build`, or load the new image and `sudo docker compose up -d`.
 
 To try it on your own PC without a proxy, set `POSTA_INDIRIZZO=http://localhost:8090`.
 
@@ -454,17 +453,16 @@ HTTPS. La casella resta dov'è: Posta la legge via IMAP e spedisce via SMTP, non
 
 ### Con Docker
 
-    mkdir posta && cd posta
-    curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-api/main/compose.yml
-    curl -fL -o .env https://raw.githubusercontent.com/andrea1999-wq/posta-api/main/.env.example   # e si scrive il proprio indirizzo in POSTA_INDIRIZZO
+    git clone https://github.com/vinciraia99/posta-webui posta && cd posta   # privata: chiede l'accesso a GitHub
+    cp .env.example .env   # e si scrive il proprio indirizzo in POSTA_INDIRIZZO
     mkdir -p dati segreti
     head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti
     sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
-    sudo docker compose pull && sudo docker compose up -d
+    sudo docker compose up -d --build
 
-Bastano 384 MB di RAM. L'immagine la costruisce GitHub da questo codice; per compilarla da sé si prende il codice con
-`git clone --recurse-submodules` e si usa `sudo docker compose up -d --build` (alcuni minuti e qualche GB di RAM).
+Bastano 384 MB di RAM. Costruire l'immagine richiede alcuni minuti e qualche GB di RAM. Su un server piccolo si costruisce altrove con `docker compose build`,
+si sposta con `docker save` e `docker load` e si avvia con `sudo docker compose up -d`: `compose.yml` non la scarica mai.
 
 1. **Proxy**: Posta ascolta solo su `127.0.0.1:8090`. Davanti va un proxy sulla stessa macchina che faccia HTTPS, inoltri
    i WebSocket, mantenga `Host` e scriva `X-Forwarded-For`. Con Caddy bastano due righe:
@@ -495,7 +493,7 @@ partire possono essere partiti dopo la copia, quindi non ripartono da soli: si t
     sudo docker compose run --rm posta ripristina /dati/copia.db
     sudo docker compose up -d
 
-**Aggiornare**: `sudo docker compose pull && sudo docker compose up -d`, dopo aver fatto una copia.
+**Aggiornare**: dopo aver fatto una copia, `git pull` e `sudo docker compose up -d --build`, oppure si carica l'immagine nuova e `sudo docker compose up -d`.
 
 Per provarla sul proprio PC senza proxy si mette `POSTA_INDIRIZZO=http://localhost:8090`.
 

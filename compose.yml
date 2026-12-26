@@ -1,8 +1,9 @@
 # Before starting, in the same folder: see "Installation" in the README.
 services:
   posta:
-    build: . # only when starting from the code; otherwise the ready-made image is downloaded
-    image: ghcr.io/andrea1999-wq/posta-api:latest
+    build: . # with --build, from this code; otherwise the image loaded with `docker load`
+    image: posta-webui:0.22.0 # ours: same number as in package.json
+    pull_policy: never # never look for it in a public registry
     restart: unless-stopped
     stop_grace_period: 30s # finishes the sends in progress before stopping
     environment:
