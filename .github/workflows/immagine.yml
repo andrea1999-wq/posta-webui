@@ -1,0 +1,47 @@
+# Copia privata: prova il codice e prepara l'immagine per il server, senza pubblicarla da nessuna parte.
+# L'immagine resta come artefatto della build; versione.yml (dell'autore) parte solo con le etichette v*, che qui non si mettono.
+name: Immagine
+on:
+  push: { branches: [main], paths-ignore: ["**.md"] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, submodules: true }
+      - run: cargo test --locked --manifest-path motore/Cargo.toml
+  prove-webui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, submodules: true }
+      - run: cd webui && npm ci --ignore-scripts && npm test
+  immagine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, submodules: true }
+      - name: Costruisce, avvia e controlla
+        run: |
+          V=$(node -p 'require("./package.json").version')
+          docker build -t "posta-api:$V" .
+          mkdir -p dati segreti; head -c 48 /dev/urandom | base64 > segreti/chiave
+          sudo chown -R 10001:10001 dati segreti; sudo chmod 400 segreti/chiave
+          docker run -d --name posta --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8090:8080 \
+            -e POSTA_INDIRIZZO=https://posta.example.com -e POSTA_REGISTRAZIONE=primo -e POSTA_PROXY=1 \
+            -v "$PWD/dati:/dati" -v "$PWD/segreti/chiave:/run/secrets/posta_chiave:ro" "posta-api:$V"
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8090/healthz && break; sleep 1; done
+          curl -sf http://127.0.0.1:8090/healthz | grep -q '"ok":true'
+          curl -sf -H 'Host: posta.example.com' http://127.0.0.1:8090/ | grep -qi '<title>'
+          docker exec posta /posta copia /dati/copia.db
+          docker exec posta /posta verifica /dati/copia.db
+          docker save "posta-api:$V" | gzip > immagine.tgz
+      - if: failure()
+        run: docker logs posta || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: immagine, path: immagine.tgz, retention-days: 30, if-no-files-found: error }
