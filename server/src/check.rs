@@ -1,4 +1,4 @@
-//! Check of a message, when the user asks: antivirus on attachments and signs of fraud. All on the
+//! Check of a message, when it's opened or the user asks: antivirus on attachments and signs of fraud. All on the
 //! server, nothing goes to external services and no link is opened. It finds what is known or suspicious: a
 //! "clean" message is no guarantee, and the interface says so.
 use crate::{crypto, message::{self as msg, Letto}, sanitize::Pulito, types::Indirizzo};
@@ -7,11 +7,11 @@ use serde::Serialize;
 use std::{collections::HashSet, path::Path, sync::LazyLock, time::Duration};
 use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::UnixStream};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Livello { #[serde(rename = "ok")] Bene, Info, Warning, Danger }
 use Livello::*;
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
 pub struct Nota { pub level: Livello, pub text: String }
 fn n(level: Livello, text: impl Into<String>) -> Nota { Nota { level, text: text.into() } }
 
@@ -61,8 +61,9 @@ fn nota_virus(v: &str, dove: &str) -> Nota {
     if v.contains("Phishing") { return n(Warning, tr!("L'antivirus riconosce i tratti di una truffa in {0}.", dove)) }
     n(Warning, tr!("L'antivirus trova qualcosa di strano in {0}: {1}.", dove, v))
 }
-async fn virus(via: Option<&Path>, crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
-    let Some(via) = via else { return out.push(n(Info, tr!("Su questo server non c'è un antivirus: ho fatto solo gli altri controlli."))) };
+/// False if the antivirus didn't answer.
+async fn virus(via: Option<&Path>, crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) -> bool {
+    let Some(via) = via else { out.push(n(Info, tr!("Su questo server non c'è un antivirus: ho fatto solo gli altri controlli."))); return true };
     let (mut trovati, mut nomi, mut guasto) = (vec![], HashSet::new(), false);
     // First the attachments one by one, to tell which; then the whole message, for what isn't an attachment.
     // A message built on purpose can have thousands: past the first ones checking the whole message is enough.
@@ -81,6 +82,7 @@ async fn virus(via: Option<&Path>, crudo: &[u8], m: &Letto, out: &mut Vec<Nota>)
         if let Ok(Ok(r)) = v && let Some(g) = eta_firme(&r, crate::types::adesso()) && g > 7 { out.push(n(Warning, tr!("L'elenco dei virus noti è fermo da {0} giorni: il controllo vale meno.", g))) }
     }
     out.append(&mut trovati);
+    !guasto
 }
 
 // ---- domini --------------------------------------------------------------------------------------------------
@@ -265,8 +267,10 @@ fn allegati(m: &Letto, out: &mut Vec<Nota>) {
 
 // ---- insieme ------------------------------------------------------------------------------------------------------------------
 
-#[derive(Serialize)]
-pub struct Referto { pub verdict: Livello, pub notes: Vec<Nota> }
+/// Changes when the rules do: messages already checked are checked again.
+pub const VERSIONE: u32 = 1;
+#[derive(Serialize, serde::Deserialize)]
+pub struct Referto { pub verdict: Livello, pub notes: Vec<Nota>, /** Nothing was left out: it needn't be done again. */ #[serde(skip)] pub completo: bool }
 /// Serious things first; the outcome is that of the worst.
 fn referto(mut l: Vec<Nota>) -> Referto {
     let mut visti = HashSet::new();
@@ -275,19 +279,20 @@ fn referto(mut l: Vec<Nota>) -> Referto {
     // The worst ones are enough: a thousand fake attachments must not become a thousand rows.
     l.truncate(40);
     // "Info" isn't a problem: just what couldn't be known.
-    Referto { verdict: l.first().map_or(Bene, |x| if x.level >= Warning { x.level } else { Bene }), notes: l }
+    Referto { verdict: l.first().map_or(Bene, |x| if x.level >= Warning { x.level } else { Bene }), notes: l, completo: true }
 }
 pub async fn controlla(via: Option<&Path>, crudo: Vec<u8>) -> Referto {
     let m = msg::leggi(&crudo);
     let p = match &m.html { Some(h) => crate::sanitize::pulisci_a_parte(h, &msg::fonti(&m, None, false, Default::default())).await, None => None };
     let mut l = vec![];
-    if m.html.is_some() && p.is_none() { l.push(n(Warning, tr!("Il messaggio è costruito in modo anomalo: non ho potuto controllarne i collegamenti."))) }
+    let letto = m.html.is_none() || p.is_some();
+    if !letto { l.push(n(Warning, tr!("Il messaggio è costruito in modo anomalo: non ho potuto controllarne i collegamenti."))) }
     mittente(&crudo, &m, &mut l);
     collegamenti(&m, p.as_ref(), &mut l);
     allegati(&m, &mut l);
-    virus(via, &crudo, &m, &mut l).await;
+    let guardato = virus(via, &crudo, &m, &mut l).await;
     tracing::info!(impronta = &crypto::sha256_hex(&crudo)[..12], "messaggio controllato");
-    referto(l)
+    Referto { completo: letto && guardato, ..referto(l) }
 }
 
 #[cfg(test)]

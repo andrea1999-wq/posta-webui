@@ -506,16 +506,31 @@ async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> 
     if let Some(l) = a.c.posta.sembra_spam(&io.u.id, &r).await { v["spam"] = l.into() }
     Ok(Json(v))
 }
-async fn controlla(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Esito<Json<crate::check::Referto>> { controlla_messaggio(&a, &io.u.id, &r).await.map(Json) }
-/// Antivirus and signs of fraud, only when someone asks. One at a time: it needs the whole message in memory.
+#[derive(Deserialize)]
+struct Controllo { #[serde(flatten)] rif: Rif, /** Opening a message: the outcome of last time is enough. */ #[serde(default)] once: bool }
+async fn controlla(State(a): State<App>, io: Io, Corpo(x): Corpo<Controllo>) -> Esito<Json<crate::check::Referto>> {
+    rif_valido(&x.rif)?;
+    a.c.db.possiede(&io.u.id, &x.rif.account_id)?;
+    if x.once && let Some(s) = a.c.db.controllo(&x.rif.account_id, &impronta_controllo(&a, &x.rif))? && let Ok(r) = serde_json::from_str(&s) { return Ok(Json(r)) }
+    controlla_messaggio(&a, &io.u.id, &x.rif).await.map(Json)
+}
+/// Which message, and what it was checked with. Not by sender or Message-ID: whoever writes chooses those, and a dangerous
+/// message would pass for one already seen.
+fn impronta_controllo(a: &App, r: &Rif) -> String {
+    let con = (crate::check::VERSIONE, a.c.cfg.antivirus.is_some(), language::adesso().sigla());
+    crypto::sha256_hex(json!([r.account_id, r.folder, r.uid_validity, r.uid, con]).to_string().as_bytes())
+}
+/// Antivirus and signs of fraud. The outcome is remembered. One at a time: it needs the whole message in memory.
 pub async fn controlla_messaggio(a: &App, u: &str, r: &Rif) -> Esito<crate::check::Referto> {
     static POSTO: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     rif_valido(r)?;
     a.c.db.possiede(u, &r.account_id)?;
     tokio::time::timeout(Duration::from_secs(80), async {
         let _p = POSTO.acquire().await;
-        let crudo = a.c.posta.crudo(u, r).await?;
-        Ok(crate::check::controlla(a.c.cfg.antivirus.as_deref(), crudo).await)
+        let crudo = a.c.posta.crudo_con_calma(u, r).await?;
+        let e = crate::check::controlla(a.c.cfg.antivirus.as_deref(), crudo).await;
+        if e.completo { a.c.db.segna_controllo(&r.account_id, &impronta_controllo(a, r), &serde_json::to_string(&e).unwrap_or_default())? }
+        Ok(e)
     }).await.map_err(|_| Errore::Tempo(tr!("Il controllo impiega troppo: il messaggio è molto grande o il server è occupato. Riprova fra poco.")))?
 }
 /// One-click unsubscribe (RFC 8058). The address is read again from the message: the caller can't choose it.

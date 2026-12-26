@@ -31,7 +31,8 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 - **Calendars**: Google with the same button, CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
   (Outlook and others) read-only.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
-- **Check**: a button on every message looks for viruses (ClamAV, on your own server) and signs of fraud.
+- **Check**: every message is checked by itself, once, when you open it: viruses (ClamAV, on your own server) and signs of fraud.
+  You only see a warning if it is dangerous; the shield button shows the details.
 - **Fingerprint or face**: passkeys in the browser, app lock on Android, Windows Hello on Windows.
 - Windows, Linux and Android apps, with notifications taken directly from your own server.
 - The same settings everywhere: they live on the server. Your mail stays in its original mailbox.
@@ -48,9 +49,10 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   not someone who controls its system.
 - **Message check**: nothing is sent to external services and no link is opened. It recognises known viruses and common
   tricks: a good result is no guarantee. Whether the sender is genuine is reported by the mailbox; if the mailbox doesn't do
-  that check, a sender can try to write the result themselves, and this can't always be detected.
+  that check, a sender can try to write the result themselves, and this can't always be detected. The outcome is kept, encrypted,
+  for each message and not for each sender: an address that was fine yesterday can be stolen or forged today.
 - **Data**: mailbox passwords, the 2FA secret and outgoing mail are encrypted (AES-256-GCM). The content of received
-  messages is never written to disk, with one exception: sender, subject and first words of the latest 30 messages of all mailboxes
+  messages is never written to disk, with two exceptions: the check outcome, encrypted, which may mention attachment names and sites; and sender, subject and first words of the latest 30 messages of all mailboxes
   together, encrypted, so the list is there at once even after a restart. The other lists are kept in memory only. Anyone who has both
   the data folder and the key can read everything: keep them apart.
 - **Messages**: every mail is treated as hostile. HTML is cleaned in a separate process, without keys and with time and
@@ -378,7 +380,8 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 - **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
   iCal (Outlook e altri) in sola lettura.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
-- **Controlla**: un pulsante su ogni messaggio cerca virus (ClamAV, sul proprio server) e segni di truffa.
+- **Controlla**: ogni messaggio si controlla da solo, una volta, quando lo apri: virus (ClamAV, sul proprio server) e segni di truffa.
+  L'avviso compare solo se è pericoloso; il pulsante con lo scudo mostra i dettagli.
 - **Impronta o volto**: passkey nel browser, blocco dell'app su Android, Windows Hello su Windows.
 - App per Windows, Linux e Android, con avvisi presi direttamente dal proprio server.
 - Le stesse impostazioni ovunque: stanno sul server. La posta resta nella casella di origine.
@@ -395,9 +398,10 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   sbloccato, non chi ne controlla il sistema.
 - **Controllo dei messaggi**: niente va a servizi esterni e nessun collegamento viene aperto. Riconosce virus noti e trucchi
   comuni: un esito buono non è una garanzia. Che il mittente sia vero lo dice la casella; se la casella non fa questo
-  controllo, chi spedisce può provare a scriverlo da sé, e non sempre lo si riconosce.
+  controllo, chi spedisce può provare a scriverlo da sé, e non sempre lo si riconosce. L'esito resta salvato, cifrato, per ogni
+  messaggio e non per mittente: un indirizzo a posto ieri può essere rubato o falsificato oggi.
 - **Dati**: password delle caselle, segreto 2FA e posta in uscita sono cifrati (AES-256-GCM). Il contenuto dei
-  messaggi ricevuti non viene mai scritto su disco, con un'eccezione: mittente, oggetto e prime parole degli ultimi 30 messaggi di tutte
+  messaggi ricevuti non viene mai scritto su disco, con due eccezioni: l'esito del controllo, cifrato, che può citare nomi di allegati e siti; e mittente, oggetto e prime parole degli ultimi 30 messaggi di tutte
   le caselle insieme, cifrati, così l'elenco c'è subito anche dopo un riavvio. Gli altri elenchi stanno solo in memoria. Chi ha sia la cartella dei dati sia la chiave può leggere tutto:
   vanno conservate separate.
 - **Messaggi**: ogni mail è considerata ostile. L'HTML viene ripulito in un processo a parte, senza chiavi e con

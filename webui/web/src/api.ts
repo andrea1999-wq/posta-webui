@@ -201,7 +201,8 @@ export const api = {
     }),
   /** Antivirus and signs of fraud, on our server. */
   unsubscribe: (r: MessageRef) => request<{ ok: true; host: string }>('POST', '/api/message/unsubscribe', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity }, { timeoutMs: 30_000 }),
-  checkMessage: (r: MessageRef) => request<MessageCheck>('POST', '/api/message/check', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity }, { timeoutMs: 95_000 }),
+  /** `once`: the server doesn't check again what it has already checked. */
+  checkMessage: (r: MessageRef) => request<MessageCheck>('POST', '/api/message/check', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, once: true }, { timeoutMs: 95_000 }),
   /** By part for messages that were opened without downloading them whole, else by index. */
   attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>) =>
     `/api/attachment?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}`,

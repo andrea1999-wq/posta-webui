@@ -123,6 +123,9 @@ ALTER TABLE tracked ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;
 ", "
 -- Le prime righe di tutte le caselle, cifrate: si vedono subito anche dopo un riavvio.
 CREATE TABLE last_list (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL);
+", "
+-- L'esito del controllo di ogni messaggio, cifrato: si controlla una volta sola. `message` e un'impronta.
+CREATE TABLE checks (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, message TEXT NOT NULL, data BLOB NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, message));
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -144,6 +147,8 @@ const MAX_TRACCIATI: i64 = 5000;
 const DURATA_TRACCIATI: i64 = 365 * 86_400_000;
 /// The same program may request the image several times in a row: within this time it's a single opening.
 const STESSA_APERTURA: i64 = 60_000;
+/// Message check outcomes remembered, per mailbox.
+const MAX_CONTROLLI: i64 = 5000;
 /// How much the spam filter remembers, per user. Beyond that, words seen only once and the oldest messages are dropped.
 const MAX_PAROLE: i64 = 60_000;
 const MAX_IMPARATI: i64 = 10_000;
@@ -404,6 +409,16 @@ impl Archivio {
     pub fn salva_elenco(&self, utente: &str, v: &str) -> Esito<()> {
         let s = crypto::cifra(&self.chiavi.credenziali, v.as_bytes(), &format!("elenco:{utente}"));
         self.esegui("INSERT INTO last_list VALUES (?1, ?2) ON CONFLICT(user_id) DO UPDATE SET data = ?2", params![utente, s]).map(drop)
+    }
+    /// The outcome of a check already done (see `api::controlla_messaggio`).
+    pub fn controllo(&self, casella: &str, messaggio: &str) -> Esito<Option<String>> {
+        let s = self.elenco("SELECT data FROM checks WHERE account_id = ? AND message = ?", [casella, messaggio], |r| r.get::<_, Vec<u8>>(0))?.pop();
+        Ok(s.and_then(|b| crypto::decifra(&self.chiavi.credenziali, &b, &format!("controllo:{casella}:{messaggio}")).ok()).and_then(|b| String::from_utf8(b).ok()))
+    }
+    pub fn segna_controllo(&self, casella: &str, messaggio: &str, esito: &str) -> Esito<()> {
+        let s = crypto::cifra(&self.chiavi.credenziali, esito.as_bytes(), &format!("controllo:{casella}:{messaggio}"));
+        self.esegui("INSERT INTO checks VALUES (?1, ?2, ?3, ?4) ON CONFLICT(account_id, message) DO UPDATE SET data = ?3, at = ?4", params![casella, messaggio, s, adesso()])?;
+        self.esegui("DELETE FROM checks WHERE account_id = ?1 AND rowid NOT IN (SELECT rowid FROM checks WHERE account_id = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2)", params![casella, MAX_CONTROLLI]).map(drop)
     }
     pub fn elenco_salvato(&self, utente: &str) -> Esito<Option<String>> {
         let s = self.elenco("SELECT data FROM last_list WHERE user_id = ?", [utente], |r| r.get::<_, Vec<u8>>(0))?.pop();

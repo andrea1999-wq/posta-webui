@@ -55,11 +55,11 @@ async function metti(oggetto: string, corpo: string, testa = '') {
   await c.logout();
 }
 const con = (nome: string, dati: string | Buffer) => `Content-Type: multipart/mixed; boundary=B\n\n--B\nContent-Type: text/plain\n\nIn allegato.\n--B\nContent-Type: application/octet-stream; name="${nome}"\nContent-Disposition: attachment; filename="${nome}"\nContent-Transfer-Encoding: base64\n\n${Buffer.from(dati).toString('base64').replace(/.{76}/g, '$&\n')}\n--B--\n`;
-async function controlla(oggetto: string) {
+async function controlla(oggetto: string, once?: boolean) {
   const l = (await api<ListResponse>('GET', '/api/messages?q=' + encodeURIComponent(oggetto))).json.messages;
   const m = l.find((x) => x.subject === oggetto)!;
   const { accountId, folder, uid, uidValidity } = m;
-  return api<MessageCheck>('POST', '/api/message/check', { accountId, folder, uid, uidValidity });
+  return api<MessageCheck>('POST', '/api/message/check', { accountId, folder, uid, uidValidity, once });
 }
 const testi = (c: MessageCheck, livello: string) => c.notes.filter((n) => n.level === livello).map((n) => n.text).join('\n');
 
@@ -105,6 +105,34 @@ describe('controllo di un messaggio', () => {
     const r = (await controlla('Truffa')).json;
     expect(r.verdict).toBe('danger');
     expect(testi(r, 'danger')).toMatch(/fallito[\s\S]*finge di essere PayPal/);
+  });
+  it('aprendolo si controlla una volta sola, anche dopo un riavvio; un altro messaggio dello stesso mittente si controlla lo stesso', async () => {
+    const prima = (await controlla('Infetto', true)).json;
+    expect(prima.verdict).toBe('danger');
+    visti = [];
+    expect((await controlla('Infetto', true)).json).toEqual(prima);
+    await ctx.ferma();
+    await ctx.avvia();
+    expect((await controlla('Infetto', true)).json).toEqual(prima);
+    expect(visti).toHaveLength(0);
+    // Same address and same Message-ID as one found clean: it must not pass for it.
+    await metti('Buono', con('nota.txt', 'ciao'), 'Message-ID: <uguale@ditta.example>\n');
+    await metti('Cattivo', con('nota.txt', 'VIRUS-DI-PROVA'), 'Message-ID: <uguale@ditta.example>\n');
+    expect([(await controlla('Buono', true)).json.verdict, (await controlla('Cattivo', true)).json.verdict]).toEqual(['ok', 'danger']);
+    // Asked explicitly, it's done again.
+    visti = [];
+    await controlla('Infetto');
+    expect(visti.length).toBeGreaterThan(0);
+    const salvati = ctx.righe('SELECT data FROM checks').map((r) => Buffer.from(r.data as Uint8Array).toString('latin1'));
+    expect(salvati.length).toBeGreaterThan(2);
+    expect(salvati.join()).not.toMatch(/foto\.jpg|ditta/);
+  });
+  it('un controllo rimasto a metà si rifà', async () => {
+    await metti('Rimandato', con('nota.txt', 'ciao'));
+    muto = true;
+    expect((await controlla('Rimandato', true)).json.verdict).toBe('warning');
+    muto = false;
+    expect((await controlla('Rimandato', true)).json.verdict).toBe('ok');
   });
   it('se l\'antivirus è vecchio, guasto o spento lo dice invece di rassicurare', async () => {
     firme = new Date(Date.now() - 20 * 86_400_000);

@@ -867,8 +867,11 @@ impl Posta {
         let da = m.da.first().map(|a| a.address.to_lowercase()).unwrap_or_default();
         Ok(m.disdetta.map(|d| (d, da)))
     }
-    pub async fn crudo(&self, utente: &str, r: &Rif) -> Esito<Vec<u8>> {
-        let mut i = self.presa(utente, &r.account_id).await?;
+    pub async fn crudo(&self, utente: &str, r: &Rif) -> Esito<Vec<u8>> { self.crudo_su(utente, r, &r.account_id).await }
+    /// On the connection of jobs that can wait: whoever opens the next message doesn't queue behind a large download.
+    pub async fn crudo_con_calma(&self, utente: &str, r: &Rif) -> Esito<Vec<u8>> { self.crudo_su(utente, r, &linea_fili(&r.account_id)).await }
+    async fn crudo_su(&self, utente: &str, r: &Rif, linea: &str) -> Esito<Vec<u8>> {
+        let mut i = self.presa_su(utente, &r.account_id, linea).await?;
         apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
         self.troppo_grande(uno(&mut i, r.uid, "UID RFC822.SIZE").await?.misura)?;
         sezione(&mut i, r.uid, "[]").await

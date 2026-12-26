@@ -27,14 +27,14 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe, SpecialUse } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
 import { CategoryMenu } from './CategoryMenu';
-import { CheckResult } from './MessageCheck';
+import { CheckResult, daMostrare } from './MessageCheck';
 import { MessageFrame } from './MessageFrame';
 import { MoveMenu } from './MoveMenu';
 import { Pixel } from './Pixel';
@@ -352,6 +352,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
               theme={theme}
               contactPhotos={contactPhotos}
               busy={busy}
+              controlla={!isDrafts && !MIE.includes(folders?.folders.find((f) => f.path === it.ref.folder)?.specialUse ?? 'inbox')}
               onAllowDomain={(domain) => void changeAllowlist(() => api.addImageDomain(domain))}
               onPixel={(chi, si) => void cambiaPixel(chi, si)}
               onAction={onAction}
@@ -486,6 +487,8 @@ export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; on
   );
 }
 
+const MIE: SpecialUse[] = ['sent', 'drafts'];
+
 /** One message of the open conversation: just a summary line when collapsed. */
 function MessageCard({
   msgRef,
@@ -497,6 +500,7 @@ function MessageCard({
   theme,
   contactPhotos,
   busy,
+  controlla,
   onAllowDomain,
   onPixel,
   onAction,
@@ -515,6 +519,8 @@ function MessageCard({
   theme: ResolvedTheme;
   contactPhotos: boolean;
   busy: boolean;
+  /** Checked by itself when opened: not what the user wrote. */
+  controlla: boolean;
   onAllowDomain: (domain: string) => void;
   onPixel: (chi: string, si: boolean) => void;
   onAction: (refs: MessageRef[], action: MessageAction) => void;
@@ -529,8 +535,9 @@ function MessageCard({
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
   const [headOpen, setHeadOpen] = useState(false);
+  /** Asked with the button; `avvisato`: the warning that came up by itself was closed. */
   const [checking, setChecking] = useState(false);
-  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking, staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const [avvisato, setAvvisato] = useState(false);
   const q = useQuery({
     queryKey: ['message', refKey(msgRef), remote],
     queryFn: () => api.message(msgRef, remote),
@@ -539,6 +546,13 @@ function MessageCard({
     retry,
   });
   const d = q.data;
+  // After the message, so it isn't slowed down. Never repeated by itself: a message doesn't change.
+  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking || (controlla && expanded && !!d), staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
+  const mostra = daMostrare(checking, avvisato, check.data);
+  const chiudiControllo = () => {
+    setChecking(false);
+    setAvvisato(true);
+  };
   const images = useInlineImages(msgRef, d);
   const html = useMemo(() => (d?.html && d.partial ? fillInlineImages(d.html, images) : (d?.html ?? null)), [d?.html, d?.partial, images]);
   const slow = useTakingLong(q.isLoading, SLOW_LOAD_MS);
@@ -631,11 +645,12 @@ function MessageCard({
               <span className="mobile-only">{formatListDate(d.date)}</span>
             </div>
             <button
-              className={`icon-btn check-btn ${checking ? 'active' : ''}`}
+              className={`icon-btn check-btn ${mostra ? 'active' : ''}`}
               title={tr`Controlla se ci sono virus o truffe`}
               onClick={(e) => {
                 e.stopPropagation();
-                setChecking((c) => !c);
+                if (mostra) chiudiControllo();
+                else setChecking(true);
               }}
             >
               <ShieldCheck size={17} />
@@ -643,7 +658,7 @@ function MessageCard({
             <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
           </div>
 
-          {checking && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={() => setChecking(false)} onRetry={() => void check.refetch()} />}
+          {mostra && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={chiudiControllo} onRetry={() => void check.refetch()} />}
 
           {d.snoozedUntil && (
             <div className="notice">
