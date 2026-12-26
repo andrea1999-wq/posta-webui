@@ -56,11 +56,11 @@ jobs:
           curl -sf -H 'Host: posta.example.com' http://127.0.0.1:8090/ | grep -qi '<title>'
           docker exec posta /posta copia /dati/copia.db
           docker exec posta /posta verifica /dati/copia.db
-          docker cp posta:/posta programma
+          mkdir programma; docker cp posta:/posta programma/posta
           docker save "posta-api:$V" | gzip > immagine.tgz
       - if: failure()
         run: docker logs posta || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: immagine, path: immagine.tgz, retention-days: 30, if-no-files-found: error }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: programma, path: programma, retention-days: 3, if-no-files-found: error }
+        with: { name: programma, path: programma/posta, retention-days: 3, if-no-files-found: error }
