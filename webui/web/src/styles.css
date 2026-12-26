@@ -984,9 +984,14 @@ legend + * { clear: both; }
 .sidebar { --menu: color-mix(in srgb, var(--text) 6%, var(--surface)); margin: 0; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); background: var(--menu); }
 .nav-section, .nav-gruppo.generali { padding: 4px; border-radius: 22px; background: var(--surface); }
 .nav-section { background: color-mix(in srgb, var(--casella, var(--accent)) 10%, var(--surface)); }
+/* On dark a veil of colour only looks dirty: the box is a clean grey, and the colour goes where it shows, on the edge and on the logo. */
+[data-theme='dark'] .sidebar { --menu: color-mix(in srgb, var(--text) 3%, var(--surface)); --riquadro: color-mix(in srgb, var(--text) 9%, var(--surface)); }
+[data-theme='dark'] :is(.nav-section, .nav-gruppo.generali) { background: var(--riquadro); }
+[data-theme='dark'] .nav-section { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--casella, var(--accent)) 55%, var(--riquadro)); }
 .nav-section, .nav-section + .generali, .generali + .nav-section { margin-top: 10px; }
 .codice { margin-left: 6px; font-size: 17px; letter-spacing: 0.08em; color: var(--text); font-variant-numeric: tabular-nums; user-select: all; }
 .nav-item:not(.active, .alert) svg, .nav-account .logo-mono { color: var(--text-2); }
+[data-theme='dark'] .nav-section .nav-account .logo-mono { color: color-mix(in srgb, var(--casella, var(--accent)) 65%, #fff); }
 .logo-mono { flex: none; width: 18px; height: 18px; }
 .sidebar.rail .nav-heading .logo-mono { display: block; }
 .temi { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
