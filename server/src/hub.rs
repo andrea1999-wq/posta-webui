@@ -235,7 +235,11 @@ impl Centro {
             if ids.is_empty() { return }
             let s: Vec<Sorgente> = ids.iter().map(|c| Sorgente::nuova(c, "INBOX")).collect();
             if !aperta && let Err(e) = c.posta.elenca(&u, &s, None, io.preferenze.page_size as usize, &Filtro::default(), true, false).await { tracing::info!(errore = %e, "elenco non preparato") }
+            // Before the lists, for whoever is already looking, and after, for what has just arrived.
+            let letture = || async { if let Err(e) = c.posta.prepara_letture(&u).await { tracing::info!(errore = %e, "messaggi non preparati") } };
+            letture().await;
             c.posta.scalda(&u, &ids, io.preferenze.page_size as usize, true).await;
+            letture().await;
             // The other lists even with the page open, which only watches its own. One running and at most one waiting.
             static FILA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
             if !b(&c.da_scaldare).insert(u.clone()) { return }
@@ -281,6 +285,8 @@ impl Centro {
             let n = if ora != visti { Some((ora > visti, ora < visti)) } else { i.attendi(Duration::from_secs(if self.mostra(utente, casella) { 30 } else { 9 * 60 })).await?.map(|n| (n.arrivi, n.cambi)) };
             visti = i.aperta.as_ref().map_or(0, |a| a.esistono);
             let Some((arrivi, cambi)) = n else { continue };
+            // Our own changes, one notice per message: the page is told once, at the end.
+            if !arrivi && self.posta.segna_in_corso(casella) { continue }
             ev("mailbox");
             self.prepara(utente);
             if arrivi {

@@ -6,6 +6,7 @@ mod auth;
 mod api;
 mod caldav;
 mod calendar;
+mod habits;
 mod hub;
 mod crypto;
 mod config;

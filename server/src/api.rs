@@ -525,6 +525,7 @@ async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> 
     let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, io.u.preferenze.always_show_images, io.u.preferenze.block_trackers, q.pixel.as_deref() == Some("1"), &a.c.immagini)).await
         .map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))??;
     if let Some(id) = v["messageId"].as_str() && let Some(l) = a.c.db.lettura(&io.u.id, &r.account_id, id)? { v["reads"] = l }
+    if let Some(m) = a.c.posta.riga_nota(&io.u.id, &r) && let Err(e) = crate::habits::impara(&a.c.db, &io.u.id, &m, true) { tracing::warn!(errore = %e, "abitudini: non imparato") }
     if let Some(l) = a.c.posta.sembra_spam(&io.u.id, &r).await { v["spam"] = l.into() }
     Ok(Json(v))
 }
@@ -720,6 +721,28 @@ async fn tutto_letto(State(a): State<App>, io: Io, Corpo(x): Corpo<TuttoLetto>) 
         Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente::nuova(c, x.folder)] }
         None => tutte(&a, u, Some(&x.folder)).await?,
     };
+    // With tens of thousands of messages it takes minutes: more than browsers wait, and it must finish even if the page is closed.
+    let (fatto, pronto) = tokio::sync::oneshot::channel();
+    let (a, u) = (a.clone(), u.clone());
+    crate::language::avvia(async move {
+        let r = segna_tutto(&a, &u, dove).await;
+        if let Err(r) = fatto.send(r) {
+            let (quanti, errori) = match r {
+                Ok(v) => (v["marked"].as_array().into_iter().flatten().map(|m| m["uids"].as_array().map_or(0, Vec::len)).sum::<usize>(), v["errors"].clone()),
+                Err(e) => (0, json!([{"accountId": "", "error": e.to_string()}])),
+            };
+            a.c.evento(&u, json!({"type": "readAll", "marked": quanti, "errors": errori}));
+        }
+    });
+    match tokio::time::timeout(ATTESA_LETTI, pronto).await {
+        Ok(Ok(r)) => r.map(Json),
+        Ok(Err(_)) => Err(Errore::Interno("segna tutto come letto interrotto".into())),
+        Err(_) => Ok(Json(json!({"marked": [], "errors": [], "pending": true}))),
+    }
+}
+/// After this the page stops waiting, and gets a notice at the end.
+const ATTESA_LETTI: Duration = Duration::from_secs(8);
+async fn segna_tutto(a: &App, u: &str, dove: Vec<Sorgente>) -> Esito<Value> {
     let sola = dove.len() == 1;
     let esiti = futures::future::join_all(dove.iter().map(|s| a.c.posta.tutto_letto(u, s))).await;
     let (mut fatti, mut errori) = (vec![], vec![]);
@@ -734,7 +757,8 @@ async fn tutto_letto(State(a): State<App>, io: Io, Corpo(x): Corpo<TuttoLetto>) 
             }
         }
     }
-    Ok(Json(json!({"marked": fatti, "errors": errori})))
+    for m in &fatti { a.c.evento(u, json!({"type": "mailbox", "accountId": m["accountId"], "folder": m["folder"]})) }
+    Ok(json!({"marked": fatti, "errors": errori}))
 }
 #[derive(Deserialize)]
 struct Cerca { #[serde(default)] q: String }

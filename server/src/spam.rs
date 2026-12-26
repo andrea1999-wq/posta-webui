@@ -50,7 +50,7 @@ fn indizi(r: &Riepilogo) -> BTreeSet<String> {
 pub fn parole(k: &Chiavi, u: &str, r: &Riepilogo) -> Vec<Impronta> { indizi(r).iter().map(|p| impronta(k, u, p)).collect() }
 
 /// How much the words lean towards spam (above zero) or good mail.
-fn somiglianza(parole: &[Impronta], pesi: &HashMap<Impronta, (i64, i64)>, (spam, buoni): (i64, i64)) -> f64 {
+pub fn somiglianza(parole: &[Impronta], pesi: &HashMap<Impronta, (i64, i64)>, (spam, buoni): (i64, i64)) -> f64 {
     if spam < ABBASTANZA || buoni < ABBASTANZA { return 0.0 }
     let mut l: Vec<f64> = parole.iter().filter_map(|p| pesi.get(p)).filter(|(s, b)| s + b > 0).map(|&(s, b)| {
         let (x, y) = (s as f64 / spam as f64, b as f64 / buoni as f64);

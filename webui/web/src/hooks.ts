@@ -87,15 +87,18 @@ const isActive = () => document.visibilityState === 'visible' && document.hasFoc
 
 export type SnoozeEndedEvent = Extract<ServerEvent, { type: 'snoozeEnded' }>;
 export type OutboxEvent = Extract<ServerEvent, { type: 'outbox' }>;
+export type ReadAllEvent = Extract<ServerEvent, { type: 'readAll' }>;
 
 /** One WebSocket per browser session; reconnects with backoff. Reports presence to the server. */
-export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void) {
+export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void, onReadAll?: (ev: ReadAllEvent) => void) {
   const qc = useQueryClient();
   const timer = useRef<number | null>(null);
   const snoozeEnded = useRef(onSnoozeEnded);
   snoozeEnded.current = onSnoozeEnded;
   const outbox = useRef(onOutbox);
   outbox.current = onOutbox;
+  const readAll = useRef(onReadAll);
+  readAll.current = onReadAll;
   useEffect(() => {
     if (!enabled) return;
     let ws: WebSocket | null = null;
@@ -135,6 +138,10 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
         const ev = JSON.parse(String(e.data)) as ServerEvent;
         if (ev.type === 'reset') void qc.resetQueries({ queryKey: ['messages'] });
         else if (ev.type === 'mailbox' || ev.type === 'changed') refresh(true);
+        else if (ev.type === 'readAll') {
+          refresh(true);
+          readAll.current?.(ev);
+        }
         else if (ev.type === 'threads') refresh();
         else if (ev.type === 'reads') {
           const suo = (m: { accountId: string; messageId: string | null }) => m.accountId === ev.accountId && m.messageId === ev.messageId;

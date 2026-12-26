@@ -14,7 +14,6 @@ import { azioneSpam } from '../spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SwipeRow } from './SwipeRow';
-import { conferma } from '../dialogs';
 import { tr, trn } from '../language';
 
 interface Props {
@@ -383,7 +382,7 @@ export function MessageList(p: Props) {
                 className="icon-btn"
                 title={tr`Segna tutto come letto`}
                 aria-label={tr`Segna tutto come letto`}
-                onClick={async () => (await conferma(tr`Segnare tutto come letto?`, tr`Segna letti`, { testo: `${p.folderTitle} · ${p.accountTitle}` })) && p.onReadAll()}
+                onClick={p.onReadAll}
               >
                 <CheckCheck size={20} />
               </button>

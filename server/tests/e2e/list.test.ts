@@ -10,7 +10,7 @@ import { Motore } from './engine.js';
  * In front of GreenMail there's a relay that slows it down or refuses it, and can pose as Gmail.
  */
 const gm = inject('greenmail');
-const modo = { attesa: 0, rifiuta: false, sorda: false, gmail: false, tarda: 0, outlook: false };
+const modo = { attesa: 0, rifiuta: false, sorda: false, gmail: false, tarda: 0, outlook: false, segna: 0 };
 let comandi: string[] = [];
 let collegati = 0;
 let ctx: Motore;
@@ -53,6 +53,7 @@ async function elenco(a: string, extra = '') {
   expect(r.statusCode, r.body).toBe(200);
   return { ...(JSON.parse(r.body) as ListResponse), ms: Date.now() - t };
 }
+const apri = (a: string, m: { uid: number; uidValidity: string }) => ctx.inject({ method: 'GET', url: `/api/message?${new URLSearchParams({ accountId: a, folder: 'INBOX', uid: String(m.uid), uidValidity: m.uidValidity })}`, headers: { ...H, cookie } });
 const oggetti = (l: { subject: string }[]) => l.map((m) => m.subject).sort();
 async function eventi() {
   const l: ServerEvent[] = [];
@@ -85,6 +86,7 @@ beforeAll(async () => {
       const f = /UID FETCH (\S+) \(UID X-GM-THRID\)/.exec(r);
       if (f) return void c.write(numeri(f[1]!).map((u) => `* ${u} FETCH (UID ${u} X-GM-THRID 1893456789012345678)\r\n`).join('') + `${tag} OK fatto\r\n`);
       if (/UID SEARCH .*X-GM-THRID/.test(r)) return void c.write(`* SEARCH ${Array.from({ length: quanti }, (_, i) => i + 1).join(' ')}\r\n${tag} OK fatto\r\n`);
+      if (modo.segna && /UID STORE /.test(r)) return void setTimeout(() => d.writable && d.write(b), modo.segna);
       if (modo.outlook && /^\S+ FETCH \*/.test(r)) return void c.write(`${tag} BAD The specified message set is invalid.\r\n`);
       if (modo.sorda && /UID SEARCH .*(SUBJECT|TEXT) /.test(r)) return void c.write(`${tag} NO non so cercare\r\n`);
       if (/HEADER REFERENCES/.test(r)) {
@@ -166,6 +168,65 @@ describe('elenco svelto', () => {
     expect(comandi.filter((c) => /HEADER (REFERENCES|IN-REPLY-TO|MESSAGE-ID)/.test(c))).toEqual([]);
     modo.gmail = false;
   });
+  it('"segna tutto come letto" non blocca chi legge e finisce da solo anche se ci mette tanto', async () => {
+    await riempi('tanti');
+    const a = await casella('tanti');
+    const { messages } = await elenco(a);
+    const e = await eventi();
+    await pausa(3000);
+    modo.segna = 10_000;
+    const t = Date.now();
+    const segna = ctx.inject({ method: 'POST', url: '/api/folders/read', headers: { ...H, cookie }, payload: JSON.stringify({ accountId: a, folder: 'INBOX' }) });
+    await finche(() => comandi.some((c) => /UID STORE /.test(c)));
+    // Meanwhile lists and messages don't wait for it.
+    expect((await elenco(a)).ms).toBeLessThan(2000);
+    const t2 = Date.now();
+    expect((await apri(a, messages[0]!)).statusCode).toBe(200);
+    expect(Date.now() - t2).toBeLessThan(1000);
+    expect(JSON.parse((await segna).body)).toEqual({ marked: [], errors: [], pending: true });
+    expect(Date.now() - t).toBeLessThan(9900);
+    const finito = () => e.l.filter((x) => x.type === 'readAll');
+    expect(finito()).toEqual([]);
+    await finche(() => finito().length > 0, 15_000);
+    modo.segna = 0;
+    expect(finito()).toEqual([{ type: 'readAll', marked: 2, errors: [] }]);
+    expect((await elenco(a)).messages.map((m) => m.seen)).toEqual([true, true]);
+    e.chiudi();
+  }, 40_000);
+  it('i messaggi che di solito si aprono sono già scaricati, con i segni giusti, e spariscono se eliminati', async () => {
+    await riempi('prevista');
+    const a = await casella('prevista');
+    await elenco(a);
+    comandi = [];
+    const e = await eventi();
+    await finche(() => comandi.some((c) => /INTERNALDATE BODY\.PEEK\[\]\)/.test(c)), 15_000);
+    await pausa(1500);
+    const { messages } = await elenco(a);
+    const m = messages.find((x) => x.subject === 'Altro')!;
+    comandi = [];
+    const r = await apri(a, m);
+    expect(JSON.parse(r.body)).toMatchObject({ subject: 'Altro', text: expect.stringContaining('ciao'), seen: false, flagged: false });
+    expect(comandi.filter((c) => new RegExp(`UID FETCH ${m.uid} `).test(c))).toEqual([]);
+    // Downloading ahead doesn't mark as read; our own actions show at once.
+    const azione = (action: unknown) => ctx.inject({ method: 'POST', url: '/api/messages/actions', headers: { ...H, cookie }, payload: JSON.stringify({ messages: [{ accountId: a, folder: 'INBOX', uid: m.uid, uidValidity: m.uidValidity }], action }) });
+    await azione({ type: 'seen', value: true });
+    await azione({ type: 'flagged', value: true });
+    expect(JSON.parse((await apri(a, m)).body)).toMatchObject({ seen: true, flagged: true });
+    // What was opened is counted once, as fingerprints.
+    expect(ctx.righe("SELECT opened FROM habit_messages")).toContainEqual({ opened: 1 });
+    expect(ctx.righe("SELECT word FROM habit_words").map((x) => Buffer.from(x.word as Uint8Array).toString('latin1')).join()).not.toMatch(/altro|example/i);
+    // Another user can't get at it.
+    const mio = cookie;
+    cookie = await ctx.entra('curioso');
+    expect((await apri(a, m)).statusCode).toBe(404);
+    cookie = mio;
+    await conImap('prevista', async (c) => { await c.mailboxOpen('INBOX'); await c.messageDelete(String(m.uid), { uid: true }); });
+    await elenco(a);
+    await finche(() => comandi.length > 0);
+    await pausa(3000);
+    expect((await apri(a, m)).statusCode).toBe(404);
+    e.chiudi();
+  }, 40_000);
   it('Outlook rifiuta "FETCH *": conversazioni e posta nuova funzionano lo stesso', async () => {
     const mio = cookie;
     cookie = await ctx.entra('outlook');

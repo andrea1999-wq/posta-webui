@@ -20,7 +20,7 @@ import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDi
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { Conto } from './components/Countdown';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
-import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTheme, useToasts, type OutboxEvent, type SnoozeEndedEvent } from './hooks';
+import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
@@ -241,7 +241,14 @@ export function App() {
     },
     [push, openOverlay, viaConto],
   );
-  useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent);
+  const onReadAllEvent = useCallback(
+    (ev: ReadAllEvent) => {
+      for (const e of ev.errors) push(`${accountMap.get(e.accountId)?.name ?? ''}: ${e.error}`, true);
+      if (ev.marked) push(ev.marked === 1 ? tr`Un messaggio segnato letto` : tr`${ev.marked} messaggi segnati letti`);
+    },
+    [push, accountMap],
+  );
+  useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent, onReadAllEvent);
 
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('aspetto');
   const openSettings = useCallback(
@@ -398,8 +405,14 @@ export function App() {
 
   /** Marks as read everything unread in a folder (or in every inbox), even if it isn't in the list. */
   const readAll = async (where: MailboxSel) => {
+    // Asked twice, wherever it was touched: it can change tens of thousands of messages.
+    const dove = where.accountId ? accountMap.get(where.accountId)?.name : tr`Tutte le caselle`;
+    if (!(await conferma(tr`Segnare tutto come letto?`, tr`Segna letti`, { testo: dove }))) return;
+    if (!(await conferma(tr`Confermi di nuovo?`, tr`Sì, segna tutto`, { testo: tr`Vale anche per le mail che non vedi nell'elenco. Se sono migliaia può volerci qualche minuto, e allora non si può annullare.`, pericolo: true }))) return;
+    push(tr`Segno tutto come letto: ti avviso quando ho finito`);
     try {
       const r = await api.readAll({ accountId: where.accountId, folder: where.folder });
+      if (r.pending) return;
       const refs = r.marked.flatMap(({ uids, ...m }) => uids.map((uid) => ({ ...m, uid })));
       const steps: UndoStep[] = [];
       for (let i = 0; i < refs.length; i += 1000) steps.push({ refs: refs.slice(i, i + 1000), action: { type: 'seen', value: false } });

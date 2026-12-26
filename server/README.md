@@ -25,6 +25,7 @@ Names in the code are Italian, as in the original project; comments are English.
 | `message.rs`, `compose.rs` | reading messages; composing and sending them |
 | `hub.rs`, `push.rs` | background work: new mail, alerts, outbox, snoozed messages; Web Push |
 | `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | cleaning hostile HTML and CSS, remote images, tracking pixels |
+| `habits.rs` | learns which messages the user opens and downloads the likely ones ahead, in memory |
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | openings of sent messages, newsletters, spam hints, antivirus and fraud check |
 | `rules.rs` | rules that star arriving messages |
 | `calendar.rs`, `caldav.rs` | iCalendar format; online calendars |
@@ -75,6 +76,7 @@ I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono
 | `message.rs`, `compose.rs` | lettura dei messaggi; composizione e invio |
 | `hub.rs`, `push.rs` | lavoro in secondo piano: posta nuova, avvisi, posta in uscita, posticipi; Web Push |
 | `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | pulizia di HTML e CSS ostili, immagini remote, pixel di tracciamento |
+| `habits.rs` | impara quali messaggi apre l'utente e scarica prima i più probabili, in memoria |
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | aperture dei messaggi spediti, newsletter, sospetto spam, antivirus e truffe |
 | `rules.rs` | regole che contrassegnano le mail in arrivo |
 | `calendar.rs`, `caldav.rs` | formato iCalendar; calendari in rete |

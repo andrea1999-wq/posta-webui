@@ -63,6 +63,8 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   isolated frame without scripts and without network.
 - **Remote images** are blocked; Settings → Mail can show them always, except in spam, in the trash and when the sender looks forged. If you want them, the server downloads them: the sender doesn't see your address or your
   device, but can still tell that the message was opened, because an image can be made for a single recipient.
+- **Ready before the click**: Posta learns which messages you usually open (sender, subject and preview, like the spam warning) and downloads the most likely new ones ahead,
+  up to 15 at a time and 24 MB in all, in memory only. Nothing is marked as read and no image is requested. What it learned is kept on disk as keyed fingerprints, separately for each user.
 - **Spam warning**: a message in the inbox that looks like spam says so, with the reason; it is never moved. Posta looks at failed sender
   checks and disguised senders, and learns from what you mark as "It's spam" and "Not spam" (what you archive counts as good mail). It works
   on sender, subject and preview only, separately for each user, and nothing leaves the server. What it learned is kept on disk as keyed
@@ -415,6 +417,8 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   si vede in un riquadro isolato senza programmi e senza rete.
 - **Immagini remote** bloccate; da Impostazioni → Posta si possono mostrare sempre, tranne nello spam, nel cestino e quando il mittente sembra falso. Se le si vuole, le scarica il server: il mittente non vede indirizzo né dispositivo, ma può
   capire lo stesso che il messaggio è stato aperto, perché un'immagine può essere fatta apposta per un solo destinatario.
+- **Pronte prima del clic**: Posta impara quali messaggi apri di solito (mittente, oggetto e anteprima, come l'avviso di spam) e scarica prima i nuovi più probabili,
+  al massimo 15 per volta e 24 MB in tutto, solo in memoria. Niente viene segnato come letto e nessuna immagine viene chiesta. Quello che ha imparato resta su disco come impronte con chiave, separate per ogni utente.
 - **Avviso di spam**: un messaggio in arrivo che sembra spam lo dice, con il motivo; non viene mai spostato. Posta guarda i controlli del
   mittente falliti e i mittenti travestiti, e impara da ciò che segni con "È spam" e "Non è spam" (quello che archivi vale come posta buona).
   Usa solo mittente, oggetto e anteprima, separatamente per ogni utente, e niente esce dal server. Quello che ha imparato resta su disco come

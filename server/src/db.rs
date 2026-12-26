@@ -130,6 +130,14 @@ CREATE TABLE checks (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE 
 -- Regole che contrassegnano da sole le mail in arrivo, cifrate, e fin dove sono state applicate in ogni casella.
 CREATE TABLE star_rules (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE star_state (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, uid_validity TEXT NOT NULL, last_uid INTEGER NOT NULL);
+", "
+-- Che cosa apre di solito ogni utente, per scaricarlo in anticipo: impronte con chiave e conteggi, mai parole.
+CREATE TABLE habit_words (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, word BLOB NOT NULL, opened INTEGER NOT NULL, ignored INTEGER NOT NULL,
+  PRIMARY KEY (user_id, word)) WITHOUT ROWID;
+CREATE TABLE habit_messages (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, message BLOB NOT NULL, opened INTEGER NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, message)) WITHOUT ROWID;
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -701,6 +709,39 @@ impl Archivio {
         for t in ["spam_words", "spam_messages", "spam_senders"] { self.esegui(&format!("DELETE FROM {t} WHERE user_id = ?"), [utente])?; }
         Ok(())
     }
+    // ---- reading habits (see habits.rs) ---------------------------------------------------------
+    /// Whether this message was opened or ignored, if already counted.
+    pub fn abitudine(&self, utente: &str, messaggio: &[u8]) -> Esito<Option<bool>> {
+        Ok(self.db().query_row("SELECT opened FROM habit_messages WHERE user_id = ? AND message = ?", params![utente, messaggio], |r| r.get(0)).optional()?)
+    }
+    /// Totals are stored under the empty word. Something ignored and then opened changes side; never the other way round.
+    pub fn impara_abitudine(&self, utente: &str, messaggio: &[u8], parole: &[Vec<u8>], aperto: bool) -> Esito<bool> {
+        let mut db = self.db();
+        let t = db.transaction()?;
+        let prima: Option<bool> = t.query_row("SELECT opened FROM habit_messages WHERE user_id = ? AND message = ?", params![utente, messaggio], |r| r.get(0)).optional()?;
+        if prima.is_some_and(|p| p || !aperto) { return Ok(false) }
+        {
+            let mut q = t.prepare_cached("INSERT INTO habit_words VALUES (?1,?2,?3,?4) ON CONFLICT DO UPDATE SET opened = opened + ?3, ignored = max(0, ignored + ?4 - ?5)")?;
+            for p in parole.iter().map(Vec::as_slice).chain([&[][..]]) { q.execute(params![utente, p, i64::from(aperto), i64::from(!aperto), i64::from(prima.is_some())])?; }
+        }
+        t.execute("INSERT INTO habit_messages VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET opened = excluded.opened, at = excluded.at", params![utente, messaggio, aperto, adesso()])?;
+        let conta = |tabella: &str| t.query_row(&format!("SELECT COUNT(*) FROM {tabella} WHERE user_id = ?"), [utente], |r| r.get::<_, i64>(0));
+        if conta("habit_words")? > MAX_PAROLE { t.execute("DELETE FROM habit_words WHERE user_id = ? AND opened + ignored <= 1 AND word <> x''", [utente])?; }
+        if conta("habit_messages")? > MAX_IMPARATI { t.execute("DELETE FROM habit_messages WHERE user_id = ?1 AND message IN (SELECT message FROM habit_messages WHERE user_id = ?1 ORDER BY at LIMIT ?2)", params![utente, MAX_IMPARATI / 10])?; }
+        t.commit()?;
+        Ok(true)
+    }
+    /// (opened, ignored) of each known word, and of all messages counted.
+    pub fn abitudini<'a>(&self, utente: &str, parole: impl Iterator<Item = &'a Vec<u8>>) -> Esito<(HashMap<Vec<u8>, (i64, i64)>, (i64, i64))> {
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT opened, ignored FROM habit_words WHERE user_id = ? AND word = ?")?;
+        let mut una = |p: &[u8]| q.query_row(params![utente, p], |r| Ok((r.get(0)?, r.get(1)?))).optional();
+        let totali = una(&[])?.unwrap_or_default();
+        let mut o = HashMap::new();
+        for p in parole { if let Some(x) = una(p)? { o.insert(p.clone(), x); } }
+        Ok((o, totali))
+    }
+
     /// The addresses the user wrote to recently, lowercase.
     pub fn gia_scritti(&self, utente: &str) -> Esito<std::collections::HashSet<String>> {
         Ok(self.elenco("SELECT lower(address) FROM recent_recipients WHERE user_id = ?", [utente], |r| r.get(0))?.into_iter().collect())

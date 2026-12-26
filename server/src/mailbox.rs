@@ -1,6 +1,6 @@
 //! Everything done on a mailbox: folders, unified lists, conversations, reading, actions.
 //! Each mailbox has a single connection, reused and closed when nobody uses it.
-//! Only the list rows stay in memory; nothing goes to disk.
+//! List rows stay in memory, with the few messages most likely to be opened (see habits.rs).
 use crate::{db::Archivio, error::{Errore, Esito}, imap::{Aperta, Imap, P, Preso, VoceLista, values::compatta}, images::Immagini, message::{self as msg, Letto, Parte}, sanitize::{Fonti, pulisci_a_parte}, types::*};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use futures::{StreamExt, stream::FuturesUnordered};
@@ -22,6 +22,14 @@ impl Drop for Presa {
     }
 }
 
+struct Segnando<'a>(&'a Mutex<HashMap<String, usize>>, String);
+impl<'a> Segnando<'a> {
+    fn nuovo(m: &'a Mutex<HashMap<String, usize>>, casella: &str) -> Self { *blocca(m).entry(casella.into()).or_default() += 1; Segnando(m, casella.into()) }
+}
+impl Drop for Segnando<'_> {
+    fn drop(&mut self) { let mut m = blocca(self.0); if let Some(n) = m.get_mut(&self.1) { *n -= 1; if *n == 0 { m.remove(&self.1); } } }
+}
+
 /// Where a list comes from. `stella`: only the starred messages of that folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sorgente { pub casella: String, pub cartella: String, pub stella: bool }
@@ -31,6 +39,10 @@ impl Sorgente {
 }
 #[derive(Clone, Default)]
 pub struct Filtro { pub testo: String, pub non_letti: bool, /** First page to keep ready even when requested without conversations (see `scalda`). */ pub tieni: bool, /** Read ahead (see `anticipa`): nobody is looking at it yet. */ pub anticipo: bool }
+impl Filtro {
+    /// Nobody is waiting for it.
+    fn in_fondo(&self) -> bool { self.tieni || self.anticipo }
+}
 
 #[derive(Clone)]
 struct Voce { s: usize, uid: u32, arrivo: i64, flag: HashSet<String> }
@@ -87,6 +99,10 @@ pub struct Posta {
     /// Called when the rest of the conversations arrives after the list.
     pub avviso: OnceLock<Avviso>,
     pub iscrizioni: crate::subscriptions::Iscrizioni,
+    /// Messages downloaded before anyone opens them.
+    scorta: Mutex<crate::habits::Scorta>,
+    /// Mailboxes being marked as read right now, and how many times.
+    segnando: Mutex<HashMap<String, usize>>,
     /// The unified inbox as last written to the store, per user: written again only when different.
     salvati: Mutex<HashMap<String, String>>,
 }
@@ -244,7 +260,7 @@ async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
 
 impl Posta {
     pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String) -> Self {
-        Posta { db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), salvati: Default::default() }
+        Posta { db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
     }
     fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
 
@@ -267,12 +283,13 @@ impl Posta {
     }
     /// Mailbox changed or deleted: away with the connection and everything remembered about it.
     pub fn dimentica(&self, casella: &str) {
-        { let mut l = blocca(&self.linee); l.remove(casella); l.remove(&linea_fili(casella)); l.remove(&linea_elenco(casella)); l.remove(&crate::subscriptions::linea(casella)); }
+        { let mut l = blocca(&self.linee); l.remove(casella); l.remove(&linea_fili(casella)); l.remove(&linea_elenco(casella)); l.remove(&linea_fondo(casella)); l.remove(&crate::subscriptions::linea(casella)); }
         self.iscrizioni.dimentica(casella);
         self.scorda_salvati(casella);
         blocca(&self.noti).retain(|k, _| k.0 != casella);
         blocca(&self.riposo).remove(casella);
         self.scorda_pronti(casella);
+        blocca(&self.scorta).togli(|k| k.0 == casella);
         blocca(&self.ricordi).voci.retain(|k, _| k.0 != casella);
         blocca(&self.indice).retain(|k, _| k.0 != casella);
     }
@@ -335,6 +352,7 @@ impl Posta {
                 p.messaggi.sort_by_key(|m| std::cmp::Reverse(m.arrivo));
             }
         }
+        if matches!(c, Cambio::Via) { blocca(&self.scorta).togli(|k| k.0 == casella && k.1 == cartella && u.contains(&k.3)) }
         for n in blocca(&self.noti).values_mut() { n.retain(|_, m| resta(m)) }
         if cartella == "INBOX" && matches!(c, Cambio::Via) { self.iscrizioni.togli(casella, uids) }
     }
@@ -387,24 +405,26 @@ impl Posta {
     // ---- elenco ------------------------------------------------------------------------------------
 
     async fn pagina(&self, utente: &str, s: usize, sorgente: &Sorgente, cursore: Option<&Posizione>, limite: usize, filtro: &Filtro) -> Esito<Pagina> {
-        let k = format!("{utente}\0{}\0{}\0{limite}\0{}\0{}", sorgente.chiave(), cursore.map(|c| serde_json::to_string(c).unwrap_or_default()).unwrap_or_default(), filtro.non_letti, filtro.testo);
+        let linea = linea_per(&sorgente.casella, filtro.in_fondo());
+        let k = format!("{utente}\0{linea}\0{}\0{}\0{limite}\0{}\0{}", sorgente.chiave(), cursore.map(|c| serde_json::to_string(c).unwrap_or_default()).unwrap_or_default(), filtro.non_letti, filtro.testo);
         let gia = {
             let mut f = blocca(&self.in_fila);
             match f.get(&k) { Some(t) => Some(t.subscribe()), None => { f.insert(k.clone(), broadcast::channel(1).0); None } }
         };
         // If that one fails, each tries on its own.
         let (presa, annuncia) = match gia {
-            Some(mut r) => { if let Ok(p) = r.recv().await { return Ok(rinumera(p, s)) } (self.presa_su(utente, &sorgente.casella, &linea_elenco(&sorgente.casella)).await, None) }
+            Some(mut r) => { if let Ok(p) = r.recv().await { return Ok(rinumera(p, s)) } (self.presa_su(utente, &sorgente.casella, &linea).await, None) }
             // Once reading starts, latecomers trigger another one: there may already be something new.
-            None => { let p = self.presa_su(utente, &sorgente.casella, &linea_elenco(&sorgente.casella)).await; let t = blocca(&self.in_fila).remove(&k); (p, t) }
+            None => { let p = self.presa_su(utente, &sorgente.casella, &linea).await; let t = blocca(&self.in_fila).remove(&k); (p, t) }
         };
         let p = self.leggi_pagina(presa?, s, sorgente, cursore, limite, filtro).await?;
         if let Some(t) = annuncia { let _ = t.send(p.clone()); }
         Ok(p)
     }
     async fn leggi_pagina(&self, mut i: Presa, s: usize, sorgente: &Sorgente, cursore: Option<&Posizione>, limite: usize, filtro: &Filtro) -> Esito<Pagina> {
-        // Reopened every time: only then do we notice it was deleted and recreated elsewhere.
-        let a = i.riapri(&sorgente.cartella).await?;
+        // Reopened every time: only then do we notice it was deleted and recreated elsewhere. Gmail's inbox can't be, and
+        // with tens of thousands of messages opening it takes a second: asking what's new is enough.
+        let a = if sorgente.cartella == "INBOX" && i.sa("X-GM-EXT-1") { i.apri("INBOX").await? } else { i.riapri(&sorgente.cartella).await? };
         let azzerata = cursore.is_some_and(|c| !c.uid_validity.is_empty() && c.uid_validity != a.validita);
         let cursore = cursore.filter(|_| !azzerata);
         let mut p = Pagina { s, validita: a.validita.clone(), voci: vec![], esaurita: true, azzerata };
@@ -613,7 +633,7 @@ impl Posta {
         self.collegati_noti(s, &elencati, &t)
     }
 
-    async fn righe_di(&self, utente: &str, s: &Sorgente, validita: &str, uid: &[u32]) -> Esito<HashMap<u32, Riepilogo>> {
+    async fn righe_di(&self, utente: &str, s: &Sorgente, validita: &str, uid: &[u32], fondo: bool) -> Esito<HashMap<u32, Riepilogo>> {
         // All in memory already: no queue.
         {
             let mut r = blocca(&self.ricordi);
@@ -622,14 +642,14 @@ impl Posta {
             let note: HashMap<u32, Riepilogo> = uid.iter().filter_map(|&u| r.voci.get_mut(&(s.casella.clone(), s.cartella.clone(), validita.to_string(), u)).map(|v| { v.0 = g; (u, v.1.clone()) })).collect();
             if note.len() == uid.len() { self.db.possiede(utente, &s.casella)?; return Ok(note) }
         }
-        let mut i = self.presa_su(utente, &s.casella, &linea_elenco(&s.casella)).await?;
+        let mut i = self.presa_su(utente, &s.casella, &linea_per(&s.casella, fondo)).await?;
         apri_valida(&mut i, &s.cartella, validita).await?;
         self.righe(&mut i, s, validita, uid).await
     }
     /// Full rows of a source and the rest of their conversations (replies in Sent, older messages).
     async fn completa(self: &Arc<Self>, utente: &str, s: &Sorgente, validita: &str, voci: &[Voce], fili: bool, anticipo: bool) -> Esito<(HashMap<u32, Riepilogo>, Vec<Riepilogo>)> {
         let uid: Vec<u32> = voci.iter().map(|v| v.uid).collect();
-        let mut righe = riprova!(self.righe_di(utente, s, validita, &uid).await)?;
+        let mut righe = riprova!(self.righe_di(utente, s, validita, &uid, anticipo).await)?;
         for v in voci { if let Some(r) = righe.get_mut(&v.uid) { con_flag(r, &v.flag) } }
         if !fili || s.stella || s.cartella != "INBOX" && self.speciale(utente, &s.casella, Uso::Drafts).await.ok().flatten().as_deref() == Some(&s.cartella) { return Ok((righe, vec![])) }
         let t = righe.values().flat_map(|r| termini(&r.filo)).collect();
@@ -659,7 +679,7 @@ impl Posta {
     /// The rows of these messages, if still there. Flags don't matter.
     pub async fn riepiloghi(&self, utente: &str, r: &Rif, uids: &[u32]) -> Esito<Vec<Riepilogo>> {
         let s = Sorgente::nuova(&r.account_id, &r.folder);
-        let mut o = self.righe_di(utente, &s, &r.uid_validity, uids).await?;
+        let mut o = self.righe_di(utente, &s, &r.uid_validity, uids, false).await?;
         if let Some(c) = self.db.categorie(utente).ok() { for x in o.values_mut() { if let Some(c) = x.from.first().and_then(|f| c.get(&f.address.to_lowercase())) { x.category = *c } } }
         Ok(o.into_values().collect())
     }
@@ -831,7 +851,7 @@ impl Posta {
         let mut per_casella: HashMap<usize, Vec<Voce>> = HashMap::new();
         for v in scelte { per_casella.entry(v.s).or_default().push(v) }
         let lavori = per_casella.into_iter().map(|(n, voci)| {
-            let (io, u, s, val, anticipo) = (self.clone(), utente.to_string(), sorgenti[n].clone(), validita[&n].clone(), filtro.anticipo);
+            let (io, u, s, val, anticipo) = (self.clone(), utente.to_string(), sorgenti[n].clone(), validita[&n].clone(), filtro.in_fondo());
             (n, attesa(n), crate::language::avvia(async move {
                 let ora = Instant::now();
                 let e = io.completa(&u, &s, &val, &voci, fili, anticipo).await;
@@ -902,8 +922,69 @@ impl Posta {
         self.troppo_grande(uno(&mut i, r.uid, "UID RFC822.SIZE").await?.misura)?;
         sezione(&mut i, r.uid, "[]").await
     }
+    /// The inbox rows on the lists kept ready, once each, as they were last time.
+    fn in_arrivo(&self, utente: &str) -> Vec<Riepilogo> {
+        let (inizio, p) = (format!("{utente}\0"), blocca(&self.pronti));
+        let mut l: Vec<&Pronto> = p.iter().filter(|(k, _)| k.starts_with(&inizio)).map(|x| x.1).collect();
+        l.sort_by_key(|p| std::cmp::Reverse(p.quando));
+        let mut visti = HashSet::new();
+        l.iter().flat_map(|p| &p.messaggi).filter(|m| m.folder == "INBOX" && visti.insert((&m.account_id, m.uid))).cloned().collect()
+    }
+    /// The row of a message in the inbox, if it is on a list: asking the server just for this isn't worth it.
+    /// Nor is it trusted if the latest complete list, which should have it, doesn't: it was moved or deleted elsewhere.
+    pub fn riga_nota(&self, utente: &str, r: &Rif) -> Option<Riepilogo> {
+        let m = self.in_arrivo(utente).into_iter().find(|m| m.account_id == r.account_id && m.folder == r.folder && m.uid == r.uid && m.uid_validity == r.uid_validity)?;
+        let (inizio, p) = (format!("{utente}\0"), blocca(&self.pronti));
+        let ultimo = p.iter().filter(|(k, p)| k.starts_with(&inizio) && !p.non_letti && p.sorgenti.iter().any(|s| !s.stella && s.casella == r.account_id && s.cartella == r.folder)).map(|x| x.1).max_by_key(|p| p.quando)?;
+        let suo = |x: &&Riepilogo| x.account_id == r.account_id && x.folder == r.folder;
+        let manca = !ultimo.messaggi.iter().any(|x| suo(&x) && x.uid == r.uid) && (ultimo.cursore.is_none() || ultimo.messaggi.iter().any(|x| x.arrivo <= m.arrivo));
+        (!manca).then_some(m)
+    }
+    /// Downloads the messages the user is most likely to open. Nothing is marked as read and no image is requested.
+    pub async fn prepara_letture(&self, utente: &str) -> Esito<()> {
+        let (mut righe, ora) = (self.in_arrivo(utente), adesso());
+        crate::habits::impara_ignorati(&self.db, utente, &righe, ora)?;
+        if let Err(e) = self.rifinisci(utente, &mut righe) { tracing::info!(errore = %e, "righe non rifinite") }
+        let mut per_casella: HashMap<(String, String), Vec<u32>> = HashMap::new();
+        {
+            let s = blocca(&self.scorta);
+            for r in crate::habits::scegli(&self.db, utente, &righe, ora)? {
+                if !s.ha(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) { per_casella.entry((r.account_id.clone(), r.uid_validity.clone())).or_default().push(r.uid) }
+            }
+        }
+        futures::future::join_all(per_casella.into_iter().map(|((casella, validita), uids)| async move {
+            let scarica = async {
+                // A few at a time, letting others pass in between.
+                for uids in uids.chunks(5) {
+                    let mut i = self.presa_su(utente, &casella, &linea_fondo(&casella)).await?;
+                    apri_valida(&mut i, "INBOX", &validita).await?;
+                    let presi = i.prendi(&compatta(uids), "UID INTERNALDATE BODY.PEEK[]", true).await?;
+                    drop(i);
+                    let mut s = blocca(&self.scorta);
+                    for m in presi { if let Some(b) = m.sezioni.into_iter().next().filter(|b| b.len() as u64 <= msg::LEGGERO) { s.metti((casella.clone(), "INBOX".into(), validita.clone(), m.uid), b, m.arrivo) } }
+                }
+                Ok::<_, Errore>(())
+            };
+            match timeout(Duration::from_secs(60), scarica).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::info!(casella, errore = %e, "messaggi non preparati"),
+                Err(_) => tracing::info!(casella, "messaggi non preparati: casella lenta"),
+            }
+        })).await;
+        Ok(())
+    }
+    /// Already downloaded, if it's still on a list: the flags are those of the list, which is always up to date.
+    fn dalla_scorta(&self, utente: &str, r: &Rif) -> Esito<Option<(Letto, HashSet<String>, Option<i64>)>> {
+        self.db.possiede(utente, &r.account_id)?;
+        let Some((b, arrivo)) = blocca(&self.scorta).prendi(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) else { return Ok(None) };
+        Ok(self.riga_nota(utente, r).map(|m| {
+            let flag = [(m.seen, "\\seen"), (m.flagged, "\\flagged")].into_iter().filter(|x| x.0).map(|x| x.1.to_string()).collect();
+            (msg::leggi(&b), flag, arrivo)
+        }))
+    }
     /// Message, flags, arrival date and, if large, the parts to download only when needed.
     async fn carica(&self, utente: &str, r: &Rif) -> Esito<(Letto, HashSet<String>, Option<i64>, Option<Vec<Parte>>)> {
+        if let Some((l, f, a)) = self.dalla_scorta(utente, r)? { return Ok((l, f, a, None)) }
         let mut i = self.presa(utente, &r.account_id).await?;
         apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
         let m = uno(&mut i, r.uid, "UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE").await?;
@@ -1052,15 +1133,21 @@ impl Posta {
     /// Marks as read everything unread in the folder right now, and tells what it touched (to undo).
     pub async fn tutto_letto(&self, utente: &str, s: &Sorgente) -> Esito<(String, Vec<u32>)> {
         let (casella, cartella) = (s.casella.as_str(), s.cartella.as_str());
-        let mut i = self.presa(utente, casella).await?;
+        // On its own connection: with tens of thousands of messages it takes minutes, and whoever reads mustn't queue behind it.
+        let mut i = self.presa_su(utente, casella, &linea_fondo(casella)).await?;
+        let _segno = Segnando::nuovo(&self.segnando, casella);
         let a = i.apri(cartella).await?;
         let mut uids = i.cerca(&[P::C(if s.stella { "UNSEEN FLAGGED" } else { "UNSEEN" })], true).await?;
         uids.sort_unstable();
         // In pieces: a command with thousands of scattered numbers would be too long for some servers.
-        for pezzo in uids.chunks(500) { i.segna(pezzo, true, "\\Seen").await? }
-        self.corregge(casella, cartella, &uids, Cambio::Letto(true));
+        for pezzo in uids.chunks(500) {
+            i.segna(pezzo, true, "\\Seen").await?;
+            self.corregge(casella, cartella, pezzo, Cambio::Letto(true));
+        }
         Ok((a.validita, uids))
     }
+    /// While everything is being marked as read the server reports each message: reloading every time would be pointless.
+    pub fn segna_in_corso(&self, casella: &str) -> bool { blocca(&self.segnando).contains_key(casella) }
     pub async fn verifica_validita(&self, utente: &str, r: &Rif) -> Esito<()> {
         let mut i = self.presa(utente, &r.account_id).await?;
         apri_valida(&mut i, &r.folder, &r.uid_validity).await.map(drop)
@@ -1133,6 +1220,9 @@ impl Posta {
 fn linea_elenco(casella: &str) -> String { format!("{casella}\0elenco") }
 fn criterio_stella(i: &Imap, cartella: &str) -> &'static str { if cartella != "INBOX" && gmail_tutti(cartella) && i.sa("X-GM-EXT-1") { "FLAGGED X-GM-RAW \"-in:inbox -in:drafts\" " } else { "FLAGGED " } }
 fn gmail_tutti(cartella: &str) -> bool { cartella.starts_with("[Gmail]/") || cartella.starts_with("[Google Mail]/") }
+/// Lists and messages prepared ahead, and marking everything as read: long jobs nobody must queue behind.
+fn linea_fondo(casella: &str) -> String { format!("{casella}\0fondo") }
+fn linea_per(casella: &str, fondo: bool) -> String { if fondo { linea_fondo(casella) } else { linea_elenco(casella) } }
 /// Jobs that can wait: rest of the conversations and folder counts.
 fn linea_fili(casella: &str) -> String { format!("{casella}\0fili") }
 fn chiave_pronto(utente: &str, s: &[Sorgente], limite: usize, non_letti: bool) -> String { format!("{utente}\0{limite}\0{non_letti}\0{}", s.iter().map(Sorgente::chiave).collect::<Vec<_>>().join("\0")) }

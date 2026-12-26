@@ -463,6 +463,8 @@ export type ServerEvent =
   | { type: 'outbox'; assistant?: string; sent?: string; warning?: string | null; failed?: string; error?: string }
   /** A sent message was opened. */
   | { type: 'reads'; accountId: string; messageId: string; reads: Reads }
+  /** "Mark all as read" that took too long to wait for has finished. */
+  | { type: 'readAll'; marked: number; errors: { accountId: string; error: string }[] }
   | { type: 'hello' };
 
 /**
@@ -660,6 +662,8 @@ export interface SubscriptionsResponse {
 
 /** What was marked read with "Mark all as read". */
 export interface ReadAllResult {
+  /** It takes long: it goes on by itself, and `readAll` tells when it's done. */
+  pending?: boolean;
   marked: { accountId: string; folder: string; uidValidity: string; uids: number[] }[];
   errors: { accountId: string; error: string }[];
 }
