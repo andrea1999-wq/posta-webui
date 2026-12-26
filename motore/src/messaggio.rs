@@ -39,7 +39,7 @@ fn data(m: &Message) -> Option<i64> {
     m.date().filter(|d| d.is_valid()).map(|d| d.to_timestamp() * 1000)
 }
 
-pub const INTESTAZIONI: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE PRECEDENCE AUTO-SUBMITTED)]";
+pub const INTESTAZIONI: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE PRECEDENCE AUTO-SUBMITTED REPLY-TO AUTHENTICATION-RESULTS)]";
 
 /// Ciò che serve per riconoscere una lista e sapere come uscirne.
 pub const INTESTAZIONI_LISTE: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS)]";
@@ -65,13 +65,16 @@ pub fn riepilogo(intestazioni: &[u8], arrivo: Option<i64>, misura: u64, struttur
     let m = lettore().parse_headers(intestazioni).or_else(|| lettore().parse_headers(vuoto));
     let mut r = Riepilogo { account_id: String::new(), folder: String::new(), uid: 0, uid_validity: String::new(), filo: Filo::default(), subject: String::new(), from: vec![], to: vec![], date: String::new(),
         snippet: String::new(), seen: false, flagged: false, answered: false, draft: false, has_attachments: struttura.is_some_and(|s| parti(s).iter().any(Parte::vero_allegato)), size: misura,
-        category: Categoria::Person, snoozed_until: None, arrivo: arrivo.unwrap_or(0) };
+        category: Categoria::Person, snoozed_until: None, spam: None, rispondi_a: None, falso: false, arrivo: arrivo.unwrap_or(0) };
     if let Some(m) = &m {
         r.filo = filo(m);
         r.subject = m.subject().unwrap_or("").to_string();
         r.from = indirizzi(m.from());
         r.to = indirizzi(m.to());
         r.category = categoria(m, r.from.first());
+        r.rispondi_a = indirizzi(m.reply_to()).into_iter().next();
+        r.falso = !m.headers().contains(HeaderName::from("List-Id")) && r.from.first().and_then(|a| norma_dominio(&a.address))
+            .is_some_and(|d| grezzo(m, "Authentication-Results").and_then(|v| esito_scritto(&v, "dmarc", &d)).as_deref() == Some("fail"));
         let d = data(m).or(arrivo).unwrap_or(0);
         r.date = iso(d);
         r.arrivo = arrivo.unwrap_or(d);
@@ -331,12 +334,13 @@ pub fn dominio_permesso(d: &str, elenco: &[String]) -> Option<String> {
 }
 /// Esito di un controllo del mittente ("dmarc", "dkim") scritto dal server che ci ha consegnato il messaggio, se
 /// riguarda proprio questo dominio. Se la casella non fa controlli, l'intestazione potrebbe averla scritta chi ha spedito.
-pub fn esito_verifica(m: &Letto, metodo: &str, dominio: &str) -> Option<String> {
+pub fn esito_verifica(m: &Letto, metodo: &str, dominio: &str) -> Option<String> { esito_scritto(m.verifica.as_ref()?, metodo, dominio) }
+fn esito_scritto(verifica: &str, metodo: &str, dominio: &str) -> Option<String> {
     static COMMENTO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\([^()]*\)").unwrap());
     static ESITO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*([a-z]+)\s*=\s*([a-z]+)").unwrap());
     static DA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)\bheader\.(from|d|i)\s*=\s*"?([^\s";]+)"#).unwrap());
     // Un'intestazione vera è corta; una lunghissima con mille parentesi terrebbe occupato il processore.
-    let mut v = m.verifica.as_ref()?.chars().take(8000).collect::<String>();
+    let mut v = verifica.chars().take(8000).collect::<String>();
     loop { let n = COMMENTO.replace_all(&v, " ").into_owned(); if n == v { break } v = n; }
     let dmarc = metodo == "dmarc";
     let l: Vec<String> = v.split(';').skip(1).filter_map(|p| {

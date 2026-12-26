@@ -57,6 +57,11 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   isolated frame without scripts and without network.
 - **Remote images** are blocked; Settings → Mail can show them always, except in spam, in the trash and when the sender looks forged. If you want them, the server downloads them: the sender doesn't see your address or your
   device, but can still tell that the message was opened, because an image can be made for a single recipient.
+- **Spam warning**: a message in the inbox that looks like spam says so, with the reason; it is never moved. Posta looks at failed sender
+  checks and disguised senders, and learns from what you mark as "It's spam" and "Not spam" (what you archive counts as good mail). It works
+  on sender, subject and preview only, separately for each user, and nothing leaves the server. What it learned is kept on disk as keyed
+  fingerprints, not words: whoever has both data and key could still check whether a given word is there. What assistants move doesn't teach
+  it anything. It can be turned off or made to forget in Settings → Mail.
 - **Tracking pixels** (Amazon, Google, Meta, Mailchimp, SendGrid and others, plus images that are clearly invisible) are not downloaded, not even when you
   show images, and the open message says who was behind them. On by default; it can be turned off in Settings → Mail. If you show images, one that doesn't
   state its size can only be recognised after loading it: then Posta warns you that it got through. A visible image from an unknown
@@ -383,6 +388,11 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   si vede in un riquadro isolato senza programmi e senza rete.
 - **Immagini remote** bloccate; da Impostazioni → Posta si possono mostrare sempre, tranne nello spam, nel cestino e quando il mittente sembra falso. Se le si vuole, le scarica il server: il mittente non vede indirizzo né dispositivo, ma può
   capire lo stesso che il messaggio è stato aperto, perché un'immagine può essere fatta apposta per un solo destinatario.
+- **Avviso di spam**: un messaggio in arrivo che sembra spam lo dice, con il motivo; non viene mai spostato. Posta guarda i controlli del
+  mittente falliti e i mittenti travestiti, e impara da ciò che segni con "È spam" e "Non è spam" (quello che archivi vale come posta buona).
+  Usa solo mittente, oggetto e anteprima, separatamente per ogni utente, e niente esce dal server. Quello che ha imparato resta su disco come
+  impronte con chiave, non come parole: chi ha sia i dati sia la chiave potrebbe comunque controllare se una certa parola c'è. Ciò che spostano
+  gli assistenti non gli insegna niente. Si spegne o si azzera da Impostazioni → Posta.
 - **Pixel di tracciamento** (Amazon, Google, Meta, Mailchimp, SendGrid e altri, più le immagini chiaramente invisibili): non si scaricano, nemmeno
   mostrando le immagini, e il messaggio aperto dice chi c'era dietro. Acceso di serie, si spegne in Impostazioni → Posta. Se si mostrano le immagini, una che
   non dichiara la misura si riconosce solo dopo averla caricata: allora Posta avvisa che è passata. Un'immagine visibile di un

@@ -587,6 +587,86 @@ describe('unread only', () => {
   });
 });
 
+describe('sembra spam', () => {
+  const ref = (m: MessageSummary) => ({ accountId: m.accountId, folder: m.folder, uid: m.uid, uidValidity: m.uidValidity });
+  const LISA = 'lisa@example.com';
+  let id = '';
+  const metti = async (cartella: string, l: { from: string; subject: string; headers?: string; text?: string }[], flag: string[] = []) => {
+    const c = imapClient(LISA);
+    await c.connect();
+    for (const m of l) await c.append(cartella, rawMessage({ to: LISA, date: new Date(), id: crypto.randomUUID(), ...m }), flag, new Date());
+    await c.logout();
+  };
+  const arrivo = async (oggetto: string) => (await listAll(`accountId=${id}&folder=INBOX`)).find((m) => m.subject === oggetto);
+  const fai = (m: MessageSummary, action: MessageAction) => api<ActionResult>('POST', '/api/messages/actions', { messages: [ref(m)], action });
+  const imparati = async () => (await api<{ spam: number; ham: number }>('GET', '/api/spam')).json;
+
+  beforeAll(async () => {
+    const c = imapClient(LISA);
+    await c.connect();
+    for (const f of ['Spam', 'Trash', 'Archive']) await c.mailboxCreate(f).catch(() => undefined);
+    await c.logout();
+    id = (await api<AccountView>('POST', '/api/accounts', accountInput(LISA, 'Lisa', '#8b5cf6'))).json.id;
+    await api('DELETE', '/api/spam');
+  });
+  afterAll(async () => {
+    await api('DELETE', '/api/spam');
+    await api('DELETE', `/api/accounts/${id}`);
+  });
+
+  it('avvisa di un mittente falso, nell\'elenco e nel messaggio, finché non si dice che va bene', async () => {
+    const falso = 'Authentication-Results: mx.example.net; dmarc=fail header.from=banca.example.com\r\n';
+    await metti('INBOX', [{ from: 'Banca <info@banca.example.com>', subject: 'falso', headers: falso }, { from: 'Zia <zia@altrove.example>', subject: 'vera' }]);
+    const m = (await arrivo('falso'))!;
+    expect(m.spam?.[0]).toContain('banca.example.com');
+    expect((await arrivo('vera'))!.spam).toBeUndefined();
+    const aperto = async () => (await api<MessageDetail>('GET', `/api/message?accountId=${id}&folder=INBOX&uid=${m.uid}&uidValidity=${m.uidValidity}`)).json;
+    expect((await aperto()).spam).toEqual(m.spam);
+    expect((await api('POST', '/api/not-spam', { messages: [ref(m)] })).status).toBe(200);
+    expect((await arrivo('falso'))!.spam).toBeUndefined();
+    expect((await aperto()).spam).toBeUndefined();
+  });
+
+  it('impara da ciò che entra ed esce da Spam', async () => {
+    const da = 'Offerte <promo@negozio.example>';
+    await metti('INBOX', [{ from: da, subject: 'uno' }, { from: da, subject: 'due' }]);
+    expect((await arrivo('due'))!.spam).toBeUndefined();
+    const prima = await imparati();
+    await fai((await arrivo('uno'))!, { type: 'move', destination: 'Spam' });
+    expect(await until(async () => !!(await arrivo('due'))!.spam)).toBe(true);
+    expect((await imparati()).spam).toBe(prima.spam + 1);
+    const [inSpam] = await listAll(`accountId=${id}&folder=Spam`);
+    expect(inSpam!.spam).toBeUndefined();
+    await fai(inSpam!, { type: 'move', destination: 'INBOX' });
+    expect(await until(async () => !(await arrivo('due'))!.spam)).toBe(true);
+    expect(await imparati()).toEqual({ spam: prima.spam, ham: prima.ham + 1 });
+  });
+
+  it('impara dalla posta che c\'è già e riconosce le parole', async () => {
+    const n = [...Array(12).keys()];
+    await metti('Spam', n.map((i) => ({ from: `Casino <v${i}@premi${i}.example>`, subject: 'Hai vinto un bonus esclusivo', text: 'Ritira subito il tuo premio gratis al casino online' })));
+    await metti('INBOX', n.map((i) => ({ from: `Marta <m${i}@ditta${i}.example>`, subject: 'Riunione di progetto', text: 'Ti mando il verbale e le date della prossima settimana' })), ['\\Seen']);
+    await metti('INBOX', [{ from: 'Bonus <x@nuovo.example>', subject: 'Il tuo bonus esclusivo', text: 'Premio gratis: ritira subito al casino' }, { from: 'Luca <l@studio.example>', subject: 'Verbale della riunione', text: 'Le date della prossima settimana' }]);
+    expect((await arrivo('Il tuo bonus esclusivo'))!.spam).toBeUndefined();
+    const r = (await api<{ spam: number; ham: number; errors: unknown[] }>('POST', '/api/spam/learn')).json;
+    expect(r.spam).toBeGreaterThanOrEqual(12);
+    expect(r.ham).toBeGreaterThanOrEqual(12);
+    expect(r.errors).toEqual([]);
+    expect((await arrivo('Il tuo bonus esclusivo'))!.spam).toHaveLength(1);
+    expect((await arrivo('Verbale della riunione'))!.spam).toBeUndefined();
+    // Una seconda volta non conta doppio.
+    expect((await api('POST', '/api/spam/learn')).json).toMatchObject({ spam: r.spam });
+  });
+
+  it('si spegne', async () => {
+    const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
+    expect(preferences.spamFilter).toBe(true);
+    await api('PUT', '/api/preferences', { ...preferences, spamFilter: false });
+    expect((await arrivo('Il tuo bonus esclusivo'))!.spam).toBeUndefined();
+    await api('PUT', '/api/preferences', preferences);
+  });
+});
+
 describe('sender-domain image allowlist', () => {
   const html = '<p>Sale!</p><img src="https://img.example.com/banner.png">';
   const refs: Record<string, string> = {};

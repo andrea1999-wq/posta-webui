@@ -29,6 +29,7 @@ mod push;
 mod rete;
 mod ricerca;
 mod scrivi;
+mod spam;
 mod tipi;
 
 use std::{net::SocketAddr, process::ExitCode};

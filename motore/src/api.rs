@@ -35,6 +35,7 @@ pub fn rotte(a: App) -> Router {
         .merge(crate::pagine::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
         .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
+        .route("/api/spam", get(spam_quanti).delete(spam_dimentica)).route("/api/spam/learn", post(spam_dalla_posta)).route("/api/not-spam", post(non_spam))
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
         .route("/api/outbox", get(uscita)).route("/api/outbox/{id}", delete(scarta_uscita)).route("/api/outbox/{id}/cancel", post(annulla_uscita)).route("/api/outbox/{id}/send-now", post(uscita_ora))
@@ -425,6 +426,7 @@ async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> 
     let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, io.u.preferenze.always_show_images, io.u.preferenze.block_trackers, &a.c.immagini)).await
         .map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))??;
     if let Some(id) = v["messageId"].as_str() && let Some(l) = a.c.db.lettura(&io.u.id, &r.account_id, id)? { v["reads"] = l }
+    if let Some(l) = a.c.posta.sembra_spam(&io.u.id, &r).await { v["spam"] = l.into() }
     Ok(Json(v))
 }
 async fn controlla(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Esito<Json<crate::controllo::Referto>> { controlla_messaggio(&a, &io.u.id, &r).await.map(Json) }
@@ -493,7 +495,74 @@ async fn foto(State(a): State<App>, io: Io, Domanda(q): Domanda<Indirizzo1>) -> 
 }
 #[derive(Deserialize)]
 struct Azioni { messages: Vec<Rif>, action: Azione }
-async fn azioni(State(a): State<App>, io: Io, Corpo(x): Corpo<Azioni>) -> Risposta { esegui_azioni(&a, &io.u.id, x.messages, &x.action).await.map(Json) }
+async fn azioni(State(a): State<App>, io: Io, Corpo(x): Corpo<Azioni>) -> Risposta {
+    let v = esegui_azioni(&a, &io.u.id, x.messages, &x.action).await?;
+    if io.u.preferenze.spam_filter && matches!(x.action, Azione::Move { .. } | Azione::Archive) { impara_da(&a, io.u.id, &v["undo"], matches!(x.action, Azione::Archive)) }
+    Ok(Json(v))
+}
+/// Il filtro impara da ciò che l'utente sposta: in Spam, fuori da Spam e, come esempio di posta buona, in Archivio.
+/// Ciò che spostano gli assistenti non conta: un messaggio scritto apposta potrebbe convincerli. Si fa dopo aver risposto,
+/// uno per volta e in ordine: se nel frattempo il messaggio è stato rimesso a posto, lì non c'è più e non si impara niente.
+fn impara_da(a: &App, u: String, undo: &Value, archivio: bool) {
+    static FILA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let spostati: Vec<(Rif, Vec<u32>, String)> = undo.as_array().into_iter().flatten().filter_map(|x| {
+        let t = |k: &str| x[k].as_str().map(str::to_string);
+        let uids: Vec<u32> = x["uids"].as_array()?.iter().filter_map(|n| n.as_u64().map(|n| n as u32)).take(200).collect();
+        Some((Rif { account_id: t("accountId")?, folder: t("folder")?, uid: 0, uid_validity: t("uidValidity")? }, uids, t("restoreTo")?))
+    }).collect();
+    if spostati.is_empty() { return }
+    let a = a.clone();
+    tokio::spawn(async move {
+        let _f = FILA.lock().await;
+        for (r, uids, prima) in spostati {
+            let p = &a.c.posta;
+            let (da, dove) = (p.uso(&u, &r.account_id, &prima).await, p.uso(&u, &r.account_id, &r.folder).await);
+            let (spam, di_mano) = match (da, dove) {
+                (Some(Uso::Junk), Some(Uso::Junk | Uso::Trash)) => continue,
+                (_, Some(Uso::Junk)) => (true, true),
+                (Some(Uso::Junk), _) => (false, true),
+                _ if archivio && prima == "INBOX" => (false, false),
+                _ => continue,
+            };
+            match tokio::time::timeout(Duration::from_secs(60), p.riepiloghi(&u, &r, &uids)).await {
+                Ok(Ok(l)) => { if let Err(e) = crate::spam::impara(&a.c.db, &u, &l, spam, di_mano) { tracing::warn!(errore = %e, "spam: non imparato") } else if di_mano && !l.is_empty() { a.c.evento(&u, json!({"type": "changed"})) } }
+                Ok(Err(e)) => tracing::info!(errore = %e, "spam: messaggi non riletti"),
+                Err(_) => tracing::info!("spam: casella troppo lenta"),
+            }
+        }
+    });
+}
+#[derive(Deserialize)]
+struct Buoni { messages: Vec<Rif> }
+/// "Non è spam" su messaggi che stanno già al loro posto.
+async fn non_spam(State(a): State<App>, io: Io, Corpo(x): Corpo<Buoni>) -> Risposta {
+    if x.messages.is_empty() || x.messages.len() > 200 { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
+    for r in &x.messages {
+        rif_valido(r)?;
+        a.c.db.possiede(&io.u.id, &r.account_id)?;
+        crate::spam::impara(&a.c.db, &io.u.id, &a.c.posta.riepiloghi(&io.u.id, r, &[r.uid]).await?, false, true)?;
+    }
+    Ok(Json(json!({"ok": true})))
+}
+async fn spam_quanti(State(a): State<App>, io: Io) -> Risposta { let (s, b) = a.c.db.spam_quanti(&io.u.id)?; Ok(Json(json!({"spam": s, "ham": b}))) }
+async fn spam_dimentica(State(a): State<App>, io: Io) -> Risposta { a.c.db.spam_dimentica(&io.u.id)?; Ok(Json(json!({"spam": 0, "ham": 0}))) }
+/// Impara dalla posta che c'è già: quella in Spam e quella in arrivo già letta che non sembra spam. Solo se lo chiede l'utente.
+async fn spam_dalla_posta(State(a): State<App>, io: Io) -> Risposta {
+    const QUANTI: usize = 200;
+    let u = &io.u.id;
+    a.limiti.prova(&[(&format!("spam:{u}"), 10)]).map_err(|_| Errore::Codice(429, tr!("Troppe richieste. Riprova fra qualche minuto.")))?;
+    let errori = futures::future::join_all(a.c.db.caselle(u)?.into_iter().map(|c| { let a = &a; async move {
+        let lavoro = async {
+            if let Some(s) = a.c.posta.speciale(u, &c.id, Uso::Junk).await? { crate::spam::impara(&a.c.db, u, &a.c.posta.esempi(u, &c.id, &s, QUANTI, true).await?, true, false)?; }
+            let mut l = a.c.posta.esempi(u, &c.id, "INBOX", QUANTI, false).await?;
+            crate::spam::segna(&a.c.db, u, &mut l)?;
+            crate::spam::impara(&a.c.db, u, l.iter().filter(|r| r.spam.is_none()), false, false).map(drop)
+        };
+        match tokio::time::timeout(Duration::from_secs(90), lavoro).await { Ok(Ok(())) => None, Ok(Err(e)) => Some(json!({"accountId": c.id, "error": e.to_string()})), Err(_) => Some(json!({"accountId": c.id, "error": tr!("Il server di posta impiega troppo. Riprova fra poco.")})) }
+    }})).await.into_iter().flatten().collect::<Vec<_>>();
+    let (s, b) = a.c.db.spam_quanti(u)?;
+    Ok(Json(json!({"spam": s, "ham": b, "errors": errori})))
+}
 /// L'ha fatto un assistente: le finestre aperte non lo sanno e si aggiornano.
 pub fn dopo_azioni(a: &App, u: &str) { a.c.evento(u, json!({"type": "changed"})) }
 pub async fn esegui_azioni(a: &App, u: &str, messages: Vec<Rif>, action: &Azione) -> Esito<Value> {

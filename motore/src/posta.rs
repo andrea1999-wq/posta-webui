@@ -571,13 +571,39 @@ impl Posta {
     fn rifinisci(&self, utente: &str, l: &mut [Riepilogo]) -> Esito<()> {
         let corrette = self.db.categorie(utente)?;
         let mut sospesi: HashMap<(String, String, String), HashMap<u32, i64>> = HashMap::new();
-        for r in l {
+        for r in l.iter_mut() {
             if let Some(c) = r.from.first().and_then(|f| corrette.get(&f.address.to_lowercase())) { r.category = *c }
             let k = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone());
             if !sospesi.contains_key(&k) { sospesi.insert(k.clone(), self.db.posticipati(&k.0, &k.1, &k.2)?); }
             r.snoozed_until = sospesi[&k].get(&r.uid).map(|t| iso(*t));
         }
-        Ok(())
+        crate::spam::segna(&self.db, utente, l)
+    }
+    /// Perché un messaggio in arrivo sembra spam. Di solito la sua riga è già in memoria; se non si può sapere, si tace.
+    pub async fn sembra_spam(&self, utente: &str, r: &Rif) -> Option<Vec<String>> {
+        if r.folder != "INBOX" { return None }
+        let mut l = timeout(Duration::from_secs(5), self.riepiloghi(utente, r, &[r.uid])).await.ok()?.ok()?;
+        crate::spam::segna(&self.db, utente, &mut l).ok()?;
+        l.pop()?.spam
+    }
+    /// Le righe di questi messaggi, se ci sono ancora. I flag non contano.
+    pub async fn riepiloghi(&self, utente: &str, r: &Rif, uids: &[u32]) -> Esito<Vec<Riepilogo>> {
+        let s = Sorgente { casella: r.account_id.clone(), cartella: r.folder.clone() };
+        let mut o = self.righe_di(utente, &s, &r.uid_validity, uids).await?;
+        if let Some(c) = self.db.categorie(utente).ok() { for x in o.values_mut() { if let Some(c) = x.from.first().and_then(|f| c.get(&f.address.to_lowercase())) { x.category = *c } } }
+        Ok(o.into_values().collect())
+    }
+    pub async fn uso(&self, utente: &str, casella: &str, cartella: &str) -> Option<Uso> {
+        let l = self.voci(utente, casella, false).await.ok()?;
+        l.iter().find(|v| v.path == cartella).and_then(|v| uso_di(&l, v))
+    }
+    /// Gli ultimi messaggi già letti di una cartella (tutti, se `anche_nuovi`), da cui imparare.
+    pub async fn esempi(&self, utente: &str, casella: &str, cartella: &str, quanti: usize, anche_nuovi: bool) -> Esito<Vec<Riepilogo>> {
+        let s = Sorgente { casella: casella.into(), cartella: cartella.into() };
+        let p = self.pagina(utente, 0, &s, None, quanti, &Filtro::default()).await?;
+        let uid: Vec<u32> = p.voci.iter().filter(|v| anche_nuovi || v.flag.contains("\\seen")).map(|v| v.uid).collect();
+        if uid.is_empty() { return Ok(vec![]) }
+        self.riepiloghi(utente, &Rif { account_id: casella.into(), folder: cartella.into(), uid: 0, uid_validity: p.validita }, &uid).await
     }
     /// La prima pagina com'era l'ultima volta, se c'è: chi la mostra chiede subito dopo quella vera (`stale`).
     pub fn pronto(&self, utente: &str, sorgenti: &[Sorgente], limite: usize) -> Esito<Option<Value>> {

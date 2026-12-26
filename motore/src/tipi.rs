@@ -93,6 +93,14 @@ pub struct Riepilogo {
     pub category: Categoria,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<String>,
+    /// Perché sembra spam, se lo sembra (vedi spam.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spam: Option<Vec<String>>,
+    #[serde(skip)]
+    pub rispondi_a: Option<Indirizzo>,
+    /// Il controllo del mittente è fallito, e non perché è passato da una lista.
+    #[serde(skip)]
+    pub falso: bool,
     /// Ora di arrivo (ms): ordina le liste unite.
     #[serde(rename = "arrived")]
     pub arrivo: i64,
@@ -214,6 +222,8 @@ pub struct Preferenze {
     pub always_show_images: bool,
     /// I pixel di tracciamento non si scaricano mai, nemmeno mostrando le immagini.
     pub block_trackers: bool,
+    /// Avvisa se un messaggio in arrivo sembra spam, e impara da ciò che si sposta in Spam.
+    pub spam_filter: bool,
     pub undo_send_seconds: u32,
     pub smart_inbox: bool,
     /// Per i messaggi nuovi chiede di serie di sapere se vengono aperti.
@@ -230,7 +240,7 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "minimal".into(), contact_photos: false, always_show_images: false, block_trackers: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
+            notification_content: "minimal".into(), contact_photos: false, always_show_images: false, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
         }
     }
 }
