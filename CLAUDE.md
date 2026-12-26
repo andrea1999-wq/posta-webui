@@ -20,7 +20,7 @@ posta-android (madre) ──merge──▶ posta-android ◀──────�
 - **L'app non è una WebView**: una modifica alla pagina web non arriva nell'app da sola, va riscritta in Kotlin.
 - **L'app dipende dalle API**: non togliere né cambiare un campo o un indirizzo di `/api` senza guardare chi lo usa in `posta-android`. Aggiungere va bene; l'app deve reggere un server più vecchio.
 - Il nostro `compose.yml` usa `posta-webui:<versione>` con `pull_policy: never`, non l'immagine pubblica della madre: nelle unioni resta il nostro, e il numero cambia insieme agli altri.
-- Le versioni vanno insieme: `package.json`, `webui/package.json`, `server/Cargo.toml` e l'app hanno lo stesso numero della madre da cui si è partiti.
+- Le versioni vanno insieme: `package.json`, `webui/package.json`, `server/Cargo.toml` e l'app hanno i primi due numeri della madre da cui si è partiti. L'ultimo è nostro e sale a ogni APK consegnato (0.22.0 → 0.22.1), così si distinguono.
 
 Se cambi qui, controlla anche nell'app: temi (`webui/web/src/themes.ts` e `[data-tema]` in `styles.css` → `Temi.kt`), servizi di posta (`accountForm.ts` → `Fornitori.kt`), loghi (`logos/`, `monoLogos.ts` → `res/`, `Loghi.kt`), testi (`i18n/*.json` → `Testi.kt`).
 
