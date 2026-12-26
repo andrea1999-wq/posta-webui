@@ -9,7 +9,8 @@ use tokio::{sync::{Notify, mpsc}, task::AbortHandle, time::sleep};
 pub enum Spinta { Evento(Value), Chiudi }
 /// `dispositivo`: the PC or Android app, which gets alerts and not the other events.
 struct Presente { invia: mpsc::Sender<Spinta>, sessione: String, attivo: bool, dispositivo: bool }
-struct Mostrata { casella: String, validita: String, uids: HashSet<u32>, scade: Instant }
+/// `solo_app`: one message of a notification about several; browsers never saw it on its own.
+struct Mostrata { casella: String, validita: String, uids: HashSet<u32>, scade: Instant, solo_app: bool }
 
 pub struct Centro {
     pub cfg: Config, pub db: Arc<Archivio>, pub posta: Arc<Posta>, pub immagini: Immagini, pub push: Push, pub calendari: Calendari,
@@ -45,6 +46,8 @@ const MAX_TENTATIVI: u32 = 8;
 const INVII_INSIEME: u32 = 4;
 const SEGNO_VALE: Duration = Duration::from_secs(600);
 const MAX_RECENTI: usize = 50;
+/// More messages than these arriving together stay one notification in the apps too.
+const MAX_SINGOLE: usize = 15;
 const MAX_DISPOSITIVI: usize = 20;
 pub const MAX_FUTURO: i64 = 5 * 366 * 86_400_000;
 
@@ -80,6 +83,11 @@ fn notifica(a: &Account, l: &[Novita], completa: bool, ritorno: bool) -> Value {
     if n > 5 { righe.push(tr!("e altri {0}", n - 5)) }
     let title = match (ritorno, completa) { (true, _) => tr!("{0} messaggi di nuovo in arrivo", n), (_, true) => tr!("{0} nuovi messaggi in {1}", n, casella), _ => tr!("{0} nuovi messaggi", n) };
     json!({"title": title, "body": if completa { righe.join("\n") } else { casella }, "tag": format!("{}:{}", a.id, if ritorno { "snooze" } else { "batch" }), "url": "/"})
+}
+/// The apps show several messages one by one, grouped by mailbox: each gets its own notification. Browsers keep the single one.
+fn una_per_una(a: &Account, l: &[Novita], completa: bool, ritorno: bool) -> Vec<Value> {
+    if !completa || ritorno || l.len() < 2 || l.len() > MAX_SINGOLE || l.iter().any(|n| n.uid.is_none()) { return vec![] }
+    l.iter().map(|n| notifica(a, std::slice::from_ref(n), true, false)).collect()
 }
 /// Future time in ISO format, no more than five years ahead.
 pub fn ora_futura(s: &str) -> Esito<i64> {
@@ -336,14 +344,21 @@ impl Centro {
         let (Ok(Some(u)), Ok(caselle)) = (self.db.utente(utente), self.db.caselle(utente)) else { return };
         let Some(a) = caselle.iter().find(|a| a.id == casella) else { return };
         let mut v = language::qui(u.lingua, || notifica(a, &l, u.preferenze.notification_content != "minimal", ritorno));
+        v["account"] = a.email.clone().into();
+        let singole = una_per_una(a, &l, u.preferenze.notification_content != "minimal", ritorno);
+        if !singole.is_empty() { v["items"] = singole.clone().into() }
         if let Some(n) = self.posta.da_leggere(utente).await { v["badge"] = n.into() }
         if self.spingi(utente, &v, DURATA_NOTIFICA, true).await == 0 { return }
         let tag = v["tag"].as_str().unwrap_or("").to_string();
         let mut m = b(&self.mostrate);
         let per = m.entry(utente.into()).or_default();
         // A notification that also covers messages without a known UID can't close by itself.
+        let scade = Instant::now() + Duration::from_secs(DURATA_NOTIFICA as u64);
+        for (n, x) in l.iter().zip(&singole) {
+            if let (Some(uid), Some(tag)) = (n.uid, x["tag"].as_str()) { per.insert(tag.into(), Mostrata { casella: casella.into(), validita: n.validita.clone(), uids: [uid].into(), scade, solo_app: true }); }
+        }
         if l.iter().all(|n| n.uid.is_some()) {
-            per.insert(tag, Mostrata { casella: casella.into(), validita: l[0].validita.clone(), uids: l.iter().filter_map(|n| n.uid).collect(), scade: Instant::now() + Duration::from_secs(DURATA_NOTIFICA as u64) });
+            per.insert(tag, Mostrata { casella: casella.into(), validita: l[0].validita.clone(), uids: l.iter().filter_map(|n| n.uid).collect(), scade, solo_app: false });
         } else { per.remove(&tag); }
         drop(m);
         // Not all servers report what is read elsewhere: we check now and then.
@@ -370,7 +385,7 @@ impl Centro {
     }
     async fn chiudi_lette(&self, utente: &str, casella: &str) {
         let l: Vec<(String, String, Vec<u32>)> = b(&self.mostrate).get(utente).into_iter().flatten().filter(|(_, s)| s.casella == casella).map(|(t, s)| (t.clone(), s.validita.clone(), s.uids.iter().copied().collect())).collect();
-        let mut finite = vec![];
+        let (mut finite, mut singole) = (vec![], vec![]);
         for (tag, validita, uids) in l {
             let Ok(ancora) = self.posta.ancora_da_leggere(utente, casella, &validita, &uids).await else { return };
             let mut m = b(&self.mostrate);
@@ -378,8 +393,10 @@ impl Centro {
             let Some(s) = per.get_mut(&tag) else { continue };
             // Meanwhile it may have been replaced by a newer notification: only the checked ones are removed.
             s.uids.retain(|u| ancora.contains(u) || !uids.contains(u));
-            if s.uids.is_empty() { per.remove(&tag); finite.push(tag) }
+            if s.uids.is_empty() { if per.remove(&tag).is_some_and(|s| s.solo_app) { singole.push(tag) } else { finite.push(tag) } }
         }
+        // A push that shows nothing costs a browser's trust: what only the apps showed is closed only there.
+        if !singole.is_empty() { self.alle_app(utente, &json!({"type": "clear", "tags": singole})); }
         if finite.is_empty() { return }
         finite.truncate(50);
         let mut v = json!({"type": "clear", "tags": finite});
@@ -390,11 +407,13 @@ impl Centro {
     /// First half of `spingi`: delivers to the apps and picks recipients right away, before the caller disconnects them.
     pub fn imbusta(&self, utente: &str, v: &Value) -> (Value, Vec<Iscrizione>, usize) {
         let mut v = v.clone();
+        // Only the apps use them, and a push has little room.
+        let singole = v.as_object_mut().and_then(|o| o.remove("items"));
         if v.to_string().len() > MAX_CONTENUTO && let Some(c) = v["body"].as_str() { v["body"] = c.chars().take(400).collect::<String>().into() }
         // Apple revokes senders of notifications that show nothing: closings aren't sent to it.
         let silenziosa = v["type"] == "clear";
         let l: Vec<Iscrizione> = self.db.iscrizioni(utente).unwrap_or_default().into_iter().filter(|i| !(silenziosa && i.endpoint.contains(".push.apple.com/"))).collect();
-        let app = self.alle_app(utente, &v);
+        let app = match singole { Some(s) => { let mut x = v.clone(); x["items"] = s; self.alle_app(utente, &x) } None => self.alle_app(utente, &v) };
         (v, l, app)
     }
     pub async fn manda(&self, utente: &str, (v, l, app): (Value, Vec<Iscrizione>, usize), durata: u32, urgente: bool) -> usize {
@@ -660,6 +679,16 @@ mod prove {
         let con = || Novita { anteprima: "Ci vediamo alle otto".into(), ..n(3) };
         assert!(!notifica(&casella(), &[con()], false, false).to_string().contains("otto"));
         assert_eq!(notifica(&casella(), &[con()], true, false)["body"], "Segreto\nCi vediamo alle otto");
+    }
+    #[test]
+    fn alle_app_una_per_messaggio() {
+        let l = [n(4), n(3)];
+        let v = una_per_una(&casella(), &l, true, false);
+        assert_eq!(v.iter().map(|x| x["tag"].as_str().unwrap()).collect::<Vec<_>>(), ["c:4", "c:3"]);
+        assert_eq!((&v[0]["title"], &v[0]["body"], &v[0]["url"]), (&json!("Anna"), &json!("Segreto"), &json!("/?open=c.7.4")));
+        // Never with minimal content, nor for one alone, messages coming back or too many.
+        assert!(una_per_una(&casella(), &l, false, false).is_empty() && una_per_una(&casella(), &l, true, true).is_empty() && una_per_una(&casella(), &l[..1], true, false).is_empty());
+        assert!(una_per_una(&casella(), &(1..40).map(n).collect::<Vec<_>>(), true, false).is_empty());
     }
     #[test]
     fn ore() {

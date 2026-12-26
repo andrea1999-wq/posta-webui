@@ -83,6 +83,7 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - Larghezza di menu ed elenco da trascinare, diversa per ogni dispositivo (`paneWidths.ts`, `PaneDivider.tsx`).
 - Il pixel di lettura si chiede a ogni invio: no, nascosto, con avviso. Mai di serie.
 - Pixel in arrivo: icona con i dettagli e permesso per indirizzo o dominio (`pixel_allowed`).
+- Avvisi alle app uno per messaggio (`items` e `account` nel contenuto, `una_per_una` in `hub.rs`), così l'app li raggruppa per casella; ai browser ne arriva sempre uno solo, senza `items`.
 - Elenchi preparati prima del clic (`scalda` in `mailbox.rs`) e pagina dopo letta in anticipo mentre si scorre (`anticipa`).
 - In Iscrizioni compare solo chi ha scritto negli ultimi 12 mesi, secondo la data del messaggio (`FERMA` in `subscriptions.rs`). Le caselle si leggono in anticipo ogni 30 minuti (`liste_pronte`), non all'apertura della pagina.
 - In "Tutte le caselle" ogni riga ha il logo del servizio nel colore della casella, sotto l'orario, al posto della barretta.
