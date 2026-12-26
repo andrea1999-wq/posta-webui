@@ -1338,5 +1338,25 @@
   "Calendari collegati": [
     "Calendars connected",
     "Kalender verbunden"
+  ],
+  "La richiesta dell'app non è valida: riprova dall'app": [
+    "The app's request isn't valid: try again from the app",
+    "Die Anfrage der App ist ungültig: Versuche es in der App noch einmal"
+  ],
+  "Il collegamento dell'app è scaduto: riprova": [
+    "The app link has expired: try again",
+    "Die Verbindung der App ist abgelaufen: Versuche es noch einmal"
+  ],
+  "Somiglia ai messaggi che hai segnato come spam.": [
+    "It resembles the messages you marked as spam.",
+    "Sie ähnelt den Nachrichten, die du als Spam markiert hast."
+  ],
+  "Hai già segnato come spam messaggi di questo mittente.": [
+    "You have already marked messages from this sender as spam.",
+    "Du hast schon Nachrichten von diesem Absender als Spam markiert."
+  ],
+  "Il server di posta impiega troppo. Riprova fra poco.": [
+    "The mail server is taking too long. Try again shortly.",
+    "Der Mailserver braucht zu lange. Versuch es gleich noch einmal."
   ]
 }

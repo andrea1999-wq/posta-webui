@@ -100,6 +100,16 @@ CREATE INDEX tracked_message ON tracked(user_id, account_id, message_id);
 ", "
 -- Le immagini ora si vedono di serie: anche per chi aveva già salvato le preferenze. Da qui in poi vale la sua scelta.
 UPDATE users SET preferences = json_set(preferences, '$.alwaysShowImages', json('true')) WHERE json_valid(preferences);
+", "
+CREATE TABLE spam_words (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, word BLOB NOT NULL, spam INTEGER NOT NULL, ham INTEGER NOT NULL,
+  PRIMARY KEY (user_id, word)) WITHOUT ROWID;
+CREATE TABLE spam_messages (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, message BLOB NOT NULL, spam INTEGER NOT NULL, by_hand INTEGER NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, message)) WITHOUT ROWID;
+CREATE TABLE spam_senders (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, sender BLOB NOT NULL, spam INTEGER NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, sender)) WITHOUT ROWID;
 "];
 
 /// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
@@ -121,6 +131,9 @@ const MAX_TRACCIATI: i64 = 5000;
 const DURATA_TRACCIATI: i64 = 365 * 86_400_000;
 /// Lo stesso programma può chiedere l'immagine più volte di fila: entro questo tempo è un'apertura sola.
 const STESSA_APERTURA: i64 = 60_000;
+/// Quanto ricorda il filtro dello spam, per utente. Oltre si tolgono le parole viste una volta sola e i messaggi più vecchi.
+const MAX_PAROLE: i64 = 60_000;
+const MAX_IMPARATI: i64 = 10_000;
 
 #[derive(Clone, Debug)]
 pub struct Utente { pub id: String, pub username: String, pub preferenze: Preferenze, pub totp: bool, /** Di avvisi e lavori in secondo piano: quella dell'interfaccia, l'ultima volta che l'ha aperta. */ pub lingua: Lingua }
@@ -530,6 +543,64 @@ impl Archivio {
     pub fn disdette(&self, utente: &str) -> Esito<HashMap<(String, String), i64>> {
         Ok(self.elenco("SELECT account_id, address, at FROM unsubscriptions WHERE user_id = ?", [utente], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?.into_iter().collect())
     }
+    // ---- spam (vedi spam.rs) ----------------------------------------------------------------
+    pub fn chiavi(&self) -> &Chiavi { &self.chiavi }
+    /// Falso se di questo messaggio si sapeva già. Il totale dei messaggi sta sotto la parola vuota.
+    pub fn spam_impara(&self, utente: &str, messaggio: &[u8], parole: &[Vec<u8>], mittente: Option<&Vec<u8>>, spam: bool, di_mano: bool) -> Esito<bool> {
+        let mut db = self.db();
+        let t = db.transaction()?;
+        let ora = adesso();
+        if let Some(m) = mittente { t.execute("INSERT INTO spam_senders VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET spam = excluded.spam, at = excluded.at", params![utente, m, spam, ora])?; }
+        let prima: Option<bool> = t.query_row("SELECT spam FROM spam_messages WHERE user_id = ? AND message = ?", params![utente, messaggio], |r| r.get(0)).optional()?;
+        let nuovo = prima.is_none() || di_mano && prima != Some(spam);
+        if nuovo {
+            let (s, b) = (i64::from(spam), i64::from(!spam));
+            // Se l'utente ha cambiato idea, quello che si era imparato si toglie dall'altra parte.
+            let (via_s, via_b) = if prima.is_some() { (b, s) } else { (0, 0) };
+            let mut q = t.prepare_cached("INSERT INTO spam_words VALUES (?1,?2,?3,?4) ON CONFLICT DO UPDATE SET spam = max(0, spam + ?3 - ?5), ham = max(0, ham + ?4 - ?6)")?;
+            for p in parole.iter().map(Vec::as_slice).chain([&[][..]]) { q.execute(params![utente, p, s, b, via_s, via_b])?; }
+        }
+        if nuovo || di_mano { t.execute("INSERT INTO spam_messages VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET spam = excluded.spam, by_hand = excluded.by_hand, at = excluded.at", params![utente, messaggio, spam, di_mano, ora])?; }
+        let conta = |tabella: &str| t.query_row(&format!("SELECT COUNT(*) FROM {tabella} WHERE user_id = ?"), [utente], |r| r.get::<_, i64>(0));
+        if conta("spam_words")? > MAX_PAROLE { t.execute("DELETE FROM spam_words WHERE user_id = ? AND spam + ham <= 1 AND word <> x''", [utente])?; }
+        for (tabella, chiave) in [("spam_messages", "message"), ("spam_senders", "sender")] {
+            if conta(tabella)? > MAX_IMPARATI { t.execute(&format!("DELETE FROM {tabella} WHERE user_id = ?1 AND {chiave} IN (SELECT {chiave} FROM {tabella} WHERE user_id = ?1 ORDER BY at LIMIT ?2)"), params![utente, MAX_IMPARATI / 10])?; }
+        }
+        t.commit()?;
+        Ok(nuovo)
+    }
+    /// (spam, buoni) di ogni parola conosciuta, e di tutti i messaggi imparati.
+    pub fn spam_pesi<'a>(&self, utente: &str, parole: impl Iterator<Item = &'a Vec<u8>>) -> Esito<(HashMap<Vec<u8>, (i64, i64)>, (i64, i64))> {
+        let totali = self.spam_quanti(utente)?;
+        let mut o = HashMap::new();
+        if totali.0 == 0 || totali.1 == 0 { return Ok((o, totali)) }
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT spam, ham FROM spam_words WHERE user_id = ? AND word = ?")?;
+        for p in parole { if let Some(x) = q.query_row(params![utente, p], |r| Ok((r.get(0)?, r.get(1)?))).optional()? { o.insert(p.clone(), x); } }
+        Ok((o, totali))
+    }
+    pub fn spam_quanti(&self, utente: &str) -> Esito<(i64, i64)> {
+        Ok(self.db().query_row("SELECT spam, ham FROM spam_words WHERE user_id = ? AND word = x''", [utente], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.unwrap_or_default())
+    }
+    fn spam_si_no<'a>(&self, sql: &str, utente: &str, l: impl Iterator<Item = &'a Vec<u8>>) -> Esito<HashMap<Vec<u8>, bool>> {
+        let db = self.db();
+        let mut q = db.prepare_cached(sql)?;
+        let mut o = HashMap::new();
+        for x in l { if let Some(s) = q.query_row(params![utente, x], |r| r.get(0)).optional()? { o.insert(x.clone(), s); } }
+        Ok(o)
+    }
+    /// Solo ciò che ha detto l'utente, non gli esempi presi da soli.
+    pub fn spam_detti<'a>(&self, utente: &str, l: impl Iterator<Item = &'a Vec<u8>>) -> Esito<HashMap<Vec<u8>, bool>> { self.spam_si_no("SELECT spam FROM spam_messages WHERE user_id = ? AND message = ? AND by_hand = 1", utente, l) }
+    pub fn spam_mittenti<'a>(&self, utente: &str, l: impl Iterator<Item = &'a Vec<u8>>) -> Esito<HashMap<Vec<u8>, bool>> { self.spam_si_no("SELECT spam FROM spam_senders WHERE user_id = ? AND sender = ?", utente, l) }
+    pub fn spam_dimentica(&self, utente: &str) -> Esito<()> {
+        for t in ["spam_words", "spam_messages", "spam_senders"] { self.esegui(&format!("DELETE FROM {t} WHERE user_id = ?"), [utente])?; }
+        Ok(())
+    }
+    /// Gli indirizzi a cui l'utente ha scritto di recente, minuscoli.
+    pub fn gia_scritti(&self, utente: &str) -> Esito<std::collections::HashSet<String>> {
+        Ok(self.elenco("SELECT lower(address) FROM recent_recipients WHERE user_id = ?", [utente], |r| r.get(0))?.into_iter().collect())
+    }
+
     pub fn segna_disdetta(&self, utente: &str, casella: &str, indirizzo: &str) -> Esito<()> {
         self.esegui("INSERT INTO unsubscriptions VALUES (?,?,?,?) ON CONFLICT (account_id, address) DO UPDATE SET at = excluded.at", params![utente, casella, indirizzo.to_lowercase(), adesso()]).map(drop)
     }

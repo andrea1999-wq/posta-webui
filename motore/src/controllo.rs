@@ -1,7 +1,7 @@
 //! Controllo di un messaggio, quando l'utente lo chiede: antivirus sugli allegati e segni di truffa. Tutto sul
 //! server, niente va a servizi esterni e nessun collegamento viene aperto. Trova ciò che è noto o sospetto: un
 //! messaggio "pulito" non è una garanzia, e l'interfaccia lo dice.
-use crate::{cifra, messaggio::{self as msg, Letto}, pulizia::Pulito};
+use crate::{cifra, messaggio::{self as msg, Letto}, pulizia::Pulito, tipi::Indirizzo};
 use regex::Regex;
 use serde::Serialize;
 use std::{collections::HashSet, path::Path, sync::LazyLock, time::Duration};
@@ -151,7 +151,7 @@ fn scritto_dalla_casella(intestazioni: &str) -> bool {
 }
 fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
     let Some(d) = msg::dominio_mittente(m) else { return out.push(n(Warning, tr!("Il mittente non ha un indirizzo valido."))) };
-    let (nome, chi) = (m.da[0].name.trim(), leggibile(&d));
+    let chi = leggibile(&d);
     if m.da.len() > 1 { out.push(n(Warning, tr!("Il messaggio dichiara più di un mittente: è insolito, e serve anche a confondere i controlli."))) }
     let intestazioni = &crudo[..crudo.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(crudo.len()).min(256 * 1024)];
     // Chi passa da una lista di discussione fallisce spesso il controllo senza colpa.
@@ -165,16 +165,22 @@ fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
         _ if nostra && msg::esito_verifica(m, "dkim", &d).as_deref() == Some("pass") => out.push(n(Info, tr!("Il messaggio è firmato, ma il dominio del mittente non dice come riconoscere i falsi."))),
         _ => out.push(n(Info, tr!("Non si può dire se arrivi davvero da {0}: la casella non riporta il controllo del mittente.", chi))),
     }
-    if let Some(t) = travestito(&d) { out.push(n(Danger, tr!("L'indirizzo del mittente è sospetto: {0}.", t))) }
+    out.extend(inganni(&m.da[0], &d, m.rispondi_a.first()).into_iter().map(|(l, t)| n(l, t)));
+}
+/// Segni di un mittente che si spaccia per un altro, da ciò che dichiara. `d`: il dominio di `da`.
+pub fn inganni(da: &Indirizzo, d: &str, rispondi_a: Option<&Indirizzo>) -> Vec<(Livello, String)> {
+    let (nome, chi, mut out) = (da.name.trim(), leggibile(d), vec![]);
+    if let Some(t) = travestito(d) { out.push((Danger, tr!("L'indirizzo del mittente è sospetto: {0}.", t))) }
     static INDIRIZZO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})").unwrap());
-    if let Some(x) = INDIRIZZO.captures(nome).and_then(|c| msg::norma_dominio(&c[1])) && proprietario(&x) != proprietario(&d) {
-        out.push(n(Danger, tr!("Il nome mostra un indirizzo di {0}, ma il messaggio parte da {1}.", leggibile(&x), chi)));
-    } else if let Some((marchio, ..)) = MARCHI.iter().find(|(x, _, veri)| !vero(&d, veri) && parola_intera(nome, x)) {
-        out.push(n(Warning, tr!("Si presenta come {0}, ma scrive da {1}.", marchio, chi)));
+    if let Some(x) = INDIRIZZO.captures(nome).and_then(|c| msg::norma_dominio(&c[1])) && proprietario(&x) != proprietario(d) {
+        out.push((Danger, tr!("Il nome mostra un indirizzo di {0}, ma il messaggio parte da {1}.", leggibile(&x), chi)));
+    } else if let Some((marchio, ..)) = MARCHI.iter().find(|(x, _, veri)| !vero(d, veri) && parola_intera(nome, x)) {
+        out.push((Warning, tr!("Si presenta come {0}, ma scrive da {1}.", marchio, chi)));
     }
-    if let Some(r) = m.rispondi_a.first().and_then(|a| msg::norma_dominio(&a.address)) && proprietario(&r) != proprietario(&d) && LIBERE.contains(&etichetta(&r)) && !LIBERE.contains(&etichetta(&d)) {
-        out.push(n(Warning, tr!("Le risposte non vanno a {0} ma a una casella gratuita: {1}.", chi, corto(&m.rispondi_a[0].address))));
+    if let Some((a, r)) = rispondi_a.and_then(|a| Some((a, msg::norma_dominio(&a.address)?))) && proprietario(&r) != proprietario(d) && LIBERE.contains(&etichetta(&r)) && !LIBERE.contains(&etichetta(d)) {
+        out.push((Warning, tr!("Le risposte non vanno a {0} ma a una casella gratuita: {1}.", chi, corto(&a.address))));
     }
+    out
 }
 const LIBERE: &[&str] = &["gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "gmx", "web", "libero", "virgilio", "aol", "proton", "protonmail", "mail", "tutanota", "yandex"];
 fn parola_intera(testo: &str, parola: &str) -> bool {
@@ -291,7 +297,7 @@ mod prove {
         let c = crudo.replace('\n', "\r\n");
         let m = msg::leggi(c.as_bytes());
         // La pulizia vera gira in un processo a parte: qui basta l'HTML com'è.
-        let p = m.html.as_ref().map(|h| Pulito { html: h.clone(), css: String::new(), bloccate: 0, elaborato: false, cid: Default::default(), remote: vec![], pixel: 0, traccia: vec![] });
+        let p = m.html.as_ref().map(|h| Pulito { html: h.clone(), css: String::new(), bloccate: 0, elaborato: false, cid: Default::default(), remote: vec![], pixel: 0, traccia: vec![], passati: vec![] });
         let mut l = vec![];
         mittente(c.as_bytes(), &m, &mut l);
         collegamenti(&m, p.as_ref(), &mut l);

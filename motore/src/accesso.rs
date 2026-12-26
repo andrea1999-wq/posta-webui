@@ -121,7 +121,7 @@ pub fn agente(h: &HeaderMap) -> String { h.get(header::USER_AGENT).and_then(|v| 
 pub fn segna(a: &App, utente: &str, cosa: &'static str, ip: &str, agente: &str, dettaglio: &str) {
     let fallito = cosa.starts_with("wrong-");
     let avviso = || Some(match cosa {
-        "login" | "passkey-login" | "recovery-login" => tr!("Nuovo accesso a Posta"),
+        "login" | "passkey-login" | "app-login" | "recovery-login" => tr!("Nuovo accesso a Posta"),
         "wrong-code" => tr!("Qualcuno conosce la tua password"),
         "password-changed" => tr!("Password di Posta cambiata"),
         "2fa-on" => tr!("Verifica in due passaggi attivata"),
