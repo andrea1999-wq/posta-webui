@@ -750,7 +750,7 @@ impl Posta {
             "allowlistSkipped": falso.then_some("dmarc-fail"), "attachments": allegati,
         });
         if parti.is_some() { v["partial"] = true.into() }
-        if let Some(p) = p.as_ref().filter(|p| p.pixel > 0) { v["trackers"] = json!({ "count": p.pixel, "names": p.traccia, "blocked": ferma_pixel }) }
+        if let Some(p) = p.as_ref().filter(|p| p.pixel + p.passati.len() > 0) { v["trackers"] = json!({ "count": p.pixel, "names": p.traccia, "blocked": ferma_pixel, "passed": p.passati }) }
         if let Some(d) = &disdetta { v["unsubscribe"] = serde_json::to_value(d).unwrap_or_default() }
         if let Some(t) = self.db.posticipati(&r.account_id, &r.folder, &r.uid_validity)?.get(&r.uid) { v["snoozedUntil"] = iso(*t).into() }
         Ok(v)

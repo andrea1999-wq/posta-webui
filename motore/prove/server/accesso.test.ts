@@ -75,11 +75,11 @@ describe('server pronto per Internet', () => {
   });
   it('chiede l\'accesso e l\'intestazione anti-CSRF ovunque', async () => {
     const { cookie } = await api('POST', '/auth/password/login', { username: 'anna', password: PW });
-    for (const [m, u] of [['GET', '/api/me'], ['GET', '/api/accounts'], ['GET', '/api/folders'], ['GET', '/api/messages'], ['GET', '/api/outbox'], ['GET', '/api/sessions'], ['GET', '/api/security-events'], ['GET', '/api/2fa'], ['GET', '/api/push'], ['GET', '/api/recipients'], ['GET', '/api/avatar?email=a@b.it'], ['GET', '/api/image-domains'], ['POST', '/api/send'], ['POST', '/api/drafts'], ['POST', '/api/messages/actions'], ['POST', '/api/outbox/x/cancel'], ['DELETE', '/api/outbox/x'], ['PUT', '/api/password'], ['POST', '/api/accounts/test'], ['POST', '/api/categories'], ['POST', '/api/2fa/disable'], ['DELETE', '/api/sessions/x'], ['GET', '/api/calendars'], ['PUT', '/api/calendars/x'], ['POST', '/api/calendar-sources'], ['DELETE', '/api/calendar-sources/x'], ['POST', '/api/calendar-sources/x/refresh'], ['GET', '/api/events?from=a&to=b'], ['POST', '/api/events'], ['PUT', '/api/events'], ['POST', '/api/events/delete'], ['GET', '/api/assistants'], ['POST', '/api/assistants'], ['DELETE', '/api/assistants/x'], ...(['google', 'microsoft'].flatMap((c) => [['POST', `/api/oauth/${c}/start`], ['GET', `/api/oauth/${c}/start/x`]]) as [string, string][]), ['GET', '/api/passkeys'], ['POST', '/api/passkeys'], ['POST', '/api/passkeys/start'], ['DELETE', '/api/passkeys/x'], ['POST', '/api/message/check'], ['GET', '/api/autosaves'], ['GET', '/api/autosaves/x'], ['PUT', '/api/autosaves/x'], ['DELETE', '/api/autosaves/x']] as const) {
+    for (const [m, u] of [['GET', '/api/me'], ['GET', '/api/accounts'], ['GET', '/api/folders'], ['GET', '/api/messages'], ['GET', '/api/outbox'], ['GET', '/api/sessions'], ['GET', '/api/security-events'], ['GET', '/api/2fa'], ['GET', '/api/push'], ['GET', '/api/recipients'], ['GET', '/api/avatar?email=a@b.it'], ['GET', '/api/image-domains'], ['POST', '/api/send'], ['POST', '/api/drafts'], ['POST', '/api/messages/actions'], ['POST', '/api/outbox/x/cancel'], ['DELETE', '/api/outbox/x'], ['PUT', '/api/password'], ['POST', '/api/accounts/test'], ['POST', '/api/categories'], ['POST', '/api/2fa/disable'], ['DELETE', '/api/sessions/x'], ['GET', '/api/calendars'], ['PUT', '/api/calendars/x'], ['POST', '/api/calendar-sources'], ['DELETE', '/api/calendar-sources/x'], ['POST', '/api/calendar-sources/x/refresh'], ['GET', '/api/events?from=a&to=b'], ['POST', '/api/events'], ['PUT', '/api/events'], ['POST', '/api/events/delete'], ['GET', '/api/assistants'], ['POST', '/api/assistants'], ['DELETE', '/api/assistants/x'], ...(['google', 'microsoft'].flatMap((c) => [['POST', `/api/oauth/${c}/start`], ['GET', `/api/oauth/${c}/start/x`]]) as [string, string][]), ['GET', '/api/passkeys'], ['POST', '/api/passkeys'], ['POST', '/api/passkeys/start'], ['DELETE', '/api/passkeys/x'], ['POST', '/auth/app/code'], ['POST', '/api/message/check'], ['GET', '/api/autosaves'], ['GET', '/api/autosaves/x'], ['PUT', '/api/autosaves/x'], ['DELETE', '/api/autosaves/x']] as const) {
       expect((await api(m, u, m === 'GET' ? undefined : {})).status, `${m} ${u}`).toBe(401);
       if (m !== 'GET') expect((await ctx.inject({ method: m, url: u, headers: { cookie, 'content-type': 'application/json' }, payload: '{}' })).statusCode, `${m} ${u}`).toBe(403);
     }
-    for (const u of ['/auth/password/login', '/auth/password/register', '/auth/logout', '/auth/passkey/start', '/auth/passkey/login']) {
+    for (const u of ['/auth/password/login', '/auth/password/register', '/auth/logout', '/auth/passkey/start', '/auth/passkey/login', '/auth/app/token']) {
       expect((await ctx.inject({ method: 'POST', url: u, headers: { 'content-type': 'application/json' }, payload: '{}' })).statusCode, u).toBe(403);
     }
   });
@@ -167,6 +167,28 @@ describe('server pronto per Internet', () => {
     expect((await api('POST', '/api/2fa/disable', { password: 'no', code: recupero[4] }, cookie)).status).toBe(403);
     expect((await api('POST', '/api/2fa/disable', { password: PW, code: recupero[4] }, cookie)).status).toBe(200);
     expect((await api('POST', '/auth/password/login', { username: 'anna', password: PW })).status).toBe(200);
+  });
+  it('l\'app entra dal browser solo con il suo segreto, una volta e se chi l\'ha collegata è ancora dentro', async () => {
+    const via = { 'x-forwarded-for': '192.0.2.78' };
+    const { cookie } = await api('POST', '/auth/password/login', { username: 'anna', password: PW });
+    const verifier = crypto.randomBytes(32).toString('base64url');
+    const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+    const codice = async (c = cookie) => (await api('POST', '/auth/app/code', { challenge }, c)).json.code as string;
+    const entra = (code: string, v = verifier) => api('POST', '/auth/app/token', { code, verifier: v }, '', via);
+    for (const c of ['', 'corta', 'https://ladro.example.com']) expect((await api('POST', '/auth/app/code', { challenge: c }, cookie)).status, c).toBe(400);
+    const code = await codice();
+    expect((await entra(code, 'altro segreto')).status).toBe(401);
+    expect((await entra(code, challenge)).status, 'l\'impronta non è il segreto').toBe(401);
+    expect((await entra(code.slice(0, -4) + 'AAAA')).status, 'codice ritoccato').toBe(401);
+    const r = await entra(code);
+    expect(r.status).toBe(200);
+    expect(r.set).toMatch(/HttpOnly/);
+    expect((await api('GET', '/api/me', undefined, r.cookie)).json.name).toBe('anna');
+    expect((await entra(code)).status, 'due volte').toBe(401);
+    // Chi l'ha chiesto esce: il codice non ancora usato non vale più.
+    const altro = await codice();
+    await api('POST', '/auth/logout', undefined, cookie);
+    expect((await entra(altro)).status).toBe(401);
   });
   it('passkey: si crea con la password, si entra senza, e non si lascia ingannare', async () => {
     const { cookie } = await api('POST', '/auth/password/login', { username: 'anna', password: PW });

@@ -1338,5 +1338,13 @@
   "Calendari collegati": [
     "Calendars connected",
     "Kalender verbunden"
+  ],
+  "La richiesta dell'app non è valida: riprova dall'app": [
+    "The app's request isn't valid: try again from the app",
+    "Die Anfrage der App ist ungültig: Versuche es in der App noch einmal"
+  ],
+  "Il collegamento dell'app è scaduto: riprova": [
+    "The app link has expired: try again",
+    "Die Verbindung der App ist abgelaufen: Versuche es noch einmal"
   ]
 }

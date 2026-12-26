@@ -15,6 +15,7 @@ const RS256: i64 = -257;
 
 pub fn rotte() -> Router<App> {
     Router::new().route("/auth/passkey/start", post(inizia_accesso)).route("/auth/passkey/login", post(entra))
+        .route("/auth/app/code", post(codice_app)).route("/auth/app/token", post(entra_app))
         .route("/api/passkeys", get(elenco).post(salva)).route("/api/passkeys/start", post(inizia)).route("/api/passkeys/{id}", delete(togli))
 }
 
@@ -150,6 +151,40 @@ async fn entra(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Corpo(
     a.limiti.rendi(&[(&k, 30)]);
     let r = apri(&a, &u, &h, &ip, json!({"ok": true}))?;
     accesso::segna(&a, &u, "passkey-login", &ip, &accesso::agente(&h), "");
+    Ok(r)
+}
+
+// ---- app ----------------------------------------------------------------------------------------------------------
+// Le passkey vivono nel browser: l'app per telefono lo apre, l'utente entra lì e conferma, e l'app riceve un codice
+// che vale due minuti e una volta sola. Serve anche il segreto da cui è nata l'impronta (PKCE): un'altra app che
+// intercettasse il codice non saprebbe che farsene.
+
+const DURATA_CODICE: i64 = 2 * 60_000;
+#[derive(Deserialize)]
+struct Collega { challenge: String }
+async fn codice_app(State(a): State<App>, io: Io, Corpo(d): Corpo<Collega>) -> Esito<Json<Value>> {
+    if cifra::da_b64u(&d.challenge).is_none_or(|b| b.len() != 32) { return Err(Errore::Dati(tr!("La richiesta dell'app non è valida: riprova dall'app"))) }
+    let dati = json!([adesso() + DURATA_CODICE, io.u.id, io.sessione, d.challenge]).to_string();
+    Ok(Json(json!({"code": cifra::b64u(&cifra::cifra(a.c.db.sfide(), dati.as_bytes(), "app-codice"))})))
+}
+#[derive(Deserialize)]
+struct Ritorno { code: String, verifier: String }
+async fn entra_app(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Corpo(d): Corpo<Ritorno>) -> Esito<Response> {
+    let k = format!("ip:{}", rete_di(&ip));
+    a.limiti.prova(&[(&k, 30)])?;
+    let utente = (|| {
+        let b = cifra::da_b64u(&d.code)?;
+        let (scade, utente, sessione, impronta): (i64, String, String, String) = serde_json::from_slice(&cifra::decifra(a.c.db.sfide(), &b, "app-codice").ok()?).ok()?;
+        // Prima il segreto: chi non lo sa non deve poter bruciare il codice di un altro.
+        (scade > adesso() && cifra::da_b64u(&impronta)? == cifra::sha256(d.verifier.as_bytes())).then_some(())?;
+        // Se intanto chi l'ha chiesto è stato scollegato (o ha cambiato password) il codice non vale più.
+        a.c.db.sessioni(&utente).ok()?.iter().any(|s| s["id"] == sessione.as_str()).then_some(())?;
+        a.passkey.consuma(&cifra::b64u(&b), scade).then_some(utente)
+    })();
+    let Some(u) = utente else { return Err(Errore::Codice(401, tr!("Il collegamento dell'app è scaduto: riprova"))) };
+    a.limiti.rendi(&[(&k, 30)]);
+    let r = apri(&a, &u, &h, &ip, json!({"ok": true}))?;
+    accesso::segna(&a, &u, "app-login", &ip, &accesso::agente(&h), "");
     Ok(r)
 }
 

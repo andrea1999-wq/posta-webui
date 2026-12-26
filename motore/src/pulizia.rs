@@ -39,10 +39,10 @@ pub struct Fonti {
     pub lascia_pixel: bool,
 }
 #[derive(Default)]
-struct Conto { bloccate: usize, segnali: usize, immagini: usize, tabelle: usize, viste: Vec<String>, cid: HashSet<String>, invisibili: HashSet<String>, pixel: HashSet<String>, chi: BTreeSet<String> }
+struct Conto { bloccate: usize, segnali: usize, immagini: usize, tabelle: usize, viste: Vec<String>, cid: HashSet<String>, trovate: tracciatori::Trovate, pixel: HashSet<String>, chi: BTreeSet<String>, passati: BTreeSet<String> }
 
 #[derive(Serialize, Deserialize)]
-pub struct Pulito { pub html: String, pub css: String, pub bloccate: usize, pub elaborato: bool, pub cid: HashSet<String>, /** Immagini remote incontrate. */ pub remote: Vec<String>, /** Pixel di tracciamento e chi c'è dietro: non contano fra le bloccate. */ pub pixel: usize, pub traccia: Vec<String> }
+pub struct Pulito { pub html: String, pub css: String, pub bloccate: usize, pub elaborato: bool, pub cid: HashSet<String>, /** Immagini remote incontrate. */ pub remote: Vec<String>, /** Pixel di tracciamento e chi c'è dietro: non contano fra le bloccate. */ pub pixel: usize, pub traccia: Vec<String>, /** Pixel scoperti solo dopo averli scaricati: chi ha spedito può già saperlo. */ pub passati: Vec<String> }
 
 /// Indirizzo che il server accetta di andare a prendere.
 pub fn immagine_remota(u: &str) -> Option<url::Url> {
@@ -67,14 +67,18 @@ fn risorsa(u: &str, f: &Fonti, c: &mut Conto) -> Option<Allegata> {
     let basso = intero.to_lowercase();
     if basso.starts_with("http://") || basso.starts_with("https://") {
         if !f.nostre.is_empty() && basso.starts_with(&f.nostre) { return None }
-        if let Ok(x) = url::Url::parse(&intero) && let Some(chi) = tracciatori::noto(&x).or_else(|| c.invisibili.contains(&intero).then(|| tracciatori::nome(&x))) {
+        if let Ok(x) = url::Url::parse(&intero) && let Some(chi) = tracciatori::noto(&x).or_else(|| c.trovate.invisibili.contains(&intero).then(|| tracciatori::nome(&x))) {
             c.pixel.insert(intero.clone());
             c.chi.insert(chi);
             if !f.lascia_pixel { return None }
         }
         if immagine_remota(&intero).is_some() {
             c.viste.push(intero.clone());
-            if f.remote && let Some(Some(d)) = f.scaricate.get(&intero) && DATI_SICURI.is_match(d) { return Some(Allegata::Dati(d.clone())) }
+            if f.remote && let Some(Some(d)) = f.scaricate.get(&intero) && DATI_SICURI.is_match(d) {
+                // Non diceva la misura, e in realtà è un punto: ormai è stato chiesto, e chi legge deve saperlo.
+                if c.trovate.mute.contains(&intero) && tracciatori::un_punto(d) && let Ok(x) = url::Url::parse(&intero) { c.passati.insert(tracciatori::nome(&x)); }
+                return Some(Allegata::Dati(d.clone()))
+            }
         }
         c.bloccate += 1;
     }
@@ -85,7 +89,7 @@ fn solo_dati(a: Option<Allegata>) -> Option<String> {
 }
 
 /// Contenuto dei <style>, così come lo delimita un browser.
-fn fogli(html: &str) -> Vec<&str> {
+pub fn fogli(html: &str) -> Vec<&str> {
     let basso = html.to_ascii_lowercase();
     let (mut out, mut i) = (vec![], 0);
     while let Some(p) = basso[i..].find("<style").map(|p| i + p) {
@@ -100,8 +104,9 @@ fn fogli(html: &str) -> Vec<&str> {
 }
 
 pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
-    let conto = RefCell::new(Conto { invisibili: tracciatori::invisibili(html), ..Default::default() });
-    let css = fogli(html).iter().map(|s| css::foglio(s, &mut |u| solo_dati(risorsa(u, &f, &mut conto.borrow_mut())))).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+    let stili = fogli(html);
+    let conto = RefCell::new(Conto { trovate: tracciatori::cerca(html, &stili), ..Default::default() });
+    let css = stili.iter().map(|s| css::foglio(s, &mut |u| solo_dati(risorsa(u, &f, &mut conto.borrow_mut())))).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
     if css::quante_regole(&css) >= 5 { conto.borrow_mut().segnali += 2 }
 
     // ammonia può cambiare il valore di un attributo ma non il nome: le immagini da caricare dopo
@@ -157,7 +162,7 @@ pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
     let da_dopo = Regex::new(&format!(r#" src="{}([0-9.]+)""#, regex::escape(&segno))).expect("espressione valida");
     c.viste.sort();
     c.viste.dedup();
-    Pulito { html: da_dopo.replace_all(&out, " data-posta-part=\"$1\"").into_owned(), css, bloccate: c.bloccate, elaborato: c.segnali >= 3, cid: c.cid, remote: c.viste, pixel: c.pixel.len(), traccia: c.chi.into_iter().collect() }
+    Pulito { html: da_dopo.replace_all(&out, " data-posta-part=\"$1\"").into_owned(), css, bloccate: c.bloccate, elaborato: c.segnali >= 3, cid: c.cid, remote: c.viste, pixel: c.pixel.len(), traccia: c.chi.into_iter().collect(), passati: c.passati.into_iter().collect() }
 }
 
 /// HTML scritto dall'utente nell'editor: anche questo viene ripulito prima di partire.
@@ -302,9 +307,10 @@ mod prove {
         let l = giro(&leggi("javascript-urls.html"), false, None).html;
         assert!(l.contains("https://ok.example.com/page") && l.contains("noopener noreferrer nofollow") && l.contains("_blank") && l.contains("mailto:user@example.com") && !l.contains("/relative/path") && !l.contains("data:text"), "{l}");
         let r = giro(&leggi("remote-pixels.html"), false, None);
-        assert!(r.bloccate >= 5 && !r.html.contains("tracker.example.com") && r.html.contains(PIXEL) && !r.html.contains("srcset"), "{} {}", r.bloccate, r.html);
+        assert!(r.bloccate + r.pixel >= 5 && r.pixel >= 2 && !r.html.contains("tracker.example.com") && r.html.contains(PIXEL) && !r.html.contains("srcset"), "{} {}", r.bloccate, r.html);
         let a = giro(&leggi("remote-pixels.html"), true, Some(PIXEL));
-        assert_eq!(a.bloccate, 1, "le porte non comuni non si scaricano mai");
+        assert!(!a.remote.iter().any(|u| u.contains(":8443")), "le porte non comuni non si scaricano mai");
+        assert_eq!(giro("<img src='https://img.example.com:8443/a.png' width=600>", true, Some(PIXEL)).bloccate, 1);
         let c = giro(&leggi("css-expressions.html"), false, None);
         assert!(c.css.contains("color: red") && !c.css.contains("blue") && c.html.contains("color: green"), "{}\n{}", c.css, c.html);
         let v = giro(&leggi("svg-payloads.html"), false, None);
@@ -356,6 +362,11 @@ mod prove {
         }
         let p = pulisci(h, Fonti { lascia_pixel: true, ..Default::default() }.into());
         assert_eq!((p.pixel, p.remote.len(), p.bloccate), (3, 4, 4));
+        // Quello che non si fa riconoscere prima, si riconosce dopo e si dice.
+        let muto = r#"<img src="https://negozio.example.com/9f3"><img src="https://negozio.example.com/logo.png" alt="Logo">"#;
+        assert_eq!(giro(muto, false, None).passati.len(), 0);
+        let dopo = giro(muto, true, Some(PIXEL));
+        assert_eq!((dopo.pixel, dopo.passati.join(",")), (0, "negozio.example.com".into()));
         let nostro = pulisci(r#"<img src="https://posta.example.com/i/a.gif" width="1" height="1">"#, Fonti { nostre: "https://posta.example.com/i/".into(), ..Default::default() }.into());
         assert_eq!((nostro.pixel, nostro.bloccate), (0, 0));
     }

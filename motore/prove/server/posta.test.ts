@@ -121,7 +121,7 @@ beforeAll(async () => {
     'INBOX',
     rawMessage({
       from: BOB, to: ALICE, subject: 'A3 newest html', date: new Date(base + 4 * 3600e3), id: 'a3',
-      html: '<p onclick="steal()">Hello <b>Alice</b></p><img src="https://tracker.example.com/pixel.gif"><img src="https://x.awstrack.me/I0/1" width="1" height="1"><script>evil()</script>',
+      html: '<p onclick="steal()">Hello <b>Alice</b></p><img src="https://cdn.example.com/foto.png" width="600"><img src="https://img.example.com/9f3"><img src="https://tracker.example.com/pixel.gif"><div style="display:none"><img src="https://nascosta.example.com/9f3" width="600"></div><img src="https://x.awstrack.me/I0/1" width="1" height="1"><script>evil()</script>',
     }),
     [],
     new Date(base + 4 * 3600e3),
@@ -222,8 +222,8 @@ describe('reading', () => {
     const q = `accountId=${msg!.accountId}&folder=INBOX&uid=${msg!.uid}&uidValidity=${msg!.uidValidity}`;
     const d = (await api<MessageDetail>('GET', `/api/message?${q}`)).json;
     expect(d.html).toContain('Hello <b>Alice</b>');
-    expect(d.html).not.toMatch(/onclick|script|tracker\.example\.com/);
-    expect(d.remoteContentBlocked).toBe(1);
+    expect(d.html).not.toMatch(/onclick|script|(tracker|img|cdn|nascosta)\.example\.com/);
+    expect(d.remoteContentBlocked).toBe(2);
     // Reading does not implicitly mark as read (BODY.PEEK).
     const again = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&q=newest`);
     expect(again[0]!.seen).toBe(false);
@@ -239,10 +239,11 @@ describe('reading', () => {
     // I pixel di tracciamento si annunciano e non si scaricano nemmeno con le immagini accese, finché il blocco è acceso.
     const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
     expect(preferences.blockTrackers).toBe(true);
-    for (const x of [d, withImages]) expect(x.trackers).toEqual({ count: 1, names: ['Amazon'], blocked: true });
+    // Quello che non dice nulla di sé si riconosce solo dopo averlo caricato, e allora lo si dice.
+    for (const [x, passed] of [[d, []], [withImages, ['img.example.com']]] as const) expect(x.trackers).toEqual({ count: 3, names: ['Amazon', 'nascosta.example.com', 'tracker.example.com'], blocked: true, passed });
     await api('PUT', '/api/preferences', { ...preferences, blockTrackers: false });
     const libero = (await api<MessageDetail>('GET', `/api/message?${q}&remote=1`)).json;
-    expect([libero.trackers!.blocked, libero.remoteContentBlocked]).toEqual([false, 2]);
+    expect([libero.trackers!.blocked, libero.remoteContentBlocked]).toEqual([false, 4]);
     await api('PUT', '/api/preferences', preferences);
 
     // The old image proxy endpoint is gone.

@@ -73,7 +73,9 @@ impl Immagini {
     }
     async fn scarica(&self, u: Url, max: usize) -> Option<Vec<u8>> {
         let mut u = u;
-        for _ in 0..5 {
+        for salto in 0..5 {
+            // Un indirizzo qualunque che rimanda a un servizio di tracciamento: lì non si va.
+            if salto > 0 && crate::tracciatori::noto(&u).is_some() { return None }
             // reqwest non chiede al risolutore gli indirizzi numerici: vanno controllati qui.
             let interno = match u.host()? { url::Host::Ipv4(a) => !rete::pubblico(a.into()), url::Host::Ipv6(a) => !rete::pubblico(a.into()), url::Host::Domain(_) => false };
             if interno { return None }

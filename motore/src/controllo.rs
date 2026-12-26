@@ -291,7 +291,7 @@ mod prove {
         let c = crudo.replace('\n', "\r\n");
         let m = msg::leggi(c.as_bytes());
         // La pulizia vera gira in un processo a parte: qui basta l'HTML com'è.
-        let p = m.html.as_ref().map(|h| Pulito { html: h.clone(), css: String::new(), bloccate: 0, elaborato: false, cid: Default::default(), remote: vec![], pixel: 0, traccia: vec![] });
+        let p = m.html.as_ref().map(|h| Pulito { html: h.clone(), css: String::new(), bloccate: 0, elaborato: false, cid: Default::default(), remote: vec![], pixel: 0, traccia: vec![], passati: vec![] });
         let mut l = vec![];
         mittente(c.as_bytes(), &m, &mut l);
         collegamenti(&m, p.as_ref(), &mut l);

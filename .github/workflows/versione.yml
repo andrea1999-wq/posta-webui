@@ -56,6 +56,7 @@ jobs:
         run: |
           C=$(docker create "$IMMAGINE:latest"); mkdir -p pacchetto; docker cp "$C:/posta" pacchetto/posta; docker cp "$C:/web" pacchetto/web; docker rm "$C"
           cp LICENSE pacchetto/; cp installazione/lxc/* pacchetto/; cp installazione/aggiorna/dentro.sh pacchetto/aggiorna.sh
+          sed -n 's/^version = "\(.*\)"$/\1/p' motore/Cargo.toml | head -1 > pacchetto/VERSIONE
           tar -C pacchetto --owner=0 --group=0 -czf posta-server.tgz .
           docker save "$IMMAGINE:latest" | gzip > immagine.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
