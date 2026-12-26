@@ -120,6 +120,19 @@ describe('phone notifications for new mail', () => {
     await api('PUT', '/api/preferences', { notificationContent: 'full' });
   });
 
+  it('carries the one-time code, unless the content is minimal', async () => {
+    sent.length = 0;
+    await deliver('Your login code is 482913');
+    expect(await until(() => sent.length > 0)).toBe(true);
+    expect(sent[0]!.payload).toMatchObject({ code: '482913' });
+    await api('PUT', '/api/preferences', { notificationContent: 'minimal' });
+    sent.length = 0;
+    await deliver('Your login code is 771204');
+    expect(await until(() => sent.length > 0)).toBe(true);
+    expect(JSON.stringify(sent[0]!.payload)).not.toContain('771204');
+    await api('PUT', '/api/preferences', { notificationContent: 'full' });
+  });
+
   it('skips mail that is already read when it arrives', async () => {
     sent.length = 0;
     await deliver('Read elsewhere', ['\\Seen']);

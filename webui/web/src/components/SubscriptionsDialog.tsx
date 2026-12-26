@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Search, Trash2, X } from 'lucide-react';
+import { Check, ListX, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { conferma } from '../dialogs';
 import type { AccountView, SubscriptionSender, SubscriptionsResponse } from '../../../shared/types';
@@ -68,6 +68,12 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
       onToast(tr`Richiesta accettata. Può servire qualche giorno perché smettano.`);
     });
   };
+  const nonLista = (s: SubscriptionSender, k: string) =>
+    void run(k, async () => {
+      await api.setCategory(s.address, 'notification');
+      onToast(tr`Fatto: vale anche per i prossimi messaggi.`);
+      await qc.invalidateQueries({ queryKey: ['messages'] });
+    });
   const cestina = async (s: SubscriptionSender, k: string) => {
     const chi = s.name || s.address;
     const domanda = s.count === 1 ? tr`Spostare nel cestino l’unica mail di ${chi}?` : tr`Spostare nel cestino tutte le ${num(s.count)} mail di ${chi}?`;
@@ -100,7 +106,7 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
         </div>
         <div className="dialog-body">
           <div className="muted hint">
-            {tr`Newsletter e liste nella posta in arrivo di chi ti ha scritto negli ultimi 12 mesi. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.`}
+            {tr`Newsletter e liste nella posta in arrivo di chi ti ha scritto negli ultimi 3 mesi. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.`}
           </div>
           {(leggo || q.isLoading) && (
             <div className="iscrizioni-stato" role="status">
@@ -165,6 +171,9 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
                       {tr`Disiscriviti`}
                     </button>
                   )}
+                  <button className="icon-btn" disabled={busy !== null} title={tr`Non è una newsletter`} aria-label={tr`Non è una newsletter`} onClick={() => nonLista(s, k)}>
+                    <ListX size={16} />
+                  </button>
                   <button className="icon-btn" disabled={busy !== null || !intera} title={intera ? tr`Tutte le sue mail nel cestino` : tr`Prima finisco di leggere la casella`} aria-label={tr`Nel cestino le mail di ${s.name || s.address}`} onClick={() => cestina(s, k)}>
                     {busy === k ? <div className="spinner" /> : <Trash2 size={16} />}
                   </button>

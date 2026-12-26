@@ -180,8 +180,12 @@ export interface AttachmentView {
 export type HtmlStyle = 'simple' | 'designed';
 
 export interface MessageDetail {
-  /** How to unsubscribe from a newsletter; missing if the sender turns out to be forged. */
+  /** How to unsubscribe; only for newsletters, and missing if the sender turns out to be forged. */
   unsubscribe?: Unsubscribe;
+  /** The sender's group, corrected by the user if they did. */
+  category?: Category;
+  /** One-time code found in the message, ready to copy. */
+  code?: string;
   accountId: string;
   folder: string;
   uid: number;

@@ -976,8 +976,12 @@ legend + * { clear: both; }
 .nav-account .count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .nav-apri { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .sidebar.rail .nav-account { justify-content: center; padding: 0; }
-/* The menu is a column like the list: same background, flush, separated by a line. */
-.sidebar { margin: 0; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); }
+/* The menu is a column like the list, flush, a shade away from it. Each mailbox has its own box, with a hint of its colour. */
+.sidebar { --menu: color-mix(in srgb, var(--text) 6%, var(--surface)); margin: 0; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); background: var(--menu); }
+.nav-section, .nav-gruppo.generali { padding: 4px; border-radius: 22px; background: var(--surface); }
+.nav-section { background: color-mix(in srgb, var(--casella, var(--accent)) 10%, var(--surface)); }
+.nav-section, .nav-section + .generali, .generali + .nav-section { margin-top: 10px; }
+.codice { margin-left: 6px; font-size: 17px; letter-spacing: 0.08em; color: var(--text); font-variant-numeric: tabular-nums; user-select: all; }
 .nav-item:not(.active, .alert) svg, .nav-account .logo-mono { color: var(--text-2); }
 .logo-mono { flex: none; width: 18px; height: 18px; }
 .sidebar.rail .nav-heading .logo-mono { display: block; }
@@ -991,7 +995,7 @@ legend + * { clear: both; }
 
 @media (max-width: 860px) {
   .app .pane.sidebar {
-    z-index: 30; inset: 0 auto 0 0; width: min(330px, 86vw); margin: 0; border-radius: 0 28px 28px 0; background: var(--surface); box-shadow: var(--shadow-lg);
+    z-index: 30; inset: 0 auto 0 0; width: min(330px, 86vw); margin: 0; border-radius: 0 28px 28px 0; background: var(--menu); box-shadow: var(--shadow-lg);
     padding-bottom: var(--sotto); transform: translateX(-104%); transition: transform 0.3s var(--posa), visibility 0s 0.3s;
   }
   .app[data-view='nav'] .pane.sidebar { transform: none; transition: transform 0.3s var(--posa), visibility 0s; }
@@ -1001,7 +1005,7 @@ legend + * { clear: both; }
   .sidebar .compose-btn { display: none; }
   .sidebar .nav-item, .nav-account { height: 48px; font-size: 16px; }
   .nav-apri { width: 48px; height: 48px; }
-  .nav-section { margin-top: 6px; }
+  .nav-section { margin-top: 10px; }
   .nav-item svg, .logo-mono { width: 20px; height: 20px; }
   .settings > .tabs { gap: 4px; padding: 4px 12px 12px; }
   .settings > .tabs button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 3px; height: 54px; padding: 0 2px; border-radius: 18px; font-size: 11px; }

@@ -20,10 +20,21 @@ const PERIODO: Duration = Duration::from_secs(30 * 60);
 /// After a start the mailboxes on screen come first.
 const PRIMA: Duration = Duration::from_secs(15);
 const GIRO: Duration = Duration::from_secs(60);
-/// Whoever hasn't written for a year (in ms) has already stopped: they aren't listed.
-const FERMA: i64 = 365 * 24 * 3600 * 1000;
+/// Only the mail of the last three months (in ms) is looked at: whoever hasn't written since has already stopped.
+const FERMA: i64 = 92 * 24 * 3600 * 1000;
 
-struct Voce { da: Indirizzo, arrivo: i64, disdetta: Option<Disdetta> }
+struct Voce { da: Indirizzo, arrivo: i64, disdetta: Option<Disdetta>, categoria: Categoria }
+impl Voce {
+    /// Recent list mail. What the user said about the sender counts more than the headers.
+    fn conta(&self, corrette: &HashMap<String, Categoria>) -> bool {
+        self.arrivo >= adesso() - FERMA && *corrette.get(&self.da.address.to_lowercase()).unwrap_or(&self.categoria) == Categoria::Newsletter
+    }
+}
+/// A day as IMAP searches write it: "05-Mar-2026".
+fn giorno_imap(ms: i64) -> String {
+    let t = time::OffsetDateTime::from_unix_timestamp(ms / 1000).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    format!("{:02}-{}-{}", t.day(), &t.month().to_string()[..3], t.year())
+}
 #[derive(Default)]
 struct Raccolta {
     validita: String, visti: HashSet<u32>, voci: HashMap<u32, Voce>, totale: usize, tagliata: bool,
@@ -55,14 +66,16 @@ fn voce(intestazioni: &[u8], arrivo: Option<i64>) -> Option<Voce> {
     let falso = msg::dominio_mittente(&l).is_some_and(|d| msg::dmarc_fallito(&l, &d));
     let disdetta = l.disdetta.filter(|_| !falso);
     if disdetta.is_none() && r.category != Categoria::Newsletter { return None }
-    Some(Voce { da: r.from.into_iter().next().filter(|a| a.address.contains('@'))?, arrivo, disdetta })
+    Some(Voce { da: r.from.into_iter().next().filter(|a| a.address.contains('@'))?, arrivo, disdetta, categoria: r.category })
 }
 
 impl Posta {
     async fn leggi_liste(&self, utente: &str, casella: &str) -> Esito<()> {
         let mut i = self.presa_su(utente, casella, &linea(casella)).await?;
         let a = i.riapri("INBOX").await?;
-        let mut tutti = if a.esistono == 0 { vec![] } else { i.cerca(&[P::C("ALL")], true).await? };
+        // A day more: servers count days in their own time zone.
+        let da_quando = format!("SINCE {}", giorno_imap(adesso() - FERMA - 24 * 3600 * 1000));
+        let mut tutti = if a.esistono == 0 { vec![] } else { i.cerca(&[P::C(&da_quando)], true).await? };
         tutti.sort_unstable_by(|a, b| b.cmp(a));
         tutti.dedup();
         let tagliata = tutti.len() > MAX_LETTI;
@@ -139,18 +152,17 @@ impl Posta {
             caselle.iter().filter(|c| l.get(*c).is_none_or(|r| !r.completa || r.errore.is_some() || r.finita.is_none())).collect()
         };
         let _ = timeout(ATTESA, join_all(da_leggere.into_iter().filter_map(|c| self.avvia_liste(utente, c, FRESCA)))).await;
-        let disdette = self.db.disdette(utente)?;
+        let (disdette, corrette) = (self.db.disdette(utente)?, self.db.categorie(utente)?);
         let l = self.iscrizioni.blocca();
         let (mut mittenti, mut stato) = (vec![], vec![]);
         for c in caselle {
             let Some(r) = l.get(c) else { continue };
             stato.push(json!({"accountId": c, "scanned": r.visti.len(), "total": r.totale, "scanning": r.in_corso, "complete": r.completa, "limited": r.tagliata, "error": r.errore}));
             let mut per: HashMap<String, Vec<(u32, &Voce)>> = HashMap::new();
-            for (u, v) in &r.voci { per.entry(v.da.address.to_lowercase()).or_default().push((*u, v)) }
+            for (u, v) in r.voci.iter().filter(|(_, v)| v.conta(&corrette)) { per.entry(v.da.address.to_lowercase()).or_default().push((*u, v)) }
             for (indirizzo, mut v) in per {
                 v.sort_unstable_by_key(|(u, x)| std::cmp::Reverse((x.arrivo, *u)));
                 let ultima = v[0].1;
-                if ultima.arrivo < adesso() - FERMA { continue }
                 // The newest message that tells how wins: its link is the most likely to still work.
                 let come = v.iter().find_map(|(u, x)| Some((*u, x.disdetta.as_ref()?)));
                 mittenti.push((v.len(), ultima.arrivo, json!({
@@ -166,9 +178,10 @@ impl Posta {
     /// A sender's list messages still in the inbox, newest first.
     pub fn messaggi_lista(&self, utente: &str, casella: &str, indirizzo: &str) -> Esito<Vec<Rif>> {
         self.db.possiede(utente, casella)?;
+        let corrette = self.db.categorie(utente)?;
         let l = self.iscrizioni.blocca();
         let Some(r) = l.get(casella).filter(|r| r.completa) else { return Err(Errore::Dati(tr!("Sto ancora leggendo questa casella: riprova fra poco."))) };
-        let mut u: Vec<u32> = r.voci.iter().filter(|(_, v)| v.da.address.eq_ignore_ascii_case(indirizzo)).map(|(u, _)| *u).collect();
+        let mut u: Vec<u32> = r.voci.iter().filter(|(_, v)| v.da.address.eq_ignore_ascii_case(indirizzo) && v.conta(&corrette)).map(|(u, _)| *u).collect();
         u.sort_unstable_by(|a, b| b.cmp(a));
         Ok(u.into_iter().map(|uid| Rif { account_id: casella.into(), folder: "INBOX".into(), uid, uid_validity: r.validita.clone() }).collect())
     }
@@ -177,6 +190,14 @@ impl Posta {
 #[cfg(test)]
 mod prove {
     use super::*;
+    #[test]
+    fn solo_recenti_e_l_utente_ha_ragione() {
+        let v = |giorni: i64, categoria| Voce { da: Indirizzo { name: String::new(), address: "Ciao@negozio.it".into() }, arrivo: adesso() - giorni * 24 * 3600 * 1000, disdetta: None, categoria };
+        let (niente, detto) = (HashMap::new(), |c| HashMap::from([("ciao@negozio.it".to_string(), c)]));
+        assert!(v(5, Categoria::Newsletter).conta(&niente) && !v(120, Categoria::Newsletter).conta(&niente) && !v(5, Categoria::Notification).conta(&niente));
+        assert!(!v(5, Categoria::Newsletter).conta(&detto(Categoria::Notification)) && v(5, Categoria::Notification).conta(&detto(Categoria::Newsletter)));
+        assert_eq!(giorno_imap(1_772_668_800_000), "05-Mar-2026");
+    }
     #[test]
     fn solo_posta_di_liste() {
         let v = |h: &str| voce(format!("{h}\r\n\r\n").as_bytes(), Some(5));

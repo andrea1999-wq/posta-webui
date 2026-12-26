@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { groupConversations } from '../../shared/threads';
 import type { AccountView, MessageDetail, MessageSummary } from '../../shared/types';
-import { listedAttachments, LoadingMessage, Reader, replyTarget } from '../src/components/Reader';
+import { Codice, Disiscrivi, listedAttachments, LoadingMessage, Reader, replyTarget } from '../src/components/Reader';
 import type { ResolvedTheme } from '../src/hooks';
 import { refKey } from '../src/util';
 
@@ -267,5 +267,19 @@ describe('large messages', () => {
   it('says why a message is still loading once it takes a while', () => {
     expect(renderToStaticMarkup(createElement(LoadingMessage, { slow: false }))).not.toContain('Ancora un momento');
     expect(renderToStaticMarkup(createElement(LoadingMessage, { slow: true }))).toContain('Ancora un momento');
+  });
+});
+
+describe('codice monouso e newsletter', () => {
+  const vista = (e: ReturnType<typeof createElement>) => renderToStaticMarkup(e);
+  it('mostra il codice intero con il pulsante per copiarlo', () => {
+    const html = vista(createElement(Codice, { codice: '482913' }));
+    expect(html).toContain('>482913</b>');
+    expect(html).toMatch(/<button[^>]*>.*Copia<\/button>/);
+  });
+  it('lascia dire che un mittente non è una newsletter', () => {
+    const base = { msgRef: { accountId: 'a', folder: 'INBOX', uid: 1, uidValidity: '1' }, come: { kind: 'clic' as const, host: 'x.example' }, onMailto: () => {} };
+    expect(vista(createElement(Disiscrivi, { ...base, onNonLista: () => {} }))).toContain('Non è una newsletter');
+    expect(vista(createElement(Disiscrivi, base))).not.toContain('Non è una newsletter');
   });
 });

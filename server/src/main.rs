@@ -11,6 +11,7 @@ mod hub;
 mod crypto;
 mod config;
 mod check;
+mod codes;
 mod css;
 mod db;
 mod error;

@@ -590,7 +590,7 @@
   "Cerca un mittente": "Absender suchen",
   "Scrivono di più": "Häufigste",
   "Più recenti": "Neueste",
-  "Newsletter e liste nella posta in arrivo di chi ti ha scritto negli ultimi 12 mesi. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.": "Newsletter und Listen im Posteingang von Absendern der letzten 12 Monate. Der Papierkorb nimmt nur diese: Bestellungen, Belege und andere E-Mails desselben Absenders bleiben, sofern sie nicht als Liste verschickt wurden.",
+  "Newsletter e liste nella posta in arrivo di chi ti ha scritto negli ultimi 3 mesi. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.": "Newsletter und Listen im Posteingang von Absendern der letzten 3 Monate. Der Papierkorb nimmt nur diese: Bestellungen, Belege und andere E-Mails desselben Absenders bleiben, sofern sie nicht als Liste verschickt wurden.",
   "{0}: guardati solo i {1} messaggi più recenti.": "{0}: Nur die {1} neuesten Nachrichten wurden geprüft.",
   "Nessun mittente con questo nome.": "Kein Absender mit diesem Namen.",
   "Nessuna newsletter in arrivo.": "Keine Newsletter im Posteingang.",
@@ -872,5 +872,8 @@
   "Sopra le caselle": "Über den Postfächern",
   "Sotto le caselle": "Unter den Postfächern",
   "Menu": "Menü",
-  "Dove stanno Tutte le caselle, Contrassegnate e le altre voci comuni, solo su questo dispositivo.": "Wo Alle Postfächer, Markiert und die anderen gemeinsamen Einträge stehen, nur auf diesem Gerät."
+  "Dove stanno Tutte le caselle, Contrassegnate e le altre voci comuni, solo su questo dispositivo.": "Wo Alle Postfächer, Markiert und die anderen gemeinsamen Einträge stehen, nur auf diesem Gerät.",
+  "Codice monouso": "Einmalcode",
+  "Non è una newsletter": "Kein Newsletter",
+  "Vale per tutte le mail di questo mittente": "Gilt für alle E-Mails dieses Absenders"
 }

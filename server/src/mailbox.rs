@@ -1030,6 +1030,10 @@ impl Posta {
         let ferma_pixel = ferma_pixel && !pixel_ora && pixel_da.is_none();
         // If the sender is forged, asking to leave the list only confirms the address is alive.
         let disdetta = m.disdetta.clone().filter(|_| !dominio.as_deref().is_some_and(|d| msg::dmarc_fallito(&m, d)));
+        // It's offered only for newsletters: whoever writes about orders or accounts isn't a list, and the user has the last word.
+        let categoria = match m.da.first() { Some(a) => self.db.categorie(utente)?.get(&a.address.to_lowercase()).copied(), None => None }.unwrap_or(m.categoria);
+        let disdetta = disdetta.filter(|_| categoria == Categoria::Newsletter);
+        let codice = msg::codice(&m.oggetto, m.testo.as_deref(), m.html.as_deref());
         let mut scaricate = HashMap::new();
         // A message that can't be read the first time isn't tried again: each attempt may take up all the time allowed.
         let mut leggibile = true;
@@ -1052,6 +1056,8 @@ impl Posta {
             "senderDomain": dominio.as_deref().map(msg::vista_dominio), "imagesAllowedBy": permesso.as_deref().filter(|_| !falso).map(msg::vista_dominio),
             "allowlistSkipped": falso.then_some("dmarc-fail"), "attachments": allegati,
         });
+        v["category"] = serde_json::to_value(categoria).unwrap_or_default();
+        if let Some(c) = codice { v["code"] = c.into() }
         if parti.is_some() { v["partial"] = true.into() }
         if let Some(p) = p.as_ref().filter(|p| p.pixel + p.passati.len() > 0) { v["trackers"] = json!({ "count": p.pixel, "names": p.traccia, "blocked": ferma_pixel, "passed": p.passati, "allowedBy": pixel_da }) }
         if let Some(d) = &disdetta { v["unsubscribe"] = serde_json::to_value(d).unwrap_or_default() }

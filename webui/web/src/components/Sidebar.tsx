@@ -24,7 +24,7 @@ import {
   UserCog,
   Layers,
 } from 'lucide-react';
-import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../language';
@@ -207,7 +207,7 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
           const isCollapsed = (stretto || !rail) && chiusa;
           const nuovi = af?.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0;
           return (
-            <div className="nav-section" key={acc.id}>
+            <div className="nav-section" key={acc.id} style={{ '--casella': acc.color } as CSSProperties}>
               <div className="nav-heading" onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: 'INBOX' })}>
                 <button className="nav-account" title={acc.email} onClick={() => onSelect({ accountId: acc.id, folder: 'INBOX' })}>
                   <LogoMono account={acc} />

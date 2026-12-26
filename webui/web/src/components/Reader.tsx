@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   Check,
   CircleAlert,
+  Copy,
+  KeyRound,
   Download,
   Eye,
   EyeOff,
@@ -285,6 +287,17 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
     }
   };
 
+  // Said by the user: it holds for the sender's next mail too.
+  const nonLista = async (address: string) => {
+    setLocalError(null);
+    try {
+      await api.setCategory(address, 'notification');
+      await Promise.all([['message'], ['messages'], ['subscriptions']].map((queryKey) => qc.invalidateQueries({ queryKey })));
+    } catch (err) {
+      setLocalError((err as Error).message);
+    }
+  };
+
   return (
     <section className="pane reader">
       <div className="reader-toolbar">
@@ -362,6 +375,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
               onMailto={onMailto}
               onSpam={spam?.spam ? () => onAction([it.ref], spam.action) : undefined}
               onNotSpam={() => nonSpam(it.ref)}
+              onNonLista={(a) => void nonLista(a)}
               onGone={k === key ? onGone : undefined}
             />
           );
@@ -440,8 +454,24 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
   );
 }
 
+/** The one-time code found in the message, to copy without selecting it. */
+export function Codice({ codice }: { codice: string }) {
+  const [fatto, setFatto] = useState(false);
+  return (
+    <div className="notice">
+      <KeyRound size={16} />
+      <span className="grow">
+        {tr`Codice monouso`} <b className="codice">{codice}</b>
+      </span>
+      <button className="btn" onClick={() => void navigator.clipboard?.writeText(codice).then(() => setFatto(true))}>
+        {fatto ? <Check size={15} /> : <Copy size={15} />} {fatto ? tr`Copiato` : tr`Copia`}
+      </button>
+    </div>
+  );
+}
+
 /** Unsubscribing from a newsletter, the way its sender planned it. Without a yes nothing leaves. */
-export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void }) {
+export function Disiscrivi({ msgRef, come, onMailto, onNonLista }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void; onNonLista?: () => void }) {
   const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
   const chiedi = async () => {
     if (!(await conferma(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi?`, tr`Chiedi`, { testo: tr`Chi li manda saprà che li hai aperti. Se è spam, meglio di no.` }))) return;
@@ -463,6 +493,11 @@ export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; com
       ) : (
         <button className="btn" disabled={stato === 'chiede'} title={come.kind === 'mail' ? tr`Prepara il messaggio da spedire` : undefined} onClick={() => (come.kind === 'mail' ? onMailto(come.mailto) : chiedi())}>
           {stato === 'chiede' ? tr`Chiedo…` : tr`Disiscriviti`}
+        </button>
+      )}
+      {onNonLista && (
+        <button className="btn ghost" onClick={onNonLista} title={tr`Vale per tutte le mail di questo mittente`}>
+          {tr`Non è una newsletter`}
         </button>
       )}
     </div>
@@ -558,6 +593,7 @@ function MessageCard({
   onMailto,
   onSpam,
   onNotSpam,
+  onNonLista,
   onGone,
 }: {
   msgRef: MessageRef;
@@ -579,6 +615,8 @@ function MessageCard({
   /** Absent if the mailbox has no Spam folder. */
   onSpam?: () => void;
   onNotSpam: () => Promise<void>;
+  /** This sender doesn't write newsletters. */
+  onNonLista: (address: string) => void;
   /** Only for the open message: it is gone or its folder changed. */
   onGone?: (stale: boolean) => void;
 }) {
@@ -741,7 +779,8 @@ function MessageCard({
             </div>
           )}
 
-          {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} />}
+          {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} onNonLista={d.from[0] && (() => onNonLista(d.from[0]!.address))} />}
+          {d.code && <Codice codice={d.code} />}
 
           {listedAttachments(d, images).length > 0 && (
             <div className="attachments">

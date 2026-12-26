@@ -16,6 +16,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 | [posta-windows](https://github.com/andrea1999-wq/posta-windows) | the Windows and Linux app · [download](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | the Android app · [download](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
+- **One-time codes** in a message can be copied with one tap.
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, for starred messages, sent mail, spam and trash too, menu and list as wide as you drag them, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
 - **Starred by themselves**: words in the subject, in the text or in the sender, alone or combined, star arriving mail (Settings → Mail).
@@ -369,6 +370,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 | [posta-windows](https://github.com/andrea1999-wq/posta-windows) | l'app per Windows e Linux · [scarica](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | l'app per Android · [scarica](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
+- **Codici monouso**: quelli scritti in un messaggio si copiano con un tocco.
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle, anche per contrassegnate, inviati, spam e cestino, larghezza di menu ed elenco da trascinare, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
 - **Contrassegnate da sole**: parole nell'oggetto, nel testo o nel mittente, da sole o combinate, contrassegnano le mail in arrivo

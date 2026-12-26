@@ -38,7 +38,7 @@ pub struct Busta {
 }
 
 #[derive(Default)]
-struct Novita { uid: Option<u32>, validita: String, da: Option<Indirizzo>, oggetto: String, anteprima: String }
+struct Novita { uid: Option<u32>, validita: String, da: Option<Indirizzo>, oggetto: String, anteprima: String, codice: Option<String> }
 
 const DURATA_NOTIFICA: u32 = 24 * 3600;
 const MAX_TENTATIVI: u32 = 8;
@@ -46,6 +46,8 @@ const MAX_TENTATIVI: u32 = 8;
 const INVII_INSIEME: u32 = 4;
 const SEGNO_VALE: Duration = Duration::from_secs(600);
 const MAX_RECENTI: usize = 50;
+/// Characters of the message in a notification: phones show them all when it's opened out.
+const ANTEPRIMA: usize = 500;
 /// More messages than these arriving together stay one notification in the apps too.
 const MAX_SINGOLE: usize = 15;
 const MAX_DISPOSITIVI: usize = 20;
@@ -70,12 +72,13 @@ fn notifica(a: &Account, l: &[Novita], completa: bool, ritorno: bool) -> Value {
         let (title, body) = match (ritorno, completa) {
             (true, c) => (tr!("Di nuovo in arrivo"), if c { format!("{}: {}", mittente(&m.da), oggetto(&m.oggetto, 150)) } else { casella }),
             // On two lines: the first is the subject, the second the start of the message.
-            (false, true) if !m.anteprima.is_empty() => (mittente(&m.da), format!("{}\n{}", oggetto(&m.oggetto, 200), taglia(&m.anteprima, 180))),
+            (false, true) if !m.anteprima.is_empty() => (mittente(&m.da), format!("{}\n{}", oggetto(&m.oggetto, 200), taglia(&m.anteprima, ANTEPRIMA))),
             (false, true) => (mittente(&m.da), oggetto(&m.oggetto, 200)),
             (false, false) => (tr!("Nuovo messaggio"), casella),
         };
         let mut v = json!({"title": title, "body": body, "tag": tag, "url": url});
         if completa && !ritorno && !m.anteprima.is_empty() { v["preview"] = true.into() }
+        if let Some(c) = m.codice.as_ref().filter(|_| completa && !ritorno) { v["code"] = c.clone().into() }
         return v;
     }
     let n = l.len();
@@ -315,8 +318,8 @@ impl Centro {
         };
         if ap.esistono == 0 { return Ok(()) }
         let Some(u) = self.db.utente(utente)? else { return Ok(()) };
-        let con_testo = u.preferenze.notification_content == "preview";
-        let m: Vec<_> = i.prendi(&format!("{}:*", ultimo + 1), &format!("UID FLAGS INTERNALDATE {}{}", if con_testo { "BODYSTRUCTURE " } else { "" }, msg::INTESTAZIONI), true).await?.into_iter().filter(|m| m.uid > ultimo).collect();
+        let (con_testo, minima) = (u.preferenze.notification_content == "preview", u.preferenze.notification_content == "minimal");
+        let m: Vec<_> = i.prendi(&format!("{}:*", ultimo + 1), &format!("UID FLAGS INTERNALDATE {}{}", if minima { "" } else { "BODYSTRUCTURE " }, msg::INTESTAZIONI), true).await?.into_iter().filter(|m| m.uid > ultimo).collect();
         let Some(max) = m.iter().map(|m| m.uid).max() else { return Ok(()) };
         self.db.imposta_segno(&a.id, &ap.validita, max)?;
         let mut parti: HashMap<u32, msg::Parte> = m.iter().filter_map(|m| Some((m.uid, msg::parte_anteprima(m.struttura.as_ref()?)?))).collect();
@@ -329,10 +332,18 @@ impl Centro {
             Some(Novita { uid: Some(m.uid), validita: ap.validita.clone(), da: r.from.into_iter().next(), oggetto: r.subject, ..Default::default() })
         }).collect();
         nuovi.sort_by_key(|n| std::cmp::Reverse(n.uid));
-        // Several messages together go in a single notification, without previews. Without text we alert all the same.
-        if let [n] = &mut nuovi[..] && let Some((u, p)) = n.uid.and_then(|u| parti.remove_entry(&u))
-            && let Ok(t) = i.prendi(&u.to_string(), &format!("UID BODY.PEEK[{}]<0.3072>", p.numero), true).await
-            && let Some(b) = t.iter().find(|t| t.uid == u).and_then(|t| t.sezioni.first()) { n.anteprima = msg::anteprima(b, &p) }
+        // The text gives the preview and the one-time code. Past a certain number there's a single notification, without
+        // either. If it can't be read we alert all the same.
+        if nuovi.len() <= MAX_SINGOLE { for n in &mut nuovi {
+            // In an HTML message the styles come first: a few KB wouldn't reach the text.
+            if let Some((u, p)) = n.uid.and_then(|u| parti.remove_entry(&u))
+                && let Ok(t) = i.prendi(&u.to_string(), &format!("UID BODY.PEEK[{}]<0.{}>", p.numero, if p.tipo == "text/html" { 32_768 } else { 4096 }), true).await
+                && let Some(b) = t.iter().find(|t| t.uid == u).and_then(|t| t.sezioni.first()) {
+                let testo = msg::testo_di(b, &p);
+                n.codice = crate::codes::trova(&n.oggetto, &testo);
+                if con_testo { n.anteprima = testo.chars().take(ANTEPRIMA + 1).collect() }
+            }
+        } }
         if !nuovi.is_empty() { let (s, u, a) = (self.clone(), u, a.clone()); tokio::spawn(async move { s.avvisa(&u.id, &a.id, nuovi, false).await }); }
         Ok(())
     }
@@ -668,7 +679,7 @@ impl Centro {
 mod prove {
     use super::*;
     fn casella() -> Account { let s = Server { host: "x".into(), port: 1, tls: Tls::None, user: String::new(), password: String::new(), oauth: None }; Account { id: "c".into(), name: "Lavoro".into(), display_name: String::new(), email: "a@b.it".into(), color: String::new(), imap: s.clone(), smtp: s, append_sent: true, oauth: None } }
-    fn n(uid: u32) -> Novita { Novita { uid: Some(uid), validita: "7".into(), da: Some(Indirizzo { name: "Anna".into(), address: "anna@x.it".into() }), oggetto: "Segreto".into(), anteprima: String::new() } }
+    fn n(uid: u32) -> Novita { Novita { uid: Some(uid), validita: "7".into(), da: Some(Indirizzo { name: "Anna".into(), address: "anna@x.it".into() }), oggetto: "Segreto".into(), anteprima: String::new(), codice: None } }
     #[test]
     fn la_notifica_minima_non_rivela_nulla() {
         let v = notifica(&casella(), &[n(3)], false, false).to_string();
@@ -679,6 +690,10 @@ mod prove {
         let con = || Novita { anteprima: "Ci vediamo alle otto".into(), ..n(3) };
         assert!(!notifica(&casella(), &[con()], false, false).to_string().contains("otto"));
         assert_eq!(notifica(&casella(), &[con()], true, false)["body"], "Segreto\nCi vediamo alle otto");
+        // The code to copy follows the same choice.
+        let con = || Novita { codice: Some("482913".into()), ..n(3) };
+        assert!(!notifica(&casella(), &[con()], false, false).to_string().contains("482913"));
+        assert_eq!(notifica(&casella(), &[con()], true, false)["code"], "482913");
     }
     #[test]
     fn alle_app_una_per_messaggio() {

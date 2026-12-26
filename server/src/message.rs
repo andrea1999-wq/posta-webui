@@ -42,10 +42,10 @@ fn data(m: &Message) -> Option<i64> {
 pub const INTESTAZIONI: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE PRECEDENCE AUTO-SUBMITTED REPLY-TO AUTHENTICATION-RESULTS)]";
 
 /// What is needed to recognise a list and know how to leave it.
-pub const INTESTAZIONI_LISTE: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS)]";
+pub const INTESTAZIONI_LISTE: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS)]";
 
 /// Addresses that by their name send newsletters.
-static NOTIZIE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(news|newsletter|marketing|promo|promotions?|offers?|offerte|angebote|digest|mailing|campaign)([._+-]|@)").unwrap());
+static NOTIZIE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(news|newsletter|marketing|promo|promotions?|offers?|offerte|angebote|digest|mailing|campaign)([._+-]|@)|@(news|newsletters?|marketing|promo)\.").unwrap());
 
 /// Account and support addresses, like `help@acct.example.com`. Many services put List-Unsubscribe on everything they
 /// send, account mail included: that alone doesn't make it a newsletter, and leaving could mean losing important notices.
@@ -56,15 +56,25 @@ fn di_servizio(m: &Message, da: &str) -> bool {
     SERVIZIO.is_match(da) && !NOTIZIE.is_match(da) && !discussione
 }
 
-/// People, notifications or newsletters: decided from the headers automatic senders must add.
+/// Subjects about something the reader did or owns: orders, payments, renewals, access. Sent with a List-Unsubscribe or
+/// not, they aren't a newsletter; unless they are selling something.
+fn di_conto(oggetto: &str) -> bool {
+    static CONTO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(fattur\w+|ricevut[ae]|invoice|receipt|rechnung|quittung|ordine|(your|tuo) order|order (confirm\w*|#?\d+|n)|bestellung|spedi(to|zione)|shipped|shipment|deliver(y|ed)|consegna(to)?|versand\w*|pagament[oi]|payment|zahlung|rinnov\w+|renew(al|ed|s)?|verlänger\w+|scad(e|enza|uto|rà)|expir\w+|läuft ab|password|passwort|verif\w+|bestätig\w+|avviso di sicurezza|security alert|new (login|sign-?in)|nuovo accesso|prenotazione|booking|reservation|buchung|codice|otp)\b").unwrap());
+    static VENDITA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\d ?%|\b(scont[oi]|offert[ae]|saldi|sale|gratis|deals?|save|rabatt\w*|angebote?|coupon|promo\w*|newsletter|black friday)\b").unwrap());
+    CONTO.is_match(oggetto) && !VENDITA.is_match(oggetto)
+}
+
+/// People, notifications or newsletters: decided from the headers automatic senders must add, from the
+/// address and from the subject. An address of a program (`updates@`, `no-reply@`) is never a newsletter just for its headers.
 fn categoria(m: &Message, da: Option<&Indirizzo>) -> Categoria {
     static ROBOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(^|[._+-])(no-?_?reply|do-?_?not-?_?reply|non-?rispondere|nicht-?antworten|notifications?|notify|notifiche|alerts?|mailer-daemon|postmaster|bounces?|automated|system|service|security|billing|account-?update|updates?|info-?noreply)([._+-]|@|$)").unwrap());
     let ha = |n: &str| m.headers().contains(HeaderName::from(n));
     let precedenza = grezzo(m, "Precedence").unwrap_or_default().to_lowercase();
     let auto = grezzo(m, "Auto-Submitted").is_some_and(|v| !v.to_lowercase().starts_with("no"));
     let da = da.map_or("", |a| a.address.as_str());
-    let lista = (ha("List-Unsubscribe") && !auto && !ROBOT.is_match(da)) || ["bulk", "list"].contains(&precedenza.as_str()) && ha("List-Id");
-    if NOTIZIE.is_match(da) || lista && !di_servizio(m, da) {
+    let lista = ha("List-Unsubscribe") || ["bulk", "list"].contains(&precedenza.as_str()) && ha("List-Id");
+    let discussione = precedenza == "list" && ha("List-Id");
+    if NOTIZIE.is_match(da) || lista && !auto && !ROBOT.is_match(da) && !di_servizio(m, da) && (discussione || !di_conto(m.subject().unwrap_or(""))) {
         Categoria::Newsletter
     } else if auto || ROBOT.is_match(da) || ha("List-Unsubscribe") || ["bulk", "junk", "auto_reply"].contains(&precedenza.as_str()) {
         Categoria::Notification
@@ -214,6 +224,17 @@ pub fn testo_di(b: &[u8], p: &Parte) -> String {
     t.split(|c: char| c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{34f}' | '\u{ad}' | '\u{feff}' | '\u{2060}' | '\u{fffd}')).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
+/// The one-time code in a message, if there is one.
+pub fn codice(oggetto: &str, testo: Option<&str>, html: Option<&str>) -> Option<String> {
+    const MAX_HTML: usize = 200_000;
+    let t = match (testo.filter(|t| !t.trim().is_empty()), html) {
+        (Some(t), _) => t.to_string(),
+        (None, Some(h)) => html_to_text(&h[..h.floor_char_boundary(MAX_HTML)]),
+        _ => String::new(),
+    };
+    crate::codes::trova(oggetto, &t)
+}
+
 // ---- whole message ----------------------------------------------------------------------------
 
 #[derive(Clone)]
@@ -228,6 +249,7 @@ pub struct Letto {
     /// First Authentication-Results: the only one written by the server that delivered the message to us.
     pub verifica: Option<String>,
     pub disdetta: Option<Disdetta>,
+    pub categoria: Categoria,
 }
 
 /// How to stop receiving a newsletter, according to the headers its sender added.
@@ -284,10 +306,10 @@ fn corpo(p: &MessagePart, prof: usize, allegati: &mut Vec<Allegato>) -> (Option<
 pub fn leggi(crudo: &[u8]) -> Letto {
     let vuoto: &[u8] = b"\r\n";
     let m = lettore().parse(crudo).or_else(|| lettore().parse(vuoto));
-    let Some(m) = m else { return Letto { filo: Filo::default(), oggetto: String::new(), da: vec![], a: vec![], cc: vec![], bcc: vec![], rispondi_a: vec![], data: None, html: None, testo: None, allegati: vec![], verifica: None, disdetta: None } };
+    let Some(m) = m else { return Letto { filo: Filo::default(), oggetto: String::new(), da: vec![], a: vec![], cc: vec![], bcc: vec![], rispondi_a: vec![], data: None, html: None, testo: None, allegati: vec![], verifica: None, disdetta: None, categoria: Categoria::Person } };
     let mut allegati = vec![];
     let (html, testo) = corpo(&m.root_part(), 0, &mut allegati);
-    Letto { filo: filo(&m), oggetto: m.subject().unwrap_or("").into(), da: indirizzi(m.from()), a: indirizzi(m.to()), cc: indirizzi(m.cc()), bcc: indirizzi(m.bcc()), rispondi_a: indirizzi(m.reply_to()),
+    Letto { categoria: categoria(&m, indirizzi(m.from()).first()), filo: filo(&m), oggetto: m.subject().unwrap_or("").into(), da: indirizzi(m.from()), a: indirizzi(m.to()), cc: indirizzi(m.cc()), bcc: indirizzi(m.bcc()), rispondi_a: indirizzi(m.reply_to()),
         data: data(&m), html, testo, allegati, verifica: grezzo(&m, "Authentication-Results"),
         disdetta: grezzo(&m, "List-Unsubscribe").filter(|_| !indirizzi(m.from()).first().is_some_and(|a| di_servizio(&m, &a.address))).and_then(|l| disdetta(&l, grezzo(&m, "List-Unsubscribe-Post").is_some_and(|p| p.eq_ignore_ascii_case("List-Unsubscribe=One-Click")))) }
 }
@@ -460,6 +482,13 @@ mod prove {
         assert_eq!(c("From: Banca <no-reply@banca.it>"), Categoria::Notification);
         assert_eq!(c("From: x <x@y.it>\r\nAuto-Submitted: auto-generated"), Categoria::Notification);
         assert_eq!(c("From: newsletter@y.it"), Categoria::Newsletter);
+        // An address that sends updates about what one bought, with all the headers of a list.
+        let via = "List-Unsubscribe: <https://x>\r\nList-Id: <1.x.example>\r\nPrecedence: bulk";
+        assert_eq!(c(&format!("From: updates@m.domini.example\r\n{via}")), Categoria::Notification);
+        assert_eq!(c(&format!("From: updates@news.domini.example\r\n{via}")), Categoria::Newsletter);
+        for (oggetto, attesa) in [("Your domain expires in 5 days", Categoria::Notification), ("La tua fattura di marzo", Categoria::Notification), ("Rinnova ora: 50% di sconto", Categoria::Newsletter), ("Le novità di marzo", Categoria::Newsletter)] {
+            assert_eq!(c(&format!("From: Domini <ciao@domini.example>\r\nSubject: {oggetto}\r\n{via}")), attesa, "{oggetto}");
+        }
         assert_eq!(c("Subject: senza mittente"), Categoria::Person);
     }
     /// Account mail isn't a newsletter even with List-Unsubscribe, and doesn't offer to leave; shops and real lists stay as they were.

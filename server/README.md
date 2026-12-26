@@ -27,6 +27,7 @@ Names in the code are Italian, as in the original project; comments are English.
 | `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | cleaning hostile HTML and CSS, remote images, tracking pixels |
 | `habits.rs` | learns which messages the user opens and downloads the likely ones ahead, in memory |
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | openings of sent messages, newsletters, spam hints, antivirus and fraud check |
+| `codes.rs` | one-time codes in messages, to copy with one tap |
 | `rules.rs` | rules that star arriving messages |
 | `calendar.rs`, `caldav.rs` | iCalendar format; online calendars |
 | `mcp.rs` | access for assistants |
@@ -78,6 +79,7 @@ I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono
 | `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | pulizia di HTML e CSS ostili, immagini remote, pixel di tracciamento |
 | `habits.rs` | impara quali messaggi apre l'utente e scarica prima i più probabili, in memoria |
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | aperture dei messaggi spediti, newsletter, sospetto spam, antivirus e truffe |
+| `codes.rs` | codici monouso nei messaggi, da copiare con un tocco |
 | `rules.rs` | regole che contrassegnano le mail in arrivo |
 | `calendar.rs`, `caldav.rs` | formato iCalendar; calendari in rete |
 | `mcp.rs` | accesso per gli assistenti |

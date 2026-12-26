@@ -590,7 +590,7 @@
   "Cerca un mittente": "Search for a sender",
   "Scrivono di più": "Most frequent",
   "Più recenti": "Most recent",
-  "Newsletter e liste nella posta in arrivo di chi ti ha scritto negli ultimi 12 mesi. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.": "Newsletters and lists in your inbox from senders who wrote in the last 12 months. The trash button only takes those: orders, receipts and other mail from the same sender stay, unless they were sent as a list.",
+  "Newsletter e liste nella posta in arrivo di chi ti ha scritto negli ultimi 3 mesi. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.": "Newsletters and lists in your inbox from senders who wrote in the last 3 months. The trash button only takes those: orders, receipts and other mail from the same sender stay, unless they were sent as a list.",
   "{0}: guardati solo i {1} messaggi più recenti.": "{0}: only the {1} most recent messages were checked.",
   "Nessun mittente con questo nome.": "No sender with that name.",
   "Nessuna newsletter in arrivo.": "No newsletters in the inbox.",
@@ -872,5 +872,8 @@
   "Sopra le caselle": "Above the mailboxes",
   "Sotto le caselle": "Below the mailboxes",
   "Menu": "Menu",
-  "Dove stanno Tutte le caselle, Contrassegnate e le altre voci comuni, solo su questo dispositivo.": "Where All mailboxes, Starred and the other shared entries go, on this device only."
+  "Dove stanno Tutte le caselle, Contrassegnate e le altre voci comuni, solo su questo dispositivo.": "Where All mailboxes, Starred and the other shared entries go, on this device only.",
+  "Codice monouso": "One-time code",
+  "Non è una newsletter": "Not a newsletter",
+  "Vale per tutte le mail di questo mittente": "Applies to all mail from this sender"
 }

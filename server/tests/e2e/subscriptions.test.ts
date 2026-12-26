@@ -55,6 +55,7 @@ beforeAll(async () => {
     { da: 'newsletter@muta.example', giorno: 9 },
     { da: 'Finto <finto@banca.example>', giorno: 10, h: `Authentication-Results: mx.example.com; dmarc=fail header.from=banca.example\r\nList-Unsubscribe: <https://banca.example/via>\r\n${UN_CLIC}` },
     { da: 'Anna <anna@example.com>', giorno: 11 },
+    { da: 'Domini <updates@m.domini.example>', giorno: 13, h: `List-Unsubscribe: <https://domini.example/via>\r\nList-Id: <1.domini.example>\r\nPrecedence: bulk\r\n${UN_CLIC}` },
     { da: 'Conto <help@acct.negozio.example>', giorno: 12, h: `List-Unsubscribe: <https://negozio.example/conto>\r\n${UN_CLIC}` },
   ]);
   await metti(DUE, [
@@ -90,12 +91,12 @@ describe('iscrizioni', () => {
     // The page doesn't need the address the server would write to.
     expect(JSON.stringify(r)).not.toContain('negozio.example/nuovo');
   });
-  it('chi non scrive da più di un anno non c\'è, e di chi scrive ancora si contano anche le mail vecchie', async () => {
+  it('guarda solo gli ultimi tre mesi: chi non scrive da allora non c\'è, e le mail vecchie non si contano', async () => {
     const r = await leggi();
     expect(trova(r, 'news@vecchia.example', DUE)).toBeUndefined();
     // Copied here recently, but written years ago.
     expect(trova(r, 'news@copiata.example', DUE)).toBeUndefined();
-    expect(trova(r, 'news@fedele.example', DUE)).toMatchObject({ count: 2, last: quel(3).toISOString() });
+    expect(trova(r, 'news@fedele.example', DUE)).toMatchObject({ count: 1, last: quel(3).toISOString() });
   });
   it('la posta sul proprio account non è una newsletter, anche se dice come disiscriversi', async () => {
     expect(trova(await leggi(), 'help@acct.negozio.example')).toBeUndefined();
@@ -106,7 +107,22 @@ describe('iscrizioni', () => {
       return { category: m.category, unsubscribe: d.json.unsubscribe?.kind };
     };
     expect(await vista('help@acct.negozio.example')).toEqual({ category: 'notification', unsubscribe: undefined });
+    expect(await vista('updates@m.domini.example')).toEqual({ category: 'notification', unsubscribe: undefined });
+    expect(trova(await leggi(), 'updates@m.domini.example')).toBeUndefined();
     expect(await vista('news@negozio.example')).toEqual({ category: 'newsletter', unsubscribe: 'clic' });
+  });
+  it('l\'ultima parola sul mittente è di chi legge, in tutte e due le direzioni', async () => {
+    const metti = async (address: string, category: string | null) => expect((await api('POST', '/api/categories', { address, category })).status).toBe(200);
+    await metti('giornale@stampa.example', 'notification');
+    await metti('updates@m.domini.example', 'newsletter');
+    const r = await leggi();
+    expect(trova(r, 'giornale@stampa.example')).toBeUndefined();
+    expect(trova(r, 'updates@m.domini.example')).toMatchObject({ count: 1, unsubscribe: { kind: 'clic' } });
+    // What is no longer a list isn't thrown away with the lists either.
+    expect((await api<{ moved: number }>('POST', '/api/subscriptions/trash', { accountId: id[UNA], address: 'giornale@stampa.example' })).json.moved ?? 0).toBe(0);
+    await metti('giornale@stampa.example', null);
+    await metti('updates@m.domini.example', null);
+    expect(trova(await leggi(), 'giornale@stampa.example')).toMatchObject({ count: 1 });
   });
   it('disiscrive con il messaggio più recente e se lo ricorda, solo per quella casella', async () => {
     const s = trova(await leggi(), 'news@negozio.example')!;
