@@ -7,6 +7,7 @@ import { SERVIZI, type ServizioCalendario } from '../calendario';
 import { useCalendars } from '../hooks';
 import { tr } from '../lingua';
 import { AccessoSito } from './AccessoSito';
+import { Logo } from './Logo';
 
 /** I calendari collegati, e come collegarne altri. */
 export function CalendarsDialog({ accounts, accessi, onClose }: { accounts: AccountView[]; /** Da quali siti si può entrare senza password. */ accessi: OauthProvider[]; onClose: () => void }) {
@@ -141,12 +142,13 @@ function Collega({ accounts, accessi, onAnnulla, onFatto }: { accounts: AccountV
       <div className="dialog-body">
         {!s ? (
           <div className="servizi">
-            {SERVIZI.map((x) => <button type="button" className="servizio" key={x.id} onClick={() => scegli(x)}>{x.nome}</button>)}
+            {SERVIZI.map((x) => <button type="button" className="servizio" key={x.id} onClick={() => scegli(x)}><Logo id={x.id} calendario /> {x.nome}</button>)}
           </div>
         ) : (
           <>
             <div className="scelto">
               <button type="button" className="icon-btn" title={tr`Cambia servizio`} onClick={() => setS(null)}><ArrowLeft size={17} /></button>
+              <Logo id={s.id} calendario />
               <b>{s.nome}</b>
             </div>
             {sito && (

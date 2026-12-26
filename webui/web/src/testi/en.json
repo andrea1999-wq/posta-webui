@@ -106,7 +106,6 @@
   "Il servizio lo riconosco io. Se il dominio è tuo cerco i server chiedendo solo del dominio, mai dell'indirizzo intero.": "I’ll recognise the provider. If the domain is your own, I look up its servers asking only about the domain, never the full address.",
   "O scegli il servizio": "Or choose the provider",
   "Altri servizi": "Other providers",
-  "Altri…": "Others…",
   "Scrivo i server a mano": "Enter the servers by hand",
   "Annulla": "Cancel",
   "Cerco…": "Searching…",

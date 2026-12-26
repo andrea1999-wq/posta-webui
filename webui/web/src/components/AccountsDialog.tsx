@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Ellipsis, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { DEFAULT_PORTS } from '../../../shared/mailPorts';
 import type { AccountDefaults, AccountInput, AccountView, DiscoveredServers, OauthProvider, TlsMode } from '../../../shared/types';
@@ -7,6 +7,7 @@ import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, F
 import { api } from '../api';
 import { ACCOUNT_COLORS } from '../util';
 import { AccessoSito } from './AccessoSito';
+import { Logo } from './Logo';
 import { tr, trn } from '../lingua';
 
 function fromView(a: AccountView): AccountInput {
@@ -114,6 +115,8 @@ function AccountForm({
   /** Trovati cercando il dominio; `check` = li indica solo il DNS e vanno riconosciuti. */
   const [trovati, setTrovati] = useState<DiscoveredServers | null>(null);
   const [confermati, setConfermati] = useState(false);
+  /** Anche i servizi meno usati. */
+  const [altri, setAltri] = useState(false);
   const ricerca = useRef(0);
   const email = v.email.trim();
   /** Con Gmail si può ancora usare la password per le app: chi ce l'ha già la tiene finché non cambia. */
@@ -253,25 +256,23 @@ function AccountForm({
             <div className="servizi">
               {servizi.filter((f) => f.principale).map((f) => (
                 <button type="button" className="servizio" key={f.id} onClick={() => usa(f)}>
-                  {f.nome}
+                  <Logo id={f.id} /> {f.nome}
                 </button>
               ))}
-              <select
-                className="servizio"
-                aria-label={tr`Altri servizi`}
-                value=""
-                onChange={(e) => {
-                  const f = servizi.find((x) => x.id === e.target.value);
-                  if (f) usa(f);
-                  else aMano();
-                }}
-              >
-                <option value="" disabled>{tr`Altri…`}</option>
-                {servizi.filter((f) => !f.principale).map((f) => (
-                  <option key={f.id} value={f.id}>{f.nome}</option>
-                ))}
-                <option value="mano">{tr`Scrivo i server a mano`}</option>
-              </select>
+              {altri && servizi.filter((f) => !f.principale).map((f) => (
+                <button type="button" className="servizio" key={f.id} onClick={() => usa(f)}>
+                  <Logo id={f.id} /> {f.nome}
+                </button>
+              ))}
+              {altri ? (
+                <button type="button" className="servizio" onClick={aMano}>
+                  <Logo id="mano" /> {tr`Scrivo i server a mano`}
+                </button>
+              ) : (
+                <button type="button" className="servizio" onClick={() => setAltri(true)}>
+                  <span className="logo-servizio" aria-hidden="true"><Ellipsis size={20} /></span> {tr`Altri servizi`}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -322,6 +323,7 @@ function AccountForm({
             <button type="button" className="icon-btn" title={tr`Cambia servizio`} onClick={indietro}>
               <ArrowLeft size={17} />
             </button>
+            <Logo id={servizio?.id ?? 'mano'} />
             <b>{servizio?.nome ?? (trovati ? email.split('@')[1] : tr`Server a mano`)}</b>
           </div>
         )}
