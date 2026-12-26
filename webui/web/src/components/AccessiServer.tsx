@@ -49,7 +49,7 @@ function passi(a: ServerOauth): ReactNode[] {
     ];
   return [
     trn`Apri ${fuori('https://console.cloud.google.com/auth/overview', 'Google Auth Platform')}, crea un progetto e premi «Inizia». Nome: Posta. Email: la tua. Pubblico: Esterno.`,
-    trn`In «Branding», senza logo, metti la pagina iniziale ${<DaCopiare testo={`${base}/informazioni`} />} la privacy ${<DaCopiare testo={`${base}/privacy`} />} e i termini ${<DaCopiare testo={`${base}/condizioni`} />}`,
+    trn`In «Branding», senza logo, metti la pagina iniziale ${<DaCopiare testo={`${base}/informazioni`} />} la privacy ${<DaCopiare testo={`${base}/privacy`} />} e i termini ${<DaCopiare testo={`${base}/condizioni`} />}Come dominio autorizzato va il tuo, senza la parte prima (example.com).`,
     tr`In «Pubblico» premi «Pubblica app»: finché resta in prova, Google scollega le caselle ogni 7 giorni.`,
     trn`In «Client» crea un client di tipo «Applicazione web» con questo URI di reindirizzamento: ${<DaCopiare testo={a.redirect} />}`,
     tr`Scarica subito il file JSON, perché Google mostra il segreto una volta sola, e caricalo qui sotto. Poi cancellalo dal dispositivo.`,

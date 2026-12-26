@@ -759,7 +759,7 @@
   "In «Autorizzazioni API», Microsoft Graph, «Delegate», aggiungi {0}, {1}, {2}.": "Under “API permissions”, Microsoft Graph, “Delegated”, add {0}, {1}, {2}.",
   "Dalla panoramica copia l'ID applicazione (client) e incollalo qui sotto. Non c'è nessun segreto.": "From the overview copy the application (client) ID and paste it below. There is no secret.",
   "Apri {0}, crea un progetto e premi «Inizia». Nome: Posta. Email: la tua. Pubblico: Esterno.": "Open {0}, create a project and press “Get started”. Name: Posta. Email: yours. Audience: External.",
-  "In «Branding», senza logo, metti la pagina iniziale {0} la privacy {1} e i termini {2}": "Under “Branding”, without a logo, enter the home page {0} the privacy policy {1} and the terms {2}",
+  "In «Branding», senza logo, metti la pagina iniziale {0} la privacy {1} e i termini {2}Come dominio autorizzato va il tuo, senza la parte prima (example.com).": "Under “Branding”, without a logo, enter the home page {0} the privacy policy {1} and the terms {2}As authorized domain enter yours, without the first part (example.com).",
   "In «Pubblico» premi «Pubblica app»: finché resta in prova, Google scollega le caselle ogni 7 giorni.": "Under “Audience” press “Publish app”: while it is in testing, Google disconnects the mailboxes every 7 days.",
   "In «Client» crea un client di tipo «Applicazione web» con questo URI di reindirizzamento: {0}": "Under “Clients” create a client of type “Web application” with this redirect URI: {0}",
   "Scarica subito il file JSON, perché Google mostra il segreto una volta sola, e caricalo qui sotto. Poi cancellalo dal dispositivo.": "Download the JSON file right away, because Google shows the secret only once, and upload it below. Then delete it from your device.",
