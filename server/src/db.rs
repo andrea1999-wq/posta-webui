@@ -335,13 +335,18 @@ impl Archivio {
         let c: bool = self.db().query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id = ? AND id = ?)", [utente, casella], |r| r.get(0))?;
         c.then_some(()).ok_or_else(|| Errore::Assente(tr!("Casella non trovata")))
     }
-    /// With passwords in clear: only for connecting.
-    pub fn casella(&self, utente: &str, id: &str) -> Esito<Account> {
+    /// Passwords in clear, without the app of Google or Microsoft: enough to know they can be read, not to connect.
+    fn casella_in_chiaro(&self, utente: &str, id: &str) -> Esito<Account> {
         let r = self.db().query_row(&format!("{} AND id = ?", Self::CASELLA), [utente, id], Self::riga_casella).optional()?;
         let (mut a, i, s) = r.ok_or_else(|| Errore::Assente(tr!("Casella non trovata")))?;
         let apri = |b: &[u8], t| crypto::decifra(&self.chiavi.credenziali, b, &Self::contesto(utente, id, t)).map(|v| String::from_utf8_lossy(&v).into_owned());
         a.imap.password = apri(&i, "imap")?;
         a.smtp.password = apri(&s, "smtp")?;
+        Ok(a)
+    }
+    /// With passwords in clear: only for connecting.
+    pub fn casella(&self, utente: &str, id: &str) -> Esito<Account> {
+        let mut a = self.casella_in_chiaro(utente, id)?;
         if let Some(chi) = a.oauth {
             let mut c = self.cliente(chi)?;
             let (db, chiavi, u, k) = (self.db.clone(), self.chiavi.clone(), utente.to_string(), id.to_string());
@@ -842,13 +847,17 @@ pub fn copia(da: &Path, a: &Path) -> Result<(), String> {
 /// What is in a copy that really opens with this key.
 pub struct Contenuto { pub utenti: usize, pub caselle: usize, pub calendari: usize, pub uscita: usize, pub a_meta: usize }
 impl Archivio {
-    /// Opens everything encrypted: a copy that can't be decrypted is useless.
+    /// Opens everything encrypted: a copy that can't be decrypted is useless. Whether signing in with Google or Microsoft
+    /// is turned on doesn't matter here: the commands don't load it, and the mailboxes are good all the same.
     fn contenuto(&self) -> Esito<Contenuto> {
         let utenti = self.elenco("SELECT id FROM users", [], |r| r.get::<_, String>(0))?;
+        for (sigla, s) in self.elenco("SELECT provider, secret FROM server_oauth", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))? {
+            crypto::decifra(&self.chiavi.credenziali, &s, &format!("server-oauth:{sigla}"))?;
+        }
         let mut c = Contenuto { utenti: utenti.len(), caselle: 0, calendari: 0, uscita: 0, a_meta: 0 };
         for u in &utenti {
             self.totp(u)?;
-            for a in self.caselle(u)? { self.casella(u, &a.id)?; c.caselle += 1 }
+            for a in self.caselle(u)? { self.casella_in_chiaro(u, &a.id)?; c.caselle += 1 }
             c.calendari += self.fonti(u)?.len();
             for x in self.uscita(u)? { self.apri_uscita(&x)?; c.uscita += 1 }
             c.a_meta += self.a_meta(u)?.len();
@@ -1044,6 +1053,38 @@ mod prove {
         a.db().execute("DELETE FROM calendar_sources", []).unwrap();
         a.imposta_accesso(Chi::Google, None).unwrap();
         assert!(a.cliente(Chi::Google).is_err());
+        drop(a);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+    /// A copy with mailboxes signed in on Google's or Microsoft's site is checked and restored even if nobody turned that sign-in on here.
+    #[test]
+    fn copie_con_caselle_senza_password() {
+        let d = std::env::temp_dir().join(format!("posta-copia-oauth-{}", crypto::nuovo_id()));
+        let chiavi = || Arc::new(Chiavi::nuove("0123456789012345678901234567890123"));
+        let (ora, c) = (d.join("posta.db"), d.join("c.db"));
+        let a = Archivio::apri(&ora, chiavi()).unwrap();
+        let u = a.crea_utente("anna", None).unwrap().unwrap();
+        a.imposta_accesso(Chi::Microsoft, Some(("m", ""))).unwrap();
+        a.imposta_accesso(Chi::Google, Some(("g", "segreto"))).unwrap();
+        for chi in [Chi::Microsoft, Chi::Google] {
+            let s = Server { host: "x".into(), port: 1, tls: Tls::Tls, user: "anna".into(), password: "rinnovo".into(), oauth: None };
+            a.salva_casella(&u, &Account { id: String::new(), name: "x".into(), display_name: String::new(), email: "anna@x.it".into(), color: "#112233".into(), imap: s.clone(), smtp: s, append_sent: true, oauth: Some(chi) }).unwrap();
+        }
+        copia(&ora, &c).unwrap();
+        drop(a);
+        assert_eq!(verifica(&d, &c, chiavi()).unwrap().caselle, 2);
+        assert!(verifica(&d, &c, Arc::new(Chiavi::nuove("un'altra chiave, lunga quanto basta"))).is_err());
+        assert_eq!(ripristina(&d, &c, chiavi()).unwrap().0.caselle, 2);
+        // Back in place, they connect as before.
+        let a = Archivio::apri(&ora, chiavi()).unwrap();
+        let id = a.caselle(&u).unwrap()[0].id.clone();
+        assert!(a.casella(&u, &id).is_err());
+        a.accendi(HashMap::new()).unwrap();
+        assert!(a.casella(&u, &id).unwrap().imap.oauth.is_some());
+        // An unreadable app secret is noticed too, even with no mailbox left.
+        a.db().execute_batch("DELETE FROM accounts; UPDATE server_oauth SET secret = x'00';").unwrap();
+        copia(&ora, &d.join("rotta.db")).unwrap();
+        assert!(verifica(&d, &d.join("rotta.db"), chiavi()).is_err());
         drop(a);
         std::fs::remove_dir_all(d).unwrap();
     }

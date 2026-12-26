@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { AccountView } from '../../../webui/shared/types.js';
@@ -87,6 +88,13 @@ describe('accesso con Microsoft', () => {
     expect(new Set(accessi.map((a) => `${a.dove} ${a.user} ${a.token}`))).toEqual(new Set([`imap ${GINA} ${f.buono}`, `smtp ${GINA} ${f.buono}`]));
     // The same return isn't valid twice.
     expect((await torna({ state: u.searchParams.get('state')!, code: 'codice' })).statusCode).toBe(400);
+  });
+  it('una copia dei dati con questa casella è buona, anche se il comando non sa nulla di Microsoft', () => {
+    const copia = path.join(ctx.dati, 'copia-oauth.db');
+    expect(ctx.comando(['copia', copia]).codice).toBe(0);
+    const r = ctx.comando(['verifica', copia]);
+    expect(r.testo).toMatch(/La copia è buona.*1 casella/);
+    expect(r.codice).toBe(0);
   });
   it('legge senza chiedere a Microsoft un gettone ogni volta', async () => {
     const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: GINA, pass: 'x' }, logger: false });
