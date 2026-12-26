@@ -1358,5 +1358,13 @@
   "Il server di posta impiega troppo. Riprova fra poco.": [
     "The mail server is taking too long. Try again shortly.",
     "Der Mailserver braucht zu lange. Versuch es gleich noch einmal."
+  ],
+  "Questo messaggio contiene un'immagine che avvisa chi l'ha scritto quando viene aperto.": [
+    "This message contains an image that tells its sender when it is opened.",
+    "Diese Nachricht enthält ein Bild, das dem Absender meldet, wenn sie geöffnet wird."
+  ],
+  "Indirizzo o dominio non valido": [
+    "Invalid address or domain",
+    "Ungültige Adresse oder Domain"
   ]
 }

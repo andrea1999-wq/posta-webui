@@ -72,11 +72,11 @@ function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: Re
 }
 
 describe('pixel di tracciamento', () => {
-  const con = (blocked: boolean, loaded = false) => render(detail({ trackers: { count: 2, names: ['Amazon', 'Google'], blocked, passed: [] }, remoteContentLoaded: loaded }));
+  const con = (blocked: boolean, loaded = false) => render(detail({ trackers: { count: 2, names: ['Amazon', 'Google'], blocked, passed: [], allowedBy: null }, remoteContentLoaded: loaded }));
   it('avvisa nel messaggio e dice chi c’è dietro', () => {
     expect(con(true)).toContain('Pixel di tracciamento bloccato (Amazon, Google)');
     expect(con(true)).not.toContain('è passato');
-    const passato = render(detail({ trackers: { count: 0, names: [], blocked: true, passed: ['negozio.example.com'] }, remoteContentLoaded: true }));
+    const passato = render(detail({ trackers: { count: 0, names: [], blocked: true, passed: ['negozio.example.com'], allowedBy: null }, remoteContentLoaded: true }));
     expect(passato).toContain('Un pixel di tracciamento è passato (negozio.example.com)');
     expect(passato).not.toContain('bloccato (');
     expect(con(false)).toContain('si attiva se mostri le immagini');

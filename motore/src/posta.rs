@@ -26,7 +26,7 @@ impl Drop for Presa {
 pub struct Sorgente { pub casella: String, pub cartella: String }
 impl Sorgente { fn chiave(&self) -> String { format!("{}\0{}", self.casella, self.cartella) } }
 #[derive(Clone, Default)]
-pub struct Filtro { pub testo: String, pub non_letti: bool }
+pub struct Filtro { pub testo: String, pub non_letti: bool, /** Prima pagina da tenere pronta anche se si chiede senza conversazioni (vedi `scalda`). */ pub tieni: bool }
 
 #[derive(Clone)]
 struct Voce { s: usize, uid: u32, arrivo: i64, flag: HashSet<String> }
@@ -46,7 +46,12 @@ const PAZIENZA: Duration = Duration::from_millis(1500);
 /// Oltre questo tempo si scrive nel registro quale casella, e che cosa, ha rallentato.
 const LENTA: Duration = Duration::from_millis(1500);
 const MAX_NOTI: usize = 4000;
-const MAX_PRONTI: usize = 60;
+const MAX_PRONTI: usize = 150;
+/// Il nome con cui si chiedono gli inviati di tutte le caselle insieme.
+pub const INVIATI: &str = "\\Sent";
+/// Quante cartelle per casella si preparano, e dopo quanto si rifanno.
+const MAX_SCALDATE: usize = 25;
+const ANCORA_CALDO: Duration = Duration::from_secs(10 * 60);
 const MAX_RIEPILOGHI: usize = 8000;
 
 #[derive(Default)]
@@ -54,7 +59,7 @@ struct Ricordi { voci: HashMap<(String, String, String, u32), (u64, Riepilogo)>,
 type Indice = HashMap<(String, String), (String, HashMap<Termine, (u32, Vec<u32>)>)>;
 
 /// Prima pagina di un elenco com'era l'ultima volta, da mostrare subito mentre si chiede quella vera.
-struct Pronto { quando: Instant, sorgenti: Vec<Sorgente>, messaggi: Vec<Riepilogo>, cursore: Option<String> }
+struct Pronto { quando: Instant, non_letti: bool, sorgenti: Vec<Sorgente>, messaggi: Vec<Riepilogo>, cursore: Option<String> }
 /// (casella, cartella elencata) -> messaggi delle stesse conversazioni, con i flag dell'ultima volta.
 type Noti = HashMap<(String, String), HashMap<(String, u32), Riepilogo>>;
 type Avviso = Box<dyn Fn(&str) + Send + Sync>;
@@ -267,7 +272,7 @@ impl Posta {
             match c { Cambio::Letto(v) => m.seen = v, Cambio::Stella(v) => m.flagged = v, Cambio::Via => return false }
             true
         };
-        for p in blocca(&self.pronti).values_mut() { p.messaggi.retain_mut(resta) }
+        for p in blocca(&self.pronti).values_mut() { let nuovi = p.non_letti; p.messaggi.retain_mut(|m| resta(m) && !(nuovi && m.seen)) }
         for n in blocca(&self.noti).values_mut() { n.retain(|_, m| resta(m)) }
         if cartella == "INBOX" && matches!(c, Cambio::Via) { self.iscrizioni.togli(casella, uids) }
     }
@@ -606,8 +611,8 @@ impl Posta {
         self.riepiloghi(utente, &Rif { account_id: casella.into(), folder: cartella.into(), uid: 0, uid_validity: p.validita }, &uid).await
     }
     /// La prima pagina com'era l'ultima volta, se c'è: chi la mostra chiede subito dopo quella vera (`stale`).
-    pub fn pronto(&self, utente: &str, sorgenti: &[Sorgente], limite: usize) -> Esito<Option<Value>> {
-        let Some((mut m, c)) = blocca(&self.pronti).get(&chiave_pronto(utente, sorgenti, limite)).map(|p| (p.messaggi.clone(), p.cursore.clone())) else { return Ok(None) };
+    pub fn pronto(&self, utente: &str, sorgenti: &[Sorgente], limite: usize, non_letti: bool) -> Esito<Option<Value>> {
+        let Some((mut m, c)) = blocca(&self.pronti).get(&chiave_pronto(utente, sorgenti, limite, non_letti)).map(|p| (p.messaggi.clone(), p.cursore.clone())) else { return Ok(None) };
         let mut altri = vec![];
         for s in sorgenti {
             let suoi: Vec<&Riepilogo> = m.iter().filter(|r| r.account_id == s.casella && r.folder == s.cartella).collect();
@@ -616,6 +621,38 @@ impl Posta {
         self.rifinisci(utente, &mut m)?;
         self.rifinisci(utente, &mut altri)?;
         Ok(Some(json!({"messages": m, "related": altri, "cursor": c, "errors": [], "reset": false, "stale": true})))
+    }
+    /// La cartella degli inviati di ogni casella. Una casella che non risponde resta nell'elenco, così l'errore si vede.
+    pub async fn inviati(&self, utente: &str, caselle: &[String]) -> Vec<Sorgente> {
+        futures::future::join_all(caselle.iter().map(|c| async move {
+            let cartella = match self.speciale(utente, c, Uso::Sent).await { Ok(p) => p?, Err(_) => "Sent".into() };
+            Some(Sorgente { casella: c.clone(), cartella })
+        })).await.into_iter().flatten().collect()
+    }
+    /// Tiene pronti anche gli elenchi che nessuno sta guardando: "Da leggere", gli inviati e le altre cartelle. Così al
+    /// clic non si aspetta il server di posta. Uno per volta: chi legge passa in mezzo.
+    pub async fn scalda(self: &Arc<Self>, utente: &str, caselle: &[String], limite: usize) {
+        let arrivo = |l: &[String]| -> Vec<Sorgente> { l.iter().map(|c| Sorgente { casella: c.clone(), cartella: "INBOX".into() }).collect() };
+        // (sorgenti, solo da leggere, si rifà anche se è recente)
+        let mut l: Vec<(Vec<Sorgente>, bool, bool)> = vec![];
+        if caselle.len() > 1 { l.push((arrivo(caselle), true, true)) }
+        for c in caselle { for non_letti in [true, false] { l.push((arrivo(std::slice::from_ref(c)), non_letti, true)) } }
+        if caselle.len() > 1 { l.push((self.inviati(utente, caselle).await, false, false)) }
+        for c in caselle {
+            let Ok(v) = self.voci(utente, c, false).await else { continue };
+            let mut v: Vec<(bool, &str)> = v.iter().filter(|x| apribile(x) && x.path != "INBOX").filter_map(|x| { let u = uso_di(&v, x); (!matches!(u, Some(Uso::All | Uso::Flagged))).then_some((u.is_none(), x.path.as_str())) }).collect();
+            v.sort();
+            l.extend(v.into_iter().take(MAX_SCALDATE).map(|(_, p)| (vec![Sorgente { casella: c.clone(), cartella: p.into() }], false, false)));
+        }
+        for (s, non_letti, sempre) in l {
+            if s.is_empty() || !sempre && blocca(&self.pronti).get(&chiave_pronto(utente, &s, limite, non_letti)).is_some_and(|p| p.quando.elapsed() < ANCORA_CALDO) { continue }
+            let f = Filtro { non_letti, tieni: true, ..Default::default() };
+            match timeout(Duration::from_secs(60), self.elenca(utente, &s, None, limite, &f, false, false)).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => tracing::info!(errore = %e, "elenco non preparato"),
+                Err(_) => tracing::info!(casella = s[0].casella, "elenco non preparato: casella lenta"),
+            }
+        }
     }
     /// `fili`: anche il resto delle conversazioni. Agli assistenti non serve.
     /// `svelta`: le caselle lente non trattengono le altre. Restano al loro segnalibro, elencate in `pending`:
@@ -681,10 +718,10 @@ impl Posta {
         let mut messaggi: Vec<Riepilogo> = ordine.iter().filter_map(|k| righe.remove(k)).collect();
         let cursore_dopo = altro.then(|| scrivi_cursore(&nuovo));
         // Se una casella non ha risposto l'elenco è monco: non è quello da ritrovare la prossima volta.
-        if fili && cursore.is_none() && filtro.testo.is_empty() && !filtro.non_letti && errori.is_empty() && in_arrivo.is_empty() {
+        if (fili || filtro.tieni) && cursore.is_none() && filtro.testo.is_empty() && errori.is_empty() && in_arrivo.is_empty() {
             let mut p = blocca(&self.pronti);
             if p.len() >= MAX_PRONTI && let Some(k) = p.iter().min_by_key(|(_, p)| p.quando).map(|(k, _)| k.clone()) { p.remove(&k); }
-            p.insert(chiave_pronto(utente, sorgenti, limite), Pronto { quando: Instant::now(), sorgenti: sorgenti.to_vec(), messaggi: messaggi.clone(), cursore: cursore_dopo.clone() });
+            p.insert(chiave_pronto(utente, sorgenti, limite, filtro.non_letti), Pronto { quando: Instant::now(), non_letti: filtro.non_letti, sorgenti: sorgenti.to_vec(), messaggi: messaggi.clone(), cursore: cursore_dopo.clone() });
         }
         self.rifinisci(utente, &mut messaggi)?;
         self.rifinisci(utente, &mut collegati)?;
@@ -747,13 +784,18 @@ impl Posta {
     /// `remoto`: vero = carica le immagini, falso = tienile bloccate, assente = decidono `sempre` e l'elenco dei domini fidati.
     /// `sempre`: da tutti, tranne che in spam e cestino, senza un mittente valido o se il mittente è falso.
     /// `ferma_pixel`: quelli di tracciamento restano fuori anche con le immagini accese.
-    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: bool, ferma_pixel: bool, immagini: &Immagini) -> Esito<Value> {
+    /// `pixel_ora`: ma per questa volta l'utente li vuole lasciar passare.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: bool, ferma_pixel: bool, pixel_ora: bool, immagini: &Immagini) -> Esito<Value> {
         let (m, flag, arrivo, parti) = self.carica(utente, r).await?;
         let dominio = msg::dominio_mittente(&m);
         let permesso = match (&dominio, remoto) { (Some(d), None) => msg::dominio_permesso(d, &self.db.domini(utente)?), _ => None };
         let tutti = sempre && remoto.is_none() && permesso.is_none() && dominio.is_some() && !self.da_spam(utente, r).await;
         let falso = (permesso.is_some() || tutti) && msg::dmarc_fallito(&m, dominio.as_deref().unwrap_or(""));
         let carica = remoto.unwrap_or((permesso.is_some() || tutti) && !falso);
+        // Chi ha il permesso di sapere quando si apre. Un mittente falso non lo eredita.
+        let pixel_da = match (&dominio, m.da.first()) { (Some(d), Some(a)) if ferma_pixel && !msg::dmarc_fallito(&m, d) => msg::mittente_permesso(&a.address, &self.db.pixel_permessi(utente)?), _ => None };
+        let ferma_pixel = ferma_pixel && !pixel_ora && pixel_da.is_none();
         // Se il mittente è falso, chiedere di uscire dall'elenco conferma solo che l'indirizzo è vivo.
         let disdetta = m.disdetta.clone().filter(|_| !dominio.as_deref().is_some_and(|d| msg::dmarc_fallito(&m, d)));
         let mut scaricate = HashMap::new();
@@ -776,7 +818,7 @@ impl Posta {
             "allowlistSkipped": falso.then_some("dmarc-fail"), "attachments": allegati,
         });
         if parti.is_some() { v["partial"] = true.into() }
-        if let Some(p) = p.as_ref().filter(|p| p.pixel + p.passati.len() > 0) { v["trackers"] = json!({ "count": p.pixel, "names": p.traccia, "blocked": ferma_pixel, "passed": p.passati }) }
+        if let Some(p) = p.as_ref().filter(|p| p.pixel + p.passati.len() > 0) { v["trackers"] = json!({ "count": p.pixel, "names": p.traccia, "blocked": ferma_pixel, "passed": p.passati, "allowedBy": pixel_da }) }
         if let Some(d) = &disdetta { v["unsubscribe"] = serde_json::to_value(d).unwrap_or_default() }
         if let Some(t) = self.db.posticipati(&r.account_id, &r.folder, &r.uid_validity)?.get(&r.uid) { v["snoozedUntil"] = iso(*t).into() }
         Ok(v)
@@ -936,7 +978,7 @@ impl Posta {
 fn linea_elenco(casella: &str) -> String { format!("{casella}\0elenco") }
 /// Lavori che possono aspettare: resto delle conversazioni e conteggi delle cartelle.
 fn linea_fili(casella: &str) -> String { format!("{casella}\0fili") }
-fn chiave_pronto(utente: &str, s: &[Sorgente], limite: usize) -> String { format!("{utente}\0{limite}\0{}", s.iter().map(Sorgente::chiave).collect::<Vec<_>>().join("\0")) }
+fn chiave_pronto(utente: &str, s: &[Sorgente], limite: usize, non_letti: bool) -> String { format!("{utente}\0{limite}\0{non_letti}\0{}", s.iter().map(Sorgente::chiave).collect::<Vec<_>>().join("\0")) }
 fn uguali(a: &[Riepilogo], b: &[Riepilogo]) -> bool {
     let k = |r: &Riepilogo| (r.folder.clone(), r.uid, r.seen, r.flagged, r.answered);
     a.len() == b.len() && a.iter().map(k).eq(b.iter().map(k))

@@ -12,6 +12,8 @@ pub fn rotte() -> Router<App> { Router::new().route("/i/{nome}", get(apri)) }
 pub fn prefisso(base: &url::Url) -> String { format!("{}{DOVE}", base.origin().ascii_serialization()) }
 pub fn nuovo_segno() -> String { cifra::b64u(&cifra::casuali::<16>()) }
 pub fn immagine(prefisso: &str, segno: &str) -> String { format!("<img src=\"{prefisso}{segno}.gif\" width=\"1\" height=\"1\" alt=\"\">") }
+/// La riga che lo dice a chi riceve. La classe serve all'interfaccia per toglierla quando il messaggio si riprende o si cita.
+pub fn avviso() -> String { format!("<p class=\"posta-avviso\" style=\"margin:24px 0 0;font-size:12px;color:#777777\">{}</p>", tr!("Questo messaggio contiene un'immagine che avvisa chi l'ha scritto quando viene aperto.")) }
 
 /// Apple Mail (e chi fa come lui) scarica le immagini appena arriva il messaggio, letto o no, e si presenta solo così.
 fn da_solo(h: &HeaderMap) -> bool { matches!(h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map_or("", str::trim), "" | "Mozilla/5.0") }
@@ -36,6 +38,8 @@ mod prove {
     fn indirizzo_e_programmi() {
         let p = prefisso(&url::Url::parse("https://posta.example.com").unwrap());
         assert_eq!(p, "https://posta.example.com/i/");
+        let a = avviso();
+        assert!(crate::pulizia::pulisci(&a, Default::default()).html.contains("class=\"posta-avviso\""), "{a}");
         assert_eq!((nuovo_segno().len(), GIF.len()), (22, 43));
         let h = |v: &str| { let mut h = HeaderMap::new(); h.insert(header::USER_AGENT, v.parse().unwrap()); h };
         assert!(da_solo(&h("Mozilla/5.0")) && da_solo(&HeaderMap::new()) && !da_solo(&h("Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")));

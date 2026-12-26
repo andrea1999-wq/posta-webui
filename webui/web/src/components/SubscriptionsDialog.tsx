@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { conferma } from '../domande';
 import type { AccountView, SubscriptionSender, SubscriptionsResponse } from '../../../shared/types';
 import { api } from '../api';
 import { num, tr } from '../lingua';
@@ -59,19 +60,19 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
       setBusy(null);
     }
   };
-  const disiscrivi = (s: SubscriptionSender, k: string) => {
+  const disiscrivi = async (s: SubscriptionSender, k: string) => {
     if (s.unsubscribe?.kind !== 'clic' || !s.message) return;
-    if (!window.confirm(tr`Chiedere a ${s.unsubscribe.host} di non mandarti più i messaggi di ${s.name || s.address}? Chi li manda saprà che l’indirizzo è in uso. Se è spam, meglio di no.`)) return;
+    if (!(await conferma(tr`Chiedere a ${s.unsubscribe.host} di non mandarti più i messaggi di ${s.name || s.address}?`, tr`Chiedi`, { testo: tr`Chi li manda saprà che l’indirizzo è in uso. Se è spam, meglio di no.` }))) return;
     void run(k, async () => {
       await api.unsubscribe(s.message!);
       onToast(tr`Richiesta accettata. Può servire qualche giorno perché smettano.`);
     });
   };
-  const cestina = (s: SubscriptionSender, k: string) => {
+  const cestina = async (s: SubscriptionSender, k: string) => {
     const chi = s.name || s.address;
     const domanda = s.count === 1 ? tr`Spostare nel cestino l’unica mail di ${chi}?` : tr`Spostare nel cestino tutte le ${num(s.count)} mail di ${chi}?`;
-    const prima = s.unsubscribe && !s.unsubscribedAt ? ` ${tr`Non ti disiscrive: se vuoi anche quello, fallo prima.`}` : '';
-    if (window.confirm(domanda + prima)) void run(k, () => onTrash(s));
+    const testo = s.unsubscribe && !s.unsubscribedAt ? tr`Non ti disiscrive: se vuoi anche quello, fallo prima.` : undefined;
+    if (await conferma(domanda, tr`Sposta nel cestino`, { testo, pericolo: true })) void run(k, () => onTrash(s));
   };
 
   return (

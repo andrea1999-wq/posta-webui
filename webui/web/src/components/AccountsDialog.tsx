@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Ellipsis, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { DEFAULT_PORTS } from '../../../shared/mailPorts';
+import { conferma } from '../domande';
 import type { AccountDefaults, AccountInput, AccountView, DiscoveredServers, OauthProvider, TlsMode } from '../../../shared/types';
 import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, NOMI, type Fornitore } from '../accountForm';
 import { api } from '../api';
@@ -489,7 +490,7 @@ export function AccountsDialog({
                     className="icon-btn"
                     title={tr`Togli`}
                     onClick={async () => {
-                      if (!window.confirm(tr`Togliere ${a.name}? La posta sul server resta dov'è.`)) return;
+                      if (!(await conferma(tr`Togliere ${a.name}?`, tr`Togli`, { testo: tr`La posta sul server resta dov'è.`, pericolo: true }))) return;
                       setAvviso(null);
                       // Con posta ancora in uscita il server rifiuta e dice che cosa fare.
                       await api.deleteAccount(a.id).then(refresh, (err: Error) => setAvviso(err.message));

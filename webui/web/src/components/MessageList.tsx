@@ -67,7 +67,7 @@ interface Props {
   swipeLeft: SwipeAction;
   swipeRight: SwipeAction;
   swipeRemoves: (m: MessageSummary, dir: Direction) => boolean;
-  confirmSwipe: (m: MessageSummary, dir: Direction) => boolean;
+  confirmSwipe: (m: MessageSummary, dir: Direction) => Promise<boolean>;
   onSwipe: (m: MessageSummary, dir: Direction) => void;
 }
 

@@ -20,14 +20,14 @@ import {
   PenSquare,
   Reply,
   ReplyAll,
-  ScanEye,
   ShieldAlert,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { conferma } from '../domande';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Trackers, Unsubscribe } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { aperture } from '../aperture';
 import type { ResolvedTheme } from '../hooks';
@@ -37,6 +37,7 @@ import { CategoryMenu } from './CategoryMenu';
 import { CheckResult } from './MessageCheck';
 import { MessageFrame } from './MessageFrame';
 import { MoveMenu } from './MoveMenu';
+import { Pixel } from './Pixel';
 import { SnoozeMenu } from './SnoozeMenu';
 import { formatSnoozeTime } from '../snooze';
 import { azioneSpam } from '../spam';
@@ -238,6 +239,18 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
       (quoted) => onReply(kind, quoted),
       (err: Error) => setLocalError(err.message),
     );
+  const cambiaPixel = async (chi: string, si: boolean) => {
+    setBusy(true);
+    setLocalError(null);
+    try {
+      qc.setQueryData(['pixelAllowed'], await (si ? api.allowPixel(chi) : api.blockPixel(chi)));
+      await qc.invalidateQueries({ queryKey: ['message'] });
+    } catch (err) {
+      setLocalError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   // Add or remove a sender domain on the image allowlist, then refetch so the server re-decides.
   const changeAllowlist = async (change: () => Promise<DomainName[]>) => {
     setBusy(true);
@@ -340,6 +353,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
               contactPhotos={contactPhotos}
               busy={busy}
               onAllowDomain={(domain) => void changeAllowlist(() => api.addImageDomain(domain))}
+              onPixel={(chi, si) => void cambiaPixel(chi, si)}
               onAction={onAction}
               onMailto={onMailto}
               onSpam={spam?.spam ? () => onAction([it.ref], spam.action) : undefined}
@@ -425,8 +439,8 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
 /** Disiscrizione da una newsletter, come l'ha prevista chi la manda. Senza un sì non parte niente. */
 export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void }) {
   const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
-  const chiedi = () => {
-    if (!window.confirm(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi? Chi li manda saprà che li hai aperti. Se è spam, meglio di no.`)) return;
+  const chiedi = async () => {
+    if (!(await conferma(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi?`, tr`Chiedi`, { testo: tr`Chi li manda saprà che li hai aperti. Se è spam, meglio di no.` }))) return;
     setStato('chiede');
     api.unsubscribe(msgRef).then(
       () => setStato('fatto'),
@@ -449,15 +463,6 @@ export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; com
       )}
     </div>
   );
-}
-
-/** Avviso sui pixel di tracciamento: chi c'è dietro e che fine hanno fatto. */
-const primi = (n: string[]) => n.slice(0, 3).join(', ') + (n.length > 3 ? '…' : '');
-export const pixelPassato = (t: Trackers): string => tr`Un pixel di tracciamento è passato (${primi(t.passed)}): si è riconosciuto solo dopo averlo caricato, quindi chi l'ha mandato può sapere che hai aperto il messaggio.`;
-export function avvisoPixel(t: Trackers, immagini: boolean): string {
-  const chi = primi(t.names);
-  if (t.blocked) return tr`Pixel di tracciamento bloccato (${chi}): serviva a sapere se e quando apri il messaggio.`;
-  return immagini ? tr`Questo messaggio ha un pixel di tracciamento (${chi}): chi l'ha mandato può sapere che l'hai aperto.` : tr`Questo messaggio ha un pixel di tracciamento (${chi}): si attiva se mostri le immagini.`;
 }
 
 /** Il messaggio sembra spam: perché, e cosa farne. */
@@ -493,6 +498,7 @@ function MessageCard({
   contactPhotos,
   busy,
   onAllowDomain,
+  onPixel,
   onAction,
   onMailto,
   onSpam,
@@ -510,6 +516,7 @@ function MessageCard({
   contactPhotos: boolean;
   busy: boolean;
   onAllowDomain: (domain: string) => void;
+  onPixel: (chi: string, si: boolean) => void;
   onAction: (refs: MessageRef[], action: MessageAction) => void;
   onMailto: (mailto: string) => void;
   /** Assente se la casella non ha una cartella Spam. */
@@ -518,15 +525,15 @@ function MessageCard({
   /** Only for the open message: it is gone or its folder changed. */
   onGone?: (stale: boolean) => void;
 }) {
-  const [remote, setRemote] = useState(false);
+  const [remote, setRemote] = useState<'auto' | 'load' | 'pixel'>('auto');
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
   const [headOpen, setHeadOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking, staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
   const q = useQuery({
-    queryKey: ['message', refKey(msgRef), remote ? 'load' : 'auto'],
-    queryFn: () => api.message(msgRef, remote ? 'load' : 'auto'),
+    queryKey: ['message', refKey(msgRef), remote],
+    queryFn: () => api.message(msgRef, remote),
     enabled: expanded,
     staleTime: 5 * 60_000,
     retry,
@@ -633,6 +640,7 @@ function MessageCard({
             >
               <ShieldCheck size={17} />
             </button>
+            <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
           </div>
 
           {checking && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={() => setChecking(false)} onRetry={() => void check.refetch()} />}
@@ -657,7 +665,7 @@ function MessageCard({
                   ? tr`Attenzione: il controllo del mittente (DMARC) per ${d.senderDomain.display} è fallito. Immagini bloccate.`
                   : tr`Contenuti esterni bloccati (${d.remoteContentBlocked}) per proteggere la tua privacy.`}
               </span>
-              <button className="btn" onClick={() => setRemote(true)}>
+              <button className="btn" onClick={() => setRemote('load')}>
                 {tr`Mostra immagini`}
               </button>
               {d.senderDomain && !d.allowlistSkipped && (
@@ -677,19 +685,6 @@ function MessageCard({
           )}
 
           {d.spam && <SembraSpam motivi={d.spam} onSpam={onSpam} onNotSpam={onNotSpam} />}
-          {d.trackers && d.trackers.count > 0 && (
-            <div className={`notice ${d.trackers.blocked ? '' : 'warn'}`} title={d.trackers.names.join(', ')}>
-              <ScanEye size={16} />
-              <span className="grow">{avvisoPixel(d.trackers, d.remoteContentLoaded)}</span>
-            </div>
-          )}
-          {d.trackers && d.trackers.passed.length > 0 && (
-            <div className="notice warn" title={d.trackers.passed.join(', ')}>
-              <ScanEye size={16} />
-              <span className="grow">{pixelPassato(d.trackers)}</span>
-            </div>
-          )}
-
           {d.reads && (
             <div className="notice">
               {d.reads.opens ? <Eye size={16} /> : <EyeOff size={16} />}

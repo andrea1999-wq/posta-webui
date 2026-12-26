@@ -109,6 +109,24 @@ describe('aperture dei messaggi spediti', () => {
     expect((await trova(teo, 'INBOX', 'Riletto')).reads).toBeUndefined();
   });
 
+  it('la riga che lo annuncia c’è solo se la si chiede, e mai senza l’immagine', async () => {
+    await invia('Annunciato', { track: true, trackNotice: true });
+    await invia('Zitto', { trackNotice: true });
+    const testo = async (o: string) => (await apri(await trova(teo, 'INBOX', o))).html!;
+    expect(await testo('Annunciato')).toMatch(/class="posta-avviso"[^>]*>Questo messaggio contiene un'immagine/);
+    expect(await immagine('Annunciato')).toBeTruthy();
+    for (const o of ['Zitto', 'Seguito']) expect(await testo(o)).not.toContain('posta-avviso');
+  });
+
+  it('gli inviati di tutte le caselle stanno in un elenco solo, e si possono filtrare', async () => {
+    const r = await api<{ messages: MessageSummary[]; errors: unknown[] }>('GET', '/api/messages?folder=%5CSent');
+    expect(r.errors).toEqual([]);
+    expect(r.messages.length).toBeGreaterThan(3);
+    expect(r.messages.every((m) => m.folder === 'Sent')).toBe(true);
+    expect(r.messages.find((m) => m.subject === 'Seguito')!.reads).toBeTruthy();
+    expect((await api<{ messages: MessageSummary[] }>('GET', '/api/messages')).messages.every((m) => m.folder === 'INBOX')).toBe(true);
+  });
+
   it('un indirizzo inventato risponde uguale e non segna niente', async () => {
     const prima = ctx.righe('SELECT token, opens, auto_opens FROM tracked ORDER BY token');
     const vero = await chiedi((await immagine('Riletto'))!, BROWSER, 'HEAD');

@@ -41,6 +41,7 @@ import type {
   UndoInfo,
 } from '../../shared/types';
 import { LINGUA_ORA, tr } from './lingua';
+import { INVIATI } from './routing';
 
 export class ApiError extends Error {
   constructor(
@@ -105,7 +106,8 @@ export interface MailboxSel {
   folder: string;
 }
 
-export type RemoteMode = 'auto' | 'load' | 'block';
+/** pixel: come load, e per questa volta passano anche i pixel di tracciamento. */
+export type RemoteMode = 'auto' | 'load' | 'pixel' | 'block';
 
 /** Until when first pages of message lists ask the server to check with the mail server first (after Refresh). */
 let freshUntil = 0;
@@ -178,7 +180,7 @@ export const api = {
     if (sel.accountId) {
       p.set('accountId', sel.accountId);
       p.set('folder', sel.folder);
-    }
+    } else if (sel.folder === INVIATI) p.set('folder', INVIATI);
     if (cursor) p.set('cursor', cursor);
     if (q) p.set('q', q);
     if (unread) p.set('unread', '1');
@@ -189,7 +191,7 @@ export const api = {
   },
   /** auto: the server applies the sender-domain allowlist; load / block: override it. */
   message: (r: MessageRef, remote: RemoteMode) =>
-    request<MessageDetail>('GET', `/api/message?${refQuery(r)}${remote === 'auto' ? '' : `&remote=${remote === 'load' ? 1 : 0}`}`, undefined, {
+    request<MessageDetail>('GET', `/api/message?${refQuery(r)}${remote === 'auto' ? '' : `&remote=${remote === 'block' ? 0 : 1}${remote === 'pixel' ? '&pixel=1' : ''}`}`, undefined, {
       timeoutMs: MESSAGE_TIMEOUT_MS,
     }),
   /** Antivirus e segni di truffa, sul nostro server. */
@@ -219,6 +221,9 @@ export const api = {
   /** Corregge il gruppo di un mittente nella posta smart; null = di nuovo automatico. */
   setCategory: (address: string, category: Category | null) => request<{ ok: true }>('POST', '/api/categories', { address, category }),
 
+  pixelAllowed: () => request<string[]>('GET', '/api/pixel-allowed'),
+  allowPixel: (who: string) => request<string[]>('POST', '/api/pixel-allowed', { who }),
+  blockPixel: (who: string) => request<string[]>('DELETE', `/api/pixel-allowed/${encodeURIComponent(who)}`),
   imageDomains: () => request<DomainName[]>('GET', '/api/image-domains'),
   addImageDomain: (domain: string) => request<DomainName[]>('POST', '/api/image-domains', { domain }),
   removeImageDomain: (domain: string) => request<DomainName[]>('DELETE', `/api/image-domains/${encodeURIComponent(domain)}`),

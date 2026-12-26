@@ -240,11 +240,23 @@ describe('reading', () => {
     const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
     expect(preferences.blockTrackers).toBe(true);
     // Quello che non dice nulla di sé si riconosce solo dopo averlo caricato, e allora lo si dice.
-    for (const [x, passed] of [[d, []], [withImages, ['img.example.com']]] as const) expect(x.trackers).toEqual({ count: 3, names: ['Amazon', 'nascosta.example.com', 'tracker.example.com'], blocked: true, passed });
+    for (const [x, passed] of [[d, []], [withImages, ['img.example.com']]] as const) expect(x.trackers).toEqual({ count: 3, names: ['Amazon', 'nascosta.example.com', 'tracker.example.com'], blocked: true, passed, allowedBy: null });
     await api('PUT', '/api/preferences', { ...preferences, blockTrackers: false });
     const libero = (await api<MessageDetail>('GET', `/api/message?${q}&remote=1`)).json;
     expect([libero.trackers!.blocked, libero.remoteContentBlocked]).toEqual([false, 4]);
     await api('PUT', '/api/preferences', preferences);
+
+    // Per una volta sola, oppure sempre: a un indirizzo o a un dominio.
+    const pixel = async (x = '') => (await api<MessageDetail>('GET', `/api/message?${q}&remote=1${x}`)).json.trackers!;
+    expect(await pixel('&pixel=1')).toMatchObject({ blocked: false, allowedBy: null });
+    expect((await pixel()).blocked).toBe(true);
+    const da = d.from[0]!.address.toLowerCase();
+    for (const who of [da, da.split('@')[1]!]) {
+      expect((await api('POST', '/api/pixel-allowed', { who })).json).toEqual([who]);
+      expect(await pixel()).toMatchObject({ blocked: false, allowedBy: who });
+      expect((await api('DELETE', `/api/pixel-allowed/${encodeURIComponent(who)}`)).json).toEqual([]);
+      expect(await pixel()).toMatchObject({ blocked: true, allowedBy: null });
+    }
 
     // The old image proxy endpoint is gone.
     expect((await ctx.inject({ method: 'GET', url: '/api/proxy/image?u=x', headers: { cookie } })).statusCode).toBe(404);

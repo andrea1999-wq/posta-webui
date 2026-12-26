@@ -265,18 +265,6 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
               </div>
               <div>
                 <label className="check">
-                  <input type="checkbox" checked={v.trackOpens} onChange={(e) => void save({ ...v, trackOpens: e.target.checked })} />
-                  {tr`Fammi sapere se i messaggi che invio vengono aperti`}
-                </label>
-                <div className="hint">
-                  {tr`Aggiunge un'immagine invisibile, che il destinatario non vede ma può scoprire. Si accende e si spegne anche per un solo messaggio, con l'occhio accanto a "Allega file". Non è una prova: chi blocca le immagini non risulta, e Apple Mail le scarica anche senza aprire.`}
-                </div>
-                <div className="hint">
-                  <b>{tr`Chiedi prima il permesso al destinatario: in Italia, in Germania e nel resto dell'Unione Europea di regola serve il suo consenso.`}</b>
-                </div>
-              </div>
-              <div>
-                <label className="check">
                   <input type="checkbox" checked={v.alwaysShowImages} onChange={(e) => void save({ ...v, alwaysShowImages: e.target.checked })} />
                   {tr`Mostra sempre le immagini`}
                 </label>
@@ -293,6 +281,7 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                   {tr`Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.`}
                 </div>
               </div>
+              {v.blockTrackers && <PixelPermessi />}
               <SpamSettings prefs={v} save={save} />
               <Firme prefs={v} save={save} />
               {!v.alwaysShowImages && <ImageDomains />}
@@ -310,6 +299,39 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
 }
 
 /** Sender domains whose mail loads remote images automatically (subdomains included). */
+/** Mittenti a cui si è permesso di sapere quando si aprono i loro messaggi. Si aggiungono dal messaggio. */
+function PixelPermessi() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['pixelAllowed'], queryFn: api.pixelAllowed });
+  const [error, setError] = useState<string | null>(null);
+  if (!q.data?.length) return null;
+  const togli = async (chi: string) => {
+    setError(null);
+    try {
+      qc.setQueryData(['pixelAllowed'], await api.blockPixel(chi));
+      await qc.invalidateQueries({ queryKey: ['message'] });
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  return (
+    <div>
+      <label className="label">{tr`Possono sapere quando apri i loro messaggi`}</label>
+      <ul className="domain-list">
+        {q.data.map((chi) => (
+          <li key={chi}>
+            <span>{chi}</span>
+            <button className="icon-btn" title={tr`Togli ${chi}`} onClick={() => void togli(chi)}>
+              <X size={15} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <div className="error-text">{error}</div>}
+    </div>
+  );
+}
+
 function ImageDomains() {
   const qc = useQueryClient();
   const domains = useQuery({ queryKey: ['imageDomains'], queryFn: api.imageDomains });

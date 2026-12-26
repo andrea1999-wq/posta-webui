@@ -6,6 +6,7 @@ import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists,
 import { FUSO } from './calendario';
 import { closeNotifications } from './push';
 import { TEMI } from './temi';
+import { INVIATI } from './routing';
 import { applyThemeColor } from './themeColor';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
@@ -22,7 +23,7 @@ export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], 
 
 export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled: boolean) {
   const qc = useQueryClient();
-  const queryKey = ['messages', sel.accountId, sel.accountId ? sel.folder : '', q, unread];
+  const queryKey = ['messages', sel.accountId, sel.accountId || sel.folder === INVIATI ? sel.folder : '', q, unread];
   const list = useInfiniteQuery({
     queryKey,
     // Nothing on screen yet: take what the server remembers, the real list follows right after.
@@ -32,7 +33,7 @@ export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled
       // Slow mailboxes may come later only in pages being added: when reloading, their messages
       // would disappear from the screen for a moment.
       const adding = first || !!(state.fetchMeta as { fetchMore?: unknown } | null)?.fetchMore;
-      return fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && !q && !unread && first, adding));
+      return fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && !q && first, adding));
     },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.cursor,

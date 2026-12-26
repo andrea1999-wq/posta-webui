@@ -1,5 +1,5 @@
 //! Rotte HTTP e WebSocket.
-use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, letture, lingua::{self, Lingua}, messaggio as msg, oauth::{self, Chi, Scopo}, posta::{Filtro, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
+use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, letture, lingua::{self, Lingua}, messaggio as msg, oauth::{self, Chi, Scopo}, posta::{Filtro, INVIATI, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -29,6 +29,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/me", get(io)).route("/api/preferences", put(preferenze))
         .route("/api/push", get(chiave_push)).route("/api/push/subscriptions", post(iscrivi).delete(disiscrivi)).route("/api/push/test", post(prova_push))
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))
+        .route("/api/pixel-allowed", get(pixel_permessi).post(permetti_pixel)).route("/api/pixel-allowed/{chi}", delete(vieta_pixel))
         .route("/api/categories", post(categoria))
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
@@ -187,6 +188,22 @@ async fn aggiungi_dominio(State(a): State<App>, io: Io, Corpo(d): Corpo<Dominio>
 async fn togli_dominio(State(a): State<App>, io: Io, Path(d): Path<String>) -> Risposta {
     if !a.c.db.togli_dominio(&io.u.id, &dominio_buono(&d)?)? { return Err(Errore::Assente(tr!("Dominio non in elenco"))) }
     elenco_domini(&a, &io.u.id)
+}
+/// A chi si lascia sapere quando si aprono i suoi messaggi: indirizzi o domini.
+fn elenco_pixel(a: &App, u: &str) -> Risposta { Ok(Json(a.c.db.pixel_permessi(u)?.into())) }
+fn mittente_buono(s: &str) -> Esito<String> { msg::norma_mittente(s).ok_or_else(|| Errore::Dati(tr!("Indirizzo o dominio non valido"))) }
+async fn pixel_permessi(State(a): State<App>, io: Io) -> Risposta { elenco_pixel(&a, &io.u.id) }
+#[derive(Deserialize)]
+struct Chi1 { who: String }
+async fn permetti_pixel(State(a): State<App>, io: Io, Corpo(d): Corpo<Chi1>) -> Risposta {
+    let chi = mittente_buono(&d.who)?;
+    if a.c.db.pixel_permessi(&io.u.id)?.len() >= 500 { return Err(Errore::Dati(tr!("Al massimo 500 domini"))) }
+    a.c.db.permetti_pixel(&io.u.id, &chi)?;
+    elenco_pixel(&a, &io.u.id)
+}
+async fn vieta_pixel(State(a): State<App>, io: Io, Path(d): Path<String>) -> Risposta {
+    a.c.db.vieta_pixel(&io.u.id, &mittente_buono(&d)?)?;
+    elenco_pixel(&a, &io.u.id)
 }
 
 // ---- caselle -------------------------------------------------------------------------------------------------
@@ -392,18 +409,23 @@ async fn cartelle(State(a): State<App>, io: Io) -> Risposta {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Elenco { account_id: Option<String>, folder: Option<String>, cursor: Option<String>, q: Option<String>, unread: Option<String>, limit: Option<usize>, quick: Option<String>, fast: Option<String> }
+/// Viste uniche: la posta in arrivo di tutte le caselle, o i loro inviati.
+async fn tutte(a: &App, u: &str, cartella: Option<&str>) -> Esito<Vec<Sorgente>> {
+    let c: Vec<String> = a.c.db.caselle(u)?.into_iter().map(|c| c.id).collect();
+    if cartella == Some(INVIATI) { return Ok(a.c.posta.inviati(u, &c).await) }
+    Ok(c.into_iter().map(|casella| Sorgente { casella, cartella: "INBOX".into() }).collect())
+}
 async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Risposta {
     let u = &io.u.id;
     let testo = q.q.unwrap_or_default().trim().to_string();
     if testo.len() > 500 || q.folder.as_ref().is_some_and(|f| f.len() > 1000) || q.limit.is_some_and(|l| !(1..=200).contains(&l)) { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
     let s = match q.account_id.filter(|x| !x.is_empty()) {
         Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente { casella: c, cartella: q.folder.filter(|f| !f.is_empty()).unwrap_or("INBOX".into()) }] }
-        // Vista unica: la posta in arrivo di tutte le caselle.
-        None => a.c.db.caselle(u)?.into_iter().map(|c| Sorgente { casella: c.id, cartella: "INBOX".into() }).collect(),
+        None => tutte(&a, u, q.folder.as_deref()).await?,
     };
-    let f = Filtro { testo, non_letti: q.unread.as_deref() == Some("1") };
+    let f = Filtro { testo, non_letti: q.unread.as_deref() == Some("1"), ..Default::default() };
     let (cursore, limite) = (q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize));
-    if q.quick.as_deref() == Some("1") && cursore.is_none() && f.testo.is_empty() && !f.non_letti && let Some(v) = a.c.posta.pronto(u, &s, limite)? { return con_letture(&a, u, v) }
+    if q.quick.as_deref() == Some("1") && cursore.is_none() && f.testo.is_empty() && let Some(v) = a.c.posta.pronto(u, &s, limite, f.non_letti)? { return con_letture(&a, u, v) }
     let v = a.c.posta.elenca(u, &s, cursore, limite, &f, true, q.fast.as_deref() == Some("1")).await?;
     con_letture(&a, u, v)
 }
@@ -418,12 +440,12 @@ fn con_letture(a: &App, u: &str, mut v: Value) -> Risposta {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Quale { account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, index: Option<usize>, part: Option<String> }
+struct Quale { account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, pixel: Option<String>, index: Option<usize>, part: Option<String> }
 impl Quale { fn rif(&self) -> Esito<Rif> { let r = Rif { account_id: self.account_id.clone(), folder: self.folder.clone(), uid: self.uid, uid_validity: self.uid_validity.clone() }; rif_valido(&r).map(|_| r) } }
 async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
     let remoto = match q.remote.as_deref() { None => None, Some("1") => Some(true), Some("0") => Some(false), _ => return Err(Errore::Dati(tr!("Richiesta non valida"))) };
     let r = q.rif()?;
-    let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, io.u.preferenze.always_show_images, io.u.preferenze.block_trackers, &a.c.immagini)).await
+    let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, io.u.preferenze.always_show_images, io.u.preferenze.block_trackers, q.pixel.as_deref() == Some("1"), &a.c.immagini)).await
         .map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))??;
     if let Some(id) = v["messageId"].as_str() && let Some(l) = a.c.db.lettura(&io.u.id, &r.account_id, id)? { v["reads"] = l }
     if let Some(l) = a.c.posta.sembra_spam(&io.u.id, &r).await { v["spam"] = l.into() }
@@ -604,7 +626,7 @@ async fn tutto_letto(State(a): State<App>, io: Io, Corpo(x): Corpo<TuttoLetto>) 
     if x.folder.is_empty() || x.folder.len() > 1000 { return Err(Errore::Dati(tr!("Cartella non valida"))) }
     let dove: Vec<(String, String)> = match x.account_id {
         Some(c) => { a.c.db.possiede(u, &c)?; vec![(c, x.folder)] }
-        None => a.c.db.caselle(u)?.into_iter().map(|c| (c.id, "INBOX".into())).collect(),
+        None => tutte(&a, u, Some(&x.folder)).await?.into_iter().map(|s| (s.casella, s.cartella)).collect(),
     };
     let sola = dove.len() == 1;
     let esiti = futures::future::join_all(dove.iter().map(|(c, f)| a.c.posta.tutto_letto(u, c, f))).await;
@@ -663,6 +685,7 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let casella = a.c.db.casella(u, &b.account_id)?;
     let (mut html, testo) = uscita_a_parte(&b.html).await?;
     let segno = b.track.then(letture::nuovo_segno);
+    if segno.is_some() && b.track_notice { html += &letture::avviso() }
     if let Some(s) = &segno { html += &letture::immagine(&letture::prefisso(&a.c.cfg.base), s) }
     let (p, dest) = scrivi::componi(&casella, &b, (html, testo), &file)?;
     if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }

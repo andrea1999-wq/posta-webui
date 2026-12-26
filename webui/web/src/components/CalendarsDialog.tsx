@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Lock, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import { conferma } from '../domande';
 import type { AccountView, CalendarSource, CalendarView, OauthProvider } from '../../../shared/types';
 import { api } from '../api';
 import { SERVIZI, type ServizioCalendario } from '../calendario';
@@ -64,7 +65,7 @@ export function CalendarsDialog({ accounts, accessi, onClose }: { accounts: Acco
                       className="icon-btn"
                       title={tr`Scollega`}
                       disabled={busy !== null}
-                      onClick={() => window.confirm(tr`Scollegare ${f.name}? Gli eventi restano dove sono, qui non si vedranno più.`) && void fai(f.id, () => api.deleteCalendarSource(f.id))}
+                      onClick={async () => (await conferma(tr`Scollegare ${f.name}?`, tr`Scollega`, { testo: tr`Gli eventi restano dove sono, qui non si vedranno più.`, pericolo: true })) && void fai(f.id, () => api.deleteCalendarSource(f.id))}
                     >
                       <Trash2 size={16} />
                     </button>

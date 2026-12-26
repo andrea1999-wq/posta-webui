@@ -2,6 +2,7 @@
  * Navigation state <-> URL. Pure functions, no DOM access, so they can be unit tested.
  *
  *   /                                     unified inbox (all accounts' INBOX)
+ *   /sent                                 sent mail of all accounts
  *   /mail/<accountId>/<folder>            a folder of one account (folder is URI-encoded)
  *   /calendar                             the calendar
  *   ...?q=<text>                          server-side search in that view
@@ -40,6 +41,9 @@ export interface HistoryState {
   overlay?: Overlay;
 }
 
+/** La cartella che vuol dire "gli inviati di ogni casella", quando non se ne sceglie una. Il server la capisce. */
+export const INVIATI = '\\Sent';
+
 export const HOME: Route = { accountId: null, folder: 'INBOX', q: '', unread: false, open: null };
 export const CALENDAR: Route = { ...HOME, calendar: true };
 
@@ -61,6 +65,7 @@ export function parseLocation(pathname: string, search: string): Route {
   const open = parseOpen(params.get('open'));
   const parts = pathname.split('/').filter(Boolean);
   if (parts[0] === 'calendar' && parts.length === 1) return { ...CALENDAR };
+  if (parts[0] === 'sent' && parts.length === 1) return { accountId: null, folder: INVIATI, q, unread, open };
   if (parts[0] === 'mail' && parts.length >= 3) {
     const accountId = parts[1]!;
     let folder: string;
@@ -85,7 +90,7 @@ export const versoUscita = (search: string): boolean => new URLSearchParams(sear
 
 export function buildUrl(route: Route): string {
   if (route.calendar) return '/calendar';
-  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : '/';
+  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : route.folder === INVIATI ? '/sent' : '/';
   const params = new URLSearchParams();
   if (route.q) params.set('q', route.q);
   if (route.unread) params.set('unread', '1');
@@ -98,9 +103,10 @@ export function sameRoute(a: Route, b: Route): boolean {
   return buildUrl(a) === buildUrl(b);
 }
 
-/** The folder an open message lives in, given the route it was opened from. */
-export function openMessageFolder(route: Route): string {
-  return route.accountId ? route.folder : 'INBOX';
+/** The folder an open message lives in, given the route it was opened from. `sent`: what an account calls its sent folder; null until known. */
+export function openMessageFolder(route: Route, sent: (accountId: string) => string | undefined = () => undefined): string | null {
+  if (route.accountId) return route.folder;
+  return route.folder === INVIATI ? ((route.open && sent(route.open.accountId)) ?? null) : 'INBOX';
 }
 
 /** The list a message view belongs to (used for "back" and for stale-message fallback). */

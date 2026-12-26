@@ -19,7 +19,8 @@ function dedupe(addrs: Address[], exclude: Set<string>): Address[] {
 
 /** The original message body as quotable HTML (server-sanitized HTML, or escaped text). */
 function originalBody(d: MessageDetail): string {
-  return d.html ?? textToHtml(d.text ?? '');
+  // La riga che annuncia il pixel vale per l'invio di allora, non per una bozza ripresa o una citazione.
+  return d.html?.replace(/<p\b[^>]*\bclass="posta-avviso"[^>]*>[^<]*<\/p>/g, '') ?? textToHtml(d.text ?? '');
 }
 
 /** La firma (testo semplice, dalle impostazioni) come HTML da mettere sotto il messaggio. */
@@ -89,8 +90,6 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
       forwardFrom: ref,
       forwardAttachments: d.attachments.filter((a) => !a.inline),
       replaceDraft: ref,
-      // Tornato in Bozze dopo "Annulla": la scelta resta quella.
-      ...(d.reads && { track: true }),
     };
   }
 

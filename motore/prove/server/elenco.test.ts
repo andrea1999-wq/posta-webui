@@ -180,7 +180,7 @@ describe('elenco svelto', () => {
     expect(comandi).toEqual([]);
     expect(collegati).toBe(prima);
     // Con una ricerca, un filtro o un'altra pagina la memoria non c'entra.
-    for (const x of ['&quick=1&unread=1', '&quick=1&q=Domanda', '&quick=1&limit=1']) expect((await elenco(a, x)).stale, x).toBeUndefined();
+    for (const x of ['&quick=1&q=Domanda', '&quick=1&limit=1']) expect((await elenco(a, x)).stale, x).toBeUndefined();
     const [d, x] = [q.messages.find((m) => m.subject === 'Domanda')!, q.messages.find((m) => m.subject === 'Altro')!];
     const azione = (m: typeof d, action: unknown) => ctx.inject({ method: 'POST', url: '/api/messages/actions', headers: { ...H, cookie }, payload: JSON.stringify({ messages: [{ accountId: a, folder: 'INBOX', uid: m.uid, uidValidity: m.uidValidity }], action }) });
     expect((await azione(d, { type: 'seen', value: true })).statusCode).toBe(200);
@@ -212,6 +212,26 @@ describe('elenco svelto', () => {
     for (let n = 0; n < 40 && !ok; n++) { await pausa(300); ok = oggetti((await elenco(a, '&quick=1')).messages).includes('Nuova'); }
     expect(ok).toBe(true);
     c.abort();
+    cookie = mio;
+  });
+  it('anche "Da leggere" e le altre cartelle sono pronte prima di aprirle', async () => {
+    const id = await riempi('filtri');
+    const mio = cookie;
+    cookie = await ctx.entra('filtri');
+    const a = await casella('filtri');
+    // Appena collegata, il server le prepara per conto suo.
+    const leggere = async () => elenco(a, '&quick=1&unread=1');
+    let r = await leggere();
+    for (let n = 0; n < 40 && !r.stale; n++) { await pausa(300); r = await leggere(); }
+    expect(r.stale).toBe(true);
+    expect(r.messages.every((m) => !m.seen)).toBe(true);
+    await conImap('filtri', (i) => i.append('INBOX', crudo(`${id}-u`, 'Mai letta'), []));
+    let m = undefined as (typeof r.messages)[number] | undefined;
+    for (let n = 0; n < 40 && !m; n++) { await pausa(300); m = (await leggere()).messages.find((x) => x.subject === 'Mai letta'); }
+    expect(m).toBeTruthy();
+    // Appena letta esce da lì, senza aspettare che l'elenco si rifaccia.
+    expect((await ctx.inject({ method: 'POST', url: '/api/messages/actions', headers: { ...H, cookie }, payload: JSON.stringify({ messages: [{ accountId: a, folder: 'INBOX', uid: m!.uid, uidValidity: m!.uidValidity }], action: { type: 'seen', value: true } }) })).statusCode).toBe(200);
+    expect(oggetti((await leggere()).messages)).not.toContain('Mai letta');
     cookie = mio;
   });
   it('una casella lenta non trattiene le altre: i suoi messaggi arrivano con la pagina dopo, tutti e una volta sola', async () => {

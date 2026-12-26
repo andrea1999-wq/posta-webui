@@ -22,7 +22,7 @@ pub struct Centro {
     /// Messaggi rimessi in arrivo da noi: non sono posta nuova.
     riemersi: Mutex<HashMap<(String, String), Instant>>,
     riprova: Mutex<HashMap<String, (i64, i64)>>,
-    da_preparare: Mutex<HashSet<String>>, controlli: Mutex<HashSet<(String, String)>>, ricontrolli: Mutex<HashSet<(String, String)>>,
+    da_preparare: Mutex<HashSet<String>>, da_scaldare: Mutex<HashSet<String>>, controlli: Mutex<HashSet<(String, String)>>, ricontrolli: Mutex<HashSet<(String, String)>>,
     sveglia_uscita: Notify, sveglia_posticipi: Notify,
     invii: Arc<tokio::sync::Semaphore>,
     prova: std::sync::atomic::AtomicBool,
@@ -98,7 +98,7 @@ impl Centro {
         let c = Arc::new(Centro {
             posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, letture::prefisso(&cfg.base))), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
-            presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
+            presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
             prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
         });
         let w = Arc::downgrade(&c);
@@ -228,10 +228,18 @@ impl Centro {
         tokio::spawn(async move {
             sleep(Duration::from_secs(2)).await;
             b(&c.da_preparare).remove(&u);
-            if b(&c.presenti).get(&u).is_some_and(|l| l.values().any(|p| !p.dispositivo)) { return }
+            let aperta = b(&c.presenti).get(&u).is_some_and(|l| l.values().any(|p| !p.dispositivo));
             let (Ok(Some(io)), Ok(l)) = (c.db.utente(&u), c.db.caselle(&u)) else { return };
-            let s: Vec<Sorgente> = l.into_iter().map(|a| Sorgente { casella: a.id, cartella: "INBOX".into() }).collect();
-            if !s.is_empty() && let Err(e) = c.posta.elenca(&u, &s, None, io.preferenze.page_size as usize, &Filtro::default(), true, false).await { tracing::info!(errore = %e, "elenco non preparato") }
+            let ids: Vec<String> = l.into_iter().map(|a| a.id).collect();
+            if ids.is_empty() { return }
+            let s: Vec<Sorgente> = ids.iter().map(|c| Sorgente { casella: c.clone(), cartella: "INBOX".into() }).collect();
+            if !aperta && let Err(e) = c.posta.elenca(&u, &s, None, io.preferenze.page_size as usize, &Filtro::default(), true, false).await { tracing::info!(errore = %e, "elenco non preparato") }
+            // Gli altri elenchi anche con la pagina aperta, che guarda solo il suo. Uno in corso e al massimo uno in attesa.
+            static FILA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+            if !b(&c.da_scaldare).insert(u.clone()) { return }
+            let _f = FILA.lock().await;
+            b(&c.da_scaldare).remove(&u);
+            c.posta.scalda(&u, &ids, io.preferenze.page_size as usize).await;
         });
     }
     async fn guardia(self: Arc<Self>, utente: String, casella: String) {

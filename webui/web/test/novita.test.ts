@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountView } from '../../shared/types';
+import type { AccountView, MessageDetail } from '../../shared/types';
 import { descrivi } from '../src/components/AssistantSettings';
-import { blankComposer, firmaDi } from '../src/replies';
+import { blankComposer, composerFor, firmaDi } from '../src/replies';
 import { versoUscita } from '../src/routing';
 
 describe('firma per casella', () => {
@@ -27,5 +27,16 @@ describe('registro degli assistenti', () => {
   });
   it('l\'avviso apre la posta in uscita', () => {
     expect([versoUscita('?outbox=1'), versoUscita('?q=outbox'), versoUscita('')]).toEqual([true, false, false]);
+  });
+});
+
+describe('riga che annuncia il pixel', () => {
+  it('sparisce quando il messaggio si riprende o si cita', () => {
+    const d = { accountId: 'a', folder: 'Drafts', uid: 1, uidValidity: '1', from: [], to: [], cc: [], bcc: [], replyTo: [], references: [], attachments: [], subject: 'x', date: '2026-12-26T10:00:00Z', html: '<p>Ciao</p><p class="posta-avviso" style="color:#777777">Questo messaggio contiene…</p>' } as unknown as MessageDetail;
+    for (const k of ['editDraft', 'forward'] as const) {
+      const { html } = composerFor(k, d, { id: 'a', email: 'a@example.com' } as AccountView);
+      expect(html).toContain('<p>Ciao</p>');
+      expect(html).not.toContain('contiene…');
+    }
   });
 });

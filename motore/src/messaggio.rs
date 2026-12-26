@@ -332,6 +332,20 @@ pub fn dominio_mittente(m: &Letto) -> Option<String> { m.da.first().filter(|a| a
 pub fn dominio_permesso(d: &str, elenco: &[String]) -> Option<String> {
     elenco.iter().filter(|a| d == a.as_str() || d.strip_suffix(a.as_str()).is_some_and(|x| x.ends_with('.'))).max_by_key(|a| a.len()).cloned()
 }
+/// Un indirizzo o un dominio, scritti sempre allo stesso modo.
+pub fn norma_mittente(s: &str) -> Option<String> {
+    match s.trim().rsplit_once('@') {
+        None => norma_dominio(s),
+        Some((n, d)) => (!n.is_empty() && n.len() <= 200 && !n.chars().any(|c| c.is_whitespace() || c.is_control())).then(|| Some(format!("{}@{}", n.to_lowercase(), norma_dominio(d)?)))?,
+    }
+}
+/// La voce dell'elenco che riguarda questo mittente: il suo indirizzo, altrimenti il dominio.
+pub fn mittente_permesso(da: &str, elenco: &[String]) -> Option<String> {
+    let da = norma_mittente(da).filter(|a| a.contains('@'))?;
+    if elenco.contains(&da) { return Some(da) }
+    let domini: Vec<String> = elenco.iter().filter(|x| !x.contains('@')).cloned().collect();
+    dominio_permesso(da.rsplit_once('@')?.1, &domini)
+}
 /// Esito di un controllo del mittente ("dmarc", "dkim") scritto dal server che ci ha consegnato il messaggio, se
 /// riguarda proprio questo dominio. Se la casella non fa controlli, l'intestazione potrebbe averla scritta chi ha spedito.
 pub fn esito_verifica(m: &Letto, metodo: &str, dominio: &str) -> Option<String> { esito_scritto(m.verifica.as_ref()?, metodo, dominio) }
@@ -433,6 +447,15 @@ mod prove {
         assert_eq!(c("From: x <x@y.it>\r\nAuto-Submitted: auto-generated"), Categoria::Notification);
         assert_eq!(c("From: newsletter@y.it"), Categoria::Newsletter);
         assert_eq!(c("Subject: senza mittente"), Categoria::Person);
+    }
+    #[test]
+    fn mittenti_permessi() {
+        assert_eq!(norma_mittente(" Ada@Example.COM ").as_deref(), Some("ada@example.com"));
+        for x in ["@example.com", "a b@example.com", "ada@", "ada@localhost", ""] { assert_eq!(norma_mittente(x), None, "{x}") }
+        let l = ["ada@example.com".to_string(), "shop.it".to_string()];
+        assert_eq!(mittente_permesso("Ada@example.com", &l).as_deref(), Some("ada@example.com"));
+        assert_eq!(mittente_permesso("info@news.shop.it", &l).as_deref(), Some("shop.it"));
+        for x in ["bob@example.com", "x@falsoshop.it", "example.com"] { assert_eq!(mittente_permesso(x, &l), None, "{x}") }
     }
     #[test]
     fn domini() {

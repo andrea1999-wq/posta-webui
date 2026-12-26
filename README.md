@@ -259,7 +259,7 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 
 ## Knowing whether a message was opened
 
-Off by default. Turn it on for a single message with the eye next to "Attach files", or for all new ones in Settings → Mail. In Sent, an
+Posta asks at every send: no, yes but hidden, or yes with a line at the end of the message that tells the recipient. In Sent, an
 open eye means that the message was opened and a crossed-out one that no opening is known; inside the message you find when and how many times.
 
 **How it works.** The message carries an invisible 1×1 image (a "tracking pixel") with a random address of its own on your server,
@@ -591,8 +591,7 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 
 ## Sapere se un messaggio è stato aperto
 
-Di serie è spento. Si accende per un solo messaggio con l'occhio accanto a "Allega file", oppure per tutti quelli nuovi da Impostazioni →
-Posta. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte.
+Posta lo chiede a ogni invio: no, sì ma nascosto, oppure sì con una riga in fondo al messaggio che lo dice a chi riceve. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte.
 
 **Come funziona.** Il messaggio porta un'immagine invisibile di 1×1 (un "tracking pixel") con un indirizzo casuale tutto suo sul proprio
 server, `https://posta.example.com/i/….gif`. Quando il programma del destinatario mostra le immagini la chiede al server, e Posta segna l'ora.

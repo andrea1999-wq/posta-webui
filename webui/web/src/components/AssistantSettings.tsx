@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
+import { conferma } from '../domande';
 import type { AssistantEvent, AssistantScope } from '../../../shared/types';
 import { api } from '../api';
 import { useAccounts } from '../hooks';
@@ -161,7 +162,7 @@ export function AssistantSettings() {
                       {t.lastUsed ? tr`usata ${new Date(t.lastUsed).toLocaleString(LINGUA, { day: 'numeric', month: 'short', ...ORA })} da ${t.lastIp}` : tr`mai usata`}
                     </span>
                   </span>
-                  <button className="btn danger" disabled={busy} onClick={() => window.confirm(tr`Scollegare ${t.name}?`) && void fai(async () => void (await api.deleteAssistant(t.id)))}>{tr`Scollega`}</button>
+                  <button className="btn danger" disabled={busy} onClick={async () => (await conferma(tr`Scollegare ${t.name}?`, tr`Scollega`, { pericolo: true })) && void fai(async () => void (await api.deleteAssistant(t.id)))}>{tr`Scollega`}</button>
                 </li>
               ))}
             </ul>

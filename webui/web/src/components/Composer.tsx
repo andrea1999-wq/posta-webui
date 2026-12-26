@@ -22,6 +22,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
 import { Autosalva, type StatoSalvataggio } from '../autosalva';
+import { conferma, scegli, scrivi, type Scelta } from '../domande';
 import { cambiaFirma } from '../replies';
 import { formatAddress, formatSize, LINGUA } from '../util';
 import { SnoozeMenu } from './SnoozeMenu';
@@ -42,9 +43,13 @@ export interface ComposerInit {
   answering: MessageRef | null;
   /** Ripreso da un salvataggio automatico: il suo id. */
   autosave?: string;
-  /** Già deciso se sapere quando viene aperto; altrimenti valgono le impostazioni. */
-  track?: boolean;
 }
+
+const TRACCIA = (): Scelta<'no' | 'nascosto' | 'avviso'>[] => [
+  { valore: 'no', testo: tr`No, invia e basta`, nota: tr`Nessun tracciamento.`, icona: <Send size={18} /> },
+  { valore: 'nascosto', testo: tr`Sì, nascosto`, nota: tr`Chi riceve non viene avvisato, ma può scoprirlo.`, icona: <EyeOff size={18} /> },
+  { valore: 'avviso', testo: tr`Sì, con un avviso`, nota: tr`Una riga in fondo al messaggio lo dice a chi riceve.`, icona: <Eye size={18} /> },
+];
 
 function AddressInput({ label, value, onChange, extra }: { label: string; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
   const [suggestions, setSuggestions] = useState<{ name: string; address: string }[]>([]);
@@ -144,15 +149,13 @@ interface Props {
   onSent: (result: SendResult, answering: MessageRef | null) => void;
   /** Secondi per annullare l'invio (dalle impostazioni). */
   undoSeconds: number;
-  /** Dalle impostazioni: di serie si chiede di sapere se viene aperto. */
-  trackOpens: boolean;
   /** Mirrors the unsaved-changes state, so browser Back can ask before discarding. */
   dirtyRef?: { current: boolean };
   /** Per chi chiude da fuori (tasto Indietro): butta via anche il salvataggio automatico. */
   discardRef?: { current: () => void };
 }
 
-export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, trackOpens, dirtyRef, discardRef }: Props) {
+export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, dirtyRef, discardRef }: Props) {
   const [accountId, setAccountId] = useState(init.accountId);
   const [to, setTo] = useState(init.to);
   const [cc, setCc] = useState(init.cc);
@@ -166,7 +169,6 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [busy, setBusy] = useState<'send' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [maximized, setMaximized] = useState(false);
-  const [track, setTrack] = useState(init.track ?? trackOpens);
   // Un messaggio ripreso non è ancora al sicuro da nessun'altra parte.
   const [dirty, setDirty] = useState(!!init.autosave);
   const [salvataggio, setSalvataggio] = useState<StatoSalvataggio>({ tipo: 'fermo' });
@@ -202,7 +204,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const adesso = useRef<() => Parameters<typeof api.putAutosave>[1]>(null!);
   adesso.current = () => ({
     accountId, to, cc, bcc, subject, html: area.current?.innerHTML ?? '', inReplyTo: init.inReplyTo, references: init.references,
-    forwardFrom: fwdSource, forwardAttachments: fwd, replaceDraft: draft, answering: init.answering, files: files.map((f) => f.name), track,
+    forwardFrom: fwdSource, forwardAttachments: fwd, replaceDraft: draft, answering: init.answering, files: files.map((f) => f.name),
   });
   const [auto] = useState(() => new Autosalva(() => api.putAutosave(autoId, adesso.current()), setSalvataggio));
   const cambiato = () => {
@@ -251,17 +253,20 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     replaceDraft: draft,
     answering: init.answering,
     autosave: autoId,
-    track,
   });
 
   const send = async (at?: Date) => {
     if (busy) return;
+    if (![to, cc, bcc].some((x) => x.trim())) return setError(tr`Aggiungi almeno un destinatario`);
+    // Si chiede ogni volta, e senza risposta non parte niente.
+    const traccia = await scegli(tr`Vuoi sapere se viene aperto?`, TRACCIA(), tr`Chi blocca le immagini non risulta. Nell'Unione Europea di regola serve il consenso di chi riceve.`);
+    if (!traccia) return;
     setBusy('send');
     setError(null);
     // Un salvataggio arrivato dopo l'invio riproporrebbe un messaggio già partito.
     await auto.ferma();
     try {
-      const res = await api.send({ ...payload(), undoSeconds, sendAt: at?.toISOString() ?? null }, files);
+      const res = await api.send({ ...payload(), track: traccia !== 'no', trackNotice: traccia === 'avviso', undoSeconds, sendAt: at?.toISOString() ?? null }, files);
       onClose();
       onSent(res, init.answering);
     } catch (err) {
@@ -308,15 +313,23 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     }
   };
 
-  const close = () => {
-    if (unsaved && !window.confirm(tr`Buttare questo messaggio?`)) return;
+  const close = async () => {
+    if (unsaved && !(await conferma(tr`Buttare questo messaggio?`, tr`Butta via`, { pericolo: true }))) return;
     scarta();
     onClose();
   };
 
-  const addLink = () => {
-    const url = window.prompt(tr`Indirizzo del link (https://…)`);
+  const addLink = async () => {
+    // Mentre si scrive l'indirizzo la selezione nel testo si perde: si rimette dopo.
+    const sel = window.getSelection();
+    const dove = sel?.rangeCount && editor.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+    const url = await scrivi(tr`Indirizzo del link`, 'https://…', tr`Aggiungi`);
     if (!url) return;
+    editor.current?.focus();
+    if (dove) {
+      sel!.removeAllRanges();
+      sel!.addRange(dove);
+    }
     if (!/^(https?:\/\/|mailto:)/i.test(url.trim())) {
       setError(tr`I link devono iniziare con https://, http:// o mailto:`);
       return;
@@ -332,7 +345,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
           e.preventDefault();
           void send();
         }
-        if (e.key === 'Escape') close();
+        if (e.key === 'Escape') void close();
       }}
     >
       <div className="composer-head">
@@ -475,14 +488,6 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         />
         <button className="icon-btn" title={tr`Allega file`} onClick={() => fileInput.current?.click()}>
           <Paperclip size={17} />
-        </button>
-        <button
-          className={`icon-btn ${track ? 'active' : ''}`}
-          aria-pressed={track}
-          title={track ? tr`Saprai se viene aperto: tocca per spegnere` : tr`Fammi sapere se viene aperto`}
-          onClick={() => setTrack((t) => !t)}
-        >
-          {track ? <Eye size={17} /> : <EyeOff size={17} />}
         </button>
         {error ? <span className="grow error-text">{error}</span> : (
           <span className={`grow ${salvataggio.tipo === 'errore' ? 'error-text' : 'muted'}`} role="status">

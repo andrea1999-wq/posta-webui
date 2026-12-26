@@ -177,6 +177,9 @@ pub struct Bozza {
     /// Vuole sapere se viene aperto (vedi letture.rs).
     #[serde(default)]
     pub track: bool,
+    /// Con `track`: lo dice anche a chi riceve, con una riga in fondo al messaggio.
+    #[serde(default)]
+    pub track_notice: bool,
 }
 /// Un messaggio che si sta scrivendo, come lo conosce la finestra di scrittura. Dei file allegati c'è solo il nome.
 #[derive(Clone, Debug, Serialize, Deserialize)]

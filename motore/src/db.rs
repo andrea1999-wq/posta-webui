@@ -110,6 +110,9 @@ CREATE TABLE spam_messages (
 CREATE TABLE spam_senders (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, sender BLOB NOT NULL, spam INTEGER NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY (user_id, sender)) WITHOUT ROWID;
+", "
+-- Indirizzi e domini a cui l'utente permette di sapere quando apre i loro messaggi.
+CREATE TABLE pixel_allowed (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, who TEXT NOT NULL, PRIMARY KEY (user_id, who));
 "];
 
 /// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
@@ -525,6 +528,15 @@ impl Archivio {
     }
     pub fn togli_dominio(&self, utente: &str, d: &str) -> Esito<bool> {
         Ok(self.esegui("DELETE FROM image_domains WHERE user_id = ? AND domain = ?", [utente, d])? > 0)
+    }
+    pub fn pixel_permessi(&self, utente: &str) -> Esito<Vec<String>> {
+        self.elenco("SELECT who FROM pixel_allowed WHERE user_id = ? ORDER BY who", [utente], |r| r.get(0))
+    }
+    pub fn permetti_pixel(&self, utente: &str, chi: &str) -> Esito<()> {
+        self.esegui("INSERT INTO pixel_allowed VALUES (?,?) ON CONFLICT DO NOTHING", [utente, chi]).map(drop)
+    }
+    pub fn vieta_pixel(&self, utente: &str, chi: &str) -> Esito<bool> {
+        Ok(self.esegui("DELETE FROM pixel_allowed WHERE user_id = ? AND who = ?", [utente, chi])? > 0)
     }
     pub fn categorie(&self, utente: &str) -> Esito<HashMap<String, Categoria>> {
         Ok(self.elenco("SELECT address, category FROM sender_categories WHERE user_id = ?", [utente], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?

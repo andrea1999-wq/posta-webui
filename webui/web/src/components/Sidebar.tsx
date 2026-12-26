@@ -26,6 +26,7 @@ import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } fr
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../lingua';
+import { INVIATI } from '../routing';
 import { useStretto } from '../hooks';
 import { SceltaColore, Segno } from './Colore';
 import { LogoMono } from './Logo';
@@ -135,7 +136,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         <div className="nav-gruppo">
         {accounts.length > 1 && (
           <button
-            className={`nav-item ${!calendar && sel.accountId === null ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
+            className={`nav-item ${!calendar && sel.accountId === null && sel.folder !== INVIATI ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
             onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
             onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
             title={tr`Tutte le caselle`}
@@ -143,6 +144,12 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
             <Layers size={16} />
             <span className="name">{tr`Tutte le caselle`}</span>
             {totalUnread > 0 && <span className="count">{totalUnread}</span>}
+          </button>
+        )}
+        {accounts.length > 1 && (
+          <button className={`nav-item ${!calendar && sel.accountId === null && sel.folder === INVIATI ? 'active' : ''}`} onClick={() => onSelect({ accountId: null, folder: INVIATI })} title={tr`Tutti gli inviati`}>
+            <Send size={16} />
+            <span className="name">{tr`Tutti gli inviati`}</span>
           </button>
         )}
         <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>

@@ -27,12 +27,13 @@ const queryClient = new QueryClient({
 // Prima i testi, poi l'interfaccia. Se non arrivano si va avanti in italiano: meglio di una pagina vuota.
 void preparaLingua()
   .catch(console.error)
-  .then(() => import('./App'))
-  .then(({ App }) =>
+  .then(() => Promise.all([import('./App'), import('./domande')]))
+  .then(([{ App }, { Domande }]) =>
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
           <App />
+          <Domande />
         </QueryClientProvider>
       </StrictMode>,
     ),

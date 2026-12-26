@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUrl, CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, viewKey, type Route } from '../src/routing';
+import { buildUrl, CALENDAR, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, viewKey, type Route } from '../src/routing';
 
 const ACC = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const parse = (url: string) => {
@@ -18,6 +18,8 @@ describe('routing', () => {
   it.each<Route>([
     HOME,
     CALENDAR,
+    { ...HOME, folder: INVIATI },
+    { ...HOME, folder: INVIATI, q: 'x', open: { accountId: ACC, uidValidity: '7', uid: 3 } },
     { accountId: ACC, folder: 'INBOX', q: '', unread: false, open: null },
     { accountId: ACC, folder: 'INBOX', q: 'invoice', unread: true, open: null },
     { accountId: null, folder: 'INBOX', q: '', unread: true, open: { accountId: ACC, uidValidity: '7', uid: 3 } },
@@ -66,6 +68,10 @@ describe('routing', () => {
     const r = parse(`/mail/${ACC}/Archive?q=x&open=${ACC}.5.9`);
     expect(openMessageFolder(r)).toBe('Archive');
     expect(openMessageFolder(parse(`/?open=${ACC}.5.9`))).toBe('INBOX');
+    // Negli inviati di tutte le caselle ognuna chiama la cartella a modo suo.
+    const sent = parse(`/sent?open=${ACC}.5.9`);
+    expect(openMessageFolder(sent, (id) => (id === ACC ? 'INBOX.Sent' : undefined))).toBe('INBOX.Sent');
+    expect(openMessageFolder(sent)).toBeNull();
     expect(listRoute(r)).toEqual({ ...r, open: null });
     expect(sameRoute(listRoute(r), parse(`/mail/${ACC}/Archive?q=x`))).toBe(true);
   });

@@ -958,3 +958,33 @@ legend + * { clear: both; }
   .rows > .banner { margin-left: 12px; margin-right: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .app .pane.sidebar, .velo { transition: none !important; } }
+
+/* ---- domande e pixel ------------------------------------------------------- */
+.overlay.domanda { z-index: 90; }
+.domanda .dialog { width: min(420px, 100%); padding: 24px; gap: 12px; overflow-y: auto; }
+.domanda h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.domanda p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.domanda-scelte { display: flex; flex-direction: column; gap: 8px; }
+.domanda-scelte button { display: flex; align-items: center; gap: 14px; padding: 13px 16px; border: 0; border-radius: 18px; background: var(--fill); color: var(--text); text-align: left; cursor: pointer; }
+.domanda-scelte button:hover { background: var(--fill-hover); }
+.domanda-scelte svg { flex: none; color: var(--accent); }
+.domanda-scelte b, .domanda-scelte small { display: block; }
+.domanda-scelte b { font-weight: 600; }
+.domanda-scelte small { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.domanda-piede { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.btn.pieno-rosso { background: #d92d20; color: #ffffff; }
+.btn.pieno-rosso:hover { background: #b42318; }
+.pixel { flex: none; }
+.pixel .check-btn { color: var(--muted); }
+.pixel .check-btn.passa { color: #d97706; }
+.pixel-menu { width: min(340px, calc(100vw - 20px)); }
+.pixel-menu p { margin: 0; padding: 2px 13px 8px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.pixel-menu ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 13px 8px; list-style: none; }
+.pixel-menu li { padding: 3px 10px; border-radius: 99px; background: var(--fill); font-size: 12.5px; overflow-wrap: anywhere; }
+.pixel-menu .grow { min-width: 0; overflow-wrap: anywhere; }
+.pixel-menu button svg { flex: none; }
+@media (max-width: 860px) {
+  .domanda .dialog { padding: 26px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .menu.pixel-menu { width: auto; }
+  .domanda-piede .btn { flex: 1; justify-content: center; }
+}

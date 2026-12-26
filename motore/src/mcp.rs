@@ -244,7 +244,7 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
                 if !q.folder.is_empty() { return Err(Errore::Dati(tr!("Per una cartella serve anche mailbox_id"))) }
                 chi.caselle(a)?.into_iter().map(|c| Sorgente { casella: c.id, cartella: "INBOX".into() }).collect()
             } else { chi.casella(a, &q.mailbox_id)?; vec![Sorgente { casella: q.mailbox_id, cartella: if q.folder.is_empty() { "INBOX".into() } else { q.folder } }] };
-            let r = a.c.posta.elenca(u, &s, Some(q.cursor.as_str()).filter(|c| !c.is_empty()), limite, &Filtro { testo: q.query.trim().into(), non_letti: q.unread_only }, false, false).await?;
+            let r = a.c.posta.elenca(u, &s, Some(q.cursor.as_str()).filter(|c| !c.is_empty()), limite, &Filtro { testo: q.query.trim().into(), non_letti: q.unread_only, ..Default::default() }, false, false).await?;
             json!({"messages": r["messages"].as_array().into_iter().flatten().map(|m| json!({
                 "id": chiudi(&json!({"accountId": m["accountId"], "folder": m["folder"], "uid": m["uid"], "uidValidity": m["uidValidity"]})), "mailbox_id": m["accountId"], "folder": m["folder"], "from": persone(&m["from"]), "to": persone(&m["to"]),
                 "subject": m["subject"], "date": m["date"], "preview": m["snippet"], "unread": m["seen"] != true, "starred": m["flagged"], "has_attachments": m["hasAttachments"], "kind": m["category"]})).collect::<Vec<_>>(),
@@ -285,7 +285,7 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
             chi.casella(a, &q.mailbox_id)?;
             if q.body.trim().is_empty() || q.body.len() > 500_000 || q.subject.chars().count() > 1000 || [&q.to, &q.cc, &q.bcc].iter().any(|s| s.len() > 20_000) { return Err(Errore::Dati(tr!("Il messaggio è vuoto o troppo lungo"))) }
             let mut b = Bozza { account_id: q.mailbox_id, to: q.to, cc: q.cc, bcc: q.bcc, subject: q.subject, html: q.body.replace("\r\n", "\n").split("\n\n").map(|p| format!("<p>{}</p>", scappa(p).replace('\n', "<br>"))).collect(),
-                in_reply_to: None, references: vec![], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None, track: false };
+                in_reply_to: None, references: vec![], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None, track: false, track_notice: false };
             if !q.reply_to_id.is_empty() {
                 let r = rif(a, chi, &q.reply_to_id)?;
                 let m = a.c.posta.messaggio(u, &r, Some(false), false, true, &a.c.immagini).await?;

@@ -23,11 +23,12 @@ import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
-import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
+import { CALENDAR, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './dispositivi';
 import { appInAttesa } from './collegaApp';
+import { conferma } from './domande';
 import { esito } from './esito';
 import { azioneSpam } from './spam';
 import { num, tr, usaLingua } from './lingua';
@@ -75,9 +76,16 @@ export function App() {
   // Browser Back/Forward: close the composer when leaving its entry; ignore stale overlay entries.
   const onPop = useCallback((prev: Location, next: Location) => {
     if (prev.state?.overlay === 'compose' && next.state?.overlay !== 'compose' && composerRef.current) {
-      if (composerDirty.current && !window.confirm(tr`Buttare questo messaggio?`)) {
-        // Stay: put the compose entry back.
+      if (composerDirty.current) {
+        // Stay: put the compose entry back, and leave it again only after a yes.
         router.current.reopen('compose');
+        void conferma(tr`Buttare questo messaggio?`, tr`Butta via`, { pericolo: true }).then((si) => {
+          if (!si || !composerRef.current) return;
+          scartaScrittura.current();
+          composerRef.current = null;
+          setComposer(null);
+          router.current.close('compose');
+        });
         return;
       }
       scartaScrittura.current();
@@ -89,16 +97,18 @@ export function App() {
   const { loc, navigate, openOverlay, closeOverlay, clearOverlay, back } = useRouter(onPop);
   const composerRef = useRef(composer);
   composerRef.current = composer;
-  const router = useRef({ reopen: openOverlay, clear: clearOverlay });
-  router.current = { reopen: (o) => openOverlay(o), clear: clearOverlay };
+  const router = useRef({ reopen: openOverlay, clear: clearOverlay, close: closeOverlay });
+  router.current = { reopen: openOverlay, clear: clearOverlay, close: closeOverlay };
 
   const route = loc.route;
   const overlay = loc.state?.overlay;
   const sel: MailboxSel = useMemo(() => ({ accountId: route.accountId, folder: route.folder }), [route.accountId, route.folder]);
   const query = route.q;
+  const inviatiDi = useCallback((accountId: string) => folders.data?.find((f) => f.accountId === accountId)?.folders.find((f) => f.specialUse === 'sent')?.path, [folders.data]);
+  const openFolder = openMessageFolder(route, inviatiDi);
   const open: MessageRef | null = useMemo(
-    () => (route.open ? { accountId: route.open.accountId, folder: openMessageFolder(route), uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
-    [route],
+    () => (route.open && openFolder ? { accountId: route.open.accountId, folder: openFolder, uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
+    [route, openFolder],
   );
   const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' ? overlay : null;
   const view = overlay === 'nav' ? 'nav' : route.calendar ? 'calendar' : open ? 'reader' : 'list';
@@ -116,10 +126,14 @@ export function App() {
     [navigate],
   );
 
-  // With a single account the unified view is just that account's inbox.
+  // With a single account the unified views are just that account's folders.
   const effectiveSel = useMemo<MailboxSel>(
-    () => (sel.accountId === null && accounts.length === 1 ? { accountId: accounts[0]!.id, folder: 'INBOX' } : sel),
-    [sel, accounts],
+    () => {
+      if (sel.accountId !== null || accounts.length !== 1) return sel;
+      const folder = sel.folder === INVIATI ? inviatiDi(accounts[0]!.id) : 'INBOX';
+      return folder ? { accountId: accounts[0]!.id, folder } : sel;
+    },
+    [sel, accounts, inviatiDi],
   );
   const messagesQ = useMessages(effectiveSel, query, route.unread, loggedIn && accounts.length > 0);
   const serverMessages = useMemo(() => mergePages(messagesQ.data?.pages ?? []), [messagesQ.data]);
@@ -143,7 +157,8 @@ export function App() {
 
   const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
   const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
-  const isSentLike = folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
+  const tuttiInviati = effectiveSel.accountId === null && effectiveSel.folder === INVIATI;
+  const isSentLike = tuttiInviati || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
   const inSnoozed = folderInfo?.specialUse === 'snoozed';
   const inDrafts = folderInfo?.specialUse === 'drafts';
 
@@ -155,7 +170,7 @@ export function App() {
   // non si cambia vista o si aggiorna, così l'elenco non salta mentre si legge.
   const prefs = me.data?.preferences;
   const firma = useCallback((casella: string) => firmaDi(prefs, casella), [prefs]);
-  const smart = !!prefs?.smartInbox && !query && !route.unread && (effectiveSel.accountId === null || effectiveSel.folder.toUpperCase() === 'INBOX');
+  const smart = !!prefs?.smartInbox && !query && !route.unread && effectiveSel.folder.toUpperCase() === 'INBOX';
   const [opened, setOpened] = useState<{ view: string; keys: Set<string> }>({ view: '', keys: new Set() });
   useEffect(() => {
     if (!open) return;
@@ -304,10 +319,10 @@ export function App() {
 
   const folderTitle = effectiveSel.accountId
     ? ((folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder))
-    : tr`Posta in arrivo`;
+    : tuttiInviati ? tr`Inviati` : tr`Posta in arrivo`;
   const title = effectiveSel.accountId
     ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
-    : tr`Tutte le caselle`;
+    : tuttiInviati ? tr`Tutti gli inviati` : tr`Tutte le caselle`;
 
   /** Opening a message pushes an entry; switching to another one while open replaces it. */
   const openMessage = (m: MessageSummary) => {
@@ -414,8 +429,8 @@ export function App() {
   const isTrash = (m: MessageRef) =>
     folders.data?.find((f) => f.accountId === m.accountId)?.folders.find((f) => f.path === m.folder)?.specialUse === 'trash';
   /** Dal cestino si elimina per sempre: si chiede prima. */
-  const askDelete = (refs: MessageRef[]) => !refs.some(isTrash) || window.confirm(refs.length === 1 ? tr`Eliminare per sempre?` : tr`Eliminare per sempre ${refs.length} messaggi?`);
-  const actAsked = (refs: MessageRef[], action: MessageAction) => (action.type !== 'delete' || askDelete(refs) ? act(refs, action) : undefined);
+  const askDelete = async (refs: MessageRef[]) => !refs.some(isTrash) || conferma(refs.length === 1 ? tr`Eliminare per sempre?` : tr`Eliminare per sempre ${refs.length} messaggi?`, tr`Elimina`, { pericolo: true });
+  const actAsked = async (refs: MessageRef[], action: MessageAction) => (action.type !== 'delete' || (await askDelete(refs)) ? act(refs, action) : undefined);
   const onSwipe = async (m: MessageSummary, dir: Direction) => {
     const action = swipeToAction(swipeFor(dir), m);
     if (!action) return;
@@ -444,11 +459,11 @@ export function App() {
   };
   /** Compose from a mailto: link, from the mailbox it came from, the current one or the first one. */
   const composeMailto = useCallback(
-    (mailto: string, casella?: string) => {
+    async (mailto: string, casella?: string) => {
       const fields = parseMailto(mailto);
       const account = (casella && accountMap.get(casella)) || (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
       if (!fields || !account) return;
-      if (composerRef.current && composerDirty.current && !window.confirm(tr`Buttare il messaggio che stai scrivendo?`)) return;
+      if (composerRef.current && composerDirty.current && !(await conferma(tr`Buttare il messaggio che stai scrivendo?`, tr`Butta via`, { pericolo: true }))) return;
       if (composerRef.current) scartaScrittura.current();
       startCompose(composerForMailto(fields, account, firma(account.id)));
     },
@@ -460,7 +475,7 @@ export function App() {
     const pending = sessionStorage.getItem(PENDING_MAILTO_KEY);
     if (!pending) return;
     sessionStorage.removeItem(PENDING_MAILTO_KEY);
-    composeMailto(pending);
+    void composeMailto(pending);
   }, [loggedIn, accountsQ.isSuccess, accounts.length, composeMailto]);
   // Nelle app non ci sono schede nuove: un indirizzo toccato in un messaggio apre qui la scrittura.
   useEffect(() => {
@@ -469,7 +484,7 @@ export function App() {
       const m = target && takeMailtoParam(new URL(target, window.location.origin).search);
       if (!m) return;
       e.preventDefault();
-      if (m.mailto) composeMailto(m.mailto);
+      if (m.mailto) void composeMailto(m.mailto);
     };
     window.addEventListener('posta-apri', fromApp);
     return () => window.removeEventListener('posta-apri', fromApp);
@@ -505,7 +520,7 @@ export function App() {
     }
   };
   const eliminaAMeta = async (x: AutosaveInfo) => {
-    if (!window.confirm(tr`Eliminare questo messaggio non finito?`)) return;
+    if (!(await conferma(tr`Eliminare questo messaggio non finito?`, tr`Elimina`, { pericolo: true }))) return;
     await api.deleteAutosave(x.id).then(() => togliRimasto(x), (err: Error) => push(err.message, true));
   };
 
@@ -790,7 +805,7 @@ export function App() {
               const a = swipeToAction(swipeFor(d), m);
               return !!a && removesFromList(a);
             }}
-            confirmSwipe={(m, d) => swipeFor(d) !== 'delete' || askDelete([m])}
+            confirmSwipe={async (m, d) => swipeFor(d) !== 'delete' || askDelete([m])}
             onSwipe={(m, d) => void onSwipe(m, d)}
           />
           <Reader
@@ -810,7 +825,7 @@ export function App() {
             onCategory={smart ? (address, category) => void setCategory(address, category) : undefined}
             snoozeSignal={snoozeSignal}
             onReply={reply}
-            onMailto={(m) => composeMailto(m, open?.accountId)}
+            onMailto={(m) => void composeMailto(m, open?.accountId)}
             onBack={() => back(listRoute(route))}
             onGone={open ? onGone : () => {}}
           />
@@ -827,7 +842,6 @@ export function App() {
           discardRef={scartaScrittura}
           onToast={push}
           undoSeconds={me.data!.preferences.undoSendSeconds}
-          trackOpens={me.data!.preferences.trackOpens}
           onChanged={refreshMail}
           onSent={onSent}
         />
@@ -839,7 +853,7 @@ export function App() {
         <SubscriptionsDialog
           accounts={accountMap}
           contactPhotos={me.data!.preferences.contactPhotos}
-          onMailto={composeMailto}
+          onMailto={(m, c) => void composeMailto(m, c)}
           onShow={(s) => go({ ...HOME, accountId: s.accountId, q: s.address })}
           onTrash={trashSender}
           onToast={push}
@@ -855,7 +869,7 @@ export function App() {
           onSendNow={(i) => outboxAction(() => api.sendNow(i.id))}
           onDiscard={async (i) => {
             const che = i.subject || tr`(senza oggetto)`;
-            const sicuro = window.confirm(i.state === 'sent' ? tr`“${che}” è già partito. Rinunciare alla copia in Inviati?` : tr`Eliminare “${che}” senza inviarlo?`);
+            const sicuro = await (i.state === 'sent' ? conferma(tr`“${che}” è già partito. Rinunciare alla copia in Inviati?`, tr`Rinuncia alla copia`) : conferma(tr`Eliminare “${che}” senza inviarlo?`, tr`Elimina`, { pericolo: true }));
             if (sicuro) await outboxAction(async () => {
               await api.discardSend(i.id);
               viaConto(i.id);

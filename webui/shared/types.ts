@@ -226,6 +226,8 @@ export interface Trackers {
   blocked: boolean;
   /** Scoperti solo dopo averli caricati, dalla misura vera: chi ha spedito può già saperlo. */
   passed: string[];
+  /** L'indirizzo o il dominio a cui l'utente permette di sapere quando apre i messaggi, se è per quello che non è bloccato. */
+  allowedBy: string | null;
 }
 
 /** A domain in its stored ASCII (punycode) form and its human-readable form. */
@@ -294,6 +296,8 @@ export interface ComposePayload {
   autosave?: string;
   /** Chiede di sapere se viene aperto. */
   track?: boolean;
+  /** Con `track`: una riga in fondo al messaggio lo dice a chi riceve. */
+  trackNotice?: boolean;
 }
 
 /** Un messaggio che si sta scrivendo, salvato da solo. Dei file allegati c'è solo il nome. */
@@ -311,7 +315,6 @@ export interface Autosave {
   replaceDraft: MessageRef | null;
   answering: MessageRef | null;
   files: string[];
-  track: boolean;
 }
 export interface AutosaveInfo {
   id: string;
@@ -376,7 +379,7 @@ export interface Preferences {
   undoSendSeconds: number;
   /** Raggruppa la posta in arrivo in persone, notifiche e newsletter. */
   smartInbox: boolean;
-  /** Per i messaggi nuovi chiede di serie di sapere se vengono aperti. */
+  /** Non serve più qui: si chiede a ogni invio. Resta per le app. */
   trackOpens: boolean;
   /** Notifiche solo per i messaggi scritti da persone. */
   notifyPeopleOnly: boolean;
