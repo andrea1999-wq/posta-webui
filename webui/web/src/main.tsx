@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { preparaLingua } from './lingua';
+import { preparaLingua } from './language';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
-import { prendiApp } from './collegaApp';
+import { prendiApp } from './connectApp';
 import './styles.css';
 
 // Apply the system theme before the first render to avoid a flash.
@@ -27,7 +27,7 @@ const queryClient = new QueryClient({
 // Texts first, then the interface. If they don't arrive we go on in Italian: better than an empty page.
 void preparaLingua()
   .catch(console.error)
-  .then(() => Promise.all([import('./App'), import('./domande')]))
+  .then(() => Promise.all([import('./App'), import('./dialogs')]))
   .then(([{ App }, { Domande }]) =>
     createRoot(document.getElementById('root')!).render(
       <StrictMode>

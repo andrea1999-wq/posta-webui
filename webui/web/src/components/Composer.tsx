@@ -21,12 +21,12 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
-import { Autosalva, type StatoSalvataggio } from '../autosalva';
-import { conferma, scegli, scrivi, type Scelta } from '../domande';
+import { Autosalva, type StatoSalvataggio } from '../autosave';
+import { conferma, scegli, scrivi, type Scelta } from '../dialogs';
 import { cambiaFirma } from '../replies';
 import { formatAddress, formatSize, LINGUA } from '../util';
 import { SnoozeMenu } from './SnoozeMenu';
-import { ORA, tr } from '../lingua';
+import { ORA, tr } from '../language';
 
 export interface ComposerInit {
   accountId: string;

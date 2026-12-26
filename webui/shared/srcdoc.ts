@@ -8,7 +8,7 @@
  * fetched by the server and inlined), so it also works behind cookie-based auth proxies.
  */
 
-import { scurisciCss, scurisciHtml } from './scuro';
+import { scurisciCss, scurisciHtml } from './darkMode';
 
 export type RenderMode = 'light' | 'dark' | 'paper';
 

@@ -18,19 +18,19 @@ Names in the code are Italian, as in the original project; comments are English.
 |---|---|
 | `main.rs`, `config.rs` | start, commands, settings from the environment |
 | `api.rs` | HTTP and WebSocket routes |
-| `accesso.rs`, `passkey.rs` | sign-in: password, second factor, sessions, passkeys, protection against password guessing |
+| `auth.rs`, `passkey.rs` | sign-in: password, second factor, sessions, passkeys, protection against password guessing |
 | `oauth.rs` | signing in to mailboxes on Google's and Microsoft's site |
-| `db.rs`, `cifra.rs` | database with its migrations; all the cryptography |
-| `posta.rs`, `imap/` | folders, lists, conversations, actions; the IMAP client |
-| `messaggio.rs`, `scrivi.rs` | reading messages; composing and sending them |
-| `centro.rs`, `push.rs` | background work: new mail, alerts, outbox, snoozed messages; Web Push |
-| `pulizia.rs`, `css.rs`, `immagini.rs`, `tracciatori.rs` | cleaning hostile HTML and CSS, remote images, tracking pixels |
-| `letture.rs`, `iscrizioni.rs`, `spam.rs`, `controllo.rs` | openings of sent messages, newsletters, spam hints, antivirus and fraud check |
-| `calendario.rs`, `caldav.rs` | iCalendar format; online calendars |
+| `db.rs`, `crypto.rs` | database with its migrations; all the cryptography |
+| `mailbox.rs`, `imap/` | folders, lists, conversations, actions; the IMAP client |
+| `message.rs`, `compose.rs` | reading messages; composing and sending them |
+| `hub.rs`, `push.rs` | background work: new mail, alerts, outbox, snoozed messages; Web Push |
+| `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | cleaning hostile HTML and CSS, remote images, tracking pixels |
+| `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | openings of sent messages, newsletters, spam hints, antivirus and fraud check |
+| `calendar.rs`, `caldav.rs` | iCalendar format; online calendars |
 | `mcp.rs` | access for assistants |
-| `ricerca.rs`, `rete.rs` | finding a mailbox's servers; connections to public addresses only |
-| `lingua.rs`, `i18n.json`, `pagine.rs` | languages of what the server says; public pages |
-| `tipi.rs`, `errore.rs` | types shared with the interface; errors |
+| `discover.rs`, `network.rs` | finding a mailbox's servers; connections to public addresses only |
+| `language.rs`, `i18n.json`, `pages.rs` | languages of what the server says; public pages |
+| `types.rs`, `error.rs` | types shared with the interface; errors |
 
 ## Rules worth knowing
 
@@ -67,19 +67,19 @@ I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono
 |---|---|
 | `main.rs`, `config.rs` | avvio, comandi, configurazione dalle variabili d'ambiente |
 | `api.rs` | rotte HTTP e WebSocket |
-| `accesso.rs`, `passkey.rs` | accesso: password, secondo fattore, sessioni, passkey, difesa da chi prova password |
+| `auth.rs`, `passkey.rs` | accesso: password, secondo fattore, sessioni, passkey, difesa da chi prova password |
 | `oauth.rs` | accesso alle caselle dal sito di Google e Microsoft |
-| `db.rs`, `cifra.rs` | database con le sue migrazioni; tutta la crittografia |
-| `posta.rs`, `imap/` | cartelle, elenchi, conversazioni, azioni; il client IMAP |
-| `messaggio.rs`, `scrivi.rs` | lettura dei messaggi; composizione e invio |
-| `centro.rs`, `push.rs` | lavoro in secondo piano: posta nuova, avvisi, posta in uscita, posticipi; Web Push |
-| `pulizia.rs`, `css.rs`, `immagini.rs`, `tracciatori.rs` | pulizia di HTML e CSS ostili, immagini remote, pixel di tracciamento |
-| `letture.rs`, `iscrizioni.rs`, `spam.rs`, `controllo.rs` | aperture dei messaggi spediti, newsletter, sospetto spam, antivirus e truffe |
-| `calendario.rs`, `caldav.rs` | formato iCalendar; calendari in rete |
+| `db.rs`, `crypto.rs` | database con le sue migrazioni; tutta la crittografia |
+| `mailbox.rs`, `imap/` | cartelle, elenchi, conversazioni, azioni; il client IMAP |
+| `message.rs`, `compose.rs` | lettura dei messaggi; composizione e invio |
+| `hub.rs`, `push.rs` | lavoro in secondo piano: posta nuova, avvisi, posta in uscita, posticipi; Web Push |
+| `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | pulizia di HTML e CSS ostili, immagini remote, pixel di tracciamento |
+| `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | aperture dei messaggi spediti, newsletter, sospetto spam, antivirus e truffe |
+| `calendar.rs`, `caldav.rs` | formato iCalendar; calendari in rete |
 | `mcp.rs` | accesso per gli assistenti |
-| `ricerca.rs`, `rete.rs` | ricerca dei server di una casella; collegamenti solo verso indirizzi pubblici |
-| `lingua.rs`, `i18n.json`, `pagine.rs` | lingue di ciò che dice il server; pagine pubbliche |
-| `tipi.rs`, `errore.rs` | tipi in comune con la pagina web; errori |
+| `discover.rs`, `network.rs` | ricerca dei server di una casella; collegamenti solo verso indirizzi pubblici |
+| `language.rs`, `i18n.json`, `pages.rs` | lingue di ciò che dice il server; pagine pubbliche |
+| `types.rs`, `error.rs` | tipi in comune con la pagina web; errori |
 
 ## Regole da sapere
 

@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { conferma } from '../domande';
+import { conferma } from '../dialogs';
 import type { AccountView, SubscriptionSender, SubscriptionsResponse } from '../../../shared/types';
 import { api } from '../api';
-import { num, tr } from '../lingua';
+import { num, tr } from '../language';
 import { formatListDate } from '../util';
 import { Avatar } from './Avatar';
 

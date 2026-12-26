@@ -1,5 +1,5 @@
 import { ApiError } from './api';
-import { tr } from './lingua';
+import { tr } from './language';
 
 /** How far along an attachment download is: shown on its chip while it runs. */
 export type DownloadState =

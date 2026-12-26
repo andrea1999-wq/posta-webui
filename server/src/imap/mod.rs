@@ -1,10 +1,10 @@
 //! IMAP client: only what mail needs, without relying on external libraries for the protocol.
-pub mod valori;
-use crate::{errore::{Errore, Esito}, rete, tipi::{Server, Tls}};
+pub mod values;
+use crate::{error::{Errore, Esito}, network, types::{Server, Tls}};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{collections::HashSet, time::Duration};
 use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader}, time::timeout};
-use valori::{Lettore, V, a_utf7, blocco_in_coda, compatta, da_utf7, insieme};
+use values::{Lettore, V, a_utf7, blocco_in_coda, compatta, da_utf7, insieme};
 
 /// Longest server silence during a command.
 const ATTESA: Duration = Duration::from_secs(60);
@@ -73,8 +73,8 @@ impl Imap {
             })
     }
     async fn collega_ora(s: &Server, host_interni: bool) -> Esito<Imap> {
-        let tcp = rete::collega(&s.host, s.port, host_interni).await?;
-        let flusso: Box<dyn Flusso> = if s.tls == Tls::Tls { Box::new(rete::tls(&s.host, tcp).await?) } else { Box::new(tcp) };
+        let tcp = network::collega(&s.host, s.port, host_interni).await?;
+        let flusso: Box<dyn Flusso> = if s.tls == Tls::Tls { Box::new(network::tls(&s.host, tcp).await?) } else { Box::new(tcp) };
         let mut c = Imap { io: BufReader::new(flusso), n: 0, capacita: HashSet::new(), aperta: None, a_meta: false };
         let saluto = c.leggi(ATTESA).await?.1;
         let gia_dentro = match &saluto.stato {
@@ -89,7 +89,7 @@ impl Imap {
                 return Err(Errore::Server(tr!("risposta sospetta prima della cifratura")));
             }
             let nudo = c.io.into_inner();
-            c = Imap { io: BufReader::new(Box::new(rete::tls(&s.host, nudo).await?)), n: 1, capacita: HashSet::new(), aperta: None, a_meta: false };
+            c = Imap { io: BufReader::new(Box::new(network::tls(&s.host, nudo).await?)), n: 1, capacita: HashSet::new(), aperta: None, a_meta: false };
         }
         c.leggi_capacita().await?;
         if !gia_dentro { c.accedi(&crate::oauth::pronto(s).await?).await.inspect_err(|_| crate::oauth::scorda(s))?; }

@@ -1,6 +1,6 @@
 import type { ConversationRow } from '../../shared/threads';
 import type { Category } from '../../shared/types';
-import { tr } from './lingua';
+import { tr } from './language';
 
 /** Smart mail: new messages divided into cards, read ones below. Pure functions, no DOM. */
 

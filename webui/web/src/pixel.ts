@@ -1,5 +1,5 @@
 import type { Trackers } from '../../shared/types';
-import { tr } from './lingua';
+import { tr } from './language';
 
 /** Notice about tracking pixels: who is behind them and what became of them. */
 const primi = (n: string[]) => n.slice(0, 3).join(', ') + (n.length > 3 ? '…' : '');

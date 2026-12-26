@@ -2,11 +2,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api';
-import { nomeDispositivo } from '../dispositivi';
+import { nomeDispositivo } from '../devices';
 import { creaPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
 import { LINGUA } from '../util';
 import { MIN_PASSWORD } from './Login';
-import { ORA, tr } from '../lingua';
+import { ORA, tr } from '../language';
 
 /** A form talking to the server: keeps waiting and error together. */
 function useInvio() {

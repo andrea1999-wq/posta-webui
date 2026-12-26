@@ -1,6 +1,6 @@
 //! Web Push: content encryption (RFC 8291) and VAPID signature (RFC 8292). Google's or
 //! Apple's service only carries bytes that only the user's browser can open.
-use crate::{cifra::{self, b64u, da_b64u}, errore::{Errore, Esito}, rete, tipi::*};
+use crate::{crypto::{self, b64u, da_b64u}, error::{Errore, Esito}, network, types::*};
 use aes_gcm::{Aes128Gcm, KeyInit, Nonce, aead::Aead};
 use hkdf::Hkdf;
 use p256::{PublicKey, SecretKey, ecdsa::{Signature, SigningKey, signature::Signer}, elliptic_curve::sec1::ToSec1Point};
@@ -47,7 +47,7 @@ fn cifra_per(k: &ChiaviPush, chiaro: &[u8], effimera: &SecretKey, sale: [u8; 16]
 impl Push {
     pub fn nuovo(seme: &[u8; 32], contatto: String, finto: Option<Url>) -> Esito<Self> {
         let segreta = SecretKey::from_slice(seme).map_err(|_| Errore::Interno("chiave VAPID".into()))?;
-        Ok(Push { pubblica: b64u(&punto(&segreta.public_key())), segreta, contatto, http: rete::client_http(), finto })
+        Ok(Push { pubblica: b64u(&punto(&segreta.public_key())), segreta, contatto, http: network::client_http(), finto })
     }
     fn firma(&self, u: &Url) -> String {
         let t = b64u(br#"{"typ":"JWT","alg":"ES256"}"#);
@@ -61,11 +61,11 @@ impl Push {
         let r = if let Some(f) = &self.finto {
             // Development only: clear content to a local test server.
             let v = serde_json::json!({"subscription": {"endpoint": i.endpoint, "p256dh": i.keys.p256dh, "auth": i.keys.auth}, "payload": contenuto, "ttl": durata, "urgency": urg});
-            let Ok(c) = reqwest::Client::builder().no_proxy().tls_backend_preconfigured(rete::config_tls()).build() else { return Consegna::Fallita };
+            let Ok(c) = reqwest::Client::builder().no_proxy().tls_backend_preconfigured(network::config_tls()).build() else { return Consegna::Fallita };
             c.post(f.as_str()).body(v.to_string()).send().await
         } else {
-            let Ok(k) = SecretKey::from_slice(&cifra::casuali::<32>()) else { return Consegna::Fallita };
-            let Some(b) = cifra_per(&i.keys, contenuto.to_string().as_bytes(), &k, cifra::casuali()) else { return Consegna::Sparita };
+            let Ok(k) = SecretKey::from_slice(&crypto::casuali::<32>()) else { return Consegna::Fallita };
+            let Some(b) = cifra_per(&i.keys, contenuto.to_string().as_bytes(), &k, crypto::casuali()) else { return Consegna::Sparita };
             self.http.post(u.as_str()).header("authorization", self.firma(&u)).header("content-encoding", "aes128gcm").header("content-type", "application/octet-stream")
                 .header("ttl", durata.to_string()).header("urgency", urg).body(b).send().await
         };

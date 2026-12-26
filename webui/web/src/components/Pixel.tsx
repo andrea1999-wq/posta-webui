@@ -1,7 +1,7 @@
 import { Ban, Check, ScanEye } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { MessageDetail } from '../../../shared/types';
-import { tr } from '../lingua';
+import { tr } from '../language';
 import { avvisoPixel, pixelPassato } from '../pixel';
 
 interface Props {

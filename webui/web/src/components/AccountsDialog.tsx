@@ -2,15 +2,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Ellipsis, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { DEFAULT_PORTS } from '../../../shared/mailPorts';
-import { conferma } from '../domande';
+import { conferma } from '../dialogs';
 import type { AccountDefaults, AccountInput, AccountView, DiscoveredServers, OauthProvider, TlsMode } from '../../../shared/types';
 import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, mancanti, newAccountInput, primaVista, segnaVista, NOMI, type Fornitore } from '../accountForm';
 import { api } from '../api';
 import { ACCOUNT_COLORS } from '../util';
-import { PrimaConfigurazione } from './AccessiServer';
-import { AccessoSito } from './AccessoSito';
+import { PrimaConfigurazione } from './ServerSignIns';
+import { AccessoSito } from './SiteSignIn';
 import { Logo } from './Logo';
-import { tr, trn } from '../lingua';
+import { tr, trn } from '../language';
 
 function fromView(a: AccountView): AccountInput {
   return {

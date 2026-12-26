@@ -1,4 +1,4 @@
-import { LOCALE, ORA, tr } from './lingua';
+import { LOCALE, ORA, tr } from './language';
 import type { Address, MessageRef, MessageSummary } from '../../shared/types';
 
 /** Language of dates and times. */

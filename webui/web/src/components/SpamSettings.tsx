@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { conferma } from '../domande';
+import { conferma } from '../dialogs';
 import type { Preferences } from '../../../shared/types';
 import { api } from '../api';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 /** The "Looks like spam" warning and what the filter has learnt. */
 export function SpamSettings({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {

@@ -129,7 +129,7 @@ mod prove {
     fn app_di_google_e_microsoft() {
         assert!(con(&[K]).unwrap().oauth.is_empty());
         for id in ["altro", "11111111-2222-3333-4444-55555555555", "1111111g-2222-3333-4444-555555555555"] { assert!(con(&[K, ("POSTA_MICROSOFT_ID", id)]).is_err(), "{id}") }
-        let f = std::env::temp_dir().join(format!("posta-google-{}", crate::cifra::nuovo_id()));
+        let f = std::env::temp_dir().join(format!("posta-google-{}", crate::crypto::nuovo_id()));
         let prova = |t: &str| { std::fs::write(&f, t).unwrap(); con(&[K, ("POSTA_GOOGLE_FILE", f.to_str().unwrap())]) };
         let c = prova(r#"{"web":{"client_id":"1-a.apps.googleusercontent.com","client_secret":"sss","redirect_uris":[]}}"#).unwrap();
         assert!(c.oauth[&Chi::Google].id == "1-a.apps.googleusercontent.com" && c.oauth[&Chi::Google].segreto == "sss" && !format!("{:?}", c.oauth).contains("sss"));

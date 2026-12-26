@@ -1,0 +1,83 @@
+//! The pages Google asks of whoever registers an app: what Posta is, what it does with data, on what terms.
+//! Anyone can see them, without signing in: they don't say whose server it is or who uses it. If what leaves the server changes, they change too, in every language.
+use crate::{api::App, language::{self, Lingua}};
+use axum::{Router, http::header, response::{Html, IntoResponse}, routing::get};
+
+pub fn rotte() -> Router<App> {
+    Router::new().route("/informazioni", get(|| async { pagina("Posta", INFORMAZIONI) })).route("/privacy", get(|| async { pagina(&tr!("Privacy"), PRIVACY) })).route("/condizioni", get(|| async { pagina(&tr!("Condizioni"), CONDIZIONI) }))
+}
+/// `corpi`: Italian, English, German.
+fn pagina(titolo: &str, corpi: [&str; 3]) -> impl IntoResponse + use<> {
+    let l = language::adesso();
+    let corpo = match l { Lingua::It => corpi[0], Lingua::En => corpi[1], Lingua::De => corpi[2] };
+    ([(header::VARY, "accept-language, cookie")], Html(format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"robots\" content=\"noindex\"><title>{titolo}</title><body style=\"font:17px/1.55 system-ui;max-width:38em;margin:8vh auto;padding:0 1.5em\">{corpo}<p><a href=\"/informazioni\">Posta</a> · <a href=\"/privacy\">{}</a> · <a href=\"/condizioni\">{}</a></p></body></html>", l.sigla(), tr!("Privacy"), tr!("Condizioni"))))
+}
+
+const INFORMAZIONI: [&str; 3] = [r#"<h1>Posta</h1>
+<p>Posta è un programma di posta elettronica che gira su un server privato. Riunisce in un solo posto le caselle di chi la usa: leggere, scrivere, cercare e mettere in ordine i messaggi.</p>
+<p>Chi collega una casella Google o Microsoft entra dal loro sito. Posta non vede la password e riceve solo il permesso di leggere, inviare e spostare la posta di quella casella. Chi vuole può collegare anche i calendari di Google: è un permesso a parte, per vedere e cambiare gli eventi.</p>
+<p>Questo server è per uso personale: non ci si può iscrivere.</p>"#, r#"<h1>Posta</h1>
+<p>Posta is an email client running on a private server. It brings its users' mailboxes together in one place: reading, writing, searching and organising messages.</p>
+<p>Google and Microsoft mailboxes are connected through their own sign-in pages. Posta never sees the password and only receives permission to read, send and move the mail of that mailbox. Google calendars can be connected too: that is a separate permission, to see and change events.</p>
+<p>This server is for personal use and has no public sign-up.</p>"#, r#"<h1>Posta</h1>
+<p>Posta ist ein E-Mail-Programm, das auf einem privaten Server läuft. Es bringt die Postfächer seiner Nutzer an einem Ort zusammen: E-Mails lesen, schreiben, suchen und ordnen.</p>
+<p>Wer ein Postfach von Google oder Microsoft verbindet, meldet sich auf deren Seite an. Posta sieht das Passwort nicht und erhält nur die Erlaubnis, die E-Mails dieses Postfachs zu lesen, zu senden und zu verschieben. Auf Wunsch lassen sich auch Google-Kalender verbinden: Dafür gibt es eine eigene Erlaubnis, um Termine zu sehen und zu ändern.</p>
+<p>Dieser Server ist für den persönlichen Gebrauch: Eine Registrierung ist nicht möglich.</p>"#];
+
+const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
+<h2>Che cosa usa</h2>
+<p>I messaggi, le cartelle e l'indirizzo delle caselle che colleghi tu, solo per mostrarteli e per fare quello che chiedi: inviare, spostare, cancellare, cercare, avvisarti della posta nuova. Se colleghi un calendario, anche l'elenco dei tuoi calendari e i loro eventi, per mostrarli e per creare, cambiare o cancellare quelli che dici tu.</p>
+<h2>Che cosa conserva</h2>
+<p>I messaggi ricevuti restano nella tua casella: il server li legge quando servono e non li scrive su disco. Lo stesso vale per gli eventi, che restano nel loro calendario. Su disco tiene, cifrati, i permessi d'accesso a caselle e calendari, i messaggi in attesa di partire e quelli che stai ancora scrivendo; in più i nomi dei calendari, le impostazioni e il registro degli accessi. Se per un messaggio che spedisci chiedi di sapere se viene aperto, tiene anche quando e quante volte è stato aperto, per un anno al massimo.</p>
+<h2>Che cosa esce dal server</h2>
+<ul>
+<li>Niente viene venduto, usato per la pubblicità o per addestrare modelli di intelligenza artificiale.</li>
+<li>Per la foto di un mittente il server chiede a Gravatar e Libravatar con un'impronta del suo indirizzo, oppure prende il logo pubblicato dal suo dominio o l'icona del suo sito.</li>
+<li>Le immagini esterne di un messaggio le scarica il server, se lo permetti: chi le ha mandate può sapere che sono state aperte.</li>
+<li>Nei messaggi che spedisci chiedendo di sapere se vengono aperti c'è un'immagine invisibile, presa da questo server quando il messaggio si apre. Di chi lo apre Posta non conserva né l'indirizzo di rete né il programma.</li>
+<li>Gli avvisi sul browser passano, cifrati, dal servizio di chi lo produce.</li>
+<li>Un assistente esterno legge la posta e i calendari solo se lo colleghi tu, con i permessi che scegli e finché non li togli.</li>
+</ul>
+<h2>Come si toglie</h2>
+<p>Quando togli una casella o un calendario da Posta il permesso salvato viene cancellato subito, e a Google si chiede di chiuderlo appena in Posta non lo usa più niente. Puoi farlo anche da te: <a href="https://myaccount.google.com/connections" rel="noreferrer">Google</a>, <a href="https://account.live.com/consent/Manage" rel="noreferrer">Microsoft</a>. Per il resto scrivi a chi ti ha dato l'accesso a questo server.</p>
+<div lang="en"><p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p></div>"#, r#"<h1>Privacy</h1>
+<h2>What it uses</h2>
+<p>The messages, folders and address of the mailboxes you connect, only to show them to you and to do what you ask: send, move, delete, search and notify you of new mail. If you connect a calendar, also the list of your calendars and their events, to show them and to create, change or delete the ones you choose.</p>
+<h2>What it stores</h2>
+<p>Received messages stay in your mailbox: the server reads them when they are needed and does not write them to disk. The same goes for events, which stay in their calendar. On disk it keeps, encrypted, the access tokens of mailboxes and calendars, the messages waiting to be sent and the drafts you are still writing, plus the names of your calendars, your settings and the sign-in log. If you ask to know whether a message you send is opened, it also keeps when and how many times it was opened, for one year at most.</p>
+<h2>What leaves the server</h2>
+<ul>
+<li>Nothing is sold, used for advertising or used to train artificial intelligence models.</li>
+<li>For a sender's picture the server asks Gravatar and Libravatar using a hash of the address, or fetches the logo published by the sender's domain or its website icon.</li>
+<li>External images in a message are downloaded by the server, if you allow it: whoever sent them may learn that they were opened.</li>
+<li>Messages you send asking to know whether they are opened contain an invisible image, fetched from this server when the message is opened. Posta stores neither the network address nor the program of whoever opens it.</li>
+<li>Browser notifications travel, encrypted, through the service of the browser's maker.</li>
+<li>An external assistant can read your mail and calendars only if you connect it yourself, with the permissions you choose and until you remove them.</li>
+</ul>
+<h2>How to remove it</h2>
+<p>When you remove a mailbox or a calendar from Posta, the stored token is deleted at once, and Google is asked to revoke access as soon as nothing in Posta uses it any more. You can also do it yourself: <a href="https://myaccount.google.com/connections" rel="noreferrer">Google</a>, <a href="https://account.live.com/consent/Manage" rel="noreferrer">Microsoft</a>. For anything else, write to the person who gave you access to this server.</p>
+<p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>"#, r#"<h1>Datenschutz</h1>
+<h2>Was verwendet wird</h2>
+<p>Die Nachrichten, die Ordner und die Adresse der Postfächer, die du verbindest – nur um sie dir anzuzeigen und um zu tun, was du verlangst: senden, verschieben, löschen, suchen und dich über neue E-Mails benachrichtigen. Wenn du einen Kalender verbindest, auch die Liste deiner Kalender und ihre Termine, um sie anzuzeigen und um die Termine anzulegen, zu ändern oder zu löschen, die du auswählst.</p>
+<h2>Was gespeichert wird</h2>
+<p>Empfangene Nachrichten bleiben in deinem Postfach: Der Server liest sie bei Bedarf und schreibt sie nicht auf die Festplatte. Dasselbe gilt für Termine, die in ihrem Kalender bleiben. Verschlüsselt gespeichert werden die Zugriffsrechte für Postfächer und Kalender, die Nachrichten, die noch gesendet werden, und die, an denen du noch schreibst; dazu kommen die Namen der Kalender, die Einstellungen und das Anmeldeprotokoll. Wenn du bei einer gesendeten Nachricht wissen möchtest, ob sie geöffnet wird, wird höchstens ein Jahr lang auch gespeichert, wann und wie oft sie geöffnet wurde.</p>
+<h2>Was den Server verlässt</h2>
+<ul>
+<li>Nichts wird verkauft, für Werbung oder zum Trainieren von Modellen künstlicher Intelligenz verwendet.</li>
+<li>Für das Bild eines Absenders fragt der Server bei Gravatar und Libravatar mit einem Hashwert der Adresse an oder holt das von der Domain veröffentlichte Logo oder das Symbol ihrer Website.</li>
+<li>Externe Bilder einer Nachricht lädt der Server herunter, wenn du es erlaubst: Wer sie geschickt hat, kann erfahren, dass sie geöffnet wurden.</li>
+<li>Nachrichten, bei denen du wissen möchtest, ob sie geöffnet werden, enthalten ein unsichtbares Bild, das beim Öffnen von diesem Server geladen wird. Von der Person, die sie öffnet, speichert Posta weder die Netzwerkadresse noch das Programm.</li>
+<li>Benachrichtigungen im Browser laufen verschlüsselt über den Dienst des Browser-Herstellers.</li>
+<li>Ein externer Assistent liest deine E-Mails und Kalender nur, wenn du ihn selbst verbindest, mit den Rechten, die du auswählst, und bis du sie entziehst.</li>
+</ul>
+<h2>Wie man es entfernt</h2>
+<p>Wenn du ein Postfach oder einen Kalender aus Posta entfernst, wird das gespeicherte Zugriffsrecht sofort gelöscht, und Google wird gebeten, den Zugriff zu widerrufen, sobald ihn in Posta nichts mehr braucht. Du kannst das auch selbst tun: <a href="https://myaccount.google.com/connections" rel="noreferrer">Google</a>, <a href="https://account.live.com/consent/Manage" rel="noreferrer">Microsoft</a>. Bei allem anderen wende dich an die Person, die dir den Zugang zu diesem Server gegeben hat.</p>
+<div lang="en"><p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p></div>"#];
+
+const CONDIZIONI: [&str; 3] = [r#"<h1>Condizioni</h1>
+<p>Questo server è per uso personale e lo usa solo chi ha ricevuto un accesso. Collega soltanto caselle tue. Il servizio è gratuito e senza garanzie: può fermarsi o cambiare, e i messaggi restano comunque nelle tue caselle.</p>
+<p>Posta è software libero, con licenza <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a>.</p>"#, r#"<h1>Terms</h1>
+<p>This server is for personal use, by invitation only. Connect only your own mailboxes. The service is free and comes with no warranty: it may stop or change, and your messages stay in your mailboxes in any case.</p>
+<p>Posta is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a> licence.</p>"#, r#"<h1>Nutzungsbedingungen</h1>
+<p>Dieser Server ist für den persönlichen Gebrauch und nur für Personen, die einen Zugang erhalten haben. Verbinde nur deine eigenen Postfächer. Der Dienst ist kostenlos und ohne Gewähr: Er kann ausfallen oder sich ändern, deine Nachrichten bleiben in jedem Fall in deinen Postfächern.</p>
+<p>Posta ist freie Software unter der Lizenz <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a>.</p>"#];

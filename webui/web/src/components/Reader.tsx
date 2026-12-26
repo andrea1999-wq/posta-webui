@@ -25,11 +25,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { conferma } from '../domande';
+import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe } from '../../../shared/types';
 import { api, ApiError } from '../api';
-import { aperture } from '../aperture';
+import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
@@ -42,10 +42,10 @@ import { SnoozeMenu } from './SnoozeMenu';
 import { formatSnoozeTime } from '../snooze';
 import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
-import { appAndroid } from '../dispositivi';
+import { appAndroid } from '../devices';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
 import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 /** After this long, a message that is still loading says so (it gives up at MESSAGE_TIMEOUT_MS). */
 const SLOW_LOAD_MS = 8_000;

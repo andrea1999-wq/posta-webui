@@ -41,7 +41,7 @@ import type {
   SubscriptionsResponse,
   UndoInfo,
 } from '../../shared/types';
-import { LINGUA_ORA, tr } from './lingua';
+import { LINGUA_ORA, tr } from './language';
 import { INVIATI } from './routing';
 
 export class ApiError extends Error {
@@ -56,7 +56,7 @@ export class ApiError extends Error {
   }
 }
 
-/** How long opening a message may take; the server gives up a little earlier (see posta.rs). */
+/** How long opening a message may take; the server gives up a little earlier (see mailbox.rs). */
 export const MESSAGE_TIMEOUT_MS = 75_000;
 
 /** Event fired when the server no longer recognises the session. */

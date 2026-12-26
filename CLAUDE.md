@@ -21,7 +21,7 @@ posta-android (madre) ──merge──▶ posta-android ◀──────�
 - **L'app dipende dalle API**: non togliere né cambiare un campo o un indirizzo di `/api` senza guardare chi lo usa in `posta-android`. Aggiungere va bene; l'app deve reggere un server più vecchio.
 - Le versioni vanno insieme: `package.json`, `webui/package.json`, `server/Cargo.toml` e l'app hanno lo stesso numero della madre da cui si è partiti.
 
-Se cambi qui, controlla anche nell'app: temi (`webui/web/src/temi.ts` e `[data-tema]` in `styles.css` → `Temi.kt`), servizi di posta (`accountForm.ts` → `Fornitori.kt`), loghi (`logos/`, `loghiMono.ts` → `res/`, `Loghi.kt`), testi (`i18n/*.json` → `Testi.kt`).
+Se cambi qui, controlla anche nell'app: temi (`webui/web/src/themes.ts` e `[data-tema]` in `styles.css` → `Temi.kt`), servizi di posta (`accountForm.ts` → `Fornitori.kt`), loghi (`logos/`, `monoLogos.ts` → `res/`, `Loghi.kt`), testi (`i18n/*.json` → `Testi.kt`).
 
 ## Prendere le novità dalle madri
 
@@ -58,7 +58,15 @@ Nei conflitti restano le nostre scelte (sotto). Le **migrazioni** in `server/src
 | non c'è | `.github/workflows/build.yml` (la nostra, prima `immagine.yml`) |
 | posta-webui: `web/src/testi/`, `web/src/loghi/` | `webui/web/src/i18n/`, `webui/web/src/logos/` |
 
-Non rinominati apposta, perché li usano il server acceso, l'app o Google e Microsoft: variabili `POSTA_*`, comandi del programma (`copia`, `verifica`, `ripristina`…), indirizzi `/api`, `/auth`, `/informazioni`, `/privacy`, cartella `/dati`, SQL delle migrazioni. File e funzioni dentro `src/` hanno ancora i nomi italiani dell'originale, così le unioni restano possibili: che cosa fa ognuno è in `server/README.md`.
+File rinominati, stesso contenuto:
+
+- `motore/src/` → `server/src/`: `accesso.rs` → `auth.rs`, `calendario.rs` → `calendar.rs`, `centro.rs` → `hub.rs`, `cifra.rs` → `crypto.rs`, `controllo.rs` → `check.rs`, `errore.rs` → `error.rs`, `immagini.rs` → `images.rs`, `iscrizioni.rs` → `subscriptions.rs`, `letture.rs` → `openings.rs`, `lingua.rs` → `language.rs`, `messaggio.rs` → `message.rs`, `pagine.rs` → `pages.rs`, `posta.rs` → `mailbox.rs`, `pulizia.rs` → `sanitize.rs`, `rete.rs` → `network.rs`, `ricerca.rs` → `discover.rs`, `scrivi.rs` → `compose.rs`, `tipi.rs` → `types.rs`, `tracciatori.rs` → `trackers.rs`, `imap/valori.rs` → `imap/values.rs`. Cambiano anche i nomi dei moduli: `crate::accesso::` della madre qui è `crate::auth::`.
+- `motore/prove/server/` → `server/tests/e2e/` (`.test.ts`): `accessi` → `server-oauth`, `accesso` → `auth`, `attacchi` → `attacks`, `calendari` → `calendars`, `controllo` → `check`, `conversazioni` → `conversations`, `elenco` → `list`, `google-calendari` → `google-calendars`, `iscrizioni` → `subscriptions`, `letture` → `openings`, `lingua` → `language`, `notifiche` → `notifications`, `posta` → `mail`, `posticipo` → `snooze`, `ripristino` → `restore`, `uscita` → `outbox`.
+- `webui/web/src/`: `aperture` → `openings`, `attesa` → `sendDelay`, `autosalva` → `autosave`, `calendario` → `calendar`, `collegaApp` → `connectApp`, `dispositivi` → `devices`, `domande` → `dialogs`, `esito` → `outcome`, `lingua` → `language`, `loghiMono` → `monoLogos`, `temi` → `themes`.
+- `webui/web/src/components/`: `AccessiServer` → `ServerSignIns`, `AccessoSito` → `SiteSignIn`, `CollegaApp` → `ConnectApp`, `Colore` → `AccentColor`, `Conto` → `Countdown`. Il componente dentro il file ha ancora il nome italiano.
+- `webui/shared/`: `pagine` → `pages`, `scuro` → `darkMode`. `webui/web/test/`: `attesa` → `sendDelay`, `autosalva` → `autosave`, `calendario` → `calendar`, `collegaApp` → `connectApp`, `iscrizioni` → `subscriptions`, `lingua` → `language`, `loghi` → `logos`, `novita` → `features`, `pagine` → `pages`, `scuro` → `darkMode`, `temi` → `themes`, `italiano` → `italian`.
+
+Non rinominati apposta, perché li usano il server acceso, l'app o Google e Microsoft: variabili `POSTA_*`, comandi del programma (`copia`, `verifica`, `ripristina`…), indirizzi `/api`, `/auth`, `/informazioni`, `/privacy`, cartella `/dati`, SQL delle migrazioni. Funzioni, tipi e variabili dentro il codice hanno ancora i nomi italiani dell'originale, così le unioni restano possibili: che cosa fa ogni file è in `server/README.md`.
 
 ## Che cosa abbiamo cambiato rispetto alla madre
 
@@ -66,10 +74,10 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - Inviati di tutte le caselle insieme (`folder=\Sent` senza casella).
 - Il pixel di lettura si chiede a ogni invio: no, nascosto, con avviso. Mai di serie.
 - Pixel in arrivo: icona con i dettagli e permesso per indirizzo o dominio (`pixel_allowed`).
-- Elenchi preparati prima del clic (`scalda` in `posta.rs`).
+- Elenchi preparati prima del clic (`scalda` in `mailbox.rs`).
 - Google e Microsoft si accendono al primo avvio o da Impostazioni, Accessi: può farlo solo il primo utente (`server_oauth`, segreto cifrato). La configurazione del server, se c'è, vince.
-- **Difesa dal login a forza bruta, fatta il 26/12/2026** (`Limiti` in `accesso.rs`): blocchi sempre più lunghi per chi insiste (15 minuti, 1 ora, 6 ore, 24 ore), al massimo un'ora per quelli legati al solo account, limite per nome da 100 a 50, avviso al proprietario ed evento `login-blocked` in "Attività recente". Nella madre il blocco dura sempre 15 minuti e non avvisa. Numeri e motivi in `server/README.md`; i conteggi stanno in memoria.
-- Password da 8 caratteri, nessun promemoria sulla verifica in due passaggi, finestre nostre al posto di quelle del browser (`domande.tsx`).
+- **Difesa dal login a forza bruta, fatta il 26/12/2026** (`Limiti` in `auth.rs`): blocchi sempre più lunghi per chi insiste (15 minuti, 1 ora, 6 ore, 24 ore), al massimo un'ora per quelli legati al solo account, limite per nome da 100 a 50, avviso al proprietario ed evento `login-blocked` in "Attività recente". Nella madre il blocco dura sempre 15 minuti e non avvisa. Numeri e motivi in `server/README.md`; i conteggi stanno in memoria.
+- Password da 8 caratteri, nessun promemoria sulla verifica in due passaggi, finestre nostre al posto di quelle del browser (`dialogs.tsx`).
 
 ## Regole
 

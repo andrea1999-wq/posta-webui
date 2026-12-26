@@ -1,7 +1,7 @@
 //! Online calendars: CalDAV (read and write) and read-only iCal addresses. Events are never saved
-//! to disk: they are requested when needed. The rules of rete.rs apply: HTTPS only and public addresses only.
+//! to disk: they are requested when needed. The rules of network.rs apply: HTTPS only and public addresses only.
 //! Google speaks CalDAV too, but you sign in with the token from oauth.rs and its API gives the list of calendars.
-use crate::{calendario::{self as ical, Evento, Nuovo}, db::{Archivio, Calendario, Fonte}, errore::{Errore, Esito}, oauth::{self, Chi, Cliente, Scopo}, rete};
+use crate::{calendar::{self as ical, Evento, Nuovo}, db::{Archivio, Calendario, Fonte}, error::{Errore, Esito}, oauth::{self, Chi, Cliente, Scopo}, network};
 use futures::StreamExt;
 use reqwest::{Method, StatusCode, header};
 use serde::Serialize;
@@ -60,7 +60,7 @@ fn nome(s: &str) -> String { s.chars().filter(|c| !c.is_control()).take(100).col
 
 impl Calendari {
     pub fn nuovi(db: Arc<Archivio>, interni: bool) -> Self {
-        let http = if interni { reqwest::Client::builder().tls_backend_preconfigured(rete::config_tls()).redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(20)).no_proxy().build().expect("client HTTP") } else { rete::client_http() };
+        let http = if interni { reqwest::Client::builder().tls_backend_preconfigured(network::config_tls()).redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(20)).no_proxy().build().expect("client HTTP") } else { network::client_http() };
         Calendari { db, http, interni, abbonati: Default::default() }
     }
     /// `webcal://` is HTTPS under another name. A numeric address would skip the DNS check.
@@ -277,7 +277,7 @@ impl Calendari {
             }).collect()
         };
         let mut out = vec![];
-        let grezzi = crate::lingua::fuori(move || trovati.into_iter().map(|(h, e, t)| (h, e, ical::espandi(&t, da, a, tz))).collect::<Vec<_>>()).await.map_err(|_| Errore::Server(tr!("un evento non si riesce a leggere")))?;
+        let grezzi = crate::language::fuori(move || trovati.into_iter().map(|(h, e, t)| (h, e, ical::espandi(&t, da, a, tz))).collect::<Vec<_>>()).await.map_err(|_| Errore::Server(tr!("un evento non si riesce a leggere")))?;
         for (h, etag, e) in grezzi { match e { Ok(l) => out.extend(l.into_iter().map(|x| voce(&h, etag.clone(), x))), Err(e) => tracing::debug!(errore = %e, "evento saltato") } }
         Ok(out)
     }
@@ -356,14 +356,14 @@ impl Calendari {
     }
 }
 async fn espandi(t: Arc<String>, da: i64, a: i64, tz: chrono_tz::Tz) -> Esito<Vec<Evento>> {
-    crate::lingua::fuori(move || ical::espandi(&t, da, a, tz)).await.map_err(|_| Errore::Server(tr!("il calendario non si riesce a leggere")))?
+    crate::language::fuori(move || ical::espandi(&t, da, a, tz)).await.map_err(|_| Errore::Server(tr!("il calendario non si riesce a leggere")))?
 }
 
 #[cfg(test)]
 mod prove {
     use super::*;
-    use crate::cifra;
-    fn c(interni: bool) -> Calendari { Calendari::nuovi(Arc::new(Archivio::apri(std::path::Path::new(":memory:"), Arc::new(cifra::Chiavi::nuove("0123456789012345678901234567890123"))).unwrap()), interni) }
+    use crate::crypto;
+    fn c(interni: bool) -> Calendari { Calendari::nuovi(Arc::new(Archivio::apri(std::path::Path::new(":memory:"), Arc::new(crypto::Chiavi::nuove("0123456789012345678901234567890123"))).unwrap()), interni) }
     fn u(s: &str) -> Url { Url::parse(s).unwrap() }
     #[test]
     fn indirizzi() {

@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Lock, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import { conferma } from '../domande';
+import { conferma } from '../dialogs';
 import type { AccountView, CalendarSource, CalendarView, OauthProvider } from '../../../shared/types';
 import { api } from '../api';
-import { SERVIZI, type ServizioCalendario } from '../calendario';
+import { SERVIZI, type ServizioCalendario } from '../calendar';
 import { useCalendars } from '../hooks';
-import { tr } from '../lingua';
-import { AccessoSito } from './AccessoSito';
+import { tr } from '../language';
+import { AccessoSito } from './SiteSignIn';
 import { Logo } from './Logo';
 
 /** The connected calendars, and how to connect more. */

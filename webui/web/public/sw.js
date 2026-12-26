@@ -1,6 +1,6 @@
 // Posta service worker: phone/desktop notifications only. It deliberately has no fetch handler
 // and caches nothing, so the app stays a thin client that always talks to the server.
-// The payload formats are built in server/src/centro.rs.
+// The payload formats are built in server/src/hub.rs.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));

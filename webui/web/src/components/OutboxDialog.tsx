@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { AccountView, OutboxItem } from '../../../shared/types';
 import { formatSnoozeTime } from '../snooze';
 import { displayName } from '../util';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 interface Props {
   items: OutboxItem[];

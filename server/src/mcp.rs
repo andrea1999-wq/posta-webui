@@ -4,7 +4,7 @@
 //! A message may contain instructions written to deceive the assistant: that's why there are no permanent
 //! deletions, no attachments, no images, and the reader knows that text is someone else's.
 //! Understands both the current protocol, without sessions, and the previous one starting with `initialize`.
-use crate::{accesso::{self, Io}, api::{App, Corpo, Ip, dopo_azioni, in_bozze}, caldav, calendario, centro::Busta, cifra, errore::{Errore, Esito}, lingua, posta::{Filtro, Sorgente}, pulizia::{scappa, uscita_a_parte}, scrivi, tipi::*};
+use crate::{auth::{self, Io}, api::{App, Corpo, Ip, dopo_azioni, in_bozze}, caldav, calendar, hub::Busta, crypto, error::{Errore, Esito}, language, mailbox::{Filtro, Sorgente}, sanitize::{scappa, uscita_a_parte}, compose, types::*};
 use axum::{Json, Router, body::Bytes, extract::{DefaultBodyLimit, Path, State}, http::{HeaderMap, HeaderValue, StatusCode, header}, response::{IntoResponse, Response}, routing::{delete, get, post}};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -38,7 +38,7 @@ async fn crea(State(a): State<App>, io: Io, Corpo(d): Corpo<NuovoGettone>) -> Es
     if d.accounts.as_ref().is_some_and(|l| l.is_empty()) { return no(&tr!("Scegli almeno una casella")) }
     for c in d.accounts.iter().flatten() { a.c.db.possiede(&io.u.id, c)? }
     if a.c.db.gettoni(&io.u.id)?.len() >= 20 { return no(&tr!("Al massimo 20 assistenti")) }
-    accesso::conferma(&a, &io, d.password).await?;
+    auth::conferma(&a, &io, d.password).await?;
     // Tidying up, writing and sending only make sense if reading is allowed.
     let ha = |p: &str| d.scopes.iter().any(|s| s == p);
     let p: Vec<&str> = PERMESSI.into_iter().filter(|p| ha(p) || *p == "mail:read" && d.scopes.iter().any(|s| s.starts_with("mail:")) || *p == "calendar:read" && ha("calendar:write")).collect();
@@ -100,7 +100,7 @@ async fn ricevi(State(a): State<App>, Ip(ip): Ip, h: HeaderMap, corpo: Bytes) ->
         Err(e) => return e.into_response(),
     };
     // The user reads the errors too, in the assistant's chat.
-    lingua::con(a.c.db.lingua(&chi.utente), rispondi(a.clone(), chi, h, corpo)).await
+    language::con(a.c.db.lingua(&chi.utente), rispondi(a.clone(), chi, h, corpo)).await
 }
 async fn rispondi(a: App, chi: Chi, h: HeaderMap, corpo: Bytes) -> Response {
     let Ok(m) = serde_json::from_slice::<Value>(&corpo) else { return errore(400, &Value::Null, -32700, "JSON non valido", Value::Null) };
@@ -141,7 +141,7 @@ async fn rispondi(a: App, chi: Chi, h: HeaderMap, corpo: Bytes) -> Response {
             tracing::info!(strumento = nome, "assistente");
             // Separate: if the caller leaves halfway, what was done still ends up in the log.
             let (a, nome, x) = (a.clone(), nome.to_string(), if p["arguments"].is_null() { json!({}) } else { p["arguments"].clone() });
-            let r = lingua::avvia(async move {
+            let r = language::avvia(async move {
                 let r = tokio::time::timeout(std::time::Duration::from_secs(90), chiama(&a, &chi, &nome, x.clone())).await.unwrap_or_else(|_| Err(Errore::Tempo(tr!("Ci vuole troppo tempo: restringi la richiesta"))));
                 chi.segna(&a, &nome, &x, r.as_ref().ok());
                 r
@@ -157,7 +157,7 @@ async fn rispondi(a: App, chi: Chi, h: HeaderMap, corpo: Bytes) -> Response {
 fn entra(a: &App, h: &HeaderMap, ip: &str) -> Esito<Option<Chi>> {
     let g = testo_di(h, "authorization").and_then(|v| v.split_once(' ')).filter(|v| v.0.eq_ignore_ascii_case("bearer")).map(|v| v.1.trim()).or_else(|| testo_di(h, "x-api-key")).or_else(|| testo_di(h, "x-auth-token"));
     let Some(g) = g.filter(|g| g.starts_with("posta_") && g.len() < 100) else { return Ok(None) };
-    let k = format!("mcp:{}", accesso::rete_di(ip));
+    let k = format!("mcp:{}", auth::rete_di(ip));
     // The token is random and long: the limit only keeps the server from working for nothing.
     a.limiti.prova(&[(&k, 60)])?;
     let Some((id, utente, permessi, caselle, nome)) = a.c.db.gettone(g, ip)? else { return Ok(None) };
@@ -194,8 +194,8 @@ fn strumenti() -> Vec<(&'static str, Value)> {
     ]
 }
 fn leggi<T: DeserializeOwned>(v: Value) -> Esito<T> { serde_json::from_value(v).map_err(|e| Errore::Dati(tr!("Parametri non validi: {0}", e))) }
-fn chiudi(v: &Value) -> String { cifra::b64u(v.to_string().as_bytes()) }
-fn apri<T: DeserializeOwned>(s: &str) -> Esito<T> { cifra::da_b64u(s).and_then(|b| serde_json::from_slice(&b).ok()).ok_or_else(|| Errore::Dati(tr!("id non valido: usa quelli ricevuti dall'elenco"))) }
+fn chiudi(v: &Value) -> String { crypto::b64u(v.to_string().as_bytes()) }
+fn apri<T: DeserializeOwned>(s: &str) -> Esito<T> { crypto::da_b64u(s).and_then(|b| serde_json::from_slice(&b).ok()).ok_or_else(|| Errore::Dati(tr!("id non valido: usa quelli ricevuti dall'elenco"))) }
 fn rif(a: &App, chi: &Chi, s: &str) -> Esito<Rif> {
     let r: Rif = apri(s)?;
     crate::api::rif_valido(&r)?;
@@ -222,7 +222,7 @@ struct Lettera { mailbox_id: String, body: String, #[serde(default)] to: String,
 struct Periodo { from: String, to: String, timezone: String, #[serde(default)] calendar_id: String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Appuntamento { #[serde(default)] calendar_id: String, #[serde(default)] id: String, title: String, start: String, end: String, timezone: String, #[serde(default)] location: String, #[serde(default)] description: String, repeat: Option<calendario::Ripeti>, repeat_until: Option<String> }
+struct Appuntamento { #[serde(default)] calendar_id: String, #[serde(default)] id: String, title: String, start: String, end: String, timezone: String, #[serde(default)] location: String, #[serde(default)] description: String, repeat: Option<calendar::Ripeti>, repeat_until: Option<String> }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Via { id: String, #[serde(default)] only_this: bool, timezone: String }
@@ -297,16 +297,16 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
                 b.answering = Some(r);
             }
             let casella = a.c.db.casella(u, &b.account_id)?;
-            let (p, dest) = scrivi::componi(&casella, &b, uscita_a_parte(&b.html).await?, &[])?;
+            let (p, dest) = compose::componi(&casella, &b, uscita_a_parte(&b.html).await?, &[])?;
             if nome == "create_draft" { in_bozze(a, u, &casella.id, &p.crudo).await?; dopo_azioni(a, u); return Ok(json!({"saved": "bozza in Bozze, da rivedere in Posta", "to": b.to, "subject": b.subject})) }
             if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }
             // A deceived assistant must not be able to write to half the world.
             if dest.len() > 20 { return Err(Errore::Dati(tr!("Da qui si può scrivere al massimo a 20 persone per volta"))) }
             a.limiti.prova(&[(&format!("mcp-invio:{u}"), 20)]).map_err(|_| Errore::Codice(429, tr!("Troppi messaggi in poco tempo: aspetta qualche minuto")))?;
             let quando = adesso() + ATTESA;
-            let id = a.c.accoda(u, &casella.id, quando, true, &Busta { crudo: cifra::b64(&p.crudo), answering: b.answering.clone(), assistente: Some(chi.nome.clone()) })?;
+            let id = a.c.accoda(u, &casella.id, quando, true, &Busta { crudo: crypto::b64(&p.crudo), answering: b.answering.clone(), assistente: Some(chi.nome.clone()) })?;
             let (c, u, nome, a_chi, che) = (a.c.clone(), u.to_string(), chi.nome.clone(), dest.iter().map(|d| d.address.as_str()).collect::<Vec<_>>().join(", "), b.subject.clone());
-            lingua::avvia(async move { c.avvisa_assistente(&u, &id, &nome, &a_chi, &che, (ATTESA / 1000) as u32).await });
+            language::avvia(async move { c.avvisa_assistente(&u, &id, &nome, &a_chi, &che, (ATTESA / 1000) as u32).await });
             json!({"queued": true, "leaves_at": iso(quando), "to": dest.iter().map(|d| d.address.as_str()).collect::<Vec<_>>(), "subject": b.subject, "note": "Fino a quell'ora si può fermare in Posta, da In uscita."})
         }
         "list_calendars" => json!({"calendars": a.c.db.calendari(u)?.iter().map(|(c, f)| json!({"calendar_id": c.id, "name": c.nome, "service": f.nome, "writable": c.scrive, "visible": c.visibile})).collect::<Vec<_>>()}),
@@ -321,7 +321,7 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
         "create_event" | "update_event" => {
             let q: Appuntamento = leggi(x)?;
             let utc = |s: &str| if s.len() == 10 { Ok(s.to_string()) } else { da_iso(s).map(iso).ok_or_else(|| Errore::Dati(tr!("Le date vanno scritte come 2026-05-01T09:00:00+02:00, oppure 2026-05-01 per un giorno intero"))) };
-            let n = calendario::Nuovo { title: q.title, start: utc(&q.start)?, end: utc(&q.end)?, all_day: q.start.len() == 10, tz: q.timezone, location: q.location, description: q.description, change_repeat: q.repeat.is_some(), repeat: q.repeat, repeat_until: q.repeat_until };
+            let n = calendar::Nuovo { title: q.title, start: utc(&q.start)?, end: utc(&q.end)?, all_day: q.start.len() == 10, tz: q.timezone, location: q.location, description: q.description, change_repeat: q.repeat.is_some(), repeat: q.repeat, repeat_until: q.repeat_until };
             if nome == "create_event" { a.c.calendari.crea(u, &q.calendar_id, &n).await?; json!({"created": true}) }
             else { a.c.calendari.modifica(u, &apri::<caldav::Quale>(&q.id)?, &n).await?; json!({"updated": true}) }
         }

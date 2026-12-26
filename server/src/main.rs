@@ -1,36 +1,36 @@
 //! Posta: personal webmail. A single program that speaks IMAP and SMTP with the user's mailboxes.
 // First: the others use its `tr!` macro.
 #[macro_use]
-mod lingua;
-mod accesso;
+mod language;
+mod auth;
 mod api;
 mod caldav;
-mod calendario;
-mod centro;
-mod cifra;
+mod calendar;
+mod hub;
+mod crypto;
 mod config;
-mod controllo;
+mod check;
 mod css;
 mod db;
-mod errore;
+mod error;
 mod imap;
-mod immagini;
-mod tracciatori;
-mod iscrizioni;
-mod letture;
+mod images;
+mod trackers;
+mod subscriptions;
+mod openings;
 mod mcp;
-mod messaggio;
+mod message;
 mod oauth;
-mod pagine;
+mod pages;
 mod passkey;
-mod posta;
-mod pulizia;
+mod mailbox;
+mod sanitize;
 mod push;
-mod rete;
-mod ricerca;
-mod scrivi;
+mod network;
+mod discover;
+mod compose;
 mod spam;
-mod tipi;
+mod types;
 
 use std::{net::SocketAddr, process::ExitCode};
 
@@ -43,9 +43,9 @@ fn copia(dove: &str) -> Result<(), String> {
     println!("Copia pronta: {dove}\nDa sola non basta a leggere le password: conserva la chiave in un altro posto.");
     Ok(())
 }
-fn archivio(copia: &str) -> Result<(config::Config, std::sync::Arc<cifra::Chiavi>, std::path::PathBuf), String> {
+fn archivio(copia: &str) -> Result<(config::Config, std::sync::Arc<crypto::Chiavi>, std::path::PathBuf), String> {
     let c = prepara()?;
-    let k = std::sync::Arc::new(cifra::Chiavi::nuove(&c.chiave));
+    let k = std::sync::Arc::new(crypto::Chiavi::nuove(&c.chiave));
     Ok((c, k, copia.into()))
 }
 fn dentro(c: &db::Contenuto) -> String {
@@ -72,10 +72,10 @@ fn ripristina(copia: &str) -> Result<(), String> {
 /// `posta reimposta <utente>`: new random password and no second factor, for whoever is locked out.
 fn reimposta(nome: &str) -> Result<(), String> {
     let c = prepara()?;
-    let db = db::Archivio::apri(&c.dati.join("posta.db"), std::sync::Arc::new(cifra::Chiavi::nuove(&c.chiave))).map_err(|e| e.to_string())?;
+    let db = db::Archivio::apri(&c.dati.join("posta.db"), std::sync::Arc::new(crypto::Chiavi::nuove(&c.chiave))).map_err(|e| e.to_string())?;
     let (id, _) = db.utente_per_nome(&nome.to_lowercase()).map_err(|e| e.to_string())?.ok_or("utente non trovato")?;
-    let nuova = cifra::b64u(&cifra::casuali::<15>());
-    db.cambia_password(&id, &cifra::hash_password(&nuova)).and_then(|_| db.disattiva_totp(&id)).and_then(|_| db.togli_gettoni(&id)).and_then(|_| db.togli_tutte_passkey(&id)).and_then(|_| db.chiudi_altre(&id, "")).and_then(|_| db.segna(&id, "reset", false, "", "", "")).map_err(|e| e.to_string())?;
+    let nuova = crypto::b64u(&crypto::casuali::<15>());
+    db.cambia_password(&id, &crypto::hash_password(&nuova)).and_then(|_| db.disattiva_totp(&id)).and_then(|_| db.togli_gettoni(&id)).and_then(|_| db.togli_tutte_passkey(&id)).and_then(|_| db.chiudi_altre(&id, "")).and_then(|_| db.segna(&id, "reset", false, "", "", "")).map_err(|e| e.to_string())?;
     println!("Nuova password di {nome}: {nuova}\nLa verifica in due passaggi è disattivata, le passkey sono state tolte e tutti i dispositivi e gli assistenti sono stati scollegati.");
     Ok(())
 }
@@ -83,9 +83,9 @@ async fn servi() -> Result<(), String> {
     // Whoever managed to control another process of the same user must not be able to read the keys from this one.
     let _ = rustix::process::set_dumpable_behavior(rustix::process::DumpableBehavior::NotDumpable);
     let c = prepara()?;
-    if let Err(e) = pulizia::uscita_a_parte("<p>prova</p>").await { tracing::error!(errore = %e, "il processo isolato che legge i messaggi non parte: i messaggi HTML non si vedranno") }
+    if let Err(e) = sanitize::uscita_a_parte("<p>prova</p>").await { tracing::error!(errore = %e, "il processo isolato che legge i messaggi non parte: i messaggi HTML non si vedranno") }
     let ascolto = c.ascolto;
-    let centro = centro::Centro::nuovo(c).map_err(|e| e.to_string())?;
+    let centro = hub::Centro::nuovo(c).map_err(|e| e.to_string())?;
     let app = api::stato(centro.clone()).map_err(|e| e.to_string())?;
     centro.avvia().map_err(|e| e.to_string())?;
     let porta = tokio::net::TcpListener::bind(ascolto).await.map_err(|e| format!("{ascolto}: {e}"))?;
@@ -115,8 +115,8 @@ fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r = match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => tokio::runtime::Runtime::new().map_err(|e| e.to_string()).and_then(|r| r.block_on(servi())),
-        // Internal use: see pulizia.rs.
-        ["pulisci"] => pulizia::figlio(),
+        // Internal use: see sanitize.rs.
+        ["pulisci"] => sanitize::figlio(),
         ["reimposta", nome] => reimposta(nome),
         ["copia", dove] => copia(dove),
         ["verifica", file] => verifica(file),

@@ -3,7 +3,7 @@
 //! access token lives an hour in memory. Each goes only to whoever issued it: these mailboxes' servers can't be changed.
 //! The server's manager registers the app once (from the settings or as the README says); Posta users only see the button. Microsoft's
 //! is "public" and has no secrets; Google wants one, which stays in the server's configuration.
-use crate::{cifra::{b64u, casuali, da_b64u, sha256}, errore::{Errore, Esito}, tipi::*};
+use crate::{crypto::{b64u, casuali, da_b64u, sha256}, error::{Errore, Esito}, types::*};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::HashMap, sync::{Arc, LazyLock, Mutex}, time::{Duration, Instant}};
@@ -172,8 +172,8 @@ pub fn rifiuto_imap(chi: Chi) -> String {
     }
 }
 async fn manda(c: &Cliente, dove: Dove, campi: &[(&str, &str)]) -> Esito<(reqwest::StatusCode, Value)> {
-    static HTTP: LazyLock<reqwest::Client> = LazyLock::new(crate::rete::client_http);
-    let http = if c.finto.is_some() { reqwest::Client::builder().tls_backend_preconfigured(crate::rete::config_tls()).no_proxy().build().expect("client HTTP") } else { HTTP.clone() };
+    static HTTP: LazyLock<reqwest::Client> = LazyLock::new(crate::network::client_http);
+    let http = if c.finto.is_some() { reqwest::Client::builder().tls_backend_preconfigured(crate::network::config_tls()).no_proxy().build().expect("client HTTP") } else { HTTP.clone() };
     let muto = || Errore::Rete(tr!("{0} in questo momento non risponde", c.chi.nome()));
     let corpo = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(campi).finish();
     let r = http.post(indirizzo(c, dove)).header("content-type", "application/x-www-form-urlencoded").body(corpo).send().await.map_err(|_| muto())?;
@@ -198,7 +198,7 @@ pub async fn scambia(c: &Cliente, codice: &str, verifica: &str, ritorno: &str) -
     }
     // It comes straight from Google or Microsoft over TLS: the token's signature adds nothing.
     let id: Value = v["id_token"].as_str().and_then(|t| t.split('.').nth(1)).and_then(da_b64u).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let campo = |k: &str| id[k].as_str().filter(|e| id["aud"] == c.id.as_str() && crate::scrivi::indirizzo_valido(e)).map(String::from);
+    let campo = |k: &str| id[k].as_str().filter(|e| id["aud"] == c.id.as_str() && crate::compose::indirizzo_valido(e)).map(String::from);
     let ignoto = || Errore::Server(tr!("{0} non ha detto di chi è la casella", n));
     let (utente, email) = match c.chi {
         Chi::Google => { let e = campo("email").filter(|_| id["email_verified"] == true).ok_or_else(ignoto)?; (e.clone(), e) }

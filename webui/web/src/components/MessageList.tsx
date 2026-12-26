@@ -6,14 +6,14 @@ import { useStretto } from '../hooks';
 import { sectionTitle, type Section, type SectionId } from '../smart';
 import { formatSnoozeTime } from '../snooze';
 import type { Direction } from '../swipe';
-import { aperture } from '../aperture';
+import { aperture } from '../openings';
 import { displayName, formatListDate, LINGUA, refKey } from '../util';
 import { Avatar } from './Avatar';
 import { azioneSpam } from '../spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SwipeRow } from './SwipeRow';
-import { tr, trn } from '../lingua';
+import { tr, trn } from '../language';
 
 interface Props {
   title: string;

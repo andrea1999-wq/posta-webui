@@ -3,7 +3,7 @@ import { Fingerprint, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { entraConPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 export const MIN_PASSWORD = 8;
 

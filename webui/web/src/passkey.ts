@@ -1,6 +1,6 @@
 import { api } from './api';
-import { appAndroid } from './dispositivi';
-import { tr } from './lingua';
+import { appAndroid } from './devices';
+import { tr } from './language';
 
 /**
  * Passkeys: you sign in with the device's fingerprint, face or PIN. The key stays there, the server only has the public one.

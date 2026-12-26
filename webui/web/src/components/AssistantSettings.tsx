@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
-import { conferma } from '../domande';
+import { conferma } from '../dialogs';
 import type { AssistantEvent, AssistantScope } from '../../../shared/types';
 import { api } from '../api';
 import { useAccounts } from '../hooks';
 import { LINGUA } from '../util';
-import { ORA, tr, trn } from '../lingua';
+import { ORA, tr, trn } from '../language';
 
 const PERMESSI: [AssistantScope, string, string][] = [
   ['mail:read', tr`Leggere la posta`, ''],

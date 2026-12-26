@@ -1,7 +1,7 @@
 import { CalendarDays, Mail, Server } from 'lucide-react';
 import type { AccountView } from '../../../shared/types';
 import { fornitoreDelServer, fornitoreDi } from '../accountForm';
-import { LOGHI_MONO } from '../loghiMono';
+import { LOGHI_MONO } from '../monoLogos';
 
 /** The logos are in the app: showing them asks nothing of the services' sites. */
 const FILE = import.meta.glob<string>('../logos/*.{png,jpg}', { eager: true, query: '?url', import: 'default' });

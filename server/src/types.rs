@@ -1,0 +1,280 @@
+//! Types exchanged with the web interface (same names as `shared/types.ts`).
+use crate::language::Lingua;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tls { Tls, Starttls, None }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Server {
+    pub host: String,
+    pub port: u16,
+    pub tls: Tls,
+    pub user: String,
+    /// Comes in from the browser, never goes back.
+    #[serde(default, skip_serializing)]
+    pub password: String,
+    /// Google or Microsoft mailbox: `password` is the refresh token (see oauth.rs). Only inside the server.
+    #[serde(skip)]
+    pub oauth: Option<crate::oauth::Cliente>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Account {
+    #[serde(default, skip_deserializing)]
+    pub id: String,
+    pub name: String,
+    pub display_name: String,
+    pub email: String,
+    pub color: String,
+    pub imap: Server,
+    pub smtp: Server,
+    pub append_sent: bool,
+    /// Signs in on Google's or Microsoft's site: the server decides, not the writer.
+    #[serde(default, skip_deserializing)]
+    pub oauth: Option<crate::oauth::Chi>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Indirizzo { pub name: String, pub address: String }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Uso { Inbox, Sent, Drafts, Trash, Archive, Junk, All, Flagged, Snoozed }
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cartella {
+    pub path: String,
+    pub name: String,
+    pub delimiter: String,
+    pub parent_path: String,
+    pub special_use: Option<Uso>,
+    pub selectable: bool,
+    pub unread: Option<u32>,
+    pub total: Option<u32>,
+}
+
+/// Smart mail group.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Categoria { Person, Notification, Newsletter }
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filo {
+    pub message_id: Option<String>,
+    pub in_reply_to: Option<String>,
+    pub references: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Riepilogo {
+    pub account_id: String,
+    pub folder: String,
+    pub uid: u32,
+    pub uid_validity: String,
+    #[serde(flatten)]
+    pub filo: Filo,
+    pub subject: String,
+    pub from: Vec<Indirizzo>,
+    pub to: Vec<Indirizzo>,
+    pub date: String,
+    pub snippet: String,
+    pub seen: bool,
+    pub flagged: bool,
+    pub answered: bool,
+    pub draft: bool,
+    pub has_attachments: bool,
+    pub size: u64,
+    pub category: Categoria,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snoozed_until: Option<String>,
+    /// Why it looks like spam, if it does (see spam.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spam: Option<Vec<String>>,
+    #[serde(skip)]
+    pub rispondi_a: Option<Indirizzo>,
+    /// The sender check failed, and not because it went through a list.
+    #[serde(skip)]
+    pub falso: bool,
+    /// Arrival time (ms): orders unified lists.
+    #[serde(rename = "arrived")]
+    pub arrivo: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Posizione {
+    /// Empty: the mailbox hasn't answered even once yet.
+    pub uid_validity: String, pub before_uid: u32, pub done: bool,
+    /// A page already went out without this mailbox: from the next one we wait for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tardi: bool,
+}
+pub type Cursore = HashMap<String, Posizione>;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Rif { pub account_id: String, pub folder: String, pub uid: u32, pub uid_validity: String }
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Azione {
+    Seen { value: bool },
+    Flagged { value: bool },
+    Move { destination: String },
+    Archive,
+    Delete,
+    Snooze { until: String },
+    Unsnooze,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Annulla { pub account_id: String, pub folder: String, pub uid_validity: String, pub uids: Vec<u32>, pub restore_to: String }
+
+#[derive(Default, Debug)]
+pub struct EsitoAzione { pub undo: Option<Annulla>, pub permanente: bool, pub creata: Option<String> }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inoltro {
+    #[serde(flatten)]
+    pub rif: Rif,
+    #[serde(default)]
+    pub indices: Vec<usize>,
+    #[serde(default)]
+    pub parts: Vec<String>,
+}
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bozza {
+    pub account_id: String,
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub html: String,
+    pub in_reply_to: Option<String>,
+    #[serde(default)]
+    pub references: Vec<String>,
+    pub forward_from: Option<Inoltro>,
+    pub replace_draft: Option<Rif>,
+    pub answering: Option<Rif>,
+    /// Scheduled send (ISO time).
+    #[serde(default)]
+    pub send_at: Option<String>,
+    /// Seconds during which the send can still be cancelled.
+    #[serde(default)]
+    pub undo_seconds: u32,
+    /// This message's autosave: from here on it's no longer needed.
+    #[serde(default)]
+    pub autosave: Option<String>,
+    /// Wants to know whether it's opened (see openings.rs).
+    #[serde(default)]
+    pub track: bool,
+    /// With `track`: tells the recipient too, with a line at the bottom of the message.
+    #[serde(default)]
+    pub track_notice: bool,
+}
+/// A message being written, as the compose window knows it. Of attached files there's only the name.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AMeta {
+    pub account_id: String,
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub html: String,
+    pub in_reply_to: Option<String>,
+    pub references: Vec<String>,
+    pub forward_from: Option<Rif>,
+    pub forward_attachments: serde_json::Value,
+    pub replace_draft: Option<Rif>,
+    pub answering: Option<Rif>,
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub track: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scorri { None, Delete, Archive, ToggleRead, ToggleFlag, Snooze }
+
+/// Preferences: cautious defaults (no contact photos, notifications without content).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Preferenze {
+    pub theme: String,
+    /// Colour of buttons and icons.
+    pub accent: String,
+    /// Chosen in the settings; `None`: the device's.
+    pub language: Option<String>,
+    pub page_size: u32,
+    pub mark_read_on_open: bool,
+    pub swipe_left: Scorri,
+    pub swipe_right: Scorri,
+    pub notification_content: String,
+    pub contact_photos: bool,
+    /// External images are shown right away, except in spam and trash and with a forged sender.
+    pub always_show_images: bool,
+    /// Tracking pixels are never downloaded, not even when showing images.
+    pub block_trackers: bool,
+    /// Warns if an incoming message looks like spam, and learns from what is moved to Spam.
+    pub spam_filter: bool,
+    pub undo_send_seconds: u32,
+    pub smart_inbox: bool,
+    /// For new messages asks by default to know whether they are opened.
+    pub track_opens: bool,
+    /// Notifications only for messages written by people.
+    pub notify_people_only: bool,
+    pub signature: String,
+    /// Different signatures for single mailboxes (id -> text). Empty = no signature; if missing `signature` applies.
+    pub signatures: HashMap<String, String>,
+}
+/// The longest a message can wait after "Send", in seconds; beyond that there's scheduled sending.
+pub const MAX_ATTESA: u32 = 600;
+impl Default for Preferenze {
+    fn default() -> Self {
+        Preferenze {
+            theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
+            notification_content: "minimal".into(), contact_photos: false, always_show_images: true, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
+        }
+    }
+}
+impl Preferenze {
+    pub fn valide(&self) -> bool {
+        ["system", "light", "white", "sepia", "dark", "amoled", "gray", "darcula", "dracula", "nord"].contains(&self.theme.as_str())
+            && ["blue", "teal", "green", "orange", "red", "pink", "purple", "graphite"].contains(&self.accent.as_str())
+            && self.language.as_ref().is_none_or(|l| Lingua::da(l).is_some())
+            && (10..=200).contains(&self.page_size)
+            && ["preview", "full", "minimal"].contains(&self.notification_content.as_str())
+            && self.undo_send_seconds <= MAX_ATTESA
+            && self.signature.len() <= 5000
+            && self.signatures.len() <= 100
+            && self.signatures.iter().all(|(c, f)| c.len() <= 64 && f.len() <= 5000)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ChiaviPush { pub p256dh: String, pub auth: String }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Iscrizione { pub endpoint: String, pub keys: ChiaviPush }
+
+/// ISO time in UTC with milliseconds, like `Date.toISOString()`.
+pub fn iso(ms: i64) -> String {
+    let t = time::OffsetDateTime::from_unix_timestamp_nanos(ms as i128 * 1_000_000).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", t.year(), t.month() as u8, t.day(), t.hour(), t.minute(), t.second(), t.millisecond())
+}
+pub fn da_iso(s: &str) -> Option<i64> {
+    let t = time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()?;
+    Some((t.unix_timestamp_nanos() / 1_000_000) as i64)
+}
+pub fn adesso() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}

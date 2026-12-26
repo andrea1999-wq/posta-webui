@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { buildSrcdoc, type RenderMode, type RenderPalette } from '../../../shared/srcdoc';
 import { rewriteMailtoLinks } from '../mailto';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 function palette(): RenderPalette {
   const s = getComputedStyle(document.documentElement);

@@ -1,5 +1,5 @@
 //! HTTP and WebSocket routes.
-use crate::{accesso::{self, Io, Limiti}, centro::{Busta, Centro, Spinta, ora_futura}, cifra, config::Registrazione, errore::{Errore, Esito}, imap::Imap, letture, lingua::{self, Lingua}, messaggio as msg, oauth::{self, Chi, Scopo}, posta::{Filtro, INVIATI, Sorgente}, pulizia::uscita_a_parte, push, scrivi::{self, File}, tipi::*};
+use crate::{auth::{self, Io, Limiti}, hub::{Busta, Centro, Spinta, ora_futura}, crypto, config::Registrazione, error::{Errore, Esito}, imap::Imap, openings, language::{self, Lingua}, message as msg, oauth::{self, Chi, Scopo}, mailbox::{Filtro, INVIATI, Sorgente}, sanitize::uscita_a_parte, push, compose::{self, File}, types::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -15,7 +15,7 @@ const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsa
 
 pub fn stato(c: Arc<Centro>) -> Esito<App> {
     // Open to the Internet, the first to arrive must not be able to become the owner.
-    let codice_avvio = (c.cfg.registrazione == Registrazione::Primo && c.db.quanti_utenti()? == 0 && !c.cfg.sviluppo).then(|| cifra::b64u(&cifra::casuali::<9>()));
+    let codice_avvio = (c.cfg.registrazione == Registrazione::Primo && c.db.quanti_utenti()? == 0 && !c.cfg.sviluppo).then(|| crypto::b64u(&crypto::casuali::<9>()));
     if let Some(x) = &codice_avvio { tracing::warn!("codice di avvio per creare il primo utente: {x}") }
     if c.cfg.sviluppo { tracing::warn!("POSTA_SVILUPPO attivo: chiunque può entrare senza password. Mai su un server vero.") }
     Ok(Arc::new(Stato { c, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), oauth: Default::default(), passkey: Default::default() }))
@@ -25,7 +25,7 @@ pub fn rotte(a: App) -> Router {
     let web = a.c.cfg.web.clone();
     let mut r = Router::new()
         .route("/healthz", get(|| async { Json(json!({"ok": true})) }))
-        .merge(accesso::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(letture::rotte())
+        .merge(auth::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(openings::rotte())
         .route("/api/me", get(io)).route("/api/preferences", put(preferenze))
         .route("/api/push", get(chiave_push)).route("/api/push/subscriptions", post(iscrivi).delete(disiscrivi)).route("/api/push/test", post(prova_push))
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))
@@ -34,7 +34,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
         .route("/api/server/oauth", get(accessi_server)).route("/api/server/oauth/{chi}", put(accendi_accesso).delete(spegni_accesso))
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
-        .merge(crate::pagine::rotte())
+        .merge(crate::pages::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
         .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/spam", get(spam_quanti).delete(spam_dimentica)).route("/api/spam/learn", post(spam_dalla_posta)).route("/api/not-spam", post(non_spam))
@@ -56,7 +56,7 @@ pub fn rotte(a: App) -> Router {
         r.fallback_service(ServeDir::new(&web).append_index_html_on_directories(true).fallback(tower_fallback(indice)))
     } else { r.fallback(|| async { Errore::Assente(tr!("Non trovato")) }) };
     let https = a.c.cfg.base.scheme() == "https";
-    r.layer(middleware::from_fn_with_state(a.clone(), pronto)).layer(middleware::from_fn(move |r, n| intestazioni(r, n, https))).layer(middleware::from_fn(lingua::richiesta)).layer(CompressionLayer::new()).with_state(a)
+    r.layer(middleware::from_fn_with_state(a.clone(), pronto)).layer(middleware::from_fn(move |r, n| intestazioni(r, n, https))).layer(middleware::from_fn(language::richiesta)).layer(CompressionLayer::new()).with_state(a)
 }
 /// While an update is on trial it only answers health checks, and serves the pages.
 async fn pronto(State(a): State<App>, r: Request, avanti: Next) -> Response {
@@ -87,7 +87,7 @@ async fn intestazioni(r: Request, avanti: Next, https: bool) -> Response {
     for (k, v) in [("x-content-type-options", "nosniff"), ("referrer-policy", "no-referrer"), ("x-frame-options", "DENY"), ("permissions-policy", "camera=(), microphone=(), geolocation=(), display-capture=(), midi=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()"), ("cross-origin-opener-policy", "same-origin"), ("cross-origin-resource-policy", "same-origin")] { h.insert(k, HeaderValue::from_static(v)); }
     h.entry(header::CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static(CSP));
     // Other webmails show it inside their own pages.
-    if p.starts_with(letture::DOVE) { h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin")); }
+    if p.starts_with(openings::DOVE) { h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin")); }
     if https { h.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000")); }
     let cache = if p.starts_with("/api") || p.starts_with("/auth") || p == "/mcp" { "private, no-store" } else if p.starts_with("/assets/") && ok && !html { "public, max-age=31536000, immutable" } else { "no-cache" };
     h.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static(cache));
@@ -144,7 +144,7 @@ async fn preferenze(State(a): State<App>, io: Io, Corpo(p): Corpo<Preferenze>) -
 #[derive(Deserialize)]
 struct Correzione { address: String, category: Option<Categoria> }
 async fn categoria(State(a): State<App>, io: Io, Corpo(c): Corpo<Correzione>) -> Risposta {
-    if !scrivi::indirizzo_valido(&c.address) { return Err(Errore::Dati(tr!("Indirizzo non valido"))) }
+    if !compose::indirizzo_valido(&c.address) { return Err(Errore::Dati(tr!("Indirizzo non valido"))) }
     a.c.db.imposta_categoria(&io.u.id, &c.address.to_lowercase(), c.category)?;
     Ok(Json(json!({"ok": true})))
 }
@@ -155,7 +155,7 @@ async fn chiave_push(State(a): State<App>, _: Io) -> Json<Value> { Json(json!({"
 async fn iscrivi(State(a): State<App>, io: Io, Corpo(i): Corpo<Iscrizione>) -> Risposta {
     let u = push::indirizzo(&i.endpoint)?;
     if i.endpoint.len() > 2000 || !push::chiavi_valide(&i.keys) { return Err(Errore::Dati(tr!("Iscrizione alle notifiche non valida"))) }
-    if a.c.cfg.push_finto.is_none() { crate::rete::risolvi(u.host_str().unwrap_or(""), 443, false).await.map_err(|_| Errore::Dati(tr!("Servizio di notifiche non raggiungibile")))?; }
+    if a.c.cfg.push_finto.is_none() { crate::network::risolvi(u.host_str().unwrap_or(""), 443, false).await.map_err(|_| Errore::Dati(tr!("Servizio di notifiche non raggiungibile")))?; }
     // The first subscription starts from now: no alerts for mail that already arrived.
     if a.c.db.iscrizioni(&io.u.id)?.is_empty() { a.c.db.dimentica_segni(&io.u.id)? }
     a.c.db.aggiungi_iscrizione(&io.u.id, &io.sessione, &i)?;
@@ -217,7 +217,7 @@ fn controlla_casella(a: &mut Account) -> Esito<()> {
     for s in [&mut a.name, &mut a.display_name, &mut a.email, &mut a.imap.host, &mut a.smtp.host] { *s = s.trim().to_string() }
     if a.name.is_empty() || a.name.chars().count() > 100 { return no(&tr!("Dai un nome alla casella")) }
     if a.display_name.chars().count() > 200 || a.display_name.chars().any(char::is_control) { return no(&tr!("Nome del mittente non valido")) }
-    if !scrivi::indirizzo_valido(&a.email) && !a.email.ends_with("@localhost") { return no(&tr!("Indirizzo email non valido")) }
+    if !compose::indirizzo_valido(&a.email) && !a.email.ends_with("@localhost") { return no(&tr!("Indirizzo email non valido")) }
     if !COLORE.is_match(&a.color) { return no(&tr!("Colore non valido")) }
     for s in [&a.imap, &a.smtp] {
         if !HOST.is_match(&s.host) { return no(&tr!("Nome del server non valido")) }
@@ -234,7 +234,7 @@ async fn verifica(a: &App, n: &mut Account, vecchia: Option<&Account>) -> Esito<
     Imap::collega(&n.imap, a.c.cfg.host_interni).await?.esci().await;
     // With Microsoft the company may have turned sending off: the connection reports it, it must not block the rest.
     if n.oauth == Some(Chi::Microsoft) { return Ok(()) }
-    scrivi::prova_smtp(&n.smtp, a.c.cfg.host_interni).await
+    compose::prova_smtp(&n.smtp, a.c.cfg.host_interni).await
 }
 /// With Google and Microsoft you sign in on their site: server and user stay those.
 fn tieni_oauth(n: &mut Account, v: &Account) {
@@ -261,9 +261,9 @@ async fn prova_casella(State(a): State<App>, io: Io, Corpo(mut p): Corpo<Prova>)
 struct DaCercare { email: String }
 /// Finds the servers from the address alone. The limit keeps our server from probing others.
 async fn cerca_casella(State(a): State<App>, io: Io, Corpo(d): Corpo<DaCercare>) -> Risposta {
-    if !scrivi::indirizzo_valido(d.email.trim()) || d.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo email non valido"))) }
+    if !compose::indirizzo_valido(d.email.trim()) || d.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo email non valido"))) }
     a.limiti.prova(&[(&format!("cerca:{}", io.u.id), 40)]).map_err(|_| Errore::Codice(429, tr!("Troppe ricerche. Riprova fra qualche minuto o scrivi i server a mano.")))?;
-    Ok(Json(json!({"found": crate::ricerca::cerca(&d.email, a.c.cfg.ricerca_finta.as_ref()).await?})))
+    Ok(Json(json!({"found": crate::discover::cerca(&d.email, a.c.cfg.ricerca_finta.as_ref()).await?})))
 }
 async fn crea_casella(State(a): State<App>, io: Io, Corpo(mut n): Corpo<Account>) -> Esito<Json<Account>> {
     if a.c.db.caselle(&io.u.id)?.len() >= 50 { return Err(Errore::Dati(tr!("Al massimo 50 caselle"))) }
@@ -337,7 +337,7 @@ async fn stato_oauth(State(a): State<App>, io: Io, Path((chi, id)): Path<(String
 }
 /// `corpo` is already HTML: text coming from outside must be escaped first.
 fn paginetta(titolo: &str, corpo: &str, codice: StatusCode) -> Response {
-    (codice, axum::response::Html(format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><title>Posta</title><body style=\"font:17px/1.5 system-ui;max-width:26em;margin:18vh auto;padding:0 1.5em\"><h1 style=\"font-size:1.5em\">{titolo}</h1>{corpo}</body></html>", lingua::adesso().sigla()))).into_response()
+    (codice, axum::response::Html(format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><title>Posta</title><body style=\"font:17px/1.5 system-ui;max-width:26em;margin:18vh auto;padding:0 1.5em\"><h1 style=\"font-size:1.5em\">{titolo}</h1>{corpo}</body></html>", language::adesso().sigla()))).into_response()
 }
 #[derive(Deserialize)]
 struct RitornoOauth { #[serde(default)] state: String, #[serde(default)] code: String, #[serde(default)] error: String, #[serde(default)] error_description: String }
@@ -345,15 +345,15 @@ struct RitornoOauth { #[serde(default)] state: String, #[serde(default)] code: S
 /// one): `state` tells who started; it is random, tied to the user, valid once and for a few minutes.
 /// `confermato`: already answered the question "whose Posta is this?".
 async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, confermato: bool) -> Response {
-    let testo = |t: &str| format!("<p>{}</p>", crate::pulizia::scappa(t));
+    let testo = |t: &str| format!("<p>{}</p>", crate::sanitize::scappa(t));
     let Some((utente, uso)) = a.oauth.di(chi, &d.state) else { return paginetta(&tr!("Accesso non valido"), &testo(&tr!("È scaduto o è già stato usato. Torna in Posta e ricomincia.")), StatusCode::BAD_REQUEST) };
-    let qui = match accesso::da_cookie(&a, &h, &ip) { Ok(q) => q.map(|q| q.1.id), Err(e) => return e.into_response() };
+    let qui = match auth::da_cookie(&a, &h, &ip) { Ok(q) => q.map(|q| q.1.id), Err(e) => return e.into_response() };
     // Another Posta user could have sent their link to someone to grab that person's mailbox. If the
     // browser doesn't say who it is, and the server has more than one person, we ask before using the code.
     if qui.is_none() && !confermato && d.error.is_empty() && !d.code.is_empty() {
         let nome = match a.c.db.quanti_utenti() { Ok(1) => None, Ok(_) => match a.c.db.utente(&utente) { Ok(u) => Some(u.map_or(String::new(), |u| u.username)), Err(e) => return e.into_response() }, Err(e) => return e.into_response() };
         if let Some(nome) = nome {
-            let s = crate::pulizia::scappa;
+            let s = crate::sanitize::scappa;
             let di = format!("<b>{}</b>", s(&nome));
             let domanda = match uso { Scopo::Posta => tr!("Stai per dare la tua casella {0} alla Posta di {1}, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.", chi.nome(), di), Scopo::Calendario => tr!("Stai per dare i tuoi calendari {0} alla Posta di {1}, che potrà leggerli e cambiarli al posto tuo. Continua solo se sei tu.", chi.nome(), di) };
             return paginetta(&tr!("Di chi è questa Posta?"), &format!("<p>{}</p><form method=\"post\" action=\"/auth/{}/ritorno\"><input type=\"hidden\" name=\"state\" value=\"{}\"><input type=\"hidden\" name=\"code\" value=\"{}\"><button style=\"font:inherit;padding:.6em 1.2em\">{}</button></form><p>{}</p>", domanda, chi.sigla(), s(&d.state), s(&d.code), tr!("Sono io, collega"), tr!("Se non sei tu, chiudi questa pagina.")), StatusCode::OK)
@@ -404,7 +404,7 @@ async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> E
     controlla_casella(&mut n)?;
     Imap::collega(&n.imap, a.c.cfg.host_interni).await?.esci().await;
     // In companies sending from mail programs is often off: the mailbox can be read all the same.
-    let avviso = match scrivi::prova_smtp(&n.smtp, a.c.cfg.host_interni).await { Ok(()) => None, Err(e @ Errore::Interno(_)) => return Err(e), Err(e) => Some(tr!("per ora si può solo leggere, l'invio non funziona ({0})", e)) };
+    let avviso = match compose::prova_smtp(&n.smtp, a.c.cfg.host_interni).await { Ok(()) => None, Err(e @ Errore::Interno(_)) => return Err(e), Err(e) => Some(tr!("per ora si può solo leggere, l'invio non funziona ({0})", e)) };
     let nuova = n.id.is_empty();
     let n = a.c.db.salva_casella(&r.utente, &n)?;
     if nuova { a.c.guardie(&r.utente) } else { a.c.casella_cambiata(&r.utente, &n.id) }
@@ -480,16 +480,16 @@ async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> 
     if let Some(l) = a.c.posta.sembra_spam(&io.u.id, &r).await { v["spam"] = l.into() }
     Ok(Json(v))
 }
-async fn controlla(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Esito<Json<crate::controllo::Referto>> { controlla_messaggio(&a, &io.u.id, &r).await.map(Json) }
+async fn controlla(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Esito<Json<crate::check::Referto>> { controlla_messaggio(&a, &io.u.id, &r).await.map(Json) }
 /// Antivirus and signs of fraud, only when someone asks. One at a time: it needs the whole message in memory.
-pub async fn controlla_messaggio(a: &App, u: &str, r: &Rif) -> Esito<crate::controllo::Referto> {
+pub async fn controlla_messaggio(a: &App, u: &str, r: &Rif) -> Esito<crate::check::Referto> {
     static POSTO: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     rif_valido(r)?;
     a.c.db.possiede(u, &r.account_id)?;
     tokio::time::timeout(Duration::from_secs(80), async {
         let _p = POSTO.acquire().await;
         let crudo = a.c.posta.crudo(u, r).await?;
-        Ok(crate::controllo::controlla(a.c.cfg.antivirus.as_deref(), crudo).await)
+        Ok(crate::check::controlla(a.c.cfg.antivirus.as_deref(), crudo).await)
     }).await.map_err(|_| Errore::Tempo(tr!("Il controllo impiega troppo: il messaggio è molto grande o il server è occupato. Riprova fra poco.")))?
 }
 /// One-click unsubscribe (RFC 8058). The address is read again from the message: the caller can't choose it.
@@ -497,7 +497,7 @@ async fn disdici(State(a): State<App>, io: Io, Corpo(r): Corpo<Rif>) -> Risposta
     rif_valido(&r)?;
     a.limiti.prova(&[(&format!("disdici:{}", io.u.id), 60)]).map_err(|_| Errore::Codice(429, tr!("Troppe richieste. Riprova fra qualche minuto.")))?;
     let Some((msg::Disdetta::Clic { url, host }, da)) = a.c.posta.disdetta(&io.u.id, &r).await? else { return Err(Errore::Dati(tr!("Questo messaggio non permette la disiscrizione con un clic"))) };
-    crate::rete::disdici(&url, a.c.cfg.disdette_finte.as_ref()).await?;
+    crate::network::disdici(&url, a.c.cfg.disdette_finte.as_ref()).await?;
     if !da.is_empty() { a.c.db.segna_disdetta(&io.u.id, &r.account_id, &da)? }
     Ok(Json(json!({"ok": true, "host": host})))
 }
@@ -534,7 +534,7 @@ async fn allegato(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> E
 #[derive(Deserialize)]
 struct Indirizzo1 { email: String }
 async fn foto(State(a): State<App>, io: Io, Domanda(q): Domanda<Indirizzo1>) -> Esito<Response> {
-    if !scrivi::indirizzo_valido(q.email.trim()) || q.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo non valido"))) }
+    if !compose::indirizzo_valido(q.email.trim()) || q.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo non valido"))) }
     if !io.u.preferenze.contact_photos { return Err(Errore::Assente(tr!("Le foto dei contatti sono disattivate"))) }
     let mut r = match a.c.immagini.foto(&io.u.id, &q.email).await {
         Some(i) => ([(header::CONTENT_TYPE, i.tipo), (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".into()), (header::CACHE_CONTROL, "private, max-age=86400".into())], i.dati).into_response(),
@@ -713,20 +713,20 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let quando = b.send_at.as_deref().map(ora_futura).transpose()?;
     let casella = a.c.db.casella(u, &b.account_id)?;
     let (mut html, testo) = uscita_a_parte(&b.html).await?;
-    let segno = b.track.then(letture::nuovo_segno);
-    if segno.is_some() && b.track_notice { html += &letture::avviso() }
-    if let Some(s) = &segno { html += &letture::immagine(&letture::prefisso(&a.c.cfg.base), s) }
-    let (p, dest) = scrivi::componi(&casella, &b, (html, testo), &file)?;
+    let segno = b.track.then(openings::nuovo_segno);
+    if segno.is_some() && b.track_notice { html += &openings::avviso() }
+    if let Some(s) = &segno { html += &openings::immagine(&openings::prefisso(&a.c.cfg.base), s) }
+    let (p, dest) = compose::componi(&casella, &b, (html, testo), &file)?;
     if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }
     if let Some(s) = &segno { a.c.db.traccia(u, &casella.id, s, &p.id)? }
     let attesa = b.undo_seconds.min(MAX_ATTESA);
     let mut out = json!({"messageId": p.id, "savedToSent": false, "warning": null});
     if quando.is_some() || attesa > 0 {
         let t = quando.unwrap_or(adesso() + attesa as i64 * 1000);
-        let id = a.c.accoda(u, &casella.id, t, quando.is_some(), &Busta { crudo: cifra::b64(&p.crudo), answering: b.answering.clone(), assistente: None })?;
+        let id = a.c.accoda(u, &casella.id, t, quando.is_some(), &Busta { crudo: crypto::b64(&p.crudo), answering: b.answering.clone(), assistente: None })?;
         out["queued"] = json!({"id": id, "sendAt": iso(t), "scheduled": quando.is_some()});
     } else {
-        let busta = Busta { crudo: cifra::b64(&p.crudo), answering: b.answering.clone(), assistente: None };
+        let busta = Busta { crudo: crypto::b64(&p.crudo), answering: b.answering.clone(), assistente: None };
         let (salvato, avviso) = a.c.spedisci_ora(u, casella, busta, p.crudo).await?;
         out["savedToSent"] = salvato.into();
         out["warning"] = avviso.into();
@@ -744,7 +744,7 @@ pub async fn in_bozze(a: &App, u: &str, casella: &str, crudo: &[u8]) -> Esito<Va
 async fn bozza(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let (b, file) = leggi_bozza(&a, &io.u.id, m).await?;
     let casella = a.c.db.casella(&io.u.id, &b.account_id)?;
-    let (p, _) = scrivi::componi(&casella, &b, uscita_a_parte(&b.html).await?, &file)?;
+    let (p, _) = compose::componi(&casella, &b, uscita_a_parte(&b.html).await?, &file)?;
     let r = in_bozze(&a, &io.u.id, &casella.id, &p.crudo).await?;
     if let Some(v) = &b.replace_draft { let _ = a.c.posta.togli_bozza(&io.u.id, v).await; }
     if let Some(x) = &b.autosave { a.c.db.togli_a_meta(&io.u.id, x)? }
@@ -857,10 +857,10 @@ async fn eventi(State(a): State<App>, io: Io, Domanda(q): Domanda<Periodo>) -> R
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct CreaEvento { calendar_id: String, event: crate::calendario::Nuovo }
+struct CreaEvento { calendar_id: String, event: crate::calendar::Nuovo }
 async fn crea_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<CreaEvento>) -> Risposta { Ok(Json(json!({"uid": a.c.calendari.crea(&io.u.id, &d.calendar_id, &d.event).await?}))) }
 #[derive(Deserialize)]
-struct CambiaEvento { target: crate::caldav::Quale, event: crate::calendario::Nuovo }
+struct CambiaEvento { target: crate::caldav::Quale, event: crate::calendar::Nuovo }
 async fn cambia_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<CambiaEvento>) -> Risposta { a.c.calendari.modifica(&io.u.id, &d.target, &d.event).await?; Ok(Json(json!({"ok": true}))) }
 #[derive(Deserialize)]
 struct EliminaEvento { target: crate::caldav::Quale, #[serde(default)] single: bool, tz: String }
@@ -874,7 +874,7 @@ fn origine_nostra(a: &App, h: &HeaderMap) -> bool {
     o == a.c.cfg.base.origin().ascii_serialization() || a.c.cfg.sviluppo && url::Url::parse(o).is_ok_and(|u| matches!(u.host_str(), Some("localhost" | "127.0.0.1")))
 }
 async fn ws(State(a): State<App>, Ip(ip): Ip, h: HeaderMap, su: WebSocketUpgrade) -> Esito<Response> {
-    let chi = if origine_nostra(&a, &h) { accesso::da_cookie(&a, &h, &ip)? } else { None };
+    let chi = if origine_nostra(&a, &h) { auth::da_cookie(&a, &h, &ip)? } else { None };
     Ok(su.max_message_size(16 * 1024).on_upgrade(move |s| canale(a, s, chi)))
 }
 async fn canale(a: App, mut s: WebSocket, chi: Option<(String, crate::db::Utente)>) {

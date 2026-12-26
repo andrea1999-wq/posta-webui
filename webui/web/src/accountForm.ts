@@ -1,6 +1,6 @@
 import type { AccountDefaults, AccountInput, OauthProvider, TlsMode } from '../../shared/types';
 import { ACCOUNT_COLORS } from './util';
-import { tr } from './lingua';
+import { tr } from './language';
 
 export const NOMI: Record<OauthProvider, string> = { google: 'Google', microsoft: 'Microsoft' };
 

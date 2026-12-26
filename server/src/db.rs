@@ -1,7 +1,7 @@
 //! Stato salvato: utenti, sessioni, caselle (password cifrate), preferenze, posta in uscita (cifrata).
 //! The content of received messages is never written to disk. Every query is tied
 //! to the user: there is no function that reads a mailbox without saying whose it is.
-use crate::{cifra::{self, Chiavi}, errore::{Errore, Esito}, lingua::{self, LINGUE, Lingua}, oauth::{Chi, Cliente}, tipi::*};
+use crate::{crypto::{self, Chiavi}, error::{Errore, Esito}, language::{self, LINGUE, Lingua}, oauth::{Chi, Cliente}, types::*};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::{collections::HashMap, path::Path, sync::{Arc, Mutex, MutexGuard, RwLock}};
 
@@ -200,7 +200,7 @@ impl Archivio {
     // ---- utenti -----------------------------------------------------------------------------
     /// False if the name is already taken.
     pub fn crea_utente(&self, username: &str, hash: Option<&str>) -> Esito<Option<String>> {
-        let id = cifra::nuovo_id();
+        let id = crypto::nuovo_id();
         let n = self.esegui("INSERT INTO users (id, username, password_hash, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", params![id, username, hash, adesso()])?;
         Ok((n > 0).then_some(id))
     }
@@ -229,14 +229,14 @@ impl Archivio {
 
     // ---- second factor ---------------------------------------------------------------------
     pub fn prepara_totp(&self, id: &str, segreto: &[u8]) -> Esito<()> {
-        let s = cifra::cifra(&self.chiavi.credenziali, segreto, &format!("totp:{id}"));
+        let s = crypto::cifra(&self.chiavi.credenziali, segreto, &format!("totp:{id}"));
         self.esegui("UPDATE users SET totp = ?, totp_ultimo = 0 WHERE id = ? AND totp_attivo = 0", params![s, id]).map(drop)
     }
     /// Secret and last step used.
     pub fn totp(&self, id: &str) -> Esito<Option<(Vec<u8>, i64)>> {
         let r: Option<(Option<Vec<u8>>, i64)> = self.db().query_row("SELECT totp, totp_ultimo FROM users WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
         match r {
-            Some((Some(s), u)) => Ok(Some((cifra::decifra(&self.chiavi.credenziali, &s, &format!("totp:{id}"))?, u))),
+            Some((Some(s), u)) => Ok(Some((crypto::decifra(&self.chiavi.credenziali, &s, &format!("totp:{id}"))?, u))),
             _ => Ok(None),
         }
     }
@@ -268,10 +268,10 @@ impl Archivio {
     // ---- sessioni ---------------------------------------------------------------------------
     /// Returns the token to put in the cookie; only its fingerprint stays in the database.
     pub fn apri_sessione(&self, utente: &str, agente: &str, ip: &str) -> Esito<String> {
-        let gettone = cifra::b64u(&cifra::casuali::<32>());
+        let gettone = crypto::b64u(&crypto::casuali::<32>());
         let ora = adesso();
         self.togli_scadute()?;
-        self.esegui("INSERT INTO sessions VALUES (?,?,?,?,?,?,?)", params![cifra::nuovo_id(), utente, cifra::sha256(gettone.as_bytes()), ora, ora, agente.chars().take(300).collect::<String>(), ip])?;
+        self.esegui("INSERT INTO sessions VALUES (?,?,?,?,?,?,?)", params![crypto::nuovo_id(), utente, crypto::sha256(gettone.as_bytes()), ora, ora, agente.chars().take(300).collect::<String>(), ip])?;
         Ok(gettone)
     }
     fn togli_scadute(&self) -> Esito<usize> {
@@ -281,7 +281,7 @@ impl Archivio {
     pub fn sessione(&self, gettone: &str, ip: &str) -> Esito<Option<(String, Utente)>> {
         let ora = adesso();
         let r: Option<(String, String, i64)> = self.db().query_row("SELECT id, user_id, last_used FROM sessions WHERE token_hash = ? AND last_used >= ? AND created_at >= ?",
-            params![cifra::sha256(gettone.as_bytes()), ora - DURATA_SESSIONE, ora - DURATA_MASSIMA], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+            params![crypto::sha256(gettone.as_bytes()), ora - DURATA_SESSIONE, ora - DURATA_MASSIMA], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
         let Some((id, uid, ultimo)) = r else { return Ok(None) };
         if ora - ultimo > 3_600_000 {
             self.esegui("UPDATE sessions SET last_used = ?, ip = ? WHERE id = ?", params![ora, ip, id])?;
@@ -339,7 +339,7 @@ impl Archivio {
     pub fn casella(&self, utente: &str, id: &str) -> Esito<Account> {
         let r = self.db().query_row(&format!("{} AND id = ?", Self::CASELLA), [utente, id], Self::riga_casella).optional()?;
         let (mut a, i, s) = r.ok_or_else(|| Errore::Assente(tr!("Casella non trovata")))?;
-        let apri = |b: &[u8], t| cifra::decifra(&self.chiavi.credenziali, b, &Self::contesto(utente, id, t)).map(|v| String::from_utf8_lossy(&v).into_owned());
+        let apri = |b: &[u8], t| crypto::decifra(&self.chiavi.credenziali, b, &Self::contesto(utente, id, t)).map(|v| String::from_utf8_lossy(&v).into_owned());
         a.imap.password = apri(&i, "imap")?;
         a.smtp.password = apri(&s, "smtp")?;
         if let Some(chi) = a.oauth {
@@ -351,8 +351,8 @@ impl Archivio {
                     let c: Option<Vec<u8>> = db.query_row("SELECT imap_password FROM accounts WHERE user_id = ? AND id = ? AND oauth = ?", [&u, &k, chi.sigla()], |r| r.get(0)).optional()?;
                     // If the mailbox was reconnected meanwhile, the token of that sign-in wins.
                     let Some(c) = c else { return Ok(()) };
-                    if cifra::decifra(&chiavi.credenziali, &c, &Self::contesto(&u, &k, "imap"))? != vecchio.as_bytes() { return Ok(()) }
-                    let chiudi = |t| cifra::cifra(&chiavi.credenziali, nuovo.as_bytes(), &Self::contesto(&u, &k, t));
+                    if crypto::decifra(&chiavi.credenziali, &c, &Self::contesto(&u, &k, "imap"))? != vecchio.as_bytes() { return Ok(()) }
+                    let chiudi = |t| crypto::cifra(&chiavi.credenziali, nuovo.as_bytes(), &Self::contesto(&u, &k, t));
                     db.execute("UPDATE accounts SET imap_password = ?, smtp_password = ? WHERE user_id = ? AND id = ?", params![chiudi("imap"), chiudi("smtp"), u, k])?;
                     Ok(())
                 })();
@@ -365,8 +365,8 @@ impl Archivio {
     /// Creates (empty id) or updates a mailbox. Passwords must already be complete.
     pub fn salva_casella(&self, utente: &str, a: &Account) -> Esito<Account> {
         let nuova = a.id.is_empty();
-        let id = if nuova { cifra::nuovo_id() } else { a.id.clone() };
-        let chiudi = |p: &str, t| cifra::cifra(&self.chiavi.credenziali, p.as_bytes(), &Self::contesto(utente, &id, t));
+        let id = if nuova { crypto::nuovo_id() } else { a.id.clone() };
+        let chiudi = |p: &str, t| crypto::cifra(&self.chiavi.credenziali, p.as_bytes(), &Self::contesto(utente, &id, t));
         let (ip, sp) = (chiudi(&a.imap.password, "imap"), chiudi(&a.smtp.password, "smtp"));
         let (i, s) = (serde_json::to_string(&a.imap).unwrap_or_default(), serde_json::to_string(&a.smtp).unwrap_or_default());
         if nuova {
@@ -393,7 +393,7 @@ impl Archivio {
         let mut tutti: HashMap<Chi, (Cliente, bool)> = fissi.into_iter().map(|(k, c)| (k, (c, true))).collect();
         for (sigla, id, s) in self.elenco("SELECT provider, client_id, secret FROM server_oauth", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Vec<u8>>(2)?)))? {
             let Some(chi) = Chi::da(&sigla).filter(|c| !tutti.contains_key(c)) else { continue };
-            match cifra::decifra(&self.chiavi.credenziali, &s, &format!("server-oauth:{sigla}")) {
+            match crypto::decifra(&self.chiavi.credenziali, &s, &format!("server-oauth:{sigla}")) {
                 Ok(s) => { tutti.insert(chi, (Cliente::nuovo(chi, id, String::from_utf8_lossy(&s).into_owned()), false)); }
                 Err(e) => tracing::error!(errore = %e, "accesso con {} non leggibile", chi.nome()),
             }
@@ -416,7 +416,7 @@ impl Archivio {
         }
         match nuovo {
             Some((id, segreto)) => {
-                let s = cifra::cifra(&self.chiavi.credenziali, segreto.as_bytes(), &format!("server-oauth:{}", chi.sigla()));
+                let s = crypto::cifra(&self.chiavi.credenziali, segreto.as_bytes(), &format!("server-oauth:{}", chi.sigla()));
                 self.esegui("INSERT INTO server_oauth (provider, client_id, secret) VALUES (?1, ?2, ?3) ON CONFLICT (provider) DO UPDATE SET client_id = ?2, secret = ?3", params![chi.sigla(), id, s])?;
                 tutti.insert(chi, (Cliente::nuovo(chi, id.into(), segreto.into()), false));
             }
@@ -434,8 +434,8 @@ impl Archivio {
     }
 
     // ---- calendari ----------------------------------------------------------------------------
-    fn chiudi_cal(&self, utente: &str, id: &str, tipo: &str, v: &str) -> Vec<u8> { cifra::cifra(&self.chiavi.credenziali, v.as_bytes(), &format!("calendario:{utente}:{id}:{tipo}")) }
-    fn apri_cal(&self, utente: &str, id: &str, tipo: &str, v: &[u8]) -> Esito<String> { Ok(String::from_utf8_lossy(&cifra::decifra(&self.chiavi.credenziali, v, &format!("calendario:{utente}:{id}:{tipo}"))?).into_owned()) }
+    fn chiudi_cal(&self, utente: &str, id: &str, tipo: &str, v: &str) -> Vec<u8> { crypto::cifra(&self.chiavi.credenziali, v.as_bytes(), &format!("calendario:{utente}:{id}:{tipo}")) }
+    fn apri_cal(&self, utente: &str, id: &str, tipo: &str, v: &[u8]) -> Esito<String> { Ok(String::from_utf8_lossy(&crypto::decifra(&self.chiavi.credenziali, v, &format!("calendario:{utente}:{id}:{tipo}"))?).into_owned()) }
     pub fn fonti(&self, utente: &str) -> Esito<Vec<Fonte>> {
         self.elenco("SELECT id, kind, name, url, username, password FROM calendar_sources WHERE user_id = ? ORDER BY created_at", [utente], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get::<_, Vec<u8>>(3)?, r.get(4)?, r.get::<_, Vec<u8>>(5)?)))?
             .into_iter().map(|(id, tipo, nome, u, n, p)| Ok(Fonte { url: self.apri_cal(utente, &id, "url", &u)?, password: self.apri_cal(utente, &id, "password", &p)?, id, tipo, nome, utente: n })).collect()
@@ -449,13 +449,13 @@ impl Archivio {
     }
     fn aggiungi_calendari(&self, t: &rusqlite::Transaction, utente: &str, fonte: &str, l: &[Calendario], da: usize) -> Esito<()> {
         for (i, c) in l.iter().enumerate() {
-            let id = cifra::nuovo_id();
+            let id = crypto::nuovo_id();
             t.execute("INSERT INTO calendars (id, source_id, url, name, color, visible, writable, position) VALUES (?,?,?,?,?,?,?,?)", params![id, fonte, self.chiudi_cal(utente, &id, "url", &c.url), c.nome, c.colore, c.visibile, c.scrive, (da + i) as i64])?;
         }
         Ok(())
     }
     pub fn salva_fonte(&self, utente: &str, f: &Fonte, l: &[Calendario]) -> Esito<()> {
-        let id = cifra::nuovo_id();
+        let id = crypto::nuovo_id();
         let mut db = self.db();
         let t = db.transaction()?;
         t.execute("INSERT INTO calendar_sources (id, user_id, kind, name, url, username, password, created_at) VALUES (?,?,?,?,?,?,?,?)",
@@ -509,15 +509,15 @@ impl Archivio {
     // ---- tokens for assistants (MCP) -------------------------------------------------------------
     /// The token is seen only once: its fingerprint stays here.
     pub fn crea_gettone(&self, utente: &str, nome: &str, permessi: &str, caselle: Option<&str>, scade: Option<i64>) -> Esito<String> {
-        let g = format!("posta_{}", cifra::b64u(&cifra::casuali::<32>()));
-        self.esegui("INSERT INTO mcp_tokens (id, user_id, token_hash, name, scopes, accounts, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)", params![cifra::nuovo_id(), utente, cifra::sha256(g.as_bytes()), nome, permessi, caselle, adesso(), scade])?;
+        let g = format!("posta_{}", crypto::b64u(&crypto::casuali::<32>()));
+        self.esegui("INSERT INTO mcp_tokens (id, user_id, token_hash, name, scopes, accounts, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)", params![crypto::nuovo_id(), utente, crypto::sha256(g.as_bytes()), nome, permessi, caselle, adesso(), scade])?;
         Ok(g)
     }
     /// (id, user, permissions, allowed mailboxes, name)
     pub fn gettone(&self, g: &str, ip: &str) -> Esito<Option<(String, String, String, Option<String>, String)>> {
         let ora = adesso();
         let r: Option<(String, String, String, Option<String>, Option<i64>, String)> = self.db().query_row("SELECT id, user_id, scopes, accounts, last_used, name FROM mcp_tokens WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)",
-            params![cifra::sha256(g.as_bytes()), ora], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).optional()?;
+            params![crypto::sha256(g.as_bytes()), ora], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).optional()?;
         let Some((id, u, p, c, ultimo, nome)) = r else { return Ok(None) };
         if ultimo.is_none_or(|t| ora - t > 60_000) { self.esegui("UPDATE mcp_tokens SET last_used = ?, last_ip = ? WHERE id = ?", params![ora, ip, id])?; }
         Ok(Some((id, u, p, c, nome)))
@@ -741,15 +741,15 @@ impl Archivio {
     /// A message leaving right away, while the user waits. Born `sending`: if the server stops something is known about it, but it doesn't leave again by itself.
     pub fn accoda_subito(&self, casella: &str, contenuto: &[u8]) -> Esito<Option<String>> { self.metti_in_uscita(casella, adesso(), false, contenuto, "sending", i64::MAX) }
     fn metti_in_uscita(&self, casella: &str, quando: i64, programmato: bool, contenuto: &[u8], stato: &str, massimo: i64) -> Esito<Option<String>> {
-        let id = cifra::nuovo_id();
-        let s = cifra::cifra(&self.chiavi.uscita, contenuto, &format!("uscita:{id}"));
+        let id = crypto::nuovo_id();
+        let s = crypto::cifra(&self.chiavi.uscita, contenuto, &format!("uscita:{id}"));
         let n = self.esegui("INSERT INTO outbox (id, account_id, due, state, scheduled, sealed, created_at) SELECT ?1,?2,?3,?4,?5,?6,?7
             WHERE (SELECT count(*) FROM outbox o JOIN accounts a ON a.id = o.account_id WHERE o.state != 'sent' AND a.user_id = (SELECT user_id FROM accounts WHERE id = ?2)) < ?8",
             params![id, casella, quando, stato, programmato, s, adesso(), massimo])?;
         Ok((n > 0).then_some(id))
     }
     pub fn apri_uscita(&self, u: &InUscita) -> Esito<Vec<u8>> {
-        cifra::decifra(&self.chiavi.uscita, &u.sigillato, &format!("uscita:{}", u.id))
+        crypto::decifra(&self.chiavi.uscita, &u.sigillato, &format!("uscita:{}", u.id))
     }
     /// The data went back in time (copy restored, update cancelled): what was waiting to leave
     /// may have left after the copy, so it doesn't leave again by itself. `tutti`: also what was scheduled for later.
@@ -760,21 +760,21 @@ impl Archivio {
     /// The reason written next to a message whose sending is uncertain, in each user's language.
     fn incerti(&self, perche: fn() -> String, segna: impl Fn(String, bool, &str) -> Esito<usize>) -> Esito<usize> {
         let mut n = 0;
-        for l in LINGUE { for copia in [true, false] { n += segna(lingua::qui(l, || format!("{} {}", perche(), crate::scrivi::incerto(copia))), copia, l.sigla())?; } }
+        for l in LINGUE { for copia in [true, false] { n += segna(language::qui(l, || format!("{} {}", perche(), crate::compose::incerto(copia))), copia, l.sigla())?; } }
         Ok(n)
     }
 
     // ---- unfinished messages ----------------------------------------------------------------------
     /// The text being written, encrypted: if the window closes suddenly we resume from here.
     pub fn salva_a_meta(&self, utente: &str, id: &str, contenuto: &[u8]) -> Esito<()> {
-        let s = cifra::cifra(&self.chiavi.bozze, contenuto, &format!("bozza:{utente}:{id}"));
+        let s = crypto::cifra(&self.chiavi.bozze, contenuto, &format!("bozza:{utente}:{id}"));
         self.esegui("INSERT INTO autosaves VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET updated_at = excluded.updated_at, sealed = excluded.sealed", params![utente, id, adesso(), s])?;
         self.esegui("DELETE FROM autosaves WHERE updated_at < ?1 OR (user_id = ?2 AND id NOT IN (SELECT id FROM autosaves WHERE user_id = ?2 ORDER BY updated_at DESC LIMIT ?3))", params![adesso() - DURATA_SALVATI, utente, MAX_SALVATI]).map(drop)
     }
     /// Id, time and content, newest first.
     pub fn a_meta(&self, utente: &str) -> Esito<Vec<(String, i64, Vec<u8>)>> {
         self.elenco("SELECT id, updated_at, sealed FROM autosaves WHERE user_id = ? AND updated_at >= ? ORDER BY updated_at DESC", params![utente, adesso() - DURATA_SALVATI], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get::<_, Vec<u8>>(2)?)))?
-            .into_iter().map(|(id, t, s)| { let c = cifra::decifra(&self.chiavi.bozze, &s, &format!("bozza:{utente}:{id}"))?; Ok((id, t, c)) }).collect()
+            .into_iter().map(|(id, t, s)| { let c = crypto::decifra(&self.chiavi.bozze, &s, &format!("bozza:{utente}:{id}"))?; Ok((id, t, c)) }).collect()
     }
     pub fn togli_a_meta(&self, utente: &str, id: &str) -> Esito<()> {
         self.esegui("DELETE FROM autosaves WHERE user_id = ? AND id = ?", [utente, id]).map(drop)
@@ -808,7 +808,7 @@ impl Archivio {
     /// The message has left but still has to be copied to Sent: from here it can no longer be sent. We keep what
     /// really left, so the copy is identical even if saved hours later.
     pub fn spedito(&self, id: &str, contenuto: &[u8]) -> Esito<()> {
-        let s = cifra::cifra(&self.chiavi.uscita, contenuto, &format!("uscita:{id}"));
+        let s = crypto::cifra(&self.chiavi.uscita, contenuto, &format!("uscita:{id}"));
         self.esegui("UPDATE outbox SET state = 'saving', attempts = 1, error = NULL, due = ?2, sealed = ?3 WHERE id = ?1", params![id, adesso(), s]).map(drop)
     }
     /// At startup: if the server stopped during a send we don't know whether it left, so no retry. A copy to
@@ -887,14 +887,14 @@ fn prepara_copia(copia: &Path, prova: &Path, chiavi: Arc<Chiavi>) -> Result<(Arc
 }
 /// Checks that a copy can really bring things back into operation. Changes nothing.
 pub fn verifica(dati: &Path, copia: &Path, chiavi: Arc<Chiavi>) -> Result<Contenuto, String> {
-    let prova = dati.join(format!(".verifica-{}.db", cifra::nuovo_id()));
+    let prova = dati.join(format!(".verifica-{}.db", crypto::nuovo_id()));
     let esito = prepara_copia(copia, &prova, chiavi).map(|x| x.1);
     togli_file(&prova);
     esito
 }
 /// Puts a copy in place of the database, with the server stopped. The previous one stays next to it, under the returned name.
 pub fn ripristina(dati: &Path, copia: &Path, chiavi: Arc<Chiavi>) -> Result<(Contenuto, usize, Option<std::path::PathBuf>), String> {
-    let (ora, prova) = (dati.join("posta.db"), dati.join(format!(".ripristino-{}.db", cifra::nuovo_id())));
+    let (ora, prova) = (dati.join("posta.db"), dati.join(format!(".ripristino-{}.db", crypto::nuovo_id())));
     let esito = (|| {
         let (a, c) = prepara_copia(copia, &prova, chiavi)?;
         let fermi = a.uscita_dopo_ritorno(|| tr!("I dati vengono da una copia ripristinata."), true).map_err(|e| e.to_string())?;
@@ -983,7 +983,7 @@ mod prove {
     }
     #[test]
     fn copia_mentre_gira() {
-        let d = std::env::temp_dir().join(format!("posta-copia-{}", cifra::nuovo_id()));
+        let d = std::env::temp_dir().join(format!("posta-copia-{}", crypto::nuovo_id()));
         let a = Archivio::apri(&d.join("posta.db"), Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
         a.crea_utente("anna", None).unwrap();
         copia(&d.join("posta.db"), &d.join("c.db")).unwrap();
@@ -997,7 +997,7 @@ mod prove {
     /// A 0.2.0 database opens with the new version without losing mailboxes or passwords.
     #[test]
     fn dalla_versione_di_prima() {
-        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", cifra::nuovo_id()));
+        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", crypto::nuovo_id()));
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("posta.db");
         {
@@ -1021,7 +1021,7 @@ mod prove {
     /// Sign-ins set from the settings survive a restart, encrypted, and can't be removed from under a connected mailbox.
     #[test]
     fn accessi_dalle_impostazioni() {
-        let d = std::env::temp_dir().join(format!("posta-accessi-{}", cifra::nuovo_id()));
+        let d = std::env::temp_dir().join(format!("posta-accessi-{}", crypto::nuovo_id()));
         let apri = || Archivio::apri(&d.join("posta.db"), Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
         let a = apri();
         assert_eq!(a.gestore().unwrap(), None);
@@ -1050,7 +1050,7 @@ mod prove {
     /// Whoever already has a Microsoft mailbox from 0.9.0 finds it connected; the server now provides the app.
     #[test]
     fn microsoft_dalla_0_9() {
-        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", cifra::nuovo_id()));
+        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", crypto::nuovo_id()));
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("posta.db");
         let n = MIGRAZIONI.iter().position(|m| m.contains("CREATE TABLE oauth_clients")).unwrap();
@@ -1074,7 +1074,7 @@ mod prove {
     /// Images are turned on only once: whoever turns them off later finds them off.
     #[test]
     fn immagini_accese_una_volta() {
-        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", cifra::nuovo_id()));
+        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", crypto::nuovo_id()));
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("posta.db");
         let n = MIGRAZIONI.iter().position(|m| m.contains("$.alwaysShowImages")).unwrap();

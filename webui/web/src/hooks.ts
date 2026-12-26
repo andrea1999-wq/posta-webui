@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { ClientEvent, MessageAction, MessageDetail, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../shared/types';
 import { api, SCADUTA, type MailboxSel } from './api';
 import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists, type ActionOutcome } from './messageActions';
-import { FUSO } from './calendario';
+import { FUSO } from './calendar';
 import { closeNotifications } from './push';
-import { TEMI } from './temi';
+import { TEMI } from './themes';
 import { INVIATI } from './routing';
 import { applyThemeColor } from './themeColor';
 

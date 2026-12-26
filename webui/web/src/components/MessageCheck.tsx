@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck, Info, LoaderCircle, ShieldAlert, ShieldCheck, ShieldX, X } from 'lucide-react';
 import type { MessageCheck } from '../../../shared/types';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 const TITOLO = { ok: tr`Non ho trovato niente di sospetto`, warning: tr`Fai attenzione`, danger: tr`Questo messaggio è pericoloso` };
 const SCUDO = { ok: ShieldCheck, warning: ShieldAlert, danger: ShieldX };

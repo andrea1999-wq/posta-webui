@@ -2,7 +2,7 @@ import { AlarmClock, Archive, Flag, Mail, MailOpen, Trash2 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react';
 import type { SwipeAction } from '../../../shared/types';
 import { dragOffset, isArmed, lockAxis, releaseOutcome, type Axis, type Direction } from '../swipe';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

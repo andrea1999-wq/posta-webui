@@ -3,7 +3,7 @@ import type { ComposerInit } from './components/Composer';
 import type { ReplyKind } from './components/Reader';
 import type { MailtoFields } from './mailto';
 import { escapeHtml, formatAddress, formatFullDate, prefixSubject, textToHtml, toRef } from './util';
-import { tr } from './lingua';
+import { tr } from './language';
 
 const list = (addrs: Address[]) => addrs.map(formatAddress).join(', ');
 

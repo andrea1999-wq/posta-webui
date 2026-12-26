@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupConversations } from '../../shared/threads';
 import type { MessageSummary } from '../../shared/types';
-import { cercaDaQui, nomeDispositivo, piuNuova, versioneApp } from '../src/dispositivi';
+import { cercaDaQui, nomeDispositivo, piuNuova, versioneApp } from '../src/devices';
 import { smartSections } from '../src/smart';
 
 const msg = (uid: number, over: Partial<MessageSummary> = {}): MessageSummary => ({

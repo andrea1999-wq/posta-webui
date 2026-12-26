@@ -1,7 +1,7 @@
 import { AlarmClock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultCustomTime, formatSnoozeTime, fromLocalInput, snoozePresets, toLocalInput } from '../snooze';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 interface Props {
   disabled?: boolean;

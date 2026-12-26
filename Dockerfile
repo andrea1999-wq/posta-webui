@@ -10,10 +10,11 @@ RUN npm run build:web
 FROM rust:1-alpine AS server
 RUN apk add --no-cache gcc make musl-dev
 WORKDIR /s
-# First only the libraries, with an empty program: this slow layer is reused until Cargo.toml or Cargo.lock change.
+# First only the libraries, with a program that names them and does nothing: this slow layer is reused until Cargo.toml or Cargo.lock change.
 COPY server/Cargo.toml server/Cargo.lock server/
-RUN mkdir server/src && echo 'fn main() {}' > server/src/main.rs && cargo build --release --locked --manifest-path server/Cargo.toml
-# Then our code; the new date makes sure the empty program is replaced.
+RUN mkdir server/src && (sed -n '/^\[dependencies\]/,/^\[profile/s/^\([a-z0-9_-]*\) *= .*/\1/p' server/Cargo.toml | tr - _ | sed 's/.*/use & as _;/'; echo 'fn main() {}') > server/src/main.rs && \
+     cargo build --release --locked --manifest-path server/Cargo.toml
+# Then our code; the new date makes sure that program is replaced.
 COPY server/src server/src
 RUN touch server/src/main.rs && cargo build --release --locked --manifest-path server/Cargo.toml
 

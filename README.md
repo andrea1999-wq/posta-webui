@@ -320,7 +320,7 @@ Without the apps you can still install Posta from the browser ("Add to Home Scre
 | [`deploy/`](deploy/README.md) | proxy examples, installation without Docker, updates |
 
 `cargo test` tests the parts of the server, `npm run test:e2e` the whole program against a fake mail server
-(variables `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` for calendars), attacks included (`attacchi.test.ts`).
+(variables `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` for calendars), attacks included (`attacks.test.ts`).
 
 The texts in the code are in Italian and are the keys of their translations, in `server/src/i18n.json`
 and in the other repositories; the tests fail if one is missing.
@@ -659,7 +659,7 @@ Senza app si può comunque installare Posta dal browser ("Aggiungi a schermata H
 | [`deploy/`](deploy/README.md) | esempi di proxy, installazione senza Docker, aggiornamenti |
 
 `cargo test` prova le parti del server, `npm run test:e2e` il programma intero contro un server di posta finto
-(variabili `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` per i calendari), attacchi compresi (`attacchi.test.ts`).
+(variabili `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` per i calendari), attacchi compresi (`attacks.test.ts`).
 
 I testi nel codice sono in italiano e fanno da chiave per le traduzioni, in `server/src/i18n.json`
 e negli altri repo; se ne manca una, le prove non passano.

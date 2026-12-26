@@ -1,7 +1,7 @@
 //! "Looks like spam": a warning on incoming messages, never a move. Three things count: what the user has already said
 //! about that sender, signs of a forged sender and a Bayesian filter learning from their clicks. It only looks at what
 //! the list shows (sender, subject, preview). The store holds keyed fingerprints, never words.
-use crate::{cifra::Chiavi, controllo::{self, Livello}, db::Archivio, errore::Esito, messaggio as msg, tipi::{Categoria, Riepilogo}};
+use crate::{crypto::Chiavi, check::{self, Livello}, db::Archivio, error::Esito, message as msg, types::{Categoria, Riepilogo}};
 use hmac::{Hmac, KeyInit, Mac};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -69,7 +69,7 @@ fn motivi(r: &Riepilogo, somiglia: f64) -> Vec<String> {
     let mut l: Vec<(f64, String)> = vec![];
     if let Some(a) = r.from.first() && let Some(d) = msg::norma_dominio(&a.address) {
         if r.falso { l.push((3.0, tr!("Il controllo del mittente è fallito: probabilmente non arriva da {0}.", idna::domain_to_unicode(&d).0))) }
-        for (grave, t) in controllo::inganni(a, &d, r.rispondi_a.as_ref()) { l.push((if grave == Livello::Danger { 3.0 } else { 1.5 }, t)) }
+        for (grave, t) in check::inganni(a, &d, r.rispondi_a.as_ref()) { l.push((if grave == Livello::Danger { 3.0 } else { 1.5 }, t)) }
     }
     if somiglia >= 1.0 { l.push((0.0, tr!("Somiglia ai messaggi che hai segnato come spam."))) }
     if l.iter().map(|x| x.0).sum::<f64>() + somiglia < SOGLIA { return vec![] }
@@ -114,11 +114,11 @@ pub fn impara<'a>(db: &Archivio, u: &str, l: impl IntoIterator<Item = &'a Riepil
 #[cfg(test)]
 mod prove {
     use super::*;
-    use crate::{cifra::Chiavi, messaggio::riepilogo};
+    use crate::{crypto::Chiavi, message::riepilogo};
     use std::{path::Path, sync::Arc};
 
     fn riga(da: &str, oggetto: &str, anteprima: &str, altro: &str) -> Riepilogo {
-        let id = crate::cifra::nuovo_id();
+        let id = crate::crypto::nuovo_id();
         let mut r = riepilogo(format!("From: {da}\r\nSubject: {oggetto}\r\nMessage-ID: <{id}@x>\r\n{altro}\r\n").as_bytes(), Some(1), 1, None);
         (r.folder, r.snippet) = ("INBOX".into(), anteprima.into());
         r

@@ -32,7 +32,7 @@ export interface AccountView {
  * What the "Add account" form starts with for this user: the admin's defaults with tokens such as
  * {username} already filled in. Fields without a default are empty.
  */
-/** Servers found from the address alone (server/src/ricerca.rs). */
+/** Servers found from the address alone (server/src/discover.rs). */
 export interface DiscoveredServers {
   imap: { host: string; port: number; tls: TlsMode; user: string };
   smtp: { host: string; port: number; tls: TlsMode; user: string };

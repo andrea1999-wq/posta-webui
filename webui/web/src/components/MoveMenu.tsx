@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountFolders } from '../../../shared/types';
 import { folderName } from './Sidebar';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 interface Props {
   account: AccountFolders | undefined;

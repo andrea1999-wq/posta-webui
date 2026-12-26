@@ -25,10 +25,10 @@ import {
 import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
-import { tr } from '../lingua';
+import { tr } from '../language';
 import { INVIATI } from '../routing';
 import { useStretto } from '../hooks';
-import { SceltaColore, Segno } from './Colore';
+import { SceltaColore, Segno } from './AccentColor';
 import { LogoMono } from './Logo';
 
 const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {

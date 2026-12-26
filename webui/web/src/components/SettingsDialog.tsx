@@ -1,21 +1,21 @@
-import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../dispositivi';
+import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../devices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Bot, KeyRound, Mail, Palette, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
-import { ATTESE, nomeAttesa } from '../attesa';
+import { ATTESE, nomeAttesa } from '../sendDelay';
 import { useAccounts } from '../hooks';
 import { handlerTemplate } from '../mailto';
 import { NOMI } from '../accountForm';
-import { AccessiServer } from './AccessiServer';
+import { AccessiServer } from './ServerSignIns';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { SpamSettings } from './SpamSettings';
 import { currentEnvironment, currentSubscription, disablePush, enablePush, pushAvailability, type PushAvailability } from '../push';
-import { type Lingua, NOMI_LINGUE, tr, trn } from '../lingua';
-import { TEMI, type Tema } from '../temi';
-import { SceltaColore } from './Colore';
+import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
+import { TEMI, type Tema } from '../themes';
+import { SceltaColore } from './AccentColor';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['none', tr`Niente`],

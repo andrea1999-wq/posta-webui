@@ -2,7 +2,7 @@
 //! The server only keeps the public key. The signature is valid for this address, for a fresh challenge and only
 //! once, so a site imitating Posta can't do anything with it. The device must verify who is using it: for
 //! this reason a passkey alone is worth the two steps.
-use crate::{accesso::{self, Io, Nostra, apri, rete_di}, api::{App, Corpo, Ip}, cifra, errore::{Errore, Esito}, tipi::adesso};
+use crate::{auth::{self, Io, Nostra, apri, rete_di}, api::{App, Corpo, Ip}, crypto, error::{Errore, Esito}, types::adesso};
 use axum::{Json, Router, extract::{Path, State}, http::HeaderMap, response::Response, routing::{delete, get, post}};
 use ring::signature::{ECDSA_P256_SHA256_ASN1, RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey, VerificationAlgorithm};
 use serde::Deserialize;
@@ -33,12 +33,12 @@ impl Usate {
         m.insert(sfida.into(), scade).is_none()
     }
 }
-fn sfida(a: &App, scopo: &str) -> String { cifra::b64u(&cifra::cifra(a.c.db.sfide(), &(adesso() + DURATA).to_be_bytes(), scopo)) }
+fn sfida(a: &App, scopo: &str) -> String { crypto::b64u(&crypto::cifra(a.c.db.sfide(), &(adesso() + DURATA).to_be_bytes(), scopo)) }
 fn sfida_buona(a: &App, scopo: &str, s: &str) -> bool {
-    let Some(b) = cifra::da_b64u(s) else { return false };
-    let scade = cifra::decifra(a.c.db.sfide(), &b, scopo).ok().and_then(|b| b.try_into().ok()).map(i64::from_be_bytes);
+    let Some(b) = crypto::da_b64u(s) else { return false };
+    let scade = crypto::decifra(a.c.db.sfide(), &b, scopo).ok().and_then(|b| b.try_into().ok()).map(i64::from_be_bytes);
     // Rewritten from scratch: two ways of writing the same challenge must not count twice.
-    scade.is_some_and(|t| t > adesso() && a.passkey.consuma(&cifra::b64u(&b), t))
+    scade.is_some_and(|t| t > adesso() && a.passkey.consuma(&crypto::b64u(&b), t))
 }
 
 // ---- device data -----------------------------------------------------------------------------------------
@@ -49,12 +49,12 @@ struct Cliente { #[serde(rename = "type")] tipo: String, challenge: String, orig
 fn cliente(a: &App, dati: &[u8], tipo: &str, scopo: &str) -> Option<Vec<u8>> {
     let c: Cliente = serde_json::from_slice(dati).ok()?;
     let ok = c.tipo == tipo && !c.altrove && c.origin == a.c.cfg.base.origin().ascii_serialization() && sfida_buona(a, scopo, &c.challenge);
-    ok.then(|| cifra::sha256(dati))
+    ok.then(|| crypto::sha256(dati))
 }
 /// (counter, what follows). Only if it's for this site and the device verified who is using it.
 fn autenticatore<'a>(b: &'a [u8], sito: &str) -> Option<(u8, u32, &'a [u8])> {
     const PRESENTE_E_VERIFICATO: u8 = 1 | 4;
-    let ok = b.len() >= 37 && b[..32] == cifra::sha256(sito.as_bytes())[..] && b[32] & PRESENTE_E_VERIFICATO == PRESENTE_E_VERIFICATO;
+    let ok = b.len() >= 37 && b[..32] == crypto::sha256(sito.as_bytes())[..] && b[32] & PRESENTE_E_VERIFICATO == PRESENTE_E_VERIFICATO;
     ok.then(|| (b[32], u32::from_be_bytes([b[33], b[34], b[35], b[36]]), &b[37..]))
 }
 /// A piece of DER: (content, what follows).
@@ -89,10 +89,10 @@ async fn inizia(State(a): State<App>, io: Io, Corpo(d): Corpo<Password>) -> Esit
     let sito = sito_o_errore(&a)?;
     let gia = a.c.db.passkey(&io.u.id)?;
     if gia.len() >= 20 { return Err(Errore::Dati(tr!("Al massimo 20 passkey"))) }
-    accesso::conferma(&a, &io, d.password).await?;
+    auth::conferma(&a, &io, d.password).await?;
     // A passkey alone is worth the two steps: creating one takes both.
-    if io.u.totp { accesso::conferma_codice(&a, &io, &d.code)? }
-    Ok(Json(json!({"challenge": sfida(&a, &format!("passkey-nuova:{}", io.u.id)), "rpId": sito, "userId": cifra::b64u(io.u.id.as_bytes()), "userName": io.u.username, "exclude": gia.iter().map(|p| &p["id"]).collect::<Vec<_>>()})))
+    if io.u.totp { auth::conferma_codice(&a, &io, &d.code)? }
+    Ok(Json(json!({"challenge": sfida(&a, &format!("passkey-nuova:{}", io.u.id)), "rpId": sito, "userId": crypto::b64u(io.u.id.as_bytes()), "userName": io.u.username, "exclude": gia.iter().map(|p| &p["id"]).collect::<Vec<_>>()})))
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,14 +102,14 @@ async fn salva(State(a): State<App>, io: Io, Corpo(d): Corpo<Nuova>) -> Esito<Js
     let nome = d.name.trim();
     if nome.is_empty() || nome.chars().count() > 60 || nome.chars().any(char::is_control) { return Err(Errore::Dati(tr!("Dai un nome alla passkey"))) }
     let k = (|| {
-        let [id, dati, auth, spki] = [&d.id, &d.client_data, &d.authenticator_data, &d.public_key].map(|s| cifra::da_b64u(s));
+        let [id, dati, auth, spki] = [&d.id, &d.client_data, &d.authenticator_data, &d.public_key].map(|s| crypto::da_b64u(s));
         let (id, auth) = (id?, auth?);
         cliente(&a, &dati?, "webauthn.create", &format!("passkey-nuova:{}", io.u.id))?;
         let (segni, contatore, resto) = autenticatore(&auth, &sito)?;
         // After the model identifier (16 bytes) comes the credential just created: it must be this one.
         let n = u16::from_be_bytes(resto.get(16..18)?.try_into().ok()?) as usize;
         (segni & 0x40 != 0 && (1..=1023).contains(&id.len()) && resto.get(18..18 + n)? == &id[..]).then_some(())?;
-        Some((cifra::b64u(&id), chiave_pubblica(&spki?, d.alg)?, contatore))
+        Some((crypto::b64u(&id), chiave_pubblica(&spki?, d.alg)?, contatore))
     })();
     let Some((id, k, contatore)) = k else { return Err(Errore::Dati(tr!("La passkey non è valida o ci è voluto troppo: riprova"))) };
     if !a.c.db.nuova_passkey(&io.u.id, &id, nome, d.alg, &k, contatore)? { return Err(Errore::Codice(409, tr!("Questa passkey c'è già"))) }
@@ -133,16 +133,16 @@ async fn entra(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Corpo(
     let k = format!("ip:{}", rete_di(&ip));
     a.limiti.prova(&[(&k, 30)])?;
     let utente = (|| {
-        let [id, dati, auth, firma] = [&d.id, &d.client_data, &d.authenticator_data, &d.signature].map(|s| cifra::da_b64u(s));
+        let [id, dati, auth, firma] = [&d.id, &d.client_data, &d.authenticator_data, &d.signature].map(|s| crypto::da_b64u(s));
         let auth = auth?;
-        let id = cifra::b64u(&id?);
+        let id = crypto::b64u(&id?);
         let (utente, alg, chiave, prima) = a.c.db.chiave_passkey(&id).ok()??;
         let (_, contatore, _) = autenticatore(&auth, &sito)?;
         let mut m = auth.clone();
         m.extend(cliente(&a, &dati?, "webauthn.get", "passkey-accesso")?);
         let v: &'static dyn VerificationAlgorithm = match alg { ES256 => &ECDSA_P256_SHA256_ASN1, RS256 => &RSA_PKCS1_2048_8192_SHA256, _ => return None };
         UnparsedPublicKey::new(v, &chiave).verify(&m, &firma?).ok()?;
-        if let Some(u) = &d.user_handle && cifra::da_b64u(u)? != utente.as_bytes() { return None }
+        if let Some(u) = &d.user_handle && crypto::da_b64u(u)? != utente.as_bytes() { return None }
         // A counter that doesn't advance means the key was copied. Synced ones stay at zero.
         if (prima > 0 || contatore > 0) && contatore <= prima { tracing::warn!("passkey con il contatore fermo: rifiutata"); return None }
         a.c.db.passkey_usata(&id, contatore).ok()?.then_some(utente)
@@ -150,7 +150,7 @@ async fn entra(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Corpo(
     let Some(u) = utente else { return Err(Errore::Codice(401, tr!("Passkey non riconosciuta. Entra con la password."))) };
     a.limiti.rendi(&[(&k, 30)]);
     let r = apri(&a, &u, &h, &ip, json!({"ok": true}))?;
-    accesso::segna(&a, &u, "passkey-login", &ip, &accesso::agente(&h), "");
+    auth::segna(&a, &u, "passkey-login", &ip, &auth::agente(&h), "");
     Ok(r)
 }
 
@@ -163,9 +163,9 @@ const DURATA_CODICE: i64 = 2 * 60_000;
 #[derive(Deserialize)]
 struct Collega { challenge: String }
 async fn codice_app(State(a): State<App>, io: Io, Corpo(d): Corpo<Collega>) -> Esito<Json<Value>> {
-    if cifra::da_b64u(&d.challenge).is_none_or(|b| b.len() != 32) { return Err(Errore::Dati(tr!("La richiesta dell'app non è valida: riprova dall'app"))) }
+    if crypto::da_b64u(&d.challenge).is_none_or(|b| b.len() != 32) { return Err(Errore::Dati(tr!("La richiesta dell'app non è valida: riprova dall'app"))) }
     let dati = json!([adesso() + DURATA_CODICE, io.u.id, io.sessione, d.challenge]).to_string();
-    Ok(Json(json!({"code": cifra::b64u(&cifra::cifra(a.c.db.sfide(), dati.as_bytes(), "app-codice"))})))
+    Ok(Json(json!({"code": crypto::b64u(&crypto::cifra(a.c.db.sfide(), dati.as_bytes(), "app-codice"))})))
 }
 #[derive(Deserialize)]
 struct Ritorno { code: String, verifier: String }
@@ -173,18 +173,18 @@ async fn entra_app(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Co
     let k = format!("ip:{}", rete_di(&ip));
     a.limiti.prova(&[(&k, 30)])?;
     let utente = (|| {
-        let b = cifra::da_b64u(&d.code)?;
-        let (scade, utente, sessione, impronta): (i64, String, String, String) = serde_json::from_slice(&cifra::decifra(a.c.db.sfide(), &b, "app-codice").ok()?).ok()?;
+        let b = crypto::da_b64u(&d.code)?;
+        let (scade, utente, sessione, impronta): (i64, String, String, String) = serde_json::from_slice(&crypto::decifra(a.c.db.sfide(), &b, "app-codice").ok()?).ok()?;
         // The secret first: whoever doesn't know it must not be able to burn someone else's code.
-        (scade > adesso() && cifra::da_b64u(&impronta)? == cifra::sha256(d.verifier.as_bytes())).then_some(())?;
+        (scade > adesso() && crypto::da_b64u(&impronta)? == crypto::sha256(d.verifier.as_bytes())).then_some(())?;
         // If whoever requested it was disconnected meanwhile (or changed password) the code is no longer valid.
         a.c.db.sessioni(&utente).ok()?.iter().any(|s| s["id"] == sessione.as_str()).then_some(())?;
-        a.passkey.consuma(&cifra::b64u(&b), scade).then_some(utente)
+        a.passkey.consuma(&crypto::b64u(&b), scade).then_some(utente)
     })();
     let Some(u) = utente else { return Err(Errore::Codice(401, tr!("Il collegamento dell'app è scaduto: riprova"))) };
     a.limiti.rendi(&[(&k, 30)]);
     let r = apri(&a, &u, &h, &ip, json!({"ok": true}))?;
-    accesso::segna(&a, &u, "app-login", &ip, &accesso::agente(&h), "");
+    auth::segna(&a, &u, "app-login", &ip, &auth::agente(&h), "");
     Ok(r)
 }
 
@@ -196,7 +196,7 @@ mod prove {
         assert!(der(&[0x30, 0x02, 1, 2, 9], 0x30).is_some_and(|x| x == (&[1u8, 2][..], &[9u8][..])));
         for b in [&[][..], &[0x30], &[0x30, 5, 1], &[0x30, 0x84, 0xff, 0xff, 0xff, 0xff], &[0x30, 0x80], &[0x31, 0]] { assert!(der(b, 0x30).is_none(), "{b:?}") }
         assert!(chiave_pubblica(&[0x30, 0], ES256).is_none() && autenticatore(&[0; 36], "x").is_none());
-        let mut b = cifra::sha256(b"posta.example");
+        let mut b = crypto::sha256(b"posta.example");
         b.extend([5, 0, 0, 0, 7]);
         assert_eq!(autenticatore(&b, "posta.example").map(|x| x.1), Some(7));
         assert!(autenticatore(&b, "altro.example").is_none());
