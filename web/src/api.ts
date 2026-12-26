@@ -134,6 +134,11 @@ export const api = {
   closeSession: (id: string) => request<{ ok: true }>('DELETE', `/api/sessions/${encodeURIComponent(id)}`),
   closeOtherSessions: () => request<{ closed: number }>('POST', '/api/sessions/revoke-others'),
 
+  notSpam: (messages: MessageRef[]) => request<{ ok: true }>('POST', '/api/not-spam', { messages }),
+  spamLearned: () => request<{ spam: number; ham: number }>('GET', '/api/spam'),
+  spamForget: () => request<{ spam: number; ham: number }>('DELETE', '/api/spam'),
+  spamLearn: () => request<{ spam: number; ham: number; errors: { accountId: string; error: string }[] }>('POST', '/api/spam/learn'),
+
   accounts: () => request<AccountView[]>('GET', '/api/accounts'),
   testAccount: (account: AccountInput, id?: string) => request<{ ok: true }>('POST', '/api/accounts/test', { account, id }),
   discoverAccount: (email: string) => request<{ found: DiscoveredServers | null }>('POST', '/api/accounts/discover', { email }),

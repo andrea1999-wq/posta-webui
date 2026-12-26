@@ -720,5 +720,18 @@
   "Collegare l'app?": "Connect the app?",
   "L'app Posta su questo telefono chiede di entrare come {0}. Continua solo se l'hai appena chiesto tu dall'app.": "The Posta app on this phone is asking to sign in as {0}. Continue only if you just asked for this in the app.",
   "Collega l'app": "Connect the app",
-  "Se l'app non si è aperta, tocca di nuovo il pulsante.": "If the app didn't open, tap the button again."
+  "Se l'app non si è aperta, tocca di nuovo il pulsante.": "If the app didn't open, tap the button again.",
+  "È spam": "It’s spam",
+  "Non è spam": "Not spam",
+  "È spam (!)": "It’s spam (!)",
+  "Non è spam (!)": "Not spam (!)",
+  "Sembra spam": "Looks like spam",
+  "Sembra spam.": "This looks like spam.",
+  "Avvisami se un messaggio sembra spam": "Warn me if a message looks like spam",
+  "Impara da ciò che segni con “È spam” e “Non è spam”. Il messaggio resta in arrivo: decidi tu. Tutto avviene sul tuo server, che non conserva le parole ma solo impronte illeggibili.": "Learns from what you mark as “It’s spam” and “Not spam”. The message stays in the inbox: you decide. Everything happens on your server, which keeps only unreadable fingerprints, not the words.",
+  "Un momento…": "One moment…",
+  "Impara dalla posta che ho già": "Learn from the mail I already have",
+  "Dimenticare tutto quello che il filtro ha imparato?": "Forget everything the filter has learned?",
+  "Dimentica tutto": "Forget everything",
+  "Messaggi imparati: {0} di spam, {1} buoni. Per riconoscere le parole ne servono almeno 10 e 10.": "Messages learned: {0} spam, {1} good. To recognise words it needs at least 10 of each."
 }

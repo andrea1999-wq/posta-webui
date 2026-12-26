@@ -1,4 +1,4 @@
-import { AlarmClock, Archive, Bell, Check, CheckCheck, ChevronDown, Eye, EyeOff, Flag, FolderInput, Mail, MailCheck, MailOpen, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, Star, Trash2, Users, X } from 'lucide-react';
+import { AlarmClock, Archive, Bell, Check, CheckCheck, ChevronDown, Eye, EyeOff, Flag, FolderInput, Mail, MailCheck, MailOpen, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../shared/types';
@@ -9,6 +9,7 @@ import type { Direction } from '../swipe';
 import { aperture } from '../aperture';
 import { displayName, formatListDate, LINGUA, refKey } from '../util';
 import { Avatar } from './Avatar';
+import { azioneSpam } from '../spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SwipeRow } from './SwipeRow';
@@ -98,6 +99,7 @@ export function MessageList(p: Props) {
 
   const checkedMsgs = p.messages.filter((m) => p.checked.has(refKey(m)));
   const sameAccount = checkedMsgs.length > 0 && checkedMsgs.every((m) => m.accountId === checkedMsgs[0]!.accountId);
+  const spam = sameAccount && checkedMsgs.every((m) => m.folder === checkedMsgs[0]!.folder) ? azioneSpam(p.folders?.find((f) => f.accountId === checkedMsgs[0]!.accountId), checkedMsgs[0]!.folder) : null;
   const anyUnread = checkedMsgs.some((m) => !m.seen);
   const anyUnflagged = checkedMsgs.some((m) => !m.flagged);
 
@@ -162,6 +164,7 @@ export function MessageList(p: Props) {
             )}
           </div>
           <div className="row-subject">
+            {m.spam && <b className="row-spam" title={m.spam.join(' ')}>{tr`Sembra spam`}</b>}
             <span>{m.subject || tr`(senza oggetto)`}</span>
             {p.unified && acc && <i className="acct-dot" style={{ background: acc.color }} title={acc.name} />}
           </div>
@@ -259,6 +262,11 @@ export function MessageList(p: Props) {
             onMove={(destination) => p.onBulk({ type: 'move', destination })}
             icon={<FolderInput size={16} />}
           />
+          {spam && (
+            <button className="icon-btn" title={spam.spam ? tr`È spam` : tr`Non è spam`} onClick={() => p.onBulk(spam.action)}>
+              {spam.spam ? <ShieldAlert size={16} /> : <ShieldCheck size={16} />}
+            </button>
+          )}
           <button className="icon-btn" title={tr`Elimina`} onClick={() => p.onBulk({ type: 'delete' })}>
             <Trash2 size={16} />
           </button>

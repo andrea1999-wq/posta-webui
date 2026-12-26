@@ -30,6 +30,7 @@ import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep
 import { versioneApp } from './dispositivi';
 import { appInAttesa } from './collegaApp';
 import { esito } from './esito';
+import { azioneSpam } from './spam';
 import { num, tr, usaLingua } from './lingua';
 import { formatSnoozeTime } from './snooze';
 import { smartSections } from './smart';
@@ -614,6 +615,11 @@ export function App() {
         case 'Delete':
           if (open) void actAsked([open], { type: 'delete' });
           break;
+        case '!': {
+          const spam = open && azioneSpam(folders.data?.find((f) => f.accountId === open.accountId), open.folder);
+          if (open && spam) void act([open], spam.action);
+          break;
+        }
         case 's':
           if (open && cur) void act([open], { type: 'flagged', value: !cur.flagged });
           break;

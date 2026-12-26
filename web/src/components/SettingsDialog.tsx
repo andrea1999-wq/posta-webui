@@ -9,6 +9,7 @@ import { useAccounts } from '../hooks';
 import { handlerTemplate } from '../mailto';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
+import { SpamSettings } from './SpamSettings';
 import { currentEnvironment, currentSubscription, disablePush, enablePush, pushAvailability, type PushAvailability } from '../push';
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../lingua';
 import { SceltaColore } from './Colore';
@@ -283,6 +284,7 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                   {tr`Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.`}
                 </div>
               </div>
+              <SpamSettings prefs={v} save={save} />
               <Firme prefs={v} save={save} />
               {!v.alwaysShowImages && <ImageDomains />}
               <EmailLinks />

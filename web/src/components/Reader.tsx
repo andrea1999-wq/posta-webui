@@ -21,6 +21,7 @@ import {
   Reply,
   ReplyAll,
   ScanEye,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ import { MessageFrame } from './MessageFrame';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { formatSnoozeTime } from '../snooze';
+import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
 import { appAndroid } from '../dispositivi';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
@@ -255,6 +257,17 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
   // Il mittente di cui correggere il gruppo: mai te stesso.
   const sender = (conversation?.from[0] ?? d?.from[0]) || undefined;
   const subject = threaded ? items[0]!.summary!.subject : d?.subject;
+  const spam = azioneSpam(folders, ref.folder);
+  // Resta dov'è: il server impara e toglie l'avviso.
+  const nonSpam = async (r: MessageRef) => {
+    setLocalError(null);
+    try {
+      await api.notSpam([r]);
+      await Promise.all([['message'], ['messages']].map((queryKey) => qc.invalidateQueries({ queryKey })));
+    } catch (err) {
+      setLocalError((err as Error).message);
+    }
+  };
 
   return (
     <section className="pane reader">
@@ -293,6 +306,11 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
         <SnoozeMenu iconSize={17} openSignal={snoozeSignal} onSnooze={(until) => onAction([ref], { type: 'snooze', until: until.toISOString() })} />
         <MoveMenu account={folders} exclude={ref.folder} icon={<FolderInput size={17} />} onMove={(destination) => onAction([ref], { type: 'move', destination })} />
         {onCategory && sender && <CategoryMenu sender={sender} current={conversation?.category} onPick={(c) => onCategory(sender.address, c)} />}
+        {spam && (
+          <button className="icon-btn" title={spam.spam ? tr`È spam (!)` : tr`Non è spam (!)`} onClick={() => onAction([ref], spam.action)}>
+            {spam.spam ? <ShieldAlert size={17} /> : <ShieldCheck size={17} />}
+          </button>
+        )}
         <button className="icon-btn" title={tr`Elimina (#)`} onClick={() => onAction([ref], { type: 'delete' })}>
           <Trash2 size={17} />
         </button>
@@ -324,6 +342,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
               onAllowDomain={(domain) => void changeAllowlist(() => api.addImageDomain(domain))}
               onAction={onAction}
               onMailto={onMailto}
+              onSpam={spam?.spam ? () => onAction([it.ref], spam.action) : undefined}
+              onNotSpam={() => nonSpam(it.ref)}
               onGone={k === key ? onGone : undefined}
             />
           );
@@ -440,6 +460,27 @@ export function avvisoPixel(t: Trackers, immagini: boolean): string {
   return immagini ? tr`Questo messaggio ha un pixel di tracciamento (${chi}): chi l'ha mandato può sapere che l'hai aperto.` : tr`Questo messaggio ha un pixel di tracciamento (${chi}): si attiva se mostri le immagini.`;
 }
 
+/** Il messaggio sembra spam: perché, e cosa farne. */
+export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; onSpam?: () => void; onNotSpam: () => Promise<void> }) {
+  const [attesa, setAttesa] = useState(false);
+  return (
+    <div className="notice spam">
+      <ShieldAlert size={16} />
+      <span className="grow">
+        <b>{tr`Sembra spam.`}</b> {motivi.join(' ')}
+      </span>
+      {onSpam && (
+        <button className="btn" onClick={onSpam}>
+          {tr`È spam`}
+        </button>
+      )}
+      <button className="btn" disabled={attesa} onClick={() => { setAttesa(true); void onNotSpam().finally(() => setAttesa(false)); }}>
+        {tr`Non è spam`}
+      </button>
+    </div>
+  );
+}
+
 /** One message of the open conversation: just a summary line when collapsed. */
 function MessageCard({
   msgRef,
@@ -454,6 +495,8 @@ function MessageCard({
   onAllowDomain,
   onAction,
   onMailto,
+  onSpam,
+  onNotSpam,
   onGone,
 }: {
   msgRef: MessageRef;
@@ -469,6 +512,9 @@ function MessageCard({
   onAllowDomain: (domain: string) => void;
   onAction: (refs: MessageRef[], action: MessageAction) => void;
   onMailto: (mailto: string) => void;
+  /** Assente se la casella non ha una cartella Spam. */
+  onSpam?: () => void;
+  onNotSpam: () => Promise<void>;
   /** Only for the open message: it is gone or its folder changed. */
   onGone?: (stale: boolean) => void;
 }) {
@@ -630,6 +676,7 @@ function MessageCard({
             viewToggles
           )}
 
+          {d.spam && <SembraSpam motivi={d.spam} onSpam={onSpam} onNotSpam={onNotSpam} />}
           {d.trackers && d.trackers.count > 0 && (
             <div className={`notice ${d.trackers.blocked ? '' : 'warn'}`} title={d.trackers.names.join(', ')}>
               <ScanEye size={16} />

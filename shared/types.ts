@@ -114,6 +114,8 @@ export interface MessageSummary {
   /** Gruppo della posta smart. */
   category: Category;
   reads?: Reads;
+  /** Perché sembra spam, se lo sembra: solo in arrivo, e il messaggio resta dov'è. */
+  spam?: string[];
   /** ISO time the message returns to the inbox, while it waits in the Snoozed folder. */
   snoozedUntil?: string;
 }
@@ -209,6 +211,8 @@ export interface MessageDetail {
    */
   partial?: boolean;
   reads?: Reads;
+  /** Perché sembra spam, se lo sembra: solo in arrivo, e il messaggio resta dov'è. */
+  spam?: string[];
   /** ISO time the message returns to the inbox, while it waits in the Snoozed folder. */
   snoozedUntil?: string;
 }
@@ -364,6 +368,8 @@ export interface Preferences {
   contactPhotos: boolean;
   /** Le immagini esterne si vedono subito, tranne in spam e cestino e con un mittente falso. */
   alwaysShowImages: boolean;
+  /** Avvisa se un messaggio in arrivo sembra spam e impara da ciò che si sposta in Spam. */
+  spamFilter: boolean;
   /** I pixel di tracciamento non si scaricano mai, nemmeno mostrando le immagini. */
   blockTrackers: boolean;
   /** Secondi per annullare un invio (0 = parte subito). */
