@@ -1,0 +1,35 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildSrcdoc } from '../../shared/srcdoc';
+import { scala } from '../scaleFonts';
+import { DIMENSIONI, valida } from '../src/textSize';
+
+const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+
+describe('dimensione del testo', () => {
+  it('moltiplica i caratteri e nient\'altro', () => {
+    expect(scala('.a { height: 44px; font-size: 14.5px; --font: x; }')).toBe('.a { height: 44px; font-size: calc(14.5px * var(--testo, 1)); --font: x; }');
+    expect(scala('.a { font: 700 18px/1.3 var(--font-title) }')).toBe('.a { font: 700 calc(18px * var(--testo, 1))/1.3 var(--font-title) }');
+    expect(scala('.a { font-size: clamp(20px, 6vw, 26px); }')).toBe('.a { font-size: clamp(calc(20px * var(--testo, 1)), 6vw, calc(26px * var(--testo, 1))); }');
+    expect(scala('.a { font-weight: 600; line-height: 20px; }')).toBe('.a { font-weight: 600; line-height: 20px; }');
+  });
+  it('nel foglio di stile non resta nessun carattere in pixel fissi', () => {
+    const resto = scala(css).replace(/calc\([\d.]+px \* var\(--testo, 1\)\)/g, '');
+    expect(resto.match(/(?<![\w-])font(-size)?\s*:[^;{}]*\dpx/g)).toBeNull();
+  });
+  it('sul telefono i campi non scendono sotto i 16 pixel veri, o l\'iPhone ingrandisce la pagina', () => {
+    for (const r of ['.editor-content { font-size:', '.login-form .input {', '.input.grande {']) expect(css.split('\n').find((x) => x.includes(r)), r).toContain('max(1rem, 16px)');
+  });
+  it('un valore sconosciuto vale come normale', () => {
+    expect([null, '', 'toString', 'enorme', 'grande'].map(valida)).toEqual(['normale', 'normale', 'normale', 'normale', 'grande']);
+    expect(DIMENSIONI.normale).toBe(1);
+  });
+  it('ingrandisce anche i messaggi', () => {
+    const p = { background: '#fff', text: '#000', muted: '#666', link: '#00f', border: '#ccc' };
+    const f = (scala?: number) => buildSrcdoc({ html: '<p>x</p>', css: '', mode: 'light', palette: p, scala });
+    expect(f(1.15)).toContain('body { zoom: 1.15; }');
+    expect(f(1)).toBe(f());
+    expect(f()).not.toContain('zoom');
+  });
+});

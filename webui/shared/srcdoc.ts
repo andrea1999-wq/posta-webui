@@ -27,6 +27,8 @@ export interface SrcdocInput {
   /** Message with its own design: in the dark its colours are adapted instead of removed. */
   designed?: boolean;
   palette: RenderPalette;
+  /** Text size chosen by the reader: multiplies the whole message, pictures included. */
+  scala?: number;
 }
 
 export function contentSecurityPolicy(): string {
@@ -102,7 +104,7 @@ export function buildSrcdoc(input: SrcdocInput): string {
 <meta name="color-scheme" content="${mode === 'dark' ? 'dark' : 'light'}">
 <style>${baseCss(palette)}${adatta ? designedDarkCss(palette) : ''}</style>
 <style>${css}</style>
-<style>${adatta ? `html, body { background: ${color(palette.background)}; color: ${color(palette.text)}; color-scheme: dark; }` : modeCss(mode, palette)}</style>
+<style>${adatta ? `html, body { background: ${color(palette.background)}; color: ${color(palette.text)}; color-scheme: dark; }` : modeCss(mode, palette)}${input.scala && input.scala !== 1 ? `body { zoom: ${Number(input.scala)}; }` : ''}</style>
 </head><body>${html}</body></html>`;
 }
 

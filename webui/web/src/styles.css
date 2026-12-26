@@ -578,7 +578,7 @@ legend + * { clear: both; }
 .login-card h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
 .login-card .btn { height: 48px; font-size: 15px; }
 .login-form { display: flex; flex-direction: column; gap: 10px; text-align: left; margin-top: 6px; }
-.login-form .input { height: 48px; border-radius: 16px; font-size: 16px; }
+.login-form .input { height: 48px; border-radius: 16px; font-size: max(1rem, 16px); }
 .login-divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
 .login-divider::before, .login-divider::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
 
@@ -705,7 +705,8 @@ legend + * { clear: both; }
   .icon-btn { width: 42px; height: 42px; }
   .btn, .input, .select { min-height: 44px; }
   /* Below 16px iOS zooms the page while typing. */
-  .input, .select, .field input, .field select, .editor-content { font-size: 16px; }
+  /* Below 16 real pixels iPhones zoom in on the field: `rem` doesn't follow the text size (see textSize.ts). */
+  .input, .select, .field input, .field select, .editor-content { font-size: max(1rem, 16px); }
   .search svg { top: 14px; }
   .rows { padding: 0 0 calc(96px + env(safe-area-inset-bottom, 0px)); }
   .list-title .gruppo { padding: 0; }
@@ -795,7 +796,7 @@ legend + * { clear: both; }
 /* Adding a mailbox or a calendar */
 .dialog-form { display: flex; flex-direction: column; min-height: 0; }
 .ok-text { color: var(--success); }
-.input.grande { height: 48px; font-size: 16px; }
+.input.grande { height: 48px; font-size: max(1rem, 16px); }
 .servizi { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
 .servizio { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 18px; background: var(--fill); font-weight: 600; font-size: 14px; text-align: start; cursor: pointer; }
 .servizio:hover { background: var(--fill-hover); }
@@ -902,6 +903,9 @@ legend + * { clear: both; }
 .list .card { border-radius: 0; box-shadow: none; margin-bottom: 0; }
 .list .card + .card { border-top: 1px solid var(--border); }
 .list .search .input, .list .chip:not(.on), .list .list-title .gruppo { background: var(--fill); box-shadow: none; }
+/* All mailboxes together: whose service it is, in the colour of the mailbox. */
+.acct-logo { margin-right: 6px; }
+.acct-logo .logo-mono { width: 0.9em; height: 0.9em; vertical-align: -0.1em; }
 .acct-barra { display: inline-block; width: 4px; height: 1em; margin-right: 7px; border-radius: 2px; vertical-align: -0.13em; }
 .nav-heading { cursor: default; padding: 0; gap: 0; }
 .nav-account { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--text); font-weight: 650; text-align: left; cursor: pointer; }

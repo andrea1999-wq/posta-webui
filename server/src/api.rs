@@ -456,6 +456,8 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
     let (cursore, limite) = (q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize));
     if q.quick.as_deref() == Some("1") && cursore.is_none() && f.testo.is_empty() && let Some(v) = a.c.posta.pronto(u, &s, limite, f.non_letti)? { return con_letture(&a, u, v) }
     let v = a.c.posta.elenca(u, &s, cursore, limite, &f, true, q.fast.as_deref() == Some("1")).await?;
+    // Not when searching, which costs the mail server a lot, nor with late mailboxes: there the next page is asked for right away.
+    if f.testo.is_empty() && v["pending"].as_array().is_none_or(Vec::is_empty) && let Some(c) = v["cursor"].as_str() { a.c.posta.anticipa(u, &s, c, limite, f.non_letti) }
     con_letture(&a, u, v)
 }
 /// Next to messages sent asking to know it, whether and when they were opened.

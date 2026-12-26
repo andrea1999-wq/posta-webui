@@ -22,7 +22,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
 - **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page lists who sends them to any of
-  your mailboxes and how many, and moves everything a sender sent to the bin.
+  your mailboxes and how many, and moves everything a sender sent to the bin. Senders silent for a year aren't listed.
 - Encrypted push notifications; by default they don't say who wrote or what, optionally they show sender, subject and the first lines.
 - **Continue with Google** and **Continue with Microsoft**: you sign in on their site, with no app passwords.
 - Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
@@ -367,7 +367,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
   impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto. La pagina **Iscrizioni** elenca chi ne manda in tutte le
-  caselle, quante e da quando, e sposta nel cestino tutto ciò che ha mandato un mittente.
+  caselle, quante e da quando, e sposta nel cestino tutto ciò che ha mandato un mittente. Chi non scrive da un anno non compare.
 - Notifiche push cifrate; di serie non dicono chi ha scritto né che cosa, a scelta mostrano mittente, oggetto e inizio del messaggio.
 - **Continua con Google** e **Continua con Microsoft**: si entra dal loro sito, senza password per le app.
 - Aggiungere una casella è facile: basta l'indirizzo. I servizi più usati sono già pronti (Gmail, Outlook, Microsoft 365,

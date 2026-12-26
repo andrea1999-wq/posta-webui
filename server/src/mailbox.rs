@@ -26,7 +26,7 @@ impl Drop for Presa {
 pub struct Sorgente { pub casella: String, pub cartella: String }
 impl Sorgente { fn chiave(&self) -> String { format!("{}\0{}", self.casella, self.cartella) } }
 #[derive(Clone, Default)]
-pub struct Filtro { pub testo: String, pub non_letti: bool, /** First page to keep ready even when requested without conversations (see `scalda`). */ pub tieni: bool }
+pub struct Filtro { pub testo: String, pub non_letti: bool, /** First page to keep ready even when requested without conversations (see `scalda`). */ pub tieni: bool, /** Read ahead (see `anticipa`): nobody is looking at it yet. */ pub anticipo: bool }
 
 #[derive(Clone)]
 struct Voce { s: usize, uid: u32, arrivo: i64, flag: HashSet<String> }
@@ -70,6 +70,8 @@ enum Cambio { Letto(bool), Stella(bool), Via }
 pub struct Posta {
     pub db: Arc<Archivio>, pub interni: bool, max_messaggio: usize, /** See `Fonti::nostre`. */ nostre: String, linee: Mutex<HashMap<String, Arc<Linea>>>, ricordi: Mutex<Ricordi>, indice: Mutex<Indice>,
     noti: Mutex<Noti>, in_coda: Mutex<HashMap<String, usize>>, riposo: Mutex<HashMap<String, Instant>>, pronti: Mutex<HashMap<String, Pronto>>,
+    /// Next pages already read ahead, and when.
+    anticipate: Mutex<HashMap<String, Instant>>,
     /// Pages requested but still queued for the connection: whoever asks for the same thing waits for that one.
     in_fila: Mutex<HashMap<String, broadcast::Sender<Pagina>>>,
     /// Called when the rest of the conversations arrives after the list.
@@ -230,7 +232,7 @@ async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
 
 impl Posta {
     pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String) -> Self {
-        Posta { db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default() }
+        Posta { db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default() }
     }
     fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
 
@@ -522,10 +524,11 @@ impl Posta {
         l
     }
     /// The rest of the conversations: if the server is quick it comes with the list, otherwise later.
-    async fn collegati(self: &Arc<Self>, utente: &str, s: &Sorgente, elencati: HashSet<u32>, t: HashSet<Termine>) -> Vec<Riepilogo> {
+    /// `anticipo`: a page nobody is looking at yet. It gives way to the others, and when it's late there's no one to tell.
+    async fn collegati(self: &Arc<Self>, utente: &str, s: &Sorgente, elencati: HashSet<u32>, t: HashSet<Termine>, anticipo: bool) -> Vec<Riepilogo> {
         let prima = self.collegati_noti(s, &elencati, &t);
         if t.is_empty() || blocca(&self.riposo).get(&s.casella).is_some_and(|q| q.elapsed() < RIPOSO) { return prima }
-        { let mut c = blocca(&self.in_coda); let n = c.entry(s.casella.clone()).or_default(); if *n >= MAX_CODA { return prima } *n += 1; }
+        { let mut c = blocca(&self.in_coda); let n = c.entry(s.casella.clone()).or_default(); if *n >= if anticipo { 1 } else { MAX_CODA } { return prima } *n += 1; }
         let (fatto, pronto) = oneshot::channel();
         let (io, utente, s2, noi) = (self.clone(), utente.to_string(), s.clone(), (elencati.clone(), t.clone()));
         tokio::spawn(async move {
@@ -542,7 +545,7 @@ impl Posta {
             }
             if !matches!(r, Ok(false)) { blocca(&io.riposo).insert(s2.casella.clone(), Instant::now()); }
             // Nobody is waiting any more: the page must be told, but only if something is really different.
-            if fatto.send(()).is_err() && !uguali(&prima, &io.collegati_noti(&s2, &noi.0, &noi.1)) && let Some(f) = io.avviso.get() { f(&utente) }
+            if fatto.send(()).is_err() && !anticipo && !uguali(&prima, &io.collegati_noti(&s2, &noi.0, &noi.1)) && let Some(f) = io.avviso.get() { f(&utente) }
         });
         let _ = timeout(ATTESA_COLLEGATI, pronto).await;
         self.collegati_noti(s, &elencati, &t)
@@ -562,13 +565,13 @@ impl Posta {
         self.righe(&mut i, s, validita, uid).await
     }
     /// Full rows of a source and the rest of their conversations (replies in Sent, older messages).
-    async fn completa(self: &Arc<Self>, utente: &str, s: &Sorgente, validita: &str, voci: &[Voce], fili: bool) -> Esito<(HashMap<u32, Riepilogo>, Vec<Riepilogo>)> {
+    async fn completa(self: &Arc<Self>, utente: &str, s: &Sorgente, validita: &str, voci: &[Voce], fili: bool, anticipo: bool) -> Esito<(HashMap<u32, Riepilogo>, Vec<Riepilogo>)> {
         let uid: Vec<u32> = voci.iter().map(|v| v.uid).collect();
         let mut righe = riprova!(self.righe_di(utente, s, validita, &uid).await)?;
         for v in voci { if let Some(r) = righe.get_mut(&v.uid) { con_flag(r, &v.flag) } }
         if !fili || s.cartella != "INBOX" && self.speciale(utente, &s.casella, Uso::Drafts).await.ok().flatten().as_deref() == Some(&s.cartella) { return Ok((righe, vec![])) }
         let t = righe.values().flat_map(|r| termini(&r.filo)).collect();
-        let altri = self.collegati(utente, s, righe.keys().copied().collect(), t).await;
+        let altri = self.collegati(utente, s, righe.keys().copied().collect(), t, anticipo).await;
         Ok((righe, altri))
     }
 
@@ -656,6 +659,24 @@ impl Posta {
             }
         }
     }
+    /// Reads the page after the one just shown, conversations included, so everything is already in memory when whoever scrolls gets there.
+    pub fn anticipa(self: &Arc<Self>, utente: &str, sorgenti: &[Sorgente], cursore: &str, limite: usize, non_letti: bool) {
+        let k = format!("{}\0{cursore}", chiave_pronto(utente, sorgenti, limite, non_letti));
+        {
+            let mut a = blocca(&self.anticipate);
+            a.retain(|_, t| t.elapsed() < ANCORA_CALDO);
+            if a.insert(k, Instant::now()).is_some() { return }
+        }
+        let (io, u, s, c) = (self.clone(), utente.to_string(), sorgenti.to_vec(), cursore.to_string());
+        crate::language::avvia(async move {
+            let f = Filtro { non_letti, anticipo: true, ..Default::default() };
+            match timeout(Duration::from_secs(60), io.elenca(&u, &s, Some(&c), limite, &f, true, false)).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => tracing::info!(errore = %e, "pagina dopo non preparata"),
+                Err(_) => tracing::info!("pagina dopo non preparata: casella lenta"),
+            }
+        });
+    }
     /// `fili`: the rest of the conversations too. Assistants don't need it.
     /// `svelta`: slow mailboxes don't hold the others back. They stay at their bookmark, listed in `pending`:
     /// their messages come with the next page, which waits for them.
@@ -692,10 +713,10 @@ impl Posta {
         let mut per_casella: HashMap<usize, Vec<Voce>> = HashMap::new();
         for v in scelte { per_casella.entry(v.s).or_default().push(v) }
         let lavori = per_casella.into_iter().map(|(n, voci)| {
-            let (io, u, s, val) = (self.clone(), utente.to_string(), sorgenti[n].clone(), validita[&n].clone());
+            let (io, u, s, val, anticipo) = (self.clone(), utente.to_string(), sorgenti[n].clone(), validita[&n].clone(), filtro.anticipo);
             (n, attesa(n), crate::language::avvia(async move {
                 let ora = Instant::now();
-                let e = io.completa(&u, &s, &val, &voci, fili).await;
+                let e = io.completa(&u, &s, &val, &voci, fili, anticipo).await;
                 segna_lenta(&s, "messaggi", ora);
                 e
             }))

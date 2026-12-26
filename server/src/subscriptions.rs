@@ -15,6 +15,8 @@ const ATTESA: Duration = Duration::from_millis(1500);
 const TEMPO: Duration = Duration::from_secs(15 * 60);
 /// How long a finished reading stays valid.
 const FRESCA: Duration = Duration::from_secs(20);
+/// Whoever hasn't written for a year (in ms) has already stopped: they aren't listed.
+const FERMA: i64 = 365 * 24 * 3600 * 1000;
 
 struct Voce { da: Indirizzo, arrivo: i64, disdetta: Option<Disdetta> }
 #[derive(Default)]
@@ -40,13 +42,15 @@ pub fn linea(casella: &str) -> String { format!("{casella}\0liste") }
 
 /// If it's list mail: who sends it and, if possible, how to stop receiving it.
 fn voce(intestazioni: &[u8], arrivo: Option<i64>) -> Option<Voce> {
-    let r = msg::riepilogo(intestazioni, arrivo, 0, None);
+    let r = msg::riepilogo(intestazioni, None, 0, None);
+    // In a mailbox copied from another provider everything arrived on the day of the copy: the date written in the message counts.
+    let arrivo = match arrivo { Some(a) if r.arrivo > 0 => a.min(r.arrivo), Some(a) => a, None => r.arrivo };
     let l = msg::leggi(intestazioni);
     // With a forged sender, asking to leave only confirms the address is alive.
     let falso = msg::dominio_mittente(&l).is_some_and(|d| msg::dmarc_fallito(&l, &d));
     let disdetta = l.disdetta.filter(|_| !falso);
     if disdetta.is_none() && r.category != Categoria::Newsletter { return None }
-    Some(Voce { da: r.from.into_iter().next().filter(|a| a.address.contains('@'))?, arrivo: r.arrivo, disdetta })
+    Some(Voce { da: r.from.into_iter().next().filter(|a| a.address.contains('@'))?, arrivo, disdetta })
 }
 
 impl Posta {
@@ -107,7 +111,7 @@ impl Posta {
             }
         }))
     }
-    /// List senders of these mailboxes. If the reading is long we answer with what is there, and the caller tries again.
+    /// List senders of these mailboxes who wrote in the last year, with all their mail, older too. If the reading is long we answer with what is there, and the caller tries again.
     pub async fn mittenti_liste(self: &Arc<Self>, utente: &str, caselle: &[String]) -> Esito<Value> {
         for c in caselle { self.db.possiede(utente, c)? }
         let _ = timeout(ATTESA, join_all(caselle.iter().filter_map(|c| self.avvia_liste(utente, c)))).await;
@@ -122,6 +126,7 @@ impl Posta {
             for (indirizzo, mut v) in per {
                 v.sort_unstable_by_key(|(u, x)| std::cmp::Reverse((x.arrivo, *u)));
                 let ultima = v[0].1;
+                if ultima.arrivo < adesso() - FERMA { continue }
                 // The newest message that tells how wins: its link is the most likely to still work.
                 let come = v.iter().find_map(|(u, x)| Some((*u, x.disdetta.as_ref()?)));
                 mittenti.push((v.len(), ultima.arrivo, json!({
@@ -153,6 +158,11 @@ mod prove {
         let v = |h: &str| voce(format!("{h}\r\n\r\n").as_bytes(), Some(5));
         let x = v("From: Negozio <Ciao@negozio.it>\r\nList-Unsubscribe: <https://negozio.it/via>").unwrap();
         assert!(x.da.name == "Negozio" && x.arrivo == 5 && matches!(x.disdetta, Some(Disdetta::Pagina { .. })));
+        // Copied from another mailbox: the date it was written counts, unless it's in the future or missing.
+        let datata = |d: &str, arrivo| voce(format!("From: news@negozio.it\r\nDate: {d}\r\n\r\n").as_bytes(), arrivo).unwrap().arrivo;
+        assert_eq!(datata("Wed, 01 Jan 2020 00:00:00 +0000", Some(1_790_000_000_000)), 1_577_836_800_000);
+        assert_eq!(datata("Fri, 01 Jan 2100 00:00:00 +0000", Some(1_790_000_000_000)), 1_790_000_000_000);
+        assert_eq!(datata("boh", Some(7)), 7);
         // Newsletter that doesn't tell how to stop: listed, but without a button.
         assert!(v("From: newsletter@negozio.it").unwrap().disdetta.is_none());
         assert!(v("From: Anna <anna@example.com>").is_none());

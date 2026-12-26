@@ -16,6 +16,7 @@ import { currentEnvironment, currentSubscription, disablePush, enablePush, pushA
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
 import { TEMI, type Tema } from '../themes';
 import { SceltaColore } from './AccentColor';
+import { DIMENSIONI, type Dimensione, NOMI_DIMENSIONI, scegliDimensione, useDimensione } from '../textSize';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['none', tr`Niente`],
@@ -77,6 +78,23 @@ function AvvioConIlPc() {
         {/Windows/.test(navigator.userAgent) ? tr`Avvia all'avvio di Windows` : tr`Avvia insieme al PC`}
       </label>
       <div className="hint">{tr`Posta parte da sola quando accedi al PC e resta vicino all'orologio.`}</div>
+    </div>
+  );
+}
+
+export function DimensioneTesto() {
+  const scelta = useDimensione();
+  return (
+    <div>
+      <label className="label">{tr`Dimensione del testo`}</label>
+      <div className="segmented wide" role="group" aria-label={tr`Dimensione del testo`}>
+        {(Object.keys(DIMENSIONI) as Dimensione[]).map((d) => (
+          <button type="button" key={d} className={scelta === d ? 'on' : ''} aria-pressed={scelta === d} onClick={() => scegliDimensione(d)}>
+            {NOMI_DIMENSIONI[d]}
+          </button>
+        ))}
+      </div>
+      <div className="hint">{tr`Vale per tutte le schermate e i messaggi, solo su questo dispositivo.`}</div>
     </div>
   );
 }
@@ -202,6 +220,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 <label className="label">{tr`Colore`}</label>
                 <SceltaColore value={v.accent} onChange={(accent) => void save({ ...v, accent })} />
               </div>
+              <DimensioneTesto />
               <div>
                 <label className="label" htmlFor="lingua">{tr`Lingua`}</label>
                 <select id="lingua" className="select" value={v.language ?? ''} onChange={(e) => void save({ ...v, language: (e.target.value || null) as Lingua | null })}>

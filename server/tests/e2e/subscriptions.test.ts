@@ -17,14 +17,17 @@ async function api<T>(method: 'GET' | 'POST', url: string, body?: unknown, c = c
   return { status: res.statusCode, json: JSON.parse(res.body) as T };
 }
 let n = 0;
-async function metti(casella: string, l: { da: string; h?: string; giorno: number }[]) {
+/** Days of two months ago: senders silent for a year aren't listed. */
+const oggi = new Date();
+const quel = (giorno: number, anniFa = 0) => new Date(Date.UTC(oggi.getUTCFullYear() - anniFa, oggi.getUTCMonth() - 2, giorno, 9));
+async function metti(casella: string, l: { da: string; h?: string; giorno: number; /** Years ago it was written. */ anni?: number; /** Years ago it reached this mailbox, if different. */ copiata?: number }[]) {
   const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: casella, pass: 'x' }, logger: false });
   c.on('error', () => {});
   await c.connect();
   await c.mailboxCreate('Trash');
   for (const m of l) {
-    const quando = new Date(Date.UTC(2026, 10, m.giorno, 9));
-    await c.append('INBOX', Buffer.from(`${m.h ?? ''}From: ${m.da}\r\nTo: ${casella}\r\nSubject: Prova ${++n}\r\nDate: ${quando.toUTCString()}\r\nMessage-ID: <iscrizioni-${n}@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nciao\r\n`), [], quando);
+    const quando = quel(m.giorno, m.anni);
+    await c.append('INBOX', Buffer.from(`${m.h ?? ''}From: ${m.da}\r\nTo: ${casella}\r\nSubject: Prova ${++n}\r\nDate: ${quando.toUTCString()}\r\nMessage-ID: <iscrizioni-${n}@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nciao\r\n`), [], quel(m.giorno, m.copiata ?? m.anni));
   }
   await c.logout();
 }
@@ -53,7 +56,13 @@ beforeAll(async () => {
     { da: 'Anna <anna@example.com>', giorno: 11 },
     { da: 'Conto <help@acct.negozio.example>', giorno: 12, h: `List-Unsubscribe: <https://negozio.example/conto>\r\n${UN_CLIC}` },
   ]);
-  await metti(DUE, [{ da: 'Negozio <news@negozio.example>', giorno: 2, h: `List-Unsubscribe: <https://negozio.example/due>\r\n${UN_CLIC}` }]);
+  await metti(DUE, [
+    { da: 'Vecchia <news@vecchia.example>', giorno: 1, anni: 6 },
+    { da: 'Copiata <news@copiata.example>', giorno: 1, anni: 6, copiata: 0 },
+    { da: 'Fedele <news@fedele.example>', giorno: 1, anni: 6 },
+    { da: 'Fedele <news@fedele.example>', giorno: 3 },
+    { da: 'Negozio <news@negozio.example>', giorno: 2, h: `List-Unsubscribe: <https://negozio.example/due>\r\n${UN_CLIC}` },
+  ]);
   for (const e of [UNA, DUE]) {
     const r = await api<AccountView>('POST', '/api/accounts', {
       name: e, email: e, displayName: e, color: '#3b82f6', appendSent: true,
@@ -70,7 +79,7 @@ describe('iscrizioni', () => {
     const r = await leggi();
     expect(r.mailboxes).toHaveLength(2);
     for (const m of r.mailboxes) expect(m).toMatchObject({ complete: true, limited: false, error: null, scanned: m.total });
-    expect(trova(r, 'news@negozio.example')).toMatchObject({ name: 'Negozio', count: 2, last: '2026-11-05T09:00:00.000Z', unsubscribe: { kind: 'clic', host: 'negozio.example' }, unsubscribedAt: null });
+    expect(trova(r, 'news@negozio.example')).toMatchObject({ name: 'Negozio', count: 2, last: quel(5).toISOString(), unsubscribe: { kind: 'clic', host: 'negozio.example' }, unsubscribedAt: null });
     expect(trova(r, 'news@negozio.example', DUE)).toMatchObject({ count: 1 });
     expect(trova(r, 'giornale@stampa.example')).toMatchObject({ count: 1, unsubscribe: { kind: 'mail', mailto: 'mailto:via@stampa.example?subject=via' } });
     expect(trova(r, 'newsletter@muta.example')).toMatchObject({ count: 1, unsubscribe: null, message: null });
@@ -79,6 +88,13 @@ describe('iscrizioni', () => {
     expect(r.senders[0]).toMatchObject({ address: 'news@negozio.example', accountId: id[UNA] });
     // The page doesn't need the address the server would write to.
     expect(JSON.stringify(r)).not.toContain('negozio.example/nuovo');
+  });
+  it('chi non scrive da più di un anno non c\'è, e di chi scrive ancora si contano anche le mail vecchie', async () => {
+    const r = await leggi();
+    expect(trova(r, 'news@vecchia.example', DUE)).toBeUndefined();
+    // Copied here recently, but written years ago.
+    expect(trova(r, 'news@copiata.example', DUE)).toBeUndefined();
+    expect(trova(r, 'news@fedele.example', DUE)).toMatchObject({ count: 2, last: quel(3).toISOString() });
   });
   it('la posta sul proprio account non è una newsletter, anche se dice come disiscriversi', async () => {
     expect(trova(await leggi(), 'help@acct.negozio.example')).toBeUndefined();

@@ -272,6 +272,30 @@ describe('elenco svelto', () => {
     expect(ctx.diario).toMatch(/casella lenta/);
     cookie = mio;
   }, 90_000);
+  it('la pagina dopo è già letta quando ci si arriva, e una ricerca non la prepara', async () => {
+    const mio = cookie;
+    cookie = await ctx.entra('avanti');
+    await conImap('avanti', async (c) => { for (let i = 0; i < 9; i++) await c.append('INBOX', crudo(`avanti-${i}`, `avanti ${i}`), []); });
+    const a = await casella('avanti');
+    // What reads the rows of the messages, not just their numbers.
+    const righe = () => comandi.filter((c) => /UID FETCH .*BODYSTRUCTURE/.test(c)).length;
+    const uno = await elenco(a, '&limit=3');
+    await pausa(1500);
+    comandi = [];
+    const due = await elenco(a, `&limit=3&cursor=${uno.cursor}`);
+    expect(due.messages).toHaveLength(3);
+    expect(comandi.filter((c) => /UID FETCH .*BODYSTRUCTURE|HEADER (REFERENCES|IN-REPLY-TO|MESSAGE-ID)/.test(c))).toEqual([]);
+    // Now the third one is being prepared; the same page asked again doesn't prepare it twice.
+    await finche(() => righe() > 0);
+    await pausa(800);
+    comandi = [];
+    await elenco(a, `&limit=3&cursor=${uno.cursor}`);
+    await pausa(500);
+    expect(comandi.filter((c) => /UID FETCH .*BODYSTRUCTURE/.test(c))).toEqual([]);
+    const tre = await elenco(a, `&limit=3&cursor=${due.cursor}`);
+    expect(new Set([uno, due, tre].flatMap((p) => p.messages.map((m) => m.subject))).size).toBe(9);
+    cookie = mio;
+  });
   it('richieste uguali in fila diventano una sola, e intanto un messaggio si apre senza aspettarle', async () => {
     const mio = cookie;
     cookie = await ctx.entra('tre');

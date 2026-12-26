@@ -100,7 +100,7 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
         </div>
         <div className="dialog-body">
           <div className="muted hint">
-            {tr`Newsletter e liste nella posta in arrivo. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.`}
+            {tr`Newsletter e liste nella posta in arrivo di chi ti ha scritto negli ultimi 12 mesi. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.`}
           </div>
           {(leggo || q.isLoading) && (
             <div className="iscrizioni-stato" role="status">

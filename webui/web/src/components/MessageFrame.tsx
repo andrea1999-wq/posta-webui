@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { buildSrcdoc, type RenderMode, type RenderPalette } from '../../../shared/srcdoc';
 import { rewriteMailtoLinks } from '../mailto';
 import { tr } from '../language';
+import { DIMENSIONI, useDimensione } from '../textSize';
 
 function palette(): RenderPalette {
   const s = getComputedStyle(document.documentElement);
@@ -17,11 +18,12 @@ function palette(): RenderPalette {
  * every network request; remote images, when allowed, arrive already inlined as data: URIs.
  */
 export function MessageFrame({ html, css, mode, designed, themeKey }: { html: string; css: string; mode: RenderMode; designed: boolean; themeKey: string }) {
+  const scala = DIMENSIONI[useDimensione()];
   const srcDoc = useMemo(
-    () => buildSrcdoc({ html: rewriteMailtoLinks(html, globalThis.location?.origin ?? ''), css, mode, designed, palette: palette() }),
+    () => buildSrcdoc({ html: rewriteMailtoLinks(html, globalThis.location?.origin ?? ''), css, mode, designed, palette: palette(), scala }),
     // themeKey forces a rebuild when the app theme changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [html, css, mode, designed, themeKey],
+    [html, css, mode, designed, themeKey, scala],
   );
   return (
     <iframe

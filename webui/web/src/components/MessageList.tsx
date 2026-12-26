@@ -9,6 +9,7 @@ import type { Direction } from '../swipe';
 import { aperture } from '../openings';
 import { displayName, formatListDate, LINGUA, refKey } from '../util';
 import { Avatar } from './Avatar';
+import { LogoMono } from './Logo';
 import { azioneSpam } from '../spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
@@ -106,7 +107,7 @@ export function MessageList(p: Props) {
   };
   const { hasMore, busy, onLoadMore } = p;
   // Well before the end, so the next page is usually there already. Not when searching: that costs the mail server a lot.
-  const ahead = p.query ? 300 : 3000;
+  const ahead = p.query ? 300 : 6000;
 
   useEffect(() => setQ(p.query), [p.query]);
 
@@ -166,7 +167,13 @@ export function MessageList(p: Props) {
         <div className="row-main">
           <div className="row-top">
             <span className="row-from">
-              {acc && <i className="acct-barra" style={{ background: acc.color }} title={acc.name} />}
+              {acc && (p.unified ? (
+                <span className="acct-logo" style={{ color: acc.color }} title={acc.name} role="img" aria-label={acc.name}>
+                  <LogoMono account={acc} />
+                </span>
+              ) : (
+                <i className="acct-barra" style={{ background: acc.color }} title={acc.name} />
+              ))}
               {m.draft && <span style={{ color: 'var(--danger)', fontWeight: 600 }}>{tr`Bozza`} </span>}
               {who}
               {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}
