@@ -1,18 +1,18 @@
 # Posta WebUI: server e pagina web insieme (repo privata)
 
-Webmail personale. Il progetto si chiama **posta-webui**, perché server e pagina web stanno qui insieme; la repo su GitHub è ancora `vinciraia99/posta-api`. Contiene il server Rust e l'interfaccia web, e produce l'immagine Docker che gira sul server di casa.
+Webmail personale. Il progetto si chiama **posta-webui**, perché server e pagina web stanno qui insieme. La repo su GitHub è `vinciraia99/posta-webui`: fino al 26/12/2026 si chiamava `vinciraia99/posta-api`, e il vecchio indirizzo rimanda qui finché non si crea un'altra repo con quel nome. Contiene il server Rust e l'interfaccia web, e produce l'immagine Docker che gira sul server di casa.
 
 ## Le repo e come sono legate
 
 | Nostra (privata) | Repo madre (pubblica) | Che cos'è |
 |---|---|---|
-| `vinciraia99/posta-api`, questa | `andrea1999-wq/posta-api` | Server Rust in `server/`, immagine Docker |
+| `vinciraia99/posta-webui`, questa | `andrea1999-wq/posta-api` | Server Rust in `server/`, immagine Docker |
 | cartella `webui/` di questa | `andrea1999-wq/posta-webui` | Pagina web React. Nella madre è un sottomodulo, qui è un `git subtree` |
 | `vinciraia99/posta-android` | `andrea1999-wq/posta-android` | App Android nativa in Kotlin |
 
 ```
-posta-webui (madre) ──subtree──▶ posta-api/webui ──build──▶ immagine Docker ──▶ sito
-posta-api   (madre) ──merge────▶ posta-api/server ─────────▶ immagine Docker
+posta-webui (madre) ──subtree──▶ nostra/webui  ──build──▶ immagine Docker ──▶ sito
+posta-api   (madre) ──merge────▶ nostra/server ─────────▶ immagine Docker
                                       │ API /api/*, /auth/*
 posta-android (madre) ──merge──▶ posta-android ◀──────────── parla con il server; ricopia temi, testi, loghi e servizi dal web
 ```
@@ -25,7 +25,9 @@ Se cambi qui, controlla anche nell'app: temi (`webui/web/src/temi.ts` e `[data-t
 
 ## Prendere le novità dalle madri
 
-Remoti: `madre` = posta-api, `madre-webui` = posta-webui.
+Attenzione ai nomi: `andrea1999-wq/posta-webui` è solo la pagina web originale, `vinciraia99/posta-webui` è la nostra, con server e pagina web.
+
+Remoti: `origin` = la nostra, `madre` = `andrea1999-wq/posta-api`, `madre-webui` = `andrea1999-wq/posta-webui`.
 
 ```
 git fetch madre && git merge madre/main
@@ -40,6 +42,7 @@ Nei conflitti restano le nostre scelte (sotto). Le **migrazioni** in `server/src
 
 | Nella madre | Qui |
 |---|---|
+| repo `andrea1999-wq/posta-api` e `andrea1999-wq/posta-webui` | un'unica repo, `vinciraia99/posta-webui` |
 | `motore/` | `server/` |
 | `motore/src/testi.json` | `server/src/i18n.json` |
 | `motore/prove/server/` | `server/tests/e2e/` |
