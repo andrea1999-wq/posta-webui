@@ -20,7 +20,7 @@ import { undoPlan } from '../../../webui/web/src/swipe.js';
 
 /**
  * End-to-end tests of the HTTP API against a real IMAP/SMTP server (GreenMail, see
- * greenmail.setup.ts). GreenMail runs with authentication disabled, so any password works and
+ * setup.ts). GreenMail runs with authentication disabled, so any password works and
  * mailboxes are created on first login. All addresses are fake.
  */
 
@@ -553,11 +553,14 @@ describe('undo and the Archive fallback', () => {
   });
 
   it('stores swipe preferences and rejects unknown actions', async () => {
+    // What is missing from a PUT goes back to its default (images on, too): the previous choices are put back at the end.
+    const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
     const ok = await api('PUT', '/api/preferences', { theme: 'dark', pageSize: 50, markReadOnOpen: true, swipeLeft: 'toggleRead', swipeRight: 'none' });
     expect(ok.status).toBe(200);
     expect((await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json.preferences).toMatchObject({ swipeLeft: 'toggleRead', swipeRight: 'none' });
     const bad = await api('PUT', '/api/preferences', { theme: 'dark', pageSize: 50, markReadOnOpen: true, swipeLeft: 'explode', swipeRight: 'none' });
     expect(bad.status).toBe(400);
+    expect((await api('PUT', '/api/preferences', preferences)).status).toBe(200);
   });
 });
 
