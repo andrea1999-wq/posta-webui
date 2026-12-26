@@ -21,6 +21,7 @@ the keys of the translations in `web/src/i18n/`, and the tests fail if one is mi
 | `web/src/i18n/` | English and German texts |
 | `web/src/logos/` | logos of the mail services |
 | `web/scaleFonts.ts` | build step: every font size follows the text size chosen in the settings |
+| `web/src/menuPlace.ts` | whether the menu's shared entries sit above or below the mailboxes, per device |
 | `web/public/` | icons, manifest, service worker for notifications |
 | `shared/` | types and functions shared with the server's tests |
 | `web/test/` | tests |
@@ -52,6 +53,7 @@ italiano e fanno da chiave per le traduzioni in `web/src/i18n/`; se ne manca una
 | `web/src/i18n/` | testi in inglese e tedesco |
 | `web/src/logos/` | loghi dei servizi di posta |
 | `web/scaleFonts.ts` | passo della build: ogni carattere segue la dimensione del testo scelta nelle impostazioni |
+| `web/src/menuPlace.ts` | se le voci comuni del menu stanno sopra o sotto le caselle, per dispositivo |
 | `web/public/` | icone, manifest, service worker per le notifiche |
 | `shared/` | tipi e funzioni in comune con le prove del server |
 | `web/test/` | prove |

@@ -1,3 +1,4 @@
+import { usePosto } from '../menuPlace';
 import {
   AlarmClock,
   Archive,
@@ -132,7 +133,57 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
     [CESTINO, <Trash2 size={16} />, tr`Tutto il cestino`, 0],
   ];
   if (accounts.length < 2) unici.length = accounts.length;
+  const posto = usePosto();
   const totalUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0), 0);
+
+  const generali = (
+    <div className="nav-gruppo generali">
+    {accounts.length > 1 && (
+      <button
+        className={`nav-item ${!calendar && sel.accountId === null && !usoUnica(sel.folder) ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
+        onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
+        onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
+        title={tr`Tutte le caselle`}
+      >
+        <Layers size={16} />
+        <span className="name">{tr`Tutte le caselle`}</span>
+        {totalUnread > 0 && <span className="count">{totalUnread}</span>}
+      </button>
+    )}
+    {unici.map(([folder, icona, nome, quanti]) => (
+      <button
+        key={folder}
+        className={`nav-item ${!calendar && sel.accountId === null && sel.folder === folder ? 'active' : ''} ${quanti ? 'unread' : ''} ${folder === STELLE ? 'stelle' : ''}`}
+        onClick={() => onSelect({ accountId: null, folder })}
+        onContextMenu={(e) => openMenu(e, { accountId: null, folder })}
+        title={nome}
+      >
+        {icona}
+        <span className="name">{nome}</span>
+        {quanti > 0 && <span className="count">{quanti}</span>}
+      </button>
+    ))}
+    <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>
+      <CalendarDays size={16} />
+      <span className="name">{tr`Calendario`}</span>
+    </button>
+    <button className="nav-item" onClick={onSubscriptions} disabled={accounts.length === 0} title={tr`Iscrizioni a newsletter e liste`}>
+      <MailX size={16} />
+      <span className="name">{tr`Iscrizioni`}</span>
+    </button>
+    <button className="nav-item" onClick={onOpenings} disabled={accounts.length === 0} title={tr`Le mail inviate con il pixel di lettura, e se sono state aperte`}>
+      <Eye size={16} />
+      <span className="name">{tr`Pixel di lettura`}</span>
+    </button>
+    {outbox.count > 0 && (
+      <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title={tr`Posta in uscita`}>
+        <Clock size={16} />
+        <span className="name">{tr`In uscita§posta`}</span>
+        <span className="count">{outbox.count}</span>
+      </button>
+    )}
+    </div>
+  );
 
   return (
     <aside className={`pane sidebar ${rail ? 'rail' : ''}`} onContextMenu={(e) => e.preventDefault()}>
@@ -148,52 +199,7 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
         <PenSquare size={16} /> <span className="name">{tr`Scrivi`}</span>
       </button>
       <nav className="nav">
-        <div className="nav-gruppo">
-        {accounts.length > 1 && (
-          <button
-            className={`nav-item ${!calendar && sel.accountId === null && !usoUnica(sel.folder) ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
-            onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
-            onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
-            title={tr`Tutte le caselle`}
-          >
-            <Layers size={16} />
-            <span className="name">{tr`Tutte le caselle`}</span>
-            {totalUnread > 0 && <span className="count">{totalUnread}</span>}
-          </button>
-        )}
-        {unici.map(([folder, icona, nome, quanti]) => (
-          <button
-            key={folder}
-            className={`nav-item ${!calendar && sel.accountId === null && sel.folder === folder ? 'active' : ''} ${quanti ? 'unread' : ''} ${folder === STELLE ? 'stelle' : ''}`}
-            onClick={() => onSelect({ accountId: null, folder })}
-            onContextMenu={(e) => openMenu(e, { accountId: null, folder })}
-            title={nome}
-          >
-            {icona}
-            <span className="name">{nome}</span>
-            {quanti > 0 && <span className="count">{quanti}</span>}
-          </button>
-        ))}
-        <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>
-          <CalendarDays size={16} />
-          <span className="name">{tr`Calendario`}</span>
-        </button>
-        <button className="nav-item" onClick={onSubscriptions} disabled={accounts.length === 0} title={tr`Iscrizioni a newsletter e liste`}>
-          <MailX size={16} />
-          <span className="name">{tr`Iscrizioni`}</span>
-        </button>
-        <button className="nav-item" onClick={onOpenings} disabled={accounts.length === 0} title={tr`Le mail inviate con il pixel di lettura, e se sono state aperte`}>
-          <Eye size={16} />
-          <span className="name">{tr`Pixel di lettura`}</span>
-        </button>
-        {outbox.count > 0 && (
-          <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title={tr`Posta in uscita`}>
-            <Clock size={16} />
-            <span className="name">{tr`In uscita§posta`}</span>
-            <span className="count">{outbox.count}</span>
-          </button>
-        )}
-        </div>
+        {posto === 'sopra' && generali}
         {accounts.map((acc) => {
           const af = folders?.find((f) => f.accountId === acc.id);
           // On a phone, with several mailboxes, all accounts come first: folders only of the open one.
@@ -245,6 +251,7 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
             </div>
           );
         })}
+        {posto === 'sotto' && generali}
       </nav>
       <div className="sidebar-footer">
         <span className="who name" title={userLabel}>

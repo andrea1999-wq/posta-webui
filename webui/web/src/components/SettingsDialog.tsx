@@ -1,6 +1,6 @@
 import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../devices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Bot, KeyRound, Mail, Palette, ShieldCheck, TriangleAlert, X } from 'lucide-react';
+import { Bell, Bot, CalendarDays, KeyRound, Layers, Mail, Palette, ShieldCheck, Star, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
@@ -17,6 +17,7 @@ import { currentEnvironment, currentSubscription, disablePush, enablePush, pushA
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
 import { TEMI, type Tema } from '../themes';
 import { SceltaColore } from './AccentColor';
+import { POSTI, type PostoMenu, scegliPosto, usePosto } from '../menuPlace';
 import { scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
 import { DIMENSIONI, type Dimensione, NOMI_DIMENSIONI, scegliDimensione, useDimensione } from '../textSize';
 
@@ -97,6 +98,34 @@ export function DimensioneTesto() {
         ))}
       </div>
       <div className="hint">{tr`Vale per tutte le schermate e i messaggi, solo su questo dispositivo.`}</div>
+    </div>
+  );
+}
+
+/** Where the menu keeps the lists of every mailbox, with a small picture of each choice. */
+export function PostoDelMenu() {
+  const scelto = usePosto();
+  const caselle = useAccounts(true).data ?? [];
+  const generali = [[<Layers size={10} />, tr`Tutte le caselle`], [<Star size={10} />, tr`Contrassegnate`], [<CalendarDays size={10} />, tr`Calendario`]] as const;
+  return (
+    <div>
+      <label className="label">{tr`Menu`}</label>
+      <div className="posto-menu" role="group" aria-label={tr`Menu`}>
+        {(Object.keys(POSTI) as PostoMenu[]).map((p) => {
+          const comuni = <span className="comuni">{generali.map(([icona, nome]) => <span key={nome}>{icona} {nome}</span>)}</span>;
+          return (
+            <button type="button" key={p} className={scelto === p ? 'on' : ''} aria-pressed={scelto === p} onClick={() => scegliPosto(p)}>
+              <span className="mini" aria-hidden="true">
+                {p === 'sopra' && comuni}
+                <span>{(caselle.length ? caselle.slice(0, 2).map((c) => c.name) : [tr`Casella`]).map((nome, i) => <span key={i}><Mail size={10} /> {nome}</span>)}</span>
+                {p === 'sotto' && comuni}
+              </span>
+              {POSTI[p]}
+            </button>
+          );
+        })}
+      </div>
+      <div className="hint">{tr`Dove stanno Tutte le caselle, Contrassegnate e le altre voci comuni, solo su questo dispositivo.`}</div>
     </div>
   );
 }
@@ -235,6 +264,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 <SceltaColore value={v.accent} onChange={(accent) => void save({ ...v, accent })} />
               </div>
               <DimensioneTesto />
+              <PostoDelMenu />
               <LarghezzaRiquadri />
               <div>
                 <label className="label" htmlFor="lingua">{tr`Lingua`}</label>

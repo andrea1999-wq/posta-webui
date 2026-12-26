@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AccountView } from '../../shared/types';
 import { Sidebar } from '../src/components/Sidebar';
+import { postoValido } from '../src/menuPlace';
 
 beforeAll(() => {
   (globalThis as { localStorage?: unknown }).localStorage ??= { getItem: () => null, setItem: () => {} };
@@ -39,6 +40,14 @@ describe('Sidebar', () => {
     expect(voce(3)[0]).toContain('<span class="count">3</span>');
     expect(voce(0)[1]).not.toContain('unread');
     expect(voce(0)[0]).not.toContain('count');
+  });
+  it('le voci comuni stanno sopra o sotto le caselle, come scelto', () => {
+    const vero = localStorage.getItem;
+    const primaComuni = () => { const h = render([]); return h.indexOf('title="Contrassegnate"') < h.indexOf('nav-account'); };
+    expect(primaComuni()).toBe(true);
+    localStorage.getItem = (k: string) => (k === 'posta-menu' ? 'sotto' : null);
+    try { expect(primaComuni()).toBe(false); } finally { localStorage.getItem = vero; }
+    expect([null, '', 'altro', 'sotto'].map(postoValido)).toEqual(['sopra', 'sopra', 'sopra', 'sotto']);
   });
   it('shows a spinner instead of loading text while an account\'s folders load', () => {
     const html = render(undefined);

@@ -424,10 +424,7 @@
   "Chiedo…": "Frage an…",
   "Disiscriviti": "Abmelden",
   "Mostra questo messaggio": "Diese Nachricht anzeigen",
-  "Come mostrare il messaggio con il tema scuro": "Darstellung der Nachricht im dunklen Design",
   "Scuro": "Dunkel",
-  "Foglio": "Papier",
-  "Versione HTML o testo semplice": "HTML-Version oder reiner Text",
   "Testo": "Text",
   "Mostra dettagli": "Details anzeigen",
   "(nascosti)": "(verborgen)",
@@ -866,5 +863,14 @@
   "Basta l’inizio della parola: “fattur” trova fattura e fatture. Maiuscole e accenti non contano. Se togli la stella a mano, la regola non la rimette.": "Der Wortanfang genügt: „Rechnung“ findet auch Rechnungen. Groß-/Kleinschreibung und Akzente spielen keine Rolle. Entfernst du die Markierung von Hand, setzt die Regel sie nicht wieder.",
   "Contrassegnate da leggere: {0}": "Ungelesene markierte: {0}",
   "Contrassegna da sola le mail con certe parole": "E-Mails mit bestimmten Wörtern automatisch markieren",
-  "Segnare tutto come letto?": "Alles als gelesen markieren?"
+  "Segnare tutto come letto?": "Alles als gelesen markieren?",
+  "Messaggio su sfondo bianco": "Nachricht auf weißem Hintergrund",
+  "Messaggio su sfondo scuro": "Nachricht auf dunklem Hintergrund",
+  "Altro": "Mehr",
+  "Versione HTML": "HTML-Version",
+  "Solo testo": "Nur Text",
+  "Sopra le caselle": "Über den Postfächern",
+  "Sotto le caselle": "Unter den Postfächern",
+  "Menu": "Menü",
+  "Dove stanno Tutte le caselle, Contrassegnate e le altre voci comuni, solo su questo dispositivo.": "Wo Alle Postfächer, Markiert und die anderen gemeinsamen Einträge stehen, nur auf diesem Gerät."
 }

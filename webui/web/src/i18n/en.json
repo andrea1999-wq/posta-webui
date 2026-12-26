@@ -424,10 +424,7 @@
   "Chiedo…": "Asking…",
   "Disiscriviti": "Unsubscribe",
   "Mostra questo messaggio": "Show this message",
-  "Come mostrare il messaggio con il tema scuro": "How to show the message in dark theme",
   "Scuro": "Dark",
-  "Foglio": "Paper",
-  "Versione HTML o testo semplice": "HTML or plain text version",
   "Testo": "Text",
   "Mostra dettagli": "Show details",
   "(nascosti)": "(hidden)",
@@ -866,5 +863,14 @@
   "Basta l’inizio della parola: “fattur” trova fattura e fatture. Maiuscole e accenti non contano. Se togli la stella a mano, la regola non la rimette.": "The beginning of a word is enough: “invoic” finds invoice and invoices. Capitals and accents don’t matter. If you remove a star by hand, the rule won’t put it back.",
   "Contrassegnate da leggere: {0}": "Unread starred: {0}",
   "Contrassegna da sola le mail con certe parole": "Automatically star emails with certain words",
-  "Segnare tutto come letto?": "Mark everything as read?"
+  "Segnare tutto come letto?": "Mark everything as read?",
+  "Messaggio su sfondo bianco": "Message on white background",
+  "Messaggio su sfondo scuro": "Message on dark background",
+  "Altro": "More",
+  "Versione HTML": "HTML version",
+  "Solo testo": "Plain text",
+  "Sopra le caselle": "Above the mailboxes",
+  "Sotto le caselle": "Below the mailboxes",
+  "Menu": "Menu",
+  "Dove stanno Tutte le caselle, Contrassegnate e le altre voci comuni, solo su questo dispositivo.": "Where All mailboxes, Starred and the other shared entries go, on this device only."
 }

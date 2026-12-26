@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Star,
+  Sun,
   FolderInput,
   Forward,
   ImageOff,
@@ -16,6 +17,8 @@ import {
   LoaderCircle,
   Mail,
   MailOpen,
+  Moon,
+  MoreVertical,
   Paperclip,
   PenSquare,
   Reply,
@@ -487,6 +490,54 @@ export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; on
   );
 }
 
+/** Rarely needed choices about one message: HTML version or plain text. */
+function VersioneMenu({ testo, onTesto }: { testo: boolean; onTesto: (si: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  return (
+    <div className="menu-wrap" ref={ref} onClick={(e) => e.stopPropagation()}>
+      <button className="icon-btn check-btn" title={tr`Altro`} aria-label={tr`Altro`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <MoreVertical size={17} />
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          {([[false, tr`Versione HTML`], [true, tr`Solo testo`]] as const).map(([v, nome]) => (
+            <button
+              key={nome}
+              role="menuitemradio"
+              aria-checked={testo === v}
+              onClick={() => {
+                setOpen(false);
+                onTesto(v);
+              }}
+            >
+              <span className="grow">{nome}</span>
+              {testo === v && <Check size={16} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const MIE: SpecialUse[] = ['sent', 'drafts'];
 
 /** One message of the open conversation: just a summary line when collapsed. */
@@ -575,32 +626,6 @@ function MessageCard({
     );
   }
 
-  // How to show an HTML message: dark/paper (dark theme only) and HTML/plain text, kept on one line.
-  const viewToggles = d?.html && ((theme === 'dark' && !showText) || d.text) && (
-    <div className="view-toggles">
-      {theme === 'dark' && !showText && (
-        <div className="segmented" title={tr`Come mostrare il messaggio con il tema scuro`}>
-          <button className={mode === 'dark' ? 'on' : ''} onClick={() => setModeOverride('dark')}>
-            {tr`Scuro`}
-          </button>
-          <button className={mode === 'paper' ? 'on' : ''} onClick={() => setModeOverride('paper')}>
-            {tr`Foglio`}
-          </button>
-        </div>
-      )}
-      {d.text && (
-        <div className="segmented" title={tr`Versione HTML o testo semplice`}>
-          <button className={showText ? '' : 'on'} onClick={() => setShowText(false)}>
-            HTML
-          </button>
-          <button className={showText ? 'on' : ''} onClick={() => setShowText(true)}>
-            {tr`Testo`}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-
   return (
     <article className="msg-card">
       {q.isLoading && <LoadingMessage slow={slow} />}
@@ -653,7 +678,21 @@ function MessageCard({
                 else setChecking(true);
               }}
             />
+            {d.html && theme === 'dark' && !showText && (
+              <button
+                className="icon-btn check-btn"
+                title={mode === 'dark' ? tr`Messaggio su sfondo bianco` : tr`Messaggio su sfondo scuro`}
+                aria-label={mode === 'dark' ? tr`Messaggio su sfondo bianco` : tr`Messaggio su sfondo scuro`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setModeOverride(mode === 'dark' ? 'paper' : 'dark');
+                }}
+              >
+                {mode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+              </button>
+            )}
             <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
+            {d.html && d.text && <VersioneMenu testo={showText} onTesto={setShowText} />}
           </div>
 
           {mostra && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={chiudiControllo} onRetry={() => void check.refetch()} />}
@@ -691,11 +730,8 @@ function MessageCard({
                   {tr`Sempre da ${d.senderDomain.display}`}
                 </button>
               )}
-              {viewToggles}
             </div>
-          ) : (
-            viewToggles
-          )}
+          ) : null}
 
           {d.spam && <SembraSpam motivi={d.spam} onSpam={onSpam} onNotSpam={onNotSpam} />}
           {d.reads && (
