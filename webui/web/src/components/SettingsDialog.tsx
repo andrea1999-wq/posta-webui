@@ -24,7 +24,7 @@ const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['archive', tr`Archivia`],
   ['delete', tr`Elimina`],
   ['toggleRead', tr`Letto / da leggere`],
-  ['toggleFlag', tr`Importante`],
+  ['toggleFlag', tr`Contrassegna`],
   ['snooze', tr`Posticipa a domani`],
 ];
 

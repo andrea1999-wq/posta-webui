@@ -71,7 +71,9 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 ## Che cosa abbiamo cambiato rispetto alla madre
 
 - Tema scelto fra molti, menu a sinistra, niente barra in basso, elenco piatto, loghi dei servizi a un colore.
-- Inviati e spam di tutte le caselle insieme (`folder=\Sent` e `folder=\Junk` senza casella).
+- Inviati, spam, cestino e contrassegnate di tutte le caselle insieme (`folder=\Sent`, `\Junk`, `\Trash`, `\Flagged` senza casella). Le contrassegnate vengono da più cartelle (`stellate` in `mailbox.rs`; su Gmail da "Tutti i messaggi"), quindi l'indirizzo della pagina porta anche la cartella del messaggio aperto (`in`). "Importante" ora si chiama "Contrassegna".
+- Le prime 30 righe di "Tutte le caselle" stanno cifrate in `last_list`: si vedono subito anche dopo un riavvio (`salva_elenco` in `mailbox.rs`). Nella madre niente di ricevuto va su disco.
+- Colore delle caselle: 24 tonalità più una libera; a una casella nuova se ne propone uno lontano dagli altri, senza obbligo (`suggerisciColore` in `util.ts`, `AccountColor.tsx`).
 - Voce di menu "Pixel di lettura" (`/api/tracked`, `OpeningsDialog.tsx`): le mail inviate con il pixel e se sono state aperte. Oggetto e destinatari stanno cifrati in `tracked.detail`; quelle vecchie si ritrovano negli Inviati.
 - Larghezza di menu ed elenco da trascinare, diversa per ogni dispositivo (`paneWidths.ts`, `PaneDivider.tsx`).
 - Il pixel di lettura si chiede a ogni invio: no, nascosto, con avviso. Mai di serie.

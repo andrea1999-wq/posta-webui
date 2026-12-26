@@ -17,7 +17,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | the Android app · [download](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
-- One view for all mailboxes, for sent mail and spam too, menu and list as wide as you drag them, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
+- One view for all mailboxes, for starred messages, sent mail, spam and trash too, menu and list as wide as you drag them, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
 - **Undo send**: messages wait before leaving, up to 10 minutes as you choose (10 seconds by default, or not at all), with a countdown to stop them. **Scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
@@ -50,7 +50,8 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   tricks: a good result is no guarantee. Whether the sender is genuine is reported by the mailbox; if the mailbox doesn't do
   that check, a sender can try to write the result themselves, and this can't always be detected.
 - **Data**: mailbox passwords, the 2FA secret and outgoing mail are encrypted (AES-256-GCM). The content of received
-  messages is never written to disk: the last list, shown at once when you reopen the app, is kept in memory only. Anyone who has both
+  messages is never written to disk, with one exception: sender, subject and first words of the latest 30 messages of all mailboxes
+  together, encrypted, so the list is there at once even after a restart. The other lists are kept in memory only. Anyone who has both
   the data folder and the key can read everything: keep them apart.
 - **Messages**: every mail is treated as hostile. HTML is cleaned in a separate process, without keys and with time and
   memory limits; that process can't open files, use the network or start programs (seccomp). The result is shown in an
@@ -363,7 +364,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | l'app per Android · [scarica](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
-- Vista unica di tutte le caselle, anche per inviati e spam, larghezza di menu ed elenco da trascinare, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
+- Vista unica di tutte le caselle, anche per contrassegnate, inviati, spam e cestino, larghezza di menu ed elenco da trascinare, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
 - **Annulla invio**: i messaggi aspettano prima di partire, fino a 10 minuti a scelta (di serie 10 secondi, oppure niente attesa), con un conto alla rovescia per fermarli. **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
   impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
@@ -396,7 +397,8 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   comuni: un esito buono non è una garanzia. Che il mittente sia vero lo dice la casella; se la casella non fa questo
   controllo, chi spedisce può provare a scriverlo da sé, e non sempre lo si riconosce.
 - **Dati**: password delle caselle, segreto 2FA e posta in uscita sono cifrati (AES-256-GCM). Il contenuto dei
-  messaggi ricevuti non viene mai scritto su disco: l'ultimo elenco, mostrato subito alla riapertura, sta solo in memoria. Chi ha sia la cartella dei dati sia la chiave può leggere tutto:
+  messaggi ricevuti non viene mai scritto su disco, con un'eccezione: mittente, oggetto e prime parole degli ultimi 30 messaggi di tutte
+  le caselle insieme, cifrati, così l'elenco c'è subito anche dopo un riavvio. Gli altri elenchi stanno solo in memoria. Chi ha sia la cartella dei dati sia la chiave può leggere tutto:
   vanno conservate separate.
 - **Messaggi**: ogni mail è considerata ostile. L'HTML viene ripulito in un processo a parte, senza chiavi e con
   limiti di tempo e memoria; quel processo non può aprire file, usare la rete o avviare programmi (seccomp). Il risultato

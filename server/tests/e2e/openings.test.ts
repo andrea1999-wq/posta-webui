@@ -176,4 +176,54 @@ describe('aperture dei messaggi spediti', () => {
     expect(r.errors).toEqual([]);
     expect(r.messages.map((m) => [m.folder, m.subject]).sort()).toEqual([['Junk', 'Truffa a Ida'], ['Junk', 'Truffa a Teo']]);
   });
+
+  type Elenco = { messages: MessageSummary[]; errors: unknown[]; stale?: boolean };
+  const unico = (folder: string, extra = '') => api<Elenco>('GET', `/api/messages?folder=%5C${folder}${extra}`);
+  const azione = (m: MessageSummary, action: object) => api('POST', '/api/messages/actions', { messages: [{ accountId: m.accountId, folder: m.folder, uid: m.uid, uidValidity: m.uidValidity }], action });
+
+  it('le contrassegnate di ogni cartella stanno insieme, appena segnate e finché lo sono', async () => {
+    expect((await unico('Flagged')).messages).toEqual([]);
+    const inviata = await trova(ida, 'Sent', 'Seguito');
+    const arrivata = await trova(teo, 'INBOX', 'Riletto');
+    const spam = await trova(teo, 'Junk', 'Truffa a Teo');
+    for (const m of [inviata, arrivata, spam]) await azione(m, { type: 'flagged', value: true });
+    // At once, from memory, and then for real. Spam stays out.
+    for (const extra of ['&quick=1', '']) {
+      const r = await unico('Flagged', extra);
+      expect(!!r.stale).toBe(extra !== '');
+      expect(r.errors).toEqual([]);
+      expect(r.messages.map((m) => [m.accountId, m.folder, m.subject, m.flagged]).sort(), extra).toEqual([[ida, 'Sent', 'Seguito', true], [teo, 'INBOX', 'Riletto', true]].sort());
+    }
+    expect((await unico('Flagged', '&q=Seguito')).messages.map((m) => m.subject)).toEqual(['Seguito']);
+    // "Mark all as read" here touches only these.
+    const altra = await trova(teo, 'INBOX', 'Seguito');
+    for (const m of [arrivata, altra]) await azione(m, { type: 'seen', value: false });
+    await api('POST', '/api/folders/read', { accountId: null, folder: '\\Flagged' });
+    expect([(await trova(teo, 'INBOX', 'Riletto')).seen, (await trova(teo, 'INBOX', 'Seguito')).seen]).toEqual([true, false]);
+    await azione(arrivata, { type: 'flagged', value: false });
+    for (const extra of ['&quick=1', '']) expect((await unico('Flagged', extra)).messages.map((m) => m.subject), extra).toEqual(['Seguito']);
+  });
+
+  it('il cestino di tutte le caselle sta in un elenco solo', async () => {
+    await azione(await trova(ida, 'Junk', 'Truffa a Ida'), { type: 'delete' });
+    const r = await unico('Trash');
+    expect(r.errors).toEqual([]);
+    expect(r.messages.map((m) => [m.accountId, m.folder, m.subject])).toEqual([[ida, 'Trash', 'Truffa a Ida']]);
+  });
+
+  it('dopo un riavvio le ultime mail di tutte le caselle ci sono subito, e su disco non si leggono', async () => {
+    const vero = await api<Elenco>('GET', '/api/messages');
+    expect(vero.messages.length).toBeGreaterThan(2);
+    const salvato = Buffer.from(Object.values(ctx.righe('SELECT data FROM last_list')[0]!)[0] as Uint8Array).toString('latin1');
+    expect(salvato).not.toMatch(/Seguito|teo@/);
+    await ctx.ferma();
+    await ctx.avvia();
+    const subito = await api<Elenco>('GET', '/api/messages?quick=1');
+    expect(subito.stale).toBe(true);
+    const chi = (l: MessageSummary[]) => l.map((m) => [m.accountId, m.uid, m.subject, m.seen, m.snippet]);
+    expect(chi(subito.messages)).toEqual(chi(vero.messages).slice(0, 30));
+    // Without that mailbox, not even its messages.
+    await api('DELETE', `/api/accounts/${teo}`);
+    expect(ctx.righe('SELECT data FROM last_list')).toEqual([]);
+  });
 });

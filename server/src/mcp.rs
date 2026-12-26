@@ -242,8 +242,8 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
             if q.query.len() > 500 || q.folder.len() > 1000 || !(1..=50).contains(&limite) { return Err(Errore::Dati(tr!("Parametri non validi"))) }
             let s = if q.mailbox_id.is_empty() {
                 if !q.folder.is_empty() { return Err(Errore::Dati(tr!("Per una cartella serve anche mailbox_id"))) }
-                chi.caselle(a)?.into_iter().map(|c| Sorgente { casella: c.id, cartella: "INBOX".into() }).collect()
-            } else { chi.casella(a, &q.mailbox_id)?; vec![Sorgente { casella: q.mailbox_id, cartella: if q.folder.is_empty() { "INBOX".into() } else { q.folder } }] };
+                chi.caselle(a)?.into_iter().map(|c| Sorgente::nuova(c.id, "INBOX")).collect()
+            } else { chi.casella(a, &q.mailbox_id)?; vec![Sorgente::nuova(q.mailbox_id, if q.folder.is_empty() { "INBOX".into() } else { q.folder })] };
             let r = a.c.posta.elenca(u, &s, Some(q.cursor.as_str()).filter(|c| !c.is_empty()), limite, &Filtro { testo: q.query.trim().into(), non_letti: q.unread_only, ..Default::default() }, false, false).await?;
             json!({"messages": r["messages"].as_array().into_iter().flatten().map(|m| json!({
                 "id": chiudi(&json!({"accountId": m["accountId"], "folder": m["folder"], "uid": m["uid"], "uidValidity": m["uidValidity"]})), "mailbox_id": m["accountId"], "folder": m["folder"], "from": persone(&m["from"]), "to": persone(&m["to"]),

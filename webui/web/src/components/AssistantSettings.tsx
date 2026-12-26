@@ -37,8 +37,8 @@ const FATTI: Record<string, [string, string]> = {
 const AZIONI: Record<string, (n: string) => string> = {
   mark_read: (n) => (n === '1' ? tr`Ha segnato letto un messaggio` : tr`Ha segnato letti ${n} messaggi`),
   mark_unread: (n) => (n === '1' ? tr`Ha segnato da leggere un messaggio` : tr`Ha segnato da leggere ${n} messaggi`),
-  star: (n) => (n === '1' ? tr`Ha segnato importante un messaggio` : tr`Ha segnato importanti ${n} messaggi`),
-  unstar: (n) => (n === '1' ? tr`Ha tolto un messaggio dagli importanti` : tr`Ha tolto ${n} messaggi dagli importanti`),
+  star: (n) => (n === '1' ? tr`Ha contrassegnato un messaggio` : tr`Ha contrassegnato ${n} messaggi`),
+  unstar: (n) => (n === '1' ? tr`Ha tolto il contrassegno a un messaggio` : tr`Ha tolto il contrassegno a ${n} messaggi`),
   archive: (n) => (n === '1' ? tr`Ha archiviato un messaggio` : tr`Ha archiviato ${n} messaggi`),
   trash: (n) => (n === '1' ? tr`Ha messo nel cestino un messaggio` : tr`Ha messo nel cestino ${n} messaggi`),
   move: (n) => (n === '1' ? tr`Ha spostato un messaggio` : tr`Ha spostato ${n} messaggi`),

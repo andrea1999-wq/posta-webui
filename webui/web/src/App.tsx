@@ -25,7 +25,7 @@ import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
-import { CALENDAR, HOME, INVIATI, listRoute, SPAM, usoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
+import { CALENDAR, daAprire, HOME, listRoute, usoUnica, type UsoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './devices';
@@ -107,8 +107,8 @@ export function App() {
   const overlay = loc.state?.overlay;
   const sel: MailboxSel = useMemo(() => ({ accountId: route.accountId, folder: route.folder }), [route.accountId, route.folder]);
   const query = route.q;
-  /** What a mailbox calls its own sent or spam folder. */
-  const suaCartella = useCallback((accountId: string, uso: 'sent' | 'junk') => folders.data?.find((f) => f.accountId === accountId)?.folders.find((f) => f.specialUse === uso)?.path, [folders.data]);
+  /** What a mailbox calls its own sent, spam or trash folder. */
+  const suaCartella = useCallback((accountId: string, uso: UsoUnica) => folders.data?.find((f) => f.accountId === accountId)?.folders.find((f) => f.specialUse === uso)?.path, [folders.data]);
   const openFolder = openMessageFolder(route, suaCartella);
   const open: MessageRef | null = useMemo(
     () => (route.open && openFolder ? { accountId: route.open.accountId, folder: openFolder, uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
@@ -135,6 +135,8 @@ export function App() {
     () => {
       if (sel.accountId !== null || accounts.length !== 1) return sel;
       const uso = usoUnica(sel.folder);
+      // Starred messages are in several folders even in one mailbox.
+      if (uso === 'flagged') return sel;
       const folder = uso ? suaCartella(accounts[0]!.id, uso) : 'INBOX';
       return folder ? { accountId: accounts[0]!.id, folder } : sel;
     },
@@ -162,9 +164,8 @@ export function App() {
 
   const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
   const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
-  const tuttiInviati = effectiveSel.accountId === null && effectiveSel.folder === INVIATI;
-  const tuttoSpam = effectiveSel.accountId === null && effectiveSel.folder === SPAM;
-  const isSentLike = tuttiInviati || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
+  const unica = effectiveSel.accountId === null ? usoUnica(effectiveSel.folder) : undefined;
+  const isSentLike = unica === 'sent' || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
   const inSnoozed = folderInfo?.specialUse === 'snoozed';
   const inDrafts = folderInfo?.specialUse === 'drafts';
 
@@ -325,16 +326,16 @@ export function App() {
 
   const folderTitle = effectiveSel.accountId
     ? ((folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder))
-    : tuttiInviati ? tr`Inviati` : tuttoSpam ? tr`Spam` : tr`Posta in arrivo`;
+    : unica ? FOLDER_LABEL[unica]! : tr`Posta in arrivo`;
   const title = effectiveSel.accountId
     ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
-    : tuttiInviati ? tr`Inviati` : tuttoSpam ? tr`Spam` : tr`Tutte le caselle`;
+    : unica ? FOLDER_LABEL[unica]! : tr`Tutte le caselle`;
 
   /** Opening a message pushes an entry; switching to another one while open replaces it. */
   const openMessage = (m: MessageSummary) => {
-    go({ ...route, open: { accountId: m.accountId, uidValidity: m.uidValidity, uid: m.uid } }, !!route.open);
+    go({ ...route, open: daAprire(route, m) }, !!route.open);
   };
-  const setOpenRef = (r: MessageRef | null) => go({ ...route, open: r ? { accountId: r.accountId, uidValidity: r.uidValidity, uid: r.uid } : null }, true);
+  const setOpenRef = (r: MessageRef | null) => go({ ...route, open: r ? daAprire(route, r) : null }, true);
 
   /** Move the selection to the neighbour of `ref`'s row (after archive/delete or j/k). */
   const rowIndex = useCallback(
@@ -443,7 +444,7 @@ export function App() {
     const undo = await act([toRef(m)], action);
     if (!removesFromList(action) && undo) {
       const text =
-        action.type === 'seen' ? (action.value ? tr`Segnato letto` : tr`Segnato da leggere`) : action.type === 'flagged' ? (action.value ? tr`Segnato importante` : tr`Non più importante`) : tr`Fatto`;
+        action.type === 'seen' ? (action.value ? tr`Segnato letto` : tr`Segnato da leggere`) : action.type === 'flagged' ? (action.value ? tr`Contrassegnato` : tr`Contrassegno tolto`) : tr`Fatto`;
       push(text, false, { label: tr`Annulla§disfa`, run: () => void runUndo(undo) });
     }
   };
@@ -749,7 +750,7 @@ export function App() {
             onCalendar={() => go(CALENDAR)}
             smartOn={me.data!.preferences.smartInbox}
             onSmart={(smartInbox) => salvaPreferenze({ smartInbox })}
-            unread={isSentLike || tuttoSpam ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
+            unread={isSentLike || unica ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
             unified={effectiveSel.accountId === null}
             isSentLike={isSentLike}
             accounts={accountMap}

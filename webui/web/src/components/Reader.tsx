@@ -8,7 +8,7 @@ import {
   Download,
   Eye,
   EyeOff,
-  Flag,
+  Star,
   FolderInput,
   Forward,
   ImageOff,
@@ -310,8 +310,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
         <button className="icon-btn" title={seen ? tr`Segna da leggere (u)` : tr`Segna letto`} onClick={() => onAction([ref], { type: 'seen', value: !seen })}>
           {seen ? <Mail size={17} /> : <MailOpen size={17} />}
         </button>
-        <button className={`icon-btn ${flagged ? 'active' : ''}`} title={tr`Importante (s)`} onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
-          <Flag size={17} fill={flagged ? 'currentColor' : 'none'} />
+        <button className={`icon-btn ${flagged ? 'active' : ''}`} title={flagged ? tr`Togli il contrassegno` : tr`Contrassegna (s)`} onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
+          <Star size={17} fill={flagged ? 'currentColor' : 'none'} />
         </button>
         <button className="icon-btn" title={tr`Archivia (e)`} onClick={() => onAction([ref], { type: 'archive' })}>
           <Archive size={17} />

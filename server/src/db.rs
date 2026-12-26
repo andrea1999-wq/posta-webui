@@ -120,6 +120,9 @@ CREATE TABLE server_oauth (provider TEXT PRIMARY KEY, client_id TEXT NOT NULL, s
 -- Oggetto e destinatari dei messaggi seguiti, cifrati, per l'elenco delle aperture. `cancelled`: non e mai partito.
 ALTER TABLE tracked ADD COLUMN detail BLOB;
 ALTER TABLE tracked ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;
+", "
+-- Le prime righe di tutte le caselle, cifrate: si vedono subito anche dopo un riavvio.
+CREATE TABLE last_list (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL);
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -393,7 +396,22 @@ impl Archivio {
     }
     /// False if it doesn't exist or still has outgoing mail: those messages would vanish with it, and may be the only copy.
     pub fn elimina_casella(&self, utente: &str, id: &str) -> Esito<bool> {
-        Ok(self.esegui("DELETE FROM accounts WHERE user_id = ? AND id = ? AND NOT EXISTS (SELECT 1 FROM outbox WHERE account_id = accounts.id)", [utente, id])? > 0)
+        let via = self.esegui("DELETE FROM accounts WHERE user_id = ? AND id = ? AND NOT EXISTS (SELECT 1 FROM outbox WHERE account_id = accounts.id)", [utente, id])? > 0;
+        if via { self.esegui("DELETE FROM last_list WHERE user_id = ?", [utente])?; }
+        Ok(via)
+    }
+    /// The unified inbox as it was last time (see `Posta::salva_elenco`).
+    pub fn salva_elenco(&self, utente: &str, v: &str) -> Esito<()> {
+        let s = crypto::cifra(&self.chiavi.credenziali, v.as_bytes(), &format!("elenco:{utente}"));
+        self.esegui("INSERT INTO last_list VALUES (?1, ?2) ON CONFLICT(user_id) DO UPDATE SET data = ?2", params![utente, s]).map(drop)
+    }
+    pub fn elenco_salvato(&self, utente: &str) -> Esito<Option<String>> {
+        let s = self.elenco("SELECT data FROM last_list WHERE user_id = ?", [utente], |r| r.get::<_, Vec<u8>>(0))?.pop();
+        Ok(s.and_then(|b| crypto::decifra(&self.chiavi.credenziali, &b, &format!("elenco:{utente}")).ok()).and_then(|b| String::from_utf8(b).ok()))
+    }
+    /// The mailbox changed: the list with its messages is no longer good.
+    pub fn scorda_elenco(&self, casella: &str) -> Esito<()> {
+        self.esegui("DELETE FROM last_list WHERE user_id = (SELECT user_id FROM accounts WHERE id = ?)", [casella]).map(drop)
     }
 
     // ---- Google and Microsoft -------------------------------------------------------------------

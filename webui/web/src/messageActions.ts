@@ -1,5 +1,6 @@
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import type { ActionResult, ListResponse, MessageAction, MessageDetail, MessageRef, MessageSummary } from '../../shared/types';
+import { STELLE } from './routing';
 import { undoPlan, type UndoStep } from './swipe';
 import { refKey } from './util';
 
@@ -140,6 +141,16 @@ export async function runMessageAction(
     }
 
     updateMessageLists(qc, (m) => (hit(m) ? change(m) : m));
+    // Just starred: already there when the starred list is opened again.
+    if (action.type === 'flagged' && action.value) {
+      qc.setQueryData<MessagesData>(['messages', null, STELLE, '', false], (d) => {
+        const [prima, ...altre] = d?.pages ?? [];
+        if (!d || !prima) return d;
+        const gia = new Set(d.pages.flatMap((p) => p.messages.map(refKey)));
+        const nuovi = [...before.values()].filter((m) => !gia.has(refKey(m))).map((m) => ({ ...m, flagged: true }));
+        return { ...d, pages: [{ ...prima, messages: [...prima.messages, ...nuovi].sort((a, b) => b.arrived - a.arrived) }, ...altre] };
+      });
+    }
     // Keep open message details in sync as well.
     if (action.type === 'seen' || action.type === 'flagged') {
       const field = action.type;

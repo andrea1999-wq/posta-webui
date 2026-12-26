@@ -62,7 +62,7 @@ pub struct Cartella {
 #[serde(rename_all = "lowercase")]
 pub enum Categoria { Person, Notification, Newsletter }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Filo {
     pub message_id: Option<String>,
@@ -70,7 +70,7 @@ pub struct Filo {
     pub references: Vec<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Riepilogo {
     pub account_id: String,

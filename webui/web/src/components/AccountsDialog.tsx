@@ -6,7 +6,7 @@ import { conferma } from '../dialogs';
 import type { AccountDefaults, AccountInput, AccountView, DiscoveredServers, OauthProvider, TlsMode } from '../../../shared/types';
 import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, mancanti, newAccountInput, primaVista, segnaVista, NOMI, type Fornitore } from '../accountForm';
 import { api } from '../api';
-import { ACCOUNT_COLORS } from '../util';
+import { ColoreCasella } from './AccountColor';
 import { PrimaConfigurazione } from './ServerSignIns';
 import { AccessoSito } from './SiteSignIn';
 import { Logo } from './Logo';
@@ -96,7 +96,10 @@ function AccountForm({
   onConfigura,
   onDone,
   onCancel,
+  altre,
 }: {
+  /** The other mailboxes, to tell which colours are taken. */
+  altre: AccountView[];
   initial: AccountInput;
   id?: string;
   /** Mailbox already connected on Google's or Microsoft's site: no servers or password. */
@@ -173,7 +176,7 @@ function AccountForm({
     setTrovati(null);
     setServer(false);
     // That service's servers and password must not remain for the next one.
-    setV((cur) => ({ ...newAccountInput(0, VUOTI), name: cur.name, displayName: cur.displayName, email: cur.email, color: cur.color }));
+    setV((cur) => ({ ...newAccountInput([], VUOTI), name: cur.name, displayName: cur.displayName, email: cur.email, color: cur.color }));
   };
 
   /** From the address alone to the servers. The password isn't needed and isn't sent. */
@@ -304,11 +307,7 @@ function AccountForm({
       </div>
       <div>
         <label className="label">{tr`Colore`}</label>
-        <div className="swatches">
-          {ACCOUNT_COLORS.map((c) => (
-            <button type="button" key={c} className={`swatch ${v.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setV({ ...v, color: c })} title={c} />
-          ))}
-        </div>
+        <ColoreCasella value={v.color} altre={altre} onChange={(color) => setV({ ...v, color })} />
       </div>
     </div>
   );
@@ -454,7 +453,7 @@ export function AccountsDialog({
 }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<{ id?: string; oauth?: OauthProvider | null; input: AccountInput } | null>(
-    startWithNew ? { input: newAccountInput(accounts.length, defaults) } : null,
+    startWithNew ? { input: newAccountInput(accounts.map((a) => a.color), defaults) } : null,
   );
   const [avviso, setAvviso] = useState<string | null>(null);
   const mancano = mancanti(accessi);
@@ -492,6 +491,7 @@ export function AccountsDialog({
         {editing ? (
           <AccountForm
             initial={editing.input}
+            altre={accounts.filter((a) => a.id !== editing.id)}
             id={editing.id}
             oauth={editing.oauth}
             accessi={accessi}
@@ -537,7 +537,7 @@ export function AccountsDialog({
             </div>
             <div className="dialog-foot">
               <span className="grow muted">{tr`Password e accessi restano cifrati sul server e non tornano mai al browser.`}</span>
-              <button className="btn primary" onClick={() => setEditing({ input: newAccountInput(accounts.length, defaults) })}>
+              <button className="btn primary" onClick={() => setEditing({ input: newAccountInput(accounts.map((a) => a.color), defaults) })}>
                 <Plus size={15} /> {tr`Aggiungi casella`}
               </button>
             </div>

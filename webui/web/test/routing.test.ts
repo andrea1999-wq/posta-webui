@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUrl, CALENDAR, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, SPAM, viewKey, type Route } from '../src/routing';
+import { buildUrl, CALENDAR, CESTINO, daAprire, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, SPAM, STELLE, viewKey, type Route } from '../src/routing';
 
 const ACC = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const parse = (url: string) => {
@@ -20,6 +20,9 @@ describe('routing', () => {
     CALENDAR,
     { ...HOME, folder: INVIATI },
     { ...HOME, folder: SPAM },
+    { ...HOME, folder: CESTINO },
+    { ...HOME, folder: STELLE },
+    { ...HOME, folder: STELLE, open: { accountId: ACC, uidValidity: '7', uid: 3, folder: 'Lavoro/Clienti & co' } },
     { ...HOME, folder: SPAM, unread: true, open: { accountId: ACC, uidValidity: '7', uid: 3 } },
     { ...HOME, folder: INVIATI, q: 'x', open: { accountId: ACC, uidValidity: '7', uid: 3 } },
     { accountId: ACC, folder: 'INBOX', q: '', unread: false, open: null },
@@ -74,6 +77,12 @@ describe('routing', () => {
     const sent = parse(`/sent?open=${ACC}.5.9`);
     expect(openMessageFolder(sent, (id) => (id === ACC ? 'INBOX.Sent' : undefined))).toBe('INBOX.Sent');
     expect(openMessageFolder(sent)).toBeNull();
+    // Starred messages come from any folder: the address says which one.
+    const stella = { ...HOME, folder: STELLE };
+    const m = { accountId: ACC, folder: 'Archivio', uidValidity: '5', uid: 9 };
+    expect(openMessageFolder({ ...stella, open: daAprire(stella, m) })).toBe('Archivio');
+    expect(daAprire(HOME, m)).not.toHaveProperty('folder');
+    expect(parse(`/starred?open=${ACC}.5.9`).open).toBeNull();
     expect(openMessageFolder(parse(`/spam?open=${ACC}.5.9`), (_, uso) => ({ sent: 'Sent', junk: 'Posta indesiderata' })[uso])).toBe('Posta indesiderata');
     expect(listRoute(r)).toEqual({ ...r, open: null });
     expect(sameRoute(listRoute(r), parse(`/mail/${ACC}/Archive?q=x`))).toBe(true);

@@ -233,7 +233,7 @@ impl Centro {
             let (Ok(Some(io)), Ok(l)) = (c.db.utente(&u), c.db.caselle(&u)) else { return };
             let ids: Vec<String> = l.into_iter().map(|a| a.id).collect();
             if ids.is_empty() { return }
-            let s: Vec<Sorgente> = ids.iter().map(|c| Sorgente { casella: c.clone(), cartella: "INBOX".into() }).collect();
+            let s: Vec<Sorgente> = ids.iter().map(|c| Sorgente::nuova(c, "INBOX")).collect();
             if !aperta && let Err(e) = c.posta.elenca(&u, &s, None, io.preferenze.page_size as usize, &Filtro::default(), true, false).await { tracing::info!(errore = %e, "elenco non preparato") }
             c.posta.scalda(&u, &ids, io.preferenze.page_size as usize, true).await;
             // The other lists even with the page open, which only watches its own. One running and at most one waiting.

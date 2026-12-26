@@ -3,7 +3,7 @@ import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, F
 
 const server = (port: number) => ({ host: '', port, tls: 'tls' as const, user: '' });
 const defaults = { name: '', displayName: '', email: '', imap: server(993), smtp: server(465), password: false };
-const vuota = (email = '') => ({ ...newAccountInput(0, defaults), email });
+const vuota = (email = '') => ({ ...newAccountInput([], defaults), email });
 
 describe('nuova casella', () => {
   it('parte senza password e con la cifratura accesa', () => {

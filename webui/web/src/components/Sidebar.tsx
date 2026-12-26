@@ -27,7 +27,7 @@ import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } fr
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../language';
-import { INVIATI, SPAM, usoUnica } from '../routing';
+import { CESTINO, INVIATI, SPAM, STELLE, usoUnica } from '../routing';
 import { useStretto } from '../hooks';
 import { SceltaColore, Segno } from './AccentColor';
 import { LogoMono } from './Logo';
@@ -52,6 +52,7 @@ export const FOLDER_LABEL: Partial<Record<SpecialUse, string>> = {
   archive: tr`Archivio`,
   junk: tr`Spam`,
   snoozed: tr`Posticipati`,
+  flagged: tr`Contrassegnate`,
 };
 const SPECIAL_ORDER: SpecialUse[] = ['inbox', 'snoozed', 'drafts', 'sent', 'archive', 'junk', 'trash'];
 
@@ -121,6 +122,14 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
     return () => kinds.forEach((k) => window.removeEventListener(k, close, true));
   }, [menu]);
   const spamUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'junk')?.unread ?? 0), 0);
+  /** Lists made of several folders. With a single mailbox only the starred ones say something its own folders don't. */
+  const unici: [string, ReactNode, string, number][] = [
+    [STELLE, <Star size={16} />, tr`Contrassegnate`, 0],
+    [INVIATI, <Send size={16} />, tr`Tutti gli inviati`, 0],
+    [SPAM, <ShieldAlert size={16} />, tr`Tutto lo spam`, spamUnread],
+    [CESTINO, <Trash2 size={16} />, tr`Tutto il cestino`, 0],
+  ];
+  if (accounts.length < 2) unici.length = accounts.length;
   const totalUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0), 0);
 
   return (
@@ -150,24 +159,19 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
             {totalUnread > 0 && <span className="count">{totalUnread}</span>}
           </button>
         )}
-        {accounts.length > 1 && (
-          <button className={`nav-item ${!calendar && sel.accountId === null && sel.folder === INVIATI ? 'active' : ''}`} onClick={() => onSelect({ accountId: null, folder: INVIATI })} title={tr`Tutti gli inviati`}>
-            <Send size={16} />
-            <span className="name">{tr`Tutti gli inviati`}</span>
-          </button>
-        )}
-        {accounts.length > 1 && (
+        {unici.map(([folder, icona, nome, quanti]) => (
           <button
-            className={`nav-item ${!calendar && sel.accountId === null && sel.folder === SPAM ? 'active' : ''} ${spamUnread ? 'unread' : ''}`}
-            onClick={() => onSelect({ accountId: null, folder: SPAM })}
-            onContextMenu={(e) => openMenu(e, { accountId: null, folder: SPAM })}
-            title={tr`Tutto lo spam`}
+            key={folder}
+            className={`nav-item ${!calendar && sel.accountId === null && sel.folder === folder ? 'active' : ''} ${quanti ? 'unread' : ''}`}
+            onClick={() => onSelect({ accountId: null, folder })}
+            onContextMenu={(e) => openMenu(e, { accountId: null, folder })}
+            title={nome}
           >
-            <ShieldAlert size={16} />
-            <span className="name">{tr`Tutto lo spam`}</span>
-            {spamUnread > 0 && <span className="count">{spamUnread}</span>}
+            {icona}
+            <span className="name">{nome}</span>
+            {quanti > 0 && <span className="count">{quanti}</span>}
           </button>
-        )}
+        ))}
         <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>
           <CalendarDays size={16} />
           <span className="name">{tr`Calendario`}</span>

@@ -1,5 +1,5 @@
 import type { AccountDefaults, AccountInput, OauthProvider, TlsMode } from '../../shared/types';
-import { ACCOUNT_COLORS } from './util';
+import { suggerisciColore } from './util';
 import { tr } from './language';
 
 export const NOMI: Record<OauthProvider, string> = { google: 'Google', microsoft: 'Microsoft' };
@@ -149,13 +149,13 @@ export function conFornitore(v: AccountInput, f: Fornitore): AccountInput {
   return conServer(v, { ...f.imap, user }, { ...f.smtp, user }, f.appendSent);
 }
 
-/** A new account's form, starting from the server's defaults. */
-export function newAccountInput(n: number, defaults: AccountDefaults): AccountInput {
+/** A new account's form, starting from the server's defaults, in a colour unlike those of the other mailboxes. */
+export function newAccountInput(usati: string[], defaults: AccountDefaults): AccountInput {
   return {
     name: defaults.name,
     displayName: defaults.displayName,
     email: defaults.email,
-    color: ACCOUNT_COLORS[n % ACCOUNT_COLORS.length]!,
+    color: suggerisciColore(usati),
     imap: { ...defaults.imap, password: '' },
     smtp: { ...defaults.smtp, password: '' },
     appendSent: true,

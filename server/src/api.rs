@@ -1,5 +1,5 @@
 //! HTTP and WebSocket routes.
-use crate::{auth::{self, Io, Limiti}, hub::{Busta, Centro, Spinta, ora_futura}, crypto, config::Registrazione, error::{Errore, Esito}, imap::Imap, openings, language::{self, Lingua}, message as msg, oauth::{self, Chi, Scopo}, mailbox::{Filtro, INVIATI, SPAM, Sorgente}, sanitize::uscita_a_parte, push, compose::{self, File}, types::*};
+use crate::{auth::{self, Io, Limiti}, hub::{Busta, Centro, Spinta, ora_futura}, crypto, config::Registrazione, error::{Errore, Esito}, imap::Imap, openings, language::{self, Lingua}, message as msg, oauth::{self, Chi, Scopo}, mailbox::{CESTINO, Filtro, INVIATI, SPAM, STELLE, Sorgente}, sanitize::uscita_a_parte, push, compose::{self, File}, types::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -438,19 +438,21 @@ async fn cartelle(State(a): State<App>, io: Io) -> Risposta {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Elenco { account_id: Option<String>, folder: Option<String>, cursor: Option<String>, q: Option<String>, unread: Option<String>, limit: Option<usize>, quick: Option<String>, fast: Option<String> }
-/// Unified views: the inbox of all mailboxes, their sent mail or their spam.
+/// Unified views: the inbox of all mailboxes, their sent mail, spam, trash or starred messages.
 async fn tutte(a: &App, u: &str, cartella: Option<&str>) -> Esito<Vec<Sorgente>> {
     let c: Vec<String> = a.c.db.caselle(u)?.into_iter().map(|c| c.id).collect();
     if cartella == Some(INVIATI) { return Ok(a.c.posta.inviati(u, &c).await) }
     if cartella == Some(SPAM) { return Ok(a.c.posta.spam(u, &c).await) }
-    Ok(c.into_iter().map(|casella| Sorgente { casella, cartella: "INBOX".into() }).collect())
+    if cartella == Some(CESTINO) { return Ok(a.c.posta.cestino(u, &c).await) }
+    if cartella == Some(STELLE) { return Ok(a.c.posta.stellate(u, &c).await) }
+    Ok(c.into_iter().map(|casella| Sorgente::nuova(casella, "INBOX")).collect())
 }
 async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Risposta {
     let u = &io.u.id;
     let testo = q.q.unwrap_or_default().trim().to_string();
     if testo.len() > 500 || q.folder.as_ref().is_some_and(|f| f.len() > 1000) || q.limit.is_some_and(|l| !(1..=200).contains(&l)) { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
     let s = match q.account_id.filter(|x| !x.is_empty()) {
-        Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente { casella: c, cartella: q.folder.filter(|f| !f.is_empty()).unwrap_or("INBOX".into()) }] }
+        Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente::nuova(c, q.folder.filter(|f| !f.is_empty()).unwrap_or("INBOX".into()))] }
         None => tutte(&a, u, q.folder.as_deref()).await?,
     };
     let f = Filtro { testo, non_letti: q.unread.as_deref() == Some("1"), ..Default::default() };
@@ -677,14 +679,14 @@ struct TuttoLetto { account_id: Option<String>, folder: String }
 async fn tutto_letto(State(a): State<App>, io: Io, Corpo(x): Corpo<TuttoLetto>) -> Risposta {
     let u = &io.u.id;
     if x.folder.is_empty() || x.folder.len() > 1000 { return Err(Errore::Dati(tr!("Cartella non valida"))) }
-    let dove: Vec<(String, String)> = match x.account_id {
-        Some(c) => { a.c.db.possiede(u, &c)?; vec![(c, x.folder)] }
-        None => tutte(&a, u, Some(&x.folder)).await?.into_iter().map(|s| (s.casella, s.cartella)).collect(),
+    let dove: Vec<Sorgente> = match x.account_id {
+        Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente::nuova(c, x.folder)] }
+        None => tutte(&a, u, Some(&x.folder)).await?,
     };
     let sola = dove.len() == 1;
-    let esiti = futures::future::join_all(dove.iter().map(|(c, f)| a.c.posta.tutto_letto(u, c, f))).await;
+    let esiti = futures::future::join_all(dove.iter().map(|s| a.c.posta.tutto_letto(u, s))).await;
     let (mut fatti, mut errori) = (vec![], vec![]);
-    for ((c, f), e) in dove.into_iter().zip(esiti) {
+    for (Sorgente { casella: c, cartella: f, .. }, e) in dove.into_iter().zip(esiti) {
         match e {
             Err(e) if sola => return Err(e),
             Err(e) => errori.push(json!({"accountId": c, "error": e.to_string()})),

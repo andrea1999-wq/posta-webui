@@ -1,4 +1,4 @@
-import { AlarmClock, Archive, Flag, Mail, MailOpen, Trash2 } from 'lucide-react';
+import { AlarmClock, Archive, Star, Mail, MailOpen, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import type { SwipeAction } from '../../../shared/types';
 import { dragOffset, isArmed, lockAxis, releaseOutcome, type Axis, type Direction } from '../swipe';
@@ -23,7 +23,7 @@ function look(action: SwipeAction, seen: boolean, flagged: boolean): Look | null
         ? { label: tr`Da leggere`, color: 'var(--swipe-read)', icon: <Mail size={20} /> }
         : { label: tr`Letto`, color: 'var(--swipe-read)', icon: <MailOpen size={20} /> };
     case 'toggleFlag':
-      return { label: flagged ? tr`Togli` : tr`Importante`, color: 'var(--swipe-flag)', icon: <Flag size={20} /> };
+      return { label: flagged ? tr`Togli` : tr`Contrassegna`, color: 'var(--swipe-flag)', icon: <Star size={20} /> };
     case 'snooze':
       return { label: tr`Domani`, color: 'var(--swipe-snooze)', icon: <AlarmClock size={20} /> };
     default:

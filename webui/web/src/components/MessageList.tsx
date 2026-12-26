@@ -1,4 +1,4 @@
-import { AlarmClock, Archive, Bell, CalendarDays, Check, CheckCheck, ChevronDown, Eye, EyeOff, Flag, FolderInput, Mail, MailCheck, MailOpen, Menu, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, User, Users, X } from 'lucide-react';
+import { AlarmClock, Archive, Bell, CalendarDays, Check, CheckCheck, ChevronDown, Eye, EyeOff, FolderInput, Mail, MailCheck, MailOpen, Menu, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, User, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../shared/types';
@@ -200,6 +200,9 @@ export function MessageList(p: Props) {
           {m.snippet && <div className="row-snippet">{m.snippet}</div>}
         </div>
         <div className="row-quick desktop-only">
+          <button className="icon-btn" title={m.flagged ? tr`Togli il contrassegno` : tr`Contrassegna`} onClick={(e) => quick(e, { type: 'flagged', value: !m.flagged })}>
+            <Star size={15} fill={m.flagged ? 'currentColor' : 'none'} />
+          </button>
           <button className="icon-btn" title={m.seen ? tr`Segna da leggere` : tr`Segna letto`} onClick={(e) => quick(e, { type: 'seen', value: !m.seen })}>
             {m.seen ? <Mail size={15} /> : <MailOpen size={15} />}
           </button>
@@ -329,8 +332,8 @@ export function MessageList(p: Props) {
           <button className="icon-btn" title={anyUnread ? tr`Segna letti` : tr`Segna da leggere`} onClick={() => p.onBulk({ type: 'seen', value: anyUnread })}>
             {anyUnread ? <MailOpen size={16} /> : <Mail size={16} />}
           </button>
-          <button className="icon-btn" title={anyUnflagged ? tr`Segna importanti` : tr`Togli importanti`} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
-            <Flag size={16} />
+          <button className="icon-btn" title={anyUnflagged ? tr`Contrassegna` : tr`Togli il contrassegno`} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
+            <Star size={16} />
           </button>
           <button className="icon-btn" title={tr`Archivia`} onClick={() => p.onBulk({ type: 'archive' })}>
             <Archive size={16} />
