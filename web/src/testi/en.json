@@ -714,5 +714,11 @@
   "Blocca i pixel di tracciamento degli altri": "Block other people’s tracking pixels",
   "Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.": "Invisible images from Amazon, Google, Mailchimp and the like are never downloaded, not even when you show images or allow them for a domain. The open message tells you if there is one.",
   "Mostra sempre le immagini": "Always show images",
-  "Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.": "External images appear as soon as you open a message, without asking. They stay blocked in spam, in the trash and when the sender looks forged. The server downloads them, but the sender can tell that you opened the message."
+  "Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.": "External images appear as soon as you open a message, without asking. They stay blocked in spam, in the trash and when the sender looks forged. The server downloads them, but the sender can tell that you opened the message.",
+  "Un pixel di tracciamento è passato ({0}): si è riconosciuto solo dopo averlo caricato, quindi chi l'ha mandato può sapere che hai aperto il messaggio.": "A tracking pixel got through ({0}): it could only be recognised after loading it, so the sender can tell that you opened the message.",
+  "Accesso dell'app dal browser": "App sign-in from the browser",
+  "Collegare l'app?": "Connect the app?",
+  "L'app Posta su questo telefono chiede di entrare come {0}. Continua solo se l'hai appena chiesto tu dall'app.": "The Posta app on this phone is asking to sign in as {0}. Continue only if you just asked for this in the app.",
+  "Collega l'app": "Connect the app",
+  "Se l'app non si è aperta, tocca di nuovo il pulsante.": "If the app didn't open, tap the button again."
 }

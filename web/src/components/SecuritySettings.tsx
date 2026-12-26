@@ -323,6 +323,7 @@ function Devices() {
 const EVENTI: Record<string, string> = {
   login: tr`Accesso con la password`,
   'passkey-login': tr`Accesso con passkey`,
+  'app-login': tr`Accesso dell'app dal browser`,
   'recovery-login': tr`Accesso con un codice di recupero`,
   registered: tr`Utente creato`,
   'wrong-password': tr`Password sbagliata`,

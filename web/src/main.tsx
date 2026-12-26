@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { preparaLingua } from './lingua';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
+import { prendiApp } from './collegaApp';
 import './styles.css';
 
 // Apply the system theme before the first render to avoid a flash.
@@ -15,6 +16,9 @@ if (opened) {
   if (opened.mailto) sessionStorage.setItem(PENDING_MAILTO_KEY, opened.mailto);
   window.history.replaceState(window.history.state, '', window.location.pathname + opened.search + window.location.hash);
 }
+
+// Aperta dall'app per telefono (?app=…): la richiesta resta in questa scheda finché non si entra.
+prendiApp();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },

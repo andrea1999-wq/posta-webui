@@ -220,6 +220,8 @@ export interface Trackers {
   names: string[];
   /** Falso solo se il blocco è spento nelle impostazioni. */
   blocked: boolean;
+  /** Scoperti solo dopo averli caricati, dalla misura vera: chi ha spedito può già saperlo. */
+  passed: string[];
 }
 
 /** A domain in its stored ASCII (punycode) form and its human-readable form. */
