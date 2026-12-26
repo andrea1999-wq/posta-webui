@@ -18,7 +18,7 @@ import { OutboxDialog } from './components/OutboxDialog';
 import { quotableDetail, Reader, replyTarget, type ReplyKind } from './components/Reader';
 import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDialog';
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
-import { Conto } from './components/Countdown';
+import { ToastView } from './components/ToastView';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
 import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
@@ -594,7 +594,7 @@ export function App() {
     else {
       // Never more than the chosen wait, even if the device's clock is behind.
       const ms = Math.min(Math.max(1000, new Date(q.sendAt).getTime() - Date.now()), me.data!.preferences.undoSendSeconds * 1000);
-      inPartenza.current.set(q.id, push('', false, { label: tr`Annulla§disfa`, run: undo }, ms, Date.now() + ms));
+      inPartenza.current.set(q.id, push('', false, { label: tr`Annulla§disfa`, run: undo }, ms, Date.now() + ms, { label: tr`Invia ora`, run: () => void outboxAction(() => api.sendNow(q.id)) }));
     }
   };
 
@@ -923,19 +923,7 @@ export function App() {
           </div>
         )}
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.error ? 'error' : ''}`}>
-            <span>{t.parte ? <Conto parte={t.parte} /> : t.text}</span>
-            {t.action && (
-              <button
-                onClick={() => {
-                  dismiss(t.id);
-                  t.action!.run();
-                }}
-              >
-                {t.action.label}
-              </button>
-            )}
-          </div>
+          <ToastView key={t.id} toast={t} onDismiss={dismiss} />
         ))}
       </div>
     </div>

@@ -82,7 +82,10 @@ fn notifica(a: &Account, l: &[Novita], completa: bool, ritorno: bool) -> Value {
         return v;
     }
     let n = l.len();
-    let mut righe: Vec<String> = l.iter().take(5).map(|m| format!("{}: {}", mittente(&m.da), oggetto(&m.oggetto, 100))).collect();
+    let mut righe: Vec<String> = l.iter().take(5).map(|m| {
+        let r = format!("{}: {}", mittente(&m.da), oggetto(&m.oggetto, 100));
+        if m.anteprima.is_empty() { r } else { format!("{r} – {}", taglia(&m.anteprima, 90)) }
+    }).collect();
     if n > 5 { righe.push(tr!("e altri {0}", n - 5)) }
     let title = match (ritorno, completa) { (true, _) => tr!("{0} messaggi di nuovo in arrivo", n), (_, true) => tr!("{0} nuovi messaggi in {1}", n, casella), _ => tr!("{0} nuovi messaggi", n) };
     json!({"title": title, "body": if completa { righe.join("\n") } else { casella }, "tag": format!("{}:{}", a.id, if ritorno { "snooze" } else { "batch" }), "url": "/"})
@@ -690,6 +693,9 @@ mod prove {
         let con = || Novita { anteprima: "Ci vediamo alle otto".into(), ..n(3) };
         assert!(!notifica(&casella(), &[con()], false, false).to_string().contains("otto"));
         assert_eq!(notifica(&casella(), &[con()], true, false)["body"], "Segreto\nCi vediamo alle otto");
+        // Several together, as computers show them: the beginning of each, but never with minimal content.
+        assert_eq!(notifica(&casella(), &[con(), n(2)], true, false)["body"], "Anna: Segreto – Ci vediamo alle otto\nAnna: Segreto");
+        assert!(!notifica(&casella(), &[con(), con()], false, false).to_string().contains("otto"));
         // The code to copy follows the same choice.
         let con = || Novita { codice: Some("482913".into()), ..n(3) };
         assert!(!notifica(&casella(), &[con()], false, false).to_string().contains("482913"));

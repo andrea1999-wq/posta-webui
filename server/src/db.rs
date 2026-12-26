@@ -138,6 +138,10 @@ CREATE TABLE habit_words (
 CREATE TABLE habit_messages (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, message BLOB NOT NULL, opened INTEGER NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY (user_id, message)) WITHOUT ROWID;
+", "
+-- Gli avvisi ora mostrano di serie il contenuto. Il primo utente l'ha chiesto anche per sé, che aveva già salvato le preferenze; agli altri resta la loro scelta.
+UPDATE users SET preferences = json_set(preferences, '$.notificationContent', 'preview')
+  WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1) AND json_valid(preferences) AND json_extract(preferences, '$.notificationContent') = 'minimal';
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -1248,6 +1252,32 @@ mod prove {
         std::fs::remove_dir_all(d).unwrap();
     }
     /// Images are turned on only once: whoever turns them off later finds them off.
+    #[test]
+    fn contenuto_negli_avvisi_solo_al_primo_utente() {
+        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", crypto::nuovo_id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("posta.db");
+        let n = MIGRAZIONI.iter().position(|m| m.contains("$.notificationContent")).unwrap();
+        {
+            let c = Connection::open(&f).unwrap();
+            for m in &MIGRAZIONI[..n] { c.execute_batch(m).unwrap() }
+            c.execute_batch(&format!("PRAGMA user_version = {n};")).unwrap();
+            for (id, quando) in [("b", 2), ("a", 1)] {
+                c.execute("INSERT INTO users (id, username, preferences, created_at) VALUES (?1, ?1, ?2, ?3)", params![id, r#"{"theme":"nord","notificationContent":"minimal"}"#, quando]).unwrap();
+            }
+            c.execute("INSERT INTO users (id, username, created_at) VALUES ('c', 'c', 3)", []).unwrap();
+        }
+        let apri = || Archivio::apri(&f, Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
+        let a = apri();
+        let di = |a: &Archivio, id: &str| a.utente(id).unwrap().unwrap().preferenze;
+        assert_eq!((di(&a, "a").notification_content.as_str(), di(&a, "a").theme.as_str()), ("preview", "nord"));
+        assert_eq!((di(&a, "b").notification_content.as_str(), di(&a, "c").notification_content.as_str()), ("minimal", "preview"));
+        // Chosen again later, privacy stays.
+        a.salva_preferenze("a", &Preferenze { notification_content: "minimal".into(), ..di(&a, "a") }).unwrap();
+        drop(a);
+        assert_eq!(di(&apri(), "a").notification_content, "minimal");
+        std::fs::remove_dir_all(d).unwrap();
+    }
     #[test]
     fn immagini_accese_una_volta() {
         let d = std::env::temp_dir().join(format!("posta-migrazione-{}", crypto::nuovo_id()));

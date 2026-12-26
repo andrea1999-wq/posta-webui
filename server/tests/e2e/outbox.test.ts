@@ -121,6 +121,12 @@ describe('posta in uscita', () => {
     expect(await finche(async () => (await quanti('Anticipato')) === 1)).toBe(true);
     expect((await invia('Passato', { sendAt: '2020-01-01T00:00:00Z' })).status).toBe(400);
   });
+  it('"invia ora" non aspetta la fine dei secondi per ripensarci', async () => {
+    const { queued } = (await invia('Senza aspettare', { undoSeconds: 600 })).json;
+    expect(queued).toMatchObject({ scheduled: false });
+    expect((await api('POST', `/api/outbox/${queued!.id}/send-now`, {})).status).toBe(200);
+    expect(await finche(async () => (await quanti('Senza aspettare')) === 1)).toBe(true);
+  });
   it('un altro utente non vede né tocca la mia posta in uscita', async () => {
     const { queued } = (await invia('Solo mio', { sendAt: new Date(Date.now() + 86_400_000).toISOString() })).json;
     const altro = await ctx.entra('mallory');

@@ -607,7 +607,7 @@ function Notifications({ prefs, save }: { prefs: Preferences; save: (p: Preferen
         >
           <option value="preview">{tr`Mittente, oggetto e inizio del messaggio`}</option>
           <option value="full">{tr`Mittente e oggetto`}</option>
-          <option value="minimal">{tr`Solo “Nuovo messaggio” e la casella`}</option>
+          <option value="minimal">{tr`Con privacy: solo “Nuovo messaggio” e la casella`}</option>
         </select>
       </div>
       <div className="hint">
