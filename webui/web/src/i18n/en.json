@@ -771,6 +771,8 @@
   "In «Client» crea un client di tipo «Applicazione web» con questo URI di reindirizzamento: {0}": "Under “Clients” create a client of type “Web application” with this redirect URI: {0}",
   "Scarica subito il file JSON, perché Google mostra il segreto una volta sola, e caricalo qui sotto. Poi cancellalo dal dispositivo.": "Download the JSON file right away, because Google shows the secret only once, and upload it below. Then delete it from your device.",
   "Per i calendari attiva anche {0} e {1}.": "For calendars also enable {0} and {1}.",
+  "Calendari di Google non ancora collegati.": "Google calendars not connected yet.",
+  "Nello stesso progetto attiva {0} e {1}, poi collegali da Calendario con «Continua con Google».": "In the same project enable {0} and {1}, then connect them from Calendar with “Continue with Google”.",
   "Spegnere l'accesso con {0}? Per riaccenderlo servono di nuovo i dati dell'app.": "Turn off sign-in with {0}? To turn it back on you will need the app details again.",
   "Spegni": "Turn off",
   "Google (Gmail e calendari)": "Google (Gmail and calendars)",

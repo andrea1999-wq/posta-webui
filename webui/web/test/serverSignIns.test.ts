@@ -2,7 +2,7 @@ import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ServerOauth } from '../../shared/types';
-import { passi } from '../src/components/ServerSignIns';
+import { AvvisoCalendari, passi } from '../src/components/ServerSignIns';
 
 /** The guide shown in the settings, with the names one reads on the other site. */
 const guida = (provider: ServerOauth['provider']) =>
@@ -21,5 +21,15 @@ describe('guida per gli accessi del server', () => {
   });
   it('Google: resta con il suo indirizzo da copiare', () => {
     expect(guida('google').join('')).toContain('<code>https://posta.example.com/auth/google/ritorno</code>');
+  });
+  it('Google acceso: ricorda i calendari finché non se ne collega uno di Google', () => {
+    const avviso = (calendari: Parameters<typeof AvvisoCalendari>[0]['calendari']) => renderToStaticMarkup(createElement(AvvisoCalendari, { calendari }));
+    for (const l of [[], [{ kind: 'ics' as const }]]) {
+      expect(avviso(l)).toContain('library/calendar-json.googleapis.com');
+      expect(avviso(l)).toContain('library/caldav.googleapis.com');
+    }
+    expect(avviso([{ kind: 'ics' }, { kind: 'google' }])).toBe('');
+    // Not known yet: better nothing than a warning that goes away right after.
+    expect(avviso(undefined)).toBe('');
   });
 });

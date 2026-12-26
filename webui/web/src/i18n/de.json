@@ -771,6 +771,8 @@
   "In «Client» crea un client di tipo «Applicazione web» con questo URI di reindirizzamento: {0}": "Lege unter „Clients“ einen Client vom Typ „Webanwendung“ mit dieser Weiterleitungs-URI an: {0}",
   "Scarica subito il file JSON, perché Google mostra il segreto una volta sola, e caricalo qui sotto. Poi cancellalo dal dispositivo.": "Lade die JSON-Datei sofort herunter, denn Google zeigt das Secret nur einmal, und lade sie unten hoch. Lösche sie danach vom Gerät.",
   "Per i calendari attiva anche {0} e {1}.": "Aktiviere für Kalender auch {0} und {1}.",
+  "Calendari di Google non ancora collegati.": "Google-Kalender noch nicht verbunden.",
+  "Nello stesso progetto attiva {0} e {1}, poi collegali da Calendario con «Continua con Google».": "Aktiviere im selben Projekt {0} und {1} und verbinde sie dann unter Kalender mit „Weiter mit Google“.",
   "Spegnere l'accesso con {0}? Per riaccenderlo servono di nuovo i dati dell'app.": "Anmeldung mit {0} ausschalten? Zum Wiedereinschalten brauchst du die App-Daten erneut.",
   "Spegni": "Ausschalten",
   "Google (Gmail e calendari)": "Google (Gmail und Kalender)",

@@ -1009,6 +1009,9 @@ legend + * { clear: both; }
 .campi > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
 .campi dt { font-size: 12px; }
 .campi dd { margin: 2px 0 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.avviso-calendari { align-items: flex-start; margin: 0; }
+.avviso-calendari > svg { color: var(--notification); flex: none; margin-top: 2px; }
+.avviso-calendari a { color: var(--link, var(--accent)); }
 .accesso-server summary { cursor: pointer; }
 .accesso-server summary + .passi { margin-top: 8px; }
 .da-copiare { display: flex; align-items: center; gap: 4px; min-width: 0; }

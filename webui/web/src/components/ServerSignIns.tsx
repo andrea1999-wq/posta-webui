@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, TriangleAlert, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { OauthProvider, ServerOauth } from '../../../shared/types';
+import type { CalendarSource, OauthProvider, ServerOauth } from '../../../shared/types';
 import { idMicrosoft, leggiGoogle, NOMI } from '../accountForm';
 import { api } from '../api';
 import { conferma } from '../dialogs';
+import { useCalendars } from '../hooks';
 import { tr, trn } from '../language';
 import { Marchio } from './SiteSignIn';
 
@@ -74,8 +75,24 @@ export function passi(a: ServerOauth): ReactNode[] {
     tr`In «Pubblico» premi «Pubblica app»: finché resta in prova, Google scollega le caselle ogni 7 giorni.`,
     trn`In «Client» crea un client di tipo «Applicazione web» con questo URI di reindirizzamento: ${<DaCopiare testo={a.redirect} />}`,
     tr`Scarica subito il file JSON, perché Google mostra il segreto una volta sola, e caricalo qui sotto. Poi cancellalo dal dispositivo.`,
-    trn`Per i calendari attiva anche ${fuori('https://console.cloud.google.com/apis/library/calendar-json.googleapis.com', 'Google Calendar API')} e ${fuori('https://console.cloud.google.com/apis/library/caldav.googleapis.com', 'CalDAV API')}.`,
+    trn`Per i calendari attiva anche ${<Api quale="calendar-json" nome="Google Calendar API" />} e ${<Api quale="caldav" nome="CalDAV API" />}.`,
   ];
+}
+
+const Api = ({ quale, nome }: { quale: string; nome: string }) => fuori(`https://console.cloud.google.com/apis/library/${quale}.googleapis.com`, nome);
+
+/** Google sign-in alone is enough for mail, not for calendars: it stays in sight until one is connected. */
+export function AvvisoCalendari({ calendari }: { calendari: Pick<CalendarSource, 'kind'>[] | undefined }) {
+  if (!calendari || calendari.some((c) => c.kind === 'google')) return null;
+  return (
+    <div className="notice avviso-calendari">
+      <TriangleAlert size={16} />
+      <span className="grow">
+        <b>{tr`Calendari di Google non ancora collegati.`}</b>{' '}
+        {trn`Nello stesso progetto attiva ${<Api quale="calendar-json" nome="Google Calendar API" />} e ${<Api quale="caldav" nome="CalDAV API" />}, poi collegali da Calendario con «Continua con Google».`}
+      </span>
+    </div>
+  );
 }
 
 function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[]) => Promise<void> }) {
@@ -86,6 +103,7 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
   const [error, setError] = useState<string | null>(null);
   const nome = NOMI[a.provider];
   const google = a.provider === 'google';
+  const calendari = useCalendars(google && !!a.clientId);
   const pronto = google ? !!id.trim() && !!segreto.trim() : idMicrosoft(id);
 
   const manda = async (run: () => Promise<ServerOauth[]>) => {
@@ -129,6 +147,7 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
           </span>
         )}
       </div>
+      {google && a.clientId && <AvvisoCalendari calendari={calendari.data} />}
       {a.clientId ? (
         <div className="hint">
           {a.fixed ? tr`Deciso dalla configurazione del server.` : <button type="button" className="link-btn" disabled={busy} onClick={() => void spegni()}>{tr`Spegni`}</button>}
