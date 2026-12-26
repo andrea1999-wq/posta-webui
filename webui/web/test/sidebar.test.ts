@@ -67,6 +67,20 @@ describe('Sidebar', () => {
     expect(render(cartelle)).toContain('Pixel di lettura');
   });
 
+  it('stretto chiude le cartelle, allargato le ritrova come erano', () => {
+    const cartelle = [{ accountId: 'a1', folders: [{ path: 'INBOX', name: 'INBOX', specialUse: 'inbox', selectable: true, unread: 2, delimiter: '/', parentPath: '' }] }] as never;
+    const con = (m: Record<string, string>) => {
+      const vero = localStorage.getItem;
+      localStorage.getItem = (k: string) => m[k] ?? null;
+      try { return render(cartelle).includes('Posta in arrivo'); } finally { localStorage.getItem = vero; }
+    };
+    expect(con({})).toBe(true);
+    expect(con({ navRail: '1' })).toBe(false);
+    expect(con({ 'posta-caselle-chiuse': '{"a1":true}' })).toBe(false);
+    expect(con({ 'posta-caselle-chiuse': '{"a1":false}' })).toBe(true);
+    expect(con({ 'posta-caselle-chiuse': 'rotto' })).toBe(true);
+  });
+
   it('hides the spinner once the folders have arrived', () => {
     const html = render([{ accountId: 'a1', folders: [] }] as never);
     expect(html).not.toContain('nav-loading');

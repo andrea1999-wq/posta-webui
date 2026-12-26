@@ -102,10 +102,22 @@ interface Props {
   userLabel: string;
 }
 
+const CHIUSE = 'posta-caselle-chiuse';
+/** Mailboxes opened or closed by hand on this device. */
+export function caselleChiuse(): Record<string, boolean> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(CHIUSE) ?? '{}');
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter((x): x is [string, boolean] => typeof x[1] === 'boolean')) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [tinte, setTinte] = useState(false);
   const stretto = useStretto();
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useState(caselleChiuse);
+  useEffect(() => localStorage.setItem(CHIUSE, JSON.stringify(collapsed)), [collapsed]);
   const [rail, setRail] = useState(() => localStorage.getItem('navRail') === '1');
   useEffect(() => localStorage.setItem('navRail', rail ? '1' : '0'), [rail]);
   /** Right click (or long press) on a folder. */
@@ -204,12 +216,14 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
           const af = folders?.find((f) => f.accountId === acc.id);
           // On a phone, with several mailboxes, all accounts come first: folders only of the open one.
           const chiusa = collapsed[acc.id] ?? (stretto && accounts.length > 1 && sel.accountId !== acc.id);
-          const isCollapsed = (stretto || !rail) && chiusa;
+          // The narrow bar shows only the mailboxes; widened again, each goes back to how it was left.
+          const isCollapsed = chiusa || (rail && !stretto);
+          const qui = isCollapsed && !calendar && sel.accountId === acc.id;
           const nuovi = af?.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0;
           return (
             <div className="nav-section" key={acc.id} style={{ '--casella': acc.color } as CSSProperties}>
               <div className="nav-heading" onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: 'INBOX' })}>
-                <button className="nav-account" title={acc.email} onClick={() => onSelect({ accountId: acc.id, folder: 'INBOX' })}>
+                <button className={`nav-account ${qui ? 'active' : ''} ${isCollapsed && nuovi > 0 ? 'unread' : ''}`} title={acc.email} onClick={() => onSelect({ accountId: acc.id, folder: 'INBOX' })}>
                   <LogoMono account={acc} />
                   <span className="name">{acc.name}</span>
                   {isCollapsed && nuovi > 0 && <span className="count">{nuovi}</span>}
