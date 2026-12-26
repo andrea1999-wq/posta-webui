@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput } from '../src/accountForm';
+import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, idMicrosoft, leggiGoogle, mancanti } from '../src/accountForm';
 
 const server = (port: number) => ({ host: '', port, tls: 'tls' as const, user: '' });
 const defaults = { name: '', displayName: '', email: '', imap: server(993), smtp: server(465), password: false };
-const vuota = (email = '') => ({ ...newAccountInput(0, defaults), email });
+const vuota = (email = '') => ({ ...newAccountInput([], defaults), email });
 
 describe('nuova casella', () => {
   it('parte senza password e con la cifratura accesa', () => {
@@ -12,8 +12,8 @@ describe('nuova casella', () => {
   });
 
   it('riconosce il servizio dal dominio esatto, non da uno che gli somiglia', () => {
-    for (const [e, id] of [['Anna@GMAIL.com', 'gmail'], ['anna@icloud.com', 'icloud'], ['anna@hotmail.it', 'outlook'], ['anna@ik.me', 'infomaniak'], ['anna@web.de', 'webde']]) expect(fornitoreDi(e!)?.id).toBe(id);
-    for (const e of ['anna@gmail.com.example.org', 'anna@notgmail.com', 'anna', 'anna@', '']) expect(fornitoreDi(e)).toBeNull();
+    for (const [e, id] of [['Anna@GMAIL.com', 'gmail'], ['anna@icloud.com', 'icloud'], ['anna@hotmail.it', 'outlook'], ['anna@ik.me', 'infomaniak'], ['anna@web.de', 'webde'], ['anna@yahoo.it', 'yahoo'], ['anna@yahoo.com.br', 'yahoo'], ['anna@yahoo.co.in', 'yahoo']]) expect(fornitoreDi(e!)?.id).toBe(id);
+    for (const e of ['anna@gmail.com.example.org', 'anna@notgmail.com', 'anna@yahoo.co.jp', 'anna', 'anna@', '']) expect(fornitoreDi(e)).toBeNull();
   });
 
   it('ogni servizio è scritto bene: un solo id e dominio, sempre cifrato, o un modo per entrare o il motivo per cui non si può', () => {
@@ -24,7 +24,7 @@ describe('nuova casella', () => {
     for (const f of FORNITORI) {
       for (const s of [f.imap, f.smtp]) expect(s?.tls, f.id).not.toBe('none');
       expect(!!f.imap, f.id).toBe(!!f.smtp);
-      // O si entra (dal sito, con la password o in tutti e due i modi) o si dice perché no.
+      // Either one signs in (on the site, with the password or both ways) or we say why not.
       expect(!!(f.imap || f.oauth), f.id).toBe(!f.chiuso);
       if (f.link) expect(f.link).toMatch(/^https:\/\//);
     }
@@ -39,9 +39,23 @@ describe('nuova casella', () => {
     expect([con('gmail', []).oauth, con('gmail', []).chiuso]).toEqual([undefined, undefined]);
     for (const id of ['outlook', 'm365']) {
       expect(con(id, ['microsoft'])).toBe(FORNITORI.find((f) => f.id === id));
-      expect(con(id, ['google'])).toMatchObject({ principale: false, chiuso: expect.stringContaining('sito di Microsoft') });
+      expect(con(id, ['google'])).toMatchObject({ principale: true, chiuso: expect.stringContaining('sito di Microsoft') });
     }
     expect(con('libero', [])).toBe(FORNITORI.find((f) => f.id === 'libero'));
+  });
+
+  it('dice quali accessi mancano e riconosce un ID di Microsoft', () => {
+    expect([mancanti([]), mancanti(['google']), mancanti(['google', 'microsoft'])]).toEqual([['google', 'microsoft'], ['microsoft'], []]);
+    expect(idMicrosoft(' AAAAAAAA-2222-3333-4444-555555555555 ')).toBe(true);
+    for (const x of ['', 'aaaaaaaa-2222-3333-4444', 'gggggggg-2222-3333-4444-555555555555', 'AAAAAAAA-2222-3333-4444-555555555555x']) expect(idMicrosoft(x), x).toBe(false);
+  });
+
+  it('legge il file di Google e si accorge se è quello sbagliato', () => {
+    const qui = 'https://posta.example.com/auth/google/ritorno';
+    const file = (web: object) => JSON.stringify({ web: { client_id: 'a.apps.googleusercontent.com', client_secret: 's', redirect_uris: [qui], ...web } });
+    expect(leggiGoogle(file({}), qui)).toEqual({ id: 'a.apps.googleusercontent.com', segreto: 's' });
+    for (const x of ['', 'null', '[]', '{"installed":{"client_id":"a","client_secret":"b"}}', file({ client_secret: undefined })]) expect(leggiGoogle(x, qui), x).toEqual({ errore: expect.stringContaining('Applicazione web') });
+    for (const redirect_uris of [undefined, ['https://altro.example.com/auth/google/ritorno']]) expect(leggiGoogle(file({ redirect_uris }), qui)).toEqual({ errore: expect.stringContaining(qui) });
   });
 
   it('usa i server trovati, con il loro nome utente, senza portarsi dietro la password di un altro servizio', () => {

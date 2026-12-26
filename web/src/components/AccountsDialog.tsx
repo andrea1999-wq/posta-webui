@@ -1,13 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Ellipsis, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { DEFAULT_PORTS } from '../../../shared/mailPorts';
+import { conferma } from '../dialogs';
 import type { AccountDefaults, AccountInput, AccountView, DiscoveredServers, OauthProvider, TlsMode } from '../../../shared/types';
-import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, NOMI, type Fornitore } from '../accountForm';
+import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, mancanti, newAccountInput, primaVista, segnaVista, NOMI, type Fornitore } from '../accountForm';
 import { api } from '../api';
-import { ACCOUNT_COLORS } from '../util';
-import { AccessoSito } from './AccessoSito';
-import { tr, trn } from '../lingua';
+import { ColoreCasella } from './AccountColor';
+import { PrimaConfigurazione } from './ServerSignIns';
+import { AccessoSito } from './SiteSignIn';
+import { Logo } from './Logo';
+import { tr, trn } from '../language';
 
 function fromView(a: AccountView): AccountInput {
   return {
@@ -90,15 +93,21 @@ function AccountForm({
   id,
   oauth,
   accessi,
+  onConfigura,
   onDone,
   onCancel,
+  altre,
 }: {
+  /** The other mailboxes, to tell which colours are taken. */
+  altre: AccountView[];
   initial: AccountInput;
   id?: string;
-  /** Casella già collegata dal sito di Google o Microsoft: niente server né password. */
+  /** Mailbox already connected on Google's or Microsoft's site: no servers or password. */
   oauth?: OauthProvider | null;
-  /** Da dove si può entrare senza password su questo server. */
+  /** Where one can sign in without a password on this server. */
   accessi: OauthProvider[];
+  /** The server's manager can turn on the missing sign-ins. */
+  onConfigura?: () => void;
   onDone: (avviso?: string | null) => void;
   onCancel: () => void;
 }) {
@@ -106,21 +115,23 @@ function AccountForm({
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  /** Prima solo l'indirizzo; poi, secondo il servizio, la password o l'accesso dal suo sito. */
+  /** First only the address; then, depending on the service, the password or signing in on its site. */
   const [passo, setPasso] = useState<'indirizzo' | 'accesso'>(id ? 'accesso' : 'indirizzo');
   const [servizio, setServizio] = useState<Fornitore | null>(() => (id ? qui(fornitoreDelServer(initial.imap.host)) : null));
-  /** I server si scrivono a mano (o si vogliono vedere). */
+  /** Servers are typed by hand (or one wants to see them). */
   const [server, setServer] = useState(false);
-  /** Trovati cercando il dominio; `check` = li indica solo il DNS e vanno riconosciuti. */
+  /** Found by searching the domain; `check` = only DNS points to them and they must be recognised. */
   const [trovati, setTrovati] = useState<DiscoveredServers | null>(null);
   const [confermati, setConfermati] = useState(false);
+  /** The less used services too. */
+  const [altri, setAltri] = useState(false);
   const ricerca = useRef(0);
   const email = v.email.trim();
-  /** Con Gmail si può ancora usare la password per le app: chi ce l'ha già la tiene finché non cambia. */
+  /** Gmail still allows app passwords: whoever already has one keeps it until they change it. */
   const [conPassword, setConPassword] = useState(!!id && !oauth && !!servizio?.imap);
   const sito = oauth ?? (conPassword ? null : servizio?.oauth) ?? null;
 
-  /** Il nome della casella segue l'indirizzo finché non lo si cambia. */
+  /** The mailbox name follows the address until it's changed. */
   const conEmail = (cur: AccountInput, email: string): AccountInput => {
     const segue = (user: string) => (!user || user === cur.email ? email : user);
     return { ...cur, email, name: cur.name && cur.name !== cur.email ? cur.name : email, imap: { ...cur.imap, user: segue(cur.imap.user) }, smtp: { ...cur.smtp, user: segue(cur.smtp.user) } };
@@ -130,7 +141,7 @@ function AccountForm({
     setBusy(null);
     setStatus(null);
     setV((cur) => {
-      // In una casella già collegata cambia solo l'indirizzo mostrato, non con che nome si entra.
+      // In an already connected mailbox only the shown address changes, not the sign-in name.
       if (id) return { ...cur, email: nuova };
       const n = conEmail(cur, nuova);
       return servizio && !server ? conFornitore(n, servizio) : n;
@@ -164,11 +175,11 @@ function AccountForm({
     setServizio(null);
     setTrovati(null);
     setServer(false);
-    // Server e password di quel servizio non devono restare per il prossimo.
-    setV((cur) => ({ ...newAccountInput(0, VUOTI), name: cur.name, displayName: cur.displayName, email: cur.email, color: cur.color }));
+    // That service's servers and password must not remain for the next one.
+    setV((cur) => ({ ...newAccountInput([], VUOTI), name: cur.name, displayName: cur.displayName, email: cur.email, color: cur.color }));
   };
 
-  /** Dal solo indirizzo ai server. La password non serve e non viene mandata. */
+  /** From the address alone to the servers. The password isn't needed and isn't sent. */
   const continua = async () => {
     if (!indirizzoIntero(email)) return setStatus({ ok: false, text: tr`Scrivi un indirizzo intero, come nome@example.com.` });
     const noto = qui(fornitoreDi(email));
@@ -178,7 +189,7 @@ function AccountForm({
     setStatus(null);
     try {
       const { found } = await api.discoverAccount(email);
-      // Nel frattempo l'indirizzo può essere cambiato: quel risultato non vale più.
+      // The address may have changed meanwhile: that result is no longer valid.
       if (giro !== ricerca.current) return;
       if (!found) {
         aMano();
@@ -253,25 +264,23 @@ function AccountForm({
             <div className="servizi">
               {servizi.filter((f) => f.principale).map((f) => (
                 <button type="button" className="servizio" key={f.id} onClick={() => usa(f)}>
-                  {f.nome}
+                  <Logo id={f.id} /> {f.nome}
                 </button>
               ))}
-              <select
-                className="servizio"
-                aria-label={tr`Altri servizi`}
-                value=""
-                onChange={(e) => {
-                  const f = servizi.find((x) => x.id === e.target.value);
-                  if (f) usa(f);
-                  else aMano();
-                }}
-              >
-                <option value="" disabled>{tr`Altri…`}</option>
-                {servizi.filter((f) => !f.principale).map((f) => (
-                  <option key={f.id} value={f.id}>{f.nome}</option>
-                ))}
-                <option value="mano">{tr`Scrivo i server a mano`}</option>
-              </select>
+              {altri && servizi.filter((f) => !f.principale).map((f) => (
+                <button type="button" className="servizio" key={f.id} onClick={() => usa(f)}>
+                  <Logo id={f.id} /> {f.nome}
+                </button>
+              ))}
+              {altri ? (
+                <button type="button" className="servizio" onClick={aMano}>
+                  <Logo id="mano" /> {tr`Scrivo i server a mano`}
+                </button>
+              ) : (
+                <button type="button" className="servizio" onClick={() => setAltri(true)}>
+                  <span className="logo-servizio" aria-hidden="true"><Ellipsis size={20} /></span> {tr`Altri servizi`}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -298,11 +307,7 @@ function AccountForm({
       </div>
       <div>
         <label className="label">{tr`Colore`}</label>
-        <div className="swatches">
-          {ACCOUNT_COLORS.map((c) => (
-            <button type="button" key={c} className={`swatch ${v.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setV({ ...v, color: c })} title={c} />
-          ))}
-        </div>
+        <ColoreCasella value={v.color} altre={altre} onChange={(color) => setV({ ...v, color })} />
       </div>
     </div>
   );
@@ -322,11 +327,19 @@ function AccountForm({
             <button type="button" className="icon-btn" title={tr`Cambia servizio`} onClick={indietro}>
               <ArrowLeft size={17} />
             </button>
+            <Logo id={servizio?.id ?? 'mano'} />
             <b>{servizio?.nome ?? (trovati ? email.split('@')[1] : tr`Server a mano`)}</b>
           </div>
         )}
         {servizio?.chiuso ? (
-          <div className="error-text">{servizio.chiuso}</div>
+          <>
+            <div className="error-text">{onConfigura ? tr`${servizio.nome} fa entrare solo dal suo sito: prima va configurato su questo server.` : servizio.chiuso}</div>
+            {onConfigura && (
+              <button type="button" className="btn primary" style={{ justifySelf: 'start', alignSelf: 'flex-start' }} onClick={onConfigura}>
+                {tr`Configura`}
+              </button>
+            )}
+          </>
         ) : (
           <>
             <div>
@@ -355,7 +368,7 @@ function AccountForm({
                     autoComplete="new-password"
                     placeholder={id ? tr`Non cambiata` : ''}
                     onChange={(e) => {
-                      // Google la mostra a gruppi di quattro lettere: gli spazi non ne fanno parte.
+                      // Google shows it in groups of four letters: the spaces aren't part of it.
                       const password = servizio?.id === 'gmail' ? e.target.value.replace(/\s/g, '') : e.target.value;
                       setV({ ...v, imap: { ...v.imap, password }, smtp: { ...v.smtp, password } });
                     }}
@@ -424,26 +437,48 @@ export function AccountsDialog({
   accounts,
   defaults,
   accessi,
+  gestore,
+  onConfigura,
   onClose,
   startWithNew,
 }: {
   accounts: AccountView[];
   defaults: AccountDefaults;
   accessi: OauthProvider[];
+  /** Manages the server: at first start sets up Google's and Microsoft's sign-ins. */
+  gestore: boolean;
+  onConfigura: () => void;
   onClose: () => void;
   startWithNew?: boolean;
 }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<{ id?: string; oauth?: OauthProvider | null; input: AccountInput } | null>(
-    startWithNew ? { input: newAccountInput(accounts.length, defaults) } : null,
+    startWithNew ? { input: newAccountInput(accounts.map((a) => a.color), defaults) } : null,
   );
   const [avviso, setAvviso] = useState<string | null>(null);
+  const mancano = mancanti(accessi);
+  const [prima, setPrima] = useState(() => !!startWithNew && gestore && mancano.length > 0 && !primaVista());
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['accounts'] });
     void qc.invalidateQueries({ queryKey: ['folders'] });
     void qc.invalidateQueries({ queryKey: ['messages'] });
   };
 
+  if (prima)
+    return (
+      <div className="overlay">
+        <div className="dialog" role="dialog" aria-modal="true">
+          <PrimaConfigurazione
+            mancano={mancano}
+            onClose={onClose}
+            onContinua={() => {
+              segnaVista();
+              setPrima(false);
+            }}
+          />
+        </div>
+      </div>
+    );
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true">
@@ -456,9 +491,11 @@ export function AccountsDialog({
         {editing ? (
           <AccountForm
             initial={editing.input}
+            altre={accounts.filter((a) => a.id !== editing.id)}
             id={editing.id}
             oauth={editing.oauth}
             accessi={accessi}
+            onConfigura={gestore ? onConfigura : undefined}
             onCancel={() => (accounts.length ? setEditing(null) : onClose())}
             onDone={(a) => {
               setAvviso(a ?? null);
@@ -487,9 +524,9 @@ export function AccountsDialog({
                     className="icon-btn"
                     title={tr`Togli`}
                     onClick={async () => {
-                      if (!window.confirm(tr`Togliere ${a.name}? La posta sul server resta dov'è.`)) return;
+                      if (!(await conferma(tr`Togliere ${a.name}?`, tr`Togli`, { testo: tr`La posta sul server resta dov'è.`, pericolo: true }))) return;
                       setAvviso(null);
-                      // Con posta ancora in uscita il server rifiuta e dice che cosa fare.
+                      // With mail still in the outbox the server refuses and says what to do.
                       await api.deleteAccount(a.id).then(refresh, (err: Error) => setAvviso(err.message));
                     }}
                   >
@@ -500,7 +537,7 @@ export function AccountsDialog({
             </div>
             <div className="dialog-foot">
               <span className="grow muted">{tr`Password e accessi restano cifrati sul server e non tornano mai al browser.`}</span>
-              <button className="btn primary" onClick={() => setEditing({ input: newAccountInput(accounts.length, defaults) })}>
+              <button className="btn primary" onClick={() => setEditing({ input: newAccountInput(accounts.map((a) => a.color), defaults) })}>
                 <Plus size={15} /> {tr`Aggiungi casella`}
               </button>
             </div>

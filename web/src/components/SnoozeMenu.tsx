@@ -1,7 +1,7 @@
 import { AlarmClock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultCustomTime, formatSnoozeTime, fromLocalInput, snoozePresets, toLocalInput } from '../snooze';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 interface Props {
   disabled?: boolean;
@@ -9,17 +9,17 @@ interface Props {
   /** Opens the menu whenever this number changes (keyboard shortcut). */
   openSignal?: number;
   onSnooze: (until: Date) => void;
-  /** Testi e aspetto diversi quando il menu serve a programmare un invio. */
+  /** Different texts and look when the menu is used to schedule a send. */
   title?: string;
   heading?: string;
   confirmLabel?: string;
   icon?: ReactNode;
   buttonClass?: string;
-  /** Si apre verso l'alto. */
+  /** Opens upwards. */
   up?: boolean;
 }
 
-/** Scelta di un momento: proposte rapide più data e ora. */
+/** Choosing a moment: quick suggestions plus date and time. */
 export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = tr`Posticipa (b)`, heading = tr`Posticipa a`, confirmLabel = tr`Posticipa`, icon, buttonClass = 'icon-btn', up }: Props) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');

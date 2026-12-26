@@ -1,5 +1,5 @@
 import { LINGUA } from './util';
-import { ORA, tr } from './lingua';
+import { ORA, tr } from './language';
 
 /** Snooze times: pure date logic in the user's local time zone, kept free of DOM access so it can be unit tested. */
 

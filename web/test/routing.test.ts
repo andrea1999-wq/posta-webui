@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SENT, buildUrl, CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, viewKey, type Route } from '../src/routing';
+import { buildUrl, CALENDAR, CESTINO, daAprire, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, SPAM, STELLE, viewKey, type Route } from '../src/routing';
 
 const ACC = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const parse = (url: string) => {
@@ -18,6 +18,13 @@ describe('routing', () => {
   it.each<Route>([
     HOME,
     CALENDAR,
+    { ...HOME, folder: INVIATI },
+    { ...HOME, folder: SPAM },
+    { ...HOME, folder: CESTINO },
+    { ...HOME, folder: STELLE },
+    { ...HOME, folder: STELLE, open: { accountId: ACC, uidValidity: '7', uid: 3, folder: 'Lavoro/Clienti & co' } },
+    { ...HOME, folder: SPAM, unread: true, open: { accountId: ACC, uidValidity: '7', uid: 3 } },
+    { ...HOME, folder: INVIATI, q: 'x', open: { accountId: ACC, uidValidity: '7', uid: 3 } },
     { accountId: ACC, folder: 'INBOX', q: '', unread: false, open: null },
     { accountId: ACC, folder: 'INBOX', q: 'invoice', unread: true, open: null },
     { accountId: null, folder: 'INBOX', q: '', unread: true, open: { accountId: ACC, uidValidity: '7', uid: 3 } },
@@ -66,13 +73,17 @@ describe('routing', () => {
     const r = parse(`/mail/${ACC}/Archive?q=x&open=${ACC}.5.9`);
     expect(openMessageFolder(r)).toBe('Archive');
     expect(openMessageFolder(parse(`/?open=${ACC}.5.9`))).toBe('INBOX');
-    // Gli inviati di tutte: ogni casella ha la sua cartella, e finché non si conosce si aspetta.
-    const s = parse(`/sent?open=${ACC}.5.9`);
-    expect(s).toMatchObject({ accountId: null, folder: ALL_SENT });
-    expect(buildUrl(s)).toBe(`/sent?open=${ACC}.5.9`);
-    expect(openMessageFolder(s)).toBeNull();
-    const f = (path: string, specialUse: 'sent' | null) => ({ path, specialUse }) as never;
-    expect(openMessageFolder(s, [{ accountId: 'altra', folders: [f('Sent', 'sent')] }, { accountId: ACC, folders: [f('INBOX', null), f('[Gmail]/Inviati', 'sent')] }] as never)).toBe('[Gmail]/Inviati');
+    // In every mailbox's sent mail each calls the folder its own way.
+    const sent = parse(`/sent?open=${ACC}.5.9`);
+    expect(openMessageFolder(sent, (id) => (id === ACC ? 'INBOX.Sent' : undefined))).toBe('INBOX.Sent');
+    expect(openMessageFolder(sent)).toBeNull();
+    // Starred messages come from any folder: the address says which one.
+    const stella = { ...HOME, folder: STELLE };
+    const m = { accountId: ACC, folder: 'Archivio', uidValidity: '5', uid: 9 };
+    expect(openMessageFolder({ ...stella, open: daAprire(stella, m) })).toBe('Archivio');
+    expect(daAprire(HOME, m)).not.toHaveProperty('folder');
+    expect(parse(`/starred?open=${ACC}.5.9`).open).toBeNull();
+    expect(openMessageFolder(parse(`/spam?open=${ACC}.5.9`), (_, uso) => ({ sent: 'Sent', junk: 'Posta indesiderata' })[uso])).toBe('Posta indesiderata');
     expect(listRoute(r)).toEqual({ ...r, open: null });
     expect(sameRoute(listRoute(r), parse(`/mail/${ACC}/Archive?q=x`))).toBe(true);
   });

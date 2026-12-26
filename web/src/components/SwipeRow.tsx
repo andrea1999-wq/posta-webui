@@ -1,8 +1,8 @@
-import { AlarmClock, Archive, Flag, Mail, MailOpen, Trash2 } from 'lucide-react';
+import { AlarmClock, Archive, Star, Mail, MailOpen, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import type { SwipeAction } from '../../../shared/types';
 import { dragOffset, isArmed, lockAxis, releaseOutcome, type Axis, type Direction } from '../swipe';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -23,7 +23,7 @@ function look(action: SwipeAction, seen: boolean, flagged: boolean): Look | null
         ? { label: tr`Da leggere`, color: 'var(--swipe-read)', icon: <Mail size={20} /> }
         : { label: tr`Letto`, color: 'var(--swipe-read)', icon: <MailOpen size={20} /> };
     case 'toggleFlag':
-      return { label: flagged ? tr`Togli` : tr`Importante`, color: 'var(--swipe-flag)', icon: <Flag size={20} /> };
+      return { label: flagged ? tr`Togli` : tr`Contrassegna`, color: 'var(--swipe-flag)', icon: <Star size={20} /> };
     case 'snooze':
       return { label: tr`Domani`, color: 'var(--swipe-snooze)', icon: <AlarmClock size={20} /> };
     default:
@@ -39,7 +39,7 @@ interface Props {
   /** Whether the triggered action removes the row (animate out) or just changes it (snap back). */
   removes: (dir: Direction) => boolean;
   /** Last chance to cancel (e.g. confirm a permanent delete). */
-  confirm: (dir: Direction) => boolean;
+  confirm: (dir: Direction) => Promise<boolean>;
   onSwipe: (dir: Direction) => void;
   className: string;
   onClick: (e: React.MouseEvent) => void;
@@ -87,9 +87,9 @@ export function SwipeRow({ left, right, seen, flagged, removes, confirm, onSwipe
     }, reducedMotion() ? 0 : 180);
   };
 
-  const commit = (d: Direction, width: number) => {
-    if (!confirm(d)) return reset();
+  const commit = async (d: Direction, width: number) => {
     g.current = null;
+    if (!(await confirm(d))) return reset();
     if (!removes(d)) {
       onSwipe(d);
       return reset();
@@ -155,7 +155,7 @@ export function SwipeRow({ left, right, seen, flagged, removes, confirm, onSwipe
         const last = s.samples[s.samples.length - 1];
         const velocity = first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
         const outcome = releaseOutcome(s.dx, velocity, s.width, enabled);
-        if (outcome) commit(outcome, s.width);
+        if (outcome) void commit(outcome, s.width);
         else reset();
       }}
       onPointerCancel={() => g.current && reset()}

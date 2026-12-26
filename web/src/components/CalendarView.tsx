@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat, Settings2, X } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Menu, Lock, MapPin, Plus, Repeat, Settings2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { conferma } from '../dialogs';
 import type { CalendarEvent, CalendarSource, CalendarView as Calendario, EventRepeat } from '../../../shared/types';
 import { api } from '../api';
-import { bersaglio, conInizio, daModulo, eventiDelGiorno, FUSO, giorniMese, giorniSettimana, giornoDi, moduloDi, moduloNuovo, nomeGiorno, ora, piuGiorni, piuMesi, posti, quando, dataDi, type Modulo } from '../calendario';
+import { bersaglio, conInizio, daModulo, eventiDelGiorno, FUSO, giorniMese, giorniSettimana, giornoDi, moduloDi, moduloNuovo, nomeGiorno, ora, piuGiorni, piuMesi, posti, quando, dataDi, type Modulo } from '../calendar';
 import { useCalendars, useEvents } from '../hooks';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 type Vista = 'mese' | 'settimana' | 'elenco';
 const VISTE: [Vista, string][] = [['mese', tr`Mese`], ['settimana', tr`Settimana`], ['elenco', tr`Elenco`]];
@@ -15,7 +16,7 @@ const ALTEZZA_ORA = 46;
 const maiuscola = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tinta = (c: string | undefined) => ({ '--cal': c ?? 'var(--muted)' }) as CSSProperties;
 
-/** Oggi, aggiornato da solo quando passa la mezzanotte. */
+/** Today, updated by itself when midnight passes. */
 function useOggi() {
   const [oggi, setOggi] = useState(() => giornoDi(new Date()));
   useEffect(() => {
@@ -41,7 +42,7 @@ function Voce({ e, colore, onApri }: { e: CalendarEvent; colore: string | undefi
   );
 }
 
-export function CalendarView({ onManage, onToast }: { onManage: () => void; onToast: (text: string, error?: boolean) => void }) {
+export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => void; onToast: (text: string, error?: boolean) => void; onMenu: () => void }) {
   const qc = useQueryClient();
   const oggi = useOggi();
   const fonti = useCalendars(true);
@@ -84,6 +85,7 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
   return (
     <main className="pane calendario">
       <div className="cal-testa">
+        <button className="icon-btn mobile-only" title={tr`Account e cartelle`} aria-label={tr`Account e cartelle`} onClick={onMenu}><Menu size={25} /></button>
         <h1>{maiuscola(titolo)}</h1>
         {eventi.isFetching && <div className="spinner" />}
         <button className="btn" onClick={() => setGiorno(oggi)}>{tr`Oggi`}</button>
@@ -201,7 +203,7 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
 
 function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onApri }: { giorni: string[]; oggi: string; scelto: string; lista: CalendarEvent[]; colore: (e: CalendarEvent) => string | undefined; onGiorno: (g: string) => void; onNuovo: (g: string, alle?: number) => void; onApri: (e: CalendarEvent) => void }) {
   const box = useRef<HTMLDivElement>(null);
-  // Si apre sulle ore di lavoro, non a mezzanotte.
+  // Opens on working hours, not at midnight.
   useEffect(() => {
     if (box.current) box.current.scrollTop = 7 * ALTEZZA_ORA;
   }, []);
@@ -283,8 +285,8 @@ function FinestraEvento({ evento, iniziale, calendari, onClose, onFatto }: { eve
       await api.deleteEvent(bersaglio(evento!), uno, FUSO);
       onFatto(tr`Evento eliminato`);
     });
-  const chiudi = () => {
-    if (JSON.stringify(m) === JSON.stringify(iniziale) || window.confirm(tr`Buttare le modifiche?`)) onClose();
+  const chiudi = async () => {
+    if (JSON.stringify(m) === JSON.stringify(iniziale) || (await conferma(tr`Buttare le modifiche?`, tr`Butta via`, { pericolo: true }))) onClose();
   };
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && chiudi();

@@ -1,27 +1,28 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { conferma } from '../dialogs';
 import type { AccountView, SubscriptionSender, SubscriptionsResponse } from '../../../shared/types';
 import { api } from '../api';
-import { num, tr } from '../lingua';
+import { num, tr } from '../language';
 import { formatListDate } from '../util';
 import { Avatar } from './Avatar';
 
 const GIORNO = 86_400_000;
 
-/** Chi manda ha qualche giorno per smettere; se scrive ancora dopo, si può richiedere. */
+/** Senders have a few days to stop; if they still write afterwards, one can ask again. */
 export const scriveAncora = (s: Pick<SubscriptionSender, 'last' | 'unsubscribedAt'>) => !!s.unsubscribedAt && Date.parse(s.last) - Date.parse(s.unsubscribedAt) > 3 * GIORNO;
 
-/** Dal server arrivano già da chi scrive di più. */
+/** The server already sorts them by who writes most. */
 export function scegliMittenti(l: SubscriptionSender[], testo: string, recenti: boolean): SubscriptionSender[] {
   const t = testo.trim().toLowerCase();
   const scelti = t ? l.filter((s) => s.address.includes(t) || s.name.toLowerCase().includes(t)) : l;
   return recenti ? [...scelti].sort((a, b) => Date.parse(b.last) - Date.parse(a.last)) : scelti;
 }
 
-/** A che punto è la lettura delle caselle, o null se è finita. */
+/** How far the first reading of the mailboxes has got, or null if finished. Later ones happen without showing. */
 export function avanzamento(m: SubscriptionsResponse['mailboxes']): string | null {
-  const l = m.filter((x) => x.scanning);
+  const l = m.filter((x) => x.scanning && !x.complete);
   if (!l.length) return null;
   const [letti, totale] = [l.reduce((n, x) => n + x.scanned, 0), l.reduce((n, x) => n + x.total, 0)];
   return totale ? tr`Leggo la posta in arrivo: ${num(letti)} di ${num(totale)}…` : tr`Leggo la posta in arrivo…`;
@@ -37,7 +38,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Tutti i mittenti di newsletter e liste: da qui ci si disiscrive e si butta ciò che hanno mandato. */
+/** All newsletter and list senders: from here one unsubscribes and throws away what they sent. */
 export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow, onTrash, onToast, onClose }: Props) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['subscriptions'], queryFn: api.subscriptions, refetchInterval: (x) => (x.state.data?.mailboxes.some((m) => m.scanning) ? 1000 : false) });
@@ -59,19 +60,19 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
       setBusy(null);
     }
   };
-  const disiscrivi = (s: SubscriptionSender, k: string) => {
+  const disiscrivi = async (s: SubscriptionSender, k: string) => {
     if (s.unsubscribe?.kind !== 'clic' || !s.message) return;
-    if (!window.confirm(tr`Chiedere a ${s.unsubscribe.host} di non mandarti più i messaggi di ${s.name || s.address}? Chi li manda saprà che l’indirizzo è in uso. Se è spam, meglio di no.`)) return;
+    if (!(await conferma(tr`Chiedere a ${s.unsubscribe.host} di non mandarti più i messaggi di ${s.name || s.address}?`, tr`Chiedi`, { testo: tr`Chi li manda saprà che l’indirizzo è in uso. Se è spam, meglio di no.` }))) return;
     void run(k, async () => {
       await api.unsubscribe(s.message!);
       onToast(tr`Richiesta accettata. Può servire qualche giorno perché smettano.`);
     });
   };
-  const cestina = (s: SubscriptionSender, k: string) => {
+  const cestina = async (s: SubscriptionSender, k: string) => {
     const chi = s.name || s.address;
     const domanda = s.count === 1 ? tr`Spostare nel cestino l’unica mail di ${chi}?` : tr`Spostare nel cestino tutte le ${num(s.count)} mail di ${chi}?`;
-    const prima = s.unsubscribe && !s.unsubscribedAt ? ` ${tr`Non ti disiscrive: se vuoi anche quello, fallo prima.`}` : '';
-    if (window.confirm(domanda + prima)) void run(k, () => onTrash(s));
+    const testo = s.unsubscribe && !s.unsubscribedAt ? tr`Non ti disiscrive: se vuoi anche quello, fallo prima.` : undefined;
+    if (await conferma(domanda, tr`Sposta nel cestino`, { testo, pericolo: true })) void run(k, () => onTrash(s));
   };
 
   return (
@@ -99,7 +100,7 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
         </div>
         <div className="dialog-body">
           <div className="muted hint">
-            {tr`Newsletter e liste nella posta in arrivo. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.`}
+            {tr`Newsletter e liste nella posta in arrivo di chi ti ha scritto negli ultimi 12 mesi. Il cestino prende solo quelle: ordini, ricevute e altre mail dello stesso mittente restano, se non sono state mandate come lista.`}
           </div>
           {(leggo || q.isLoading) && (
             <div className="iscrizioni-stato" role="status">

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { AccountView, OutboxItem } from '../../../shared/types';
 import { formatSnoozeTime } from '../snooze';
 import { displayName } from '../util';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 interface Props {
   items: OutboxItem[];
@@ -14,7 +14,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Posta in uscita: programmata, in attesa o non partita. */
+/** Outbox: scheduled, waiting or not sent. */
 export function OutboxDialog({ items, accounts, onEdit, onSendNow, onDiscard, onClose }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (item: OutboxItem, fn: (i: OutboxItem) => Promise<void>) => {

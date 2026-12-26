@@ -3,26 +3,31 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { ClientEvent, MessageAction, MessageDetail, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../shared/types';
 import { api, SCADUTA, type MailboxSel } from './api';
 import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists, type ActionOutcome } from './messageActions';
-import { FUSO } from './calendario';
+import { FUSO } from './calendar';
 import { closeNotifications } from './push';
+import { TEMI } from './themes';
+import { usoUnica } from './routing';
 import { applyThemeColor } from './themeColor';
-import { ALL_SENT } from './routing';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
 export const useAccounts = (enabled: boolean) => useQuery({ queryKey: ['accounts'], queryFn: api.accounts, enabled, staleTime: 60_000 });
 export const useFolders = (enabled: boolean) =>
   useQuery({ queryKey: ['folders'], queryFn: api.folders, enabled, staleTime: 30_000, refetchInterval: 120_000 });
 
+/** Starred messages still unread. Under `folders`, so whatever refreshes the counts refreshes this one too. */
+export const useStarredUnread = (enabled: boolean) =>
+  useQuery({ queryKey: ['folders', 'starred'], queryFn: api.starredUnread, enabled, staleTime: 30_000, refetchInterval: 120_000 }).data?.unread ?? 0;
+
 export const useCalendars = (enabled: boolean) => useQuery({ queryKey: ['calendars'], queryFn: api.calendars, enabled, staleTime: 5 * 60_000 });
 export const useEvents = (from: string, to: string, enabled: boolean) =>
   useQuery({ queryKey: ['events', from, to], queryFn: () => api.events(from, to, FUSO), enabled, staleTime: 60_000, refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
 
-/** Posta in uscita: invii programmati, annullabili o non riusciti. */
+/** Outbox: sends scheduled, cancellable or failed. */
 export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], queryFn: api.outbox, enabled, staleTime: 30_000, refetchInterval: 60_000 });
 
 export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled: boolean) {
   const qc = useQueryClient();
-  const queryKey = ['messages', sel.accountId, sel.accountId || sel.folder === ALL_SENT ? sel.folder : '', q, unread];
+  const queryKey = ['messages', sel.accountId, sel.accountId || usoUnica(sel.folder) ? sel.folder : '', q, unread];
   const list = useInfiniteQuery({
     queryKey,
     // Nothing on screen yet: take what the server remembers, the real list follows right after.
@@ -32,7 +37,7 @@ export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled
       // Slow mailboxes may come later only in pages being added: when reloading, their messages
       // would disappear from the screen for a moment.
       const adding = first || !!(state.fetchMeta as { fetchMore?: unknown } | null)?.fetchMore;
-      return fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && !q && !unread && first, adding));
+      return fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && !q && first, adding));
     },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.cursor,
@@ -82,15 +87,18 @@ const isActive = () => document.visibilityState === 'visible' && document.hasFoc
 
 export type SnoozeEndedEvent = Extract<ServerEvent, { type: 'snoozeEnded' }>;
 export type OutboxEvent = Extract<ServerEvent, { type: 'outbox' }>;
+export type ReadAllEvent = Extract<ServerEvent, { type: 'readAll' }>;
 
 /** One WebSocket per browser session; reconnects with backoff. Reports presence to the server. */
-export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void) {
+export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void, onReadAll?: (ev: ReadAllEvent) => void) {
   const qc = useQueryClient();
   const timer = useRef<number | null>(null);
   const snoozeEnded = useRef(onSnoozeEnded);
   snoozeEnded.current = onSnoozeEnded;
   const outbox = useRef(onOutbox);
   outbox.current = onOutbox;
+  const readAll = useRef(onReadAll);
+  readAll.current = onReadAll;
   useEffect(() => {
     if (!enabled) return;
     let ws: WebSocket | null = null;
@@ -130,11 +138,16 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
         const ev = JSON.parse(String(e.data)) as ServerEvent;
         if (ev.type === 'reset') void qc.resetQueries({ queryKey: ['messages'] });
         else if (ev.type === 'mailbox' || ev.type === 'changed') refresh(true);
+        else if (ev.type === 'readAll') {
+          refresh(true);
+          readAll.current?.(ev);
+        }
         else if (ev.type === 'threads') refresh();
         else if (ev.type === 'reads') {
           const suo = (m: { accountId: string; messageId: string | null }) => m.accountId === ev.accountId && m.messageId === ev.messageId;
           updateMessageLists(qc, (m) => (suo(m) ? { ...m, reads: ev.reads } : m));
           qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) => (d && suo(d) ? { ...d, reads: ev.reads } : d));
+          void qc.invalidateQueries({ queryKey: ['tracked'] });
         }
         else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
         else if (ev.type === 'outbox') {
@@ -144,7 +157,7 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
       };
       ws.onclose = (e) => {
         if (stopped) return;
-        // Sessione chiusa: niente nuovi tentativi, si torna all'accesso.
+        // Session closed: no more attempts, back to sign-in.
         if (e.code === 4401) return void window.dispatchEvent(new Event(SCADUTA));
         retry = window.setTimeout(connect, backoff);
         backoff = Math.min(backoff * 2, 60_000);
@@ -172,14 +185,22 @@ export function useTheme(pref: Preferences['theme'] | undefined, accent: Prefere
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  const theme = !pref || pref === 'system' ? system : pref;
+  const tema = !pref || pref === 'system' ? system : pref;
+  const theme = TEMI[tema]?.base ?? system;
   // Applied during render (idempotent) so children that read CSS variables, such as the message
   // iframe palette, already see the new theme in the same render.
   if (document.documentElement.dataset.theme !== theme) document.documentElement.dataset.theme = theme;
   const root = document.documentElement;
+  if (root.dataset.tema !== tema) root.dataset.tema = tema;
   if (accent === 'blue') delete root.dataset.accent;
   else if (root.dataset.accent !== accent) root.dataset.accent = accent;
-  useEffect(() => applyThemeColor(document, theme), [theme]);
+  const stretto = useStretto();
+  useEffect(() => {
+    applyThemeColor(document, theme);
+    // The phone's bars continue the colour next to them: the list on a phone, the background on a computer.
+    const colore = getComputedStyle(document.documentElement).getPropertyValue(stretto ? '--surface' : '--bg').trim();
+    if (colore) for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', colore);
+  }, [theme, tema, stretto]);
   return theme;
 }
 
@@ -188,7 +209,7 @@ export interface Toast {
   text: string;
   error: boolean;
   action?: { label: string; run: () => void };
-  /** Ora (in ms) in cui parte il messaggio: l'avviso mostra il conto alla rovescia al posto di `text`. */
+  /** Time (in ms) the message leaves: the notice shows the countdown in place of `text`. */
   parte?: number;
 }
 
@@ -208,7 +229,7 @@ export function useToasts() {
 }
 
 const STRETTO = '(max-width: 860px)';
-/** Vero quando la pagina è stretta come un telefono: la stessa misura del foglio di stile. */
+/** True when the page is as narrow as a phone: the same size as the style sheet. */
 export const useStretto = () =>
   useSyncExternalStore(
     (cambia) => {

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { AttachmentView, MessageDetail, MessageRef } from '../../shared/types';
 import { api, ApiError } from './api';
 import { refKey } from './util';
-import { tr } from './lingua';
+import { tr } from './language';
 
 /**
  * Inline images of large messages.

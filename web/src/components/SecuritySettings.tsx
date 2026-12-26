@@ -2,13 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api';
-import { nomeDispositivo } from '../dispositivi';
+import { nomeDispositivo } from '../devices';
 import { creaPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
 import { LINGUA } from '../util';
 import { MIN_PASSWORD } from './Login';
-import { ORA, tr } from '../lingua';
+import { ORA, tr } from '../language';
 
-/** Un modulo che parla col server: tiene insieme attesa ed errore. */
+/** A form talking to the server: keeps waiting and error together. */
 function useInvio() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -329,6 +329,7 @@ const EVENTI: Record<string, string> = {
   'wrong-password': tr`Password sbagliata`,
   'wrong-code-once': tr`Password giusta, codice sbagliato`,
   'wrong-code': tr`Password giusta, codice sbagliato più volte`,
+  'login-blocked': tr`Troppi tentativi: accesso bloccato per un po'`,
   'password-changed': tr`Password cambiata`,
   'sessions-closed': tr`Altri dispositivi scollegati`,
   '2fa-on': tr`Verifica in due passaggi attivata`,

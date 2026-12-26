@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { conferma } from '../dialogs';
 import type { Preferences } from '../../../shared/types';
 import { api } from '../api';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
-/** L'avviso "Sembra spam" e ciò che il filtro ha imparato. */
+/** The "Looks like spam" warning and what the filter has learnt. */
 export function SpamSettings({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['spam'], queryFn: api.spamLearned, enabled: prefs.spamFilter });
@@ -41,7 +42,7 @@ export function SpamSettings({ prefs, save }: { prefs: Preferences; save: (p: Pr
               {stato === 'impara' ? tr`Un momento…` : tr`Impara dalla posta che ho già`}
             </button>
             {!!q.data && q.data.spam + q.data.ham > 0 && (
-              <button className="btn ghost" disabled={stato === 'impara'} onClick={() => window.confirm(tr`Dimenticare tutto quello che il filtro ha imparato?`) && void fai(api.spamForget)}>
+              <button className="btn ghost" disabled={stato === 'impara'} onClick={async () => (await conferma(tr`Dimenticare tutto quello che il filtro ha imparato?`, tr`Dimentica tutto`, { pericolo: true })) && void fai(api.spamForget)}>
                 {tr`Dimentica tutto`}
               </button>
             )}

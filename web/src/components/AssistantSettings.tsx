@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
+import { conferma } from '../dialogs';
 import type { AssistantEvent, AssistantScope } from '../../../shared/types';
 import { api } from '../api';
 import { useAccounts } from '../hooks';
 import { LINGUA } from '../util';
-import { ORA, tr, trn } from '../lingua';
+import { ORA, tr, trn } from '../language';
 
 const PERMESSI: [AssistantScope, string, string][] = [
   ['mail:read', tr`Leggere la posta`, ''],
@@ -18,7 +19,7 @@ const PERMESSI: [AssistantScope, string, string][] = [
 const DURATE: [string, string][] = [['30', tr`30 giorni`], ['90', tr`3 mesi`], ['365', tr`Un anno`], ['', tr`Senza scadenza`]];
 const data = (iso: string) => new Date(iso).toLocaleDateString(LINGUA, { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** Strumento -> che cosa ha fatto, che cosa ha provato a fare. */
+/** Tool -> what it did, what it tried to do. */
 const FATTI: Record<string, [string, string]> = {
   list_mailboxes: [tr`Ha guardato l'elenco delle caselle`, tr`Ha provato a guardare l'elenco delle caselle, senza riuscirci`],
   search_messages: [tr`Ha cercato messaggi`, tr`Ha provato a cercare messaggi, senza riuscirci`],
@@ -36,13 +37,13 @@ const FATTI: Record<string, [string, string]> = {
 const AZIONI: Record<string, (n: string) => string> = {
   mark_read: (n) => (n === '1' ? tr`Ha segnato letto un messaggio` : tr`Ha segnato letti ${n} messaggi`),
   mark_unread: (n) => (n === '1' ? tr`Ha segnato da leggere un messaggio` : tr`Ha segnato da leggere ${n} messaggi`),
-  star: (n) => (n === '1' ? tr`Ha segnato importante un messaggio` : tr`Ha segnato importanti ${n} messaggi`),
-  unstar: (n) => (n === '1' ? tr`Ha tolto un messaggio dagli importanti` : tr`Ha tolto ${n} messaggi dagli importanti`),
+  star: (n) => (n === '1' ? tr`Ha contrassegnato un messaggio` : tr`Ha contrassegnato ${n} messaggi`),
+  unstar: (n) => (n === '1' ? tr`Ha tolto il contrassegno a un messaggio` : tr`Ha tolto il contrassegno a ${n} messaggi`),
   archive: (n) => (n === '1' ? tr`Ha archiviato un messaggio` : tr`Ha archiviato ${n} messaggi`),
   trash: (n) => (n === '1' ? tr`Ha messo nel cestino un messaggio` : tr`Ha messo nel cestino ${n} messaggi`),
   move: (n) => (n === '1' ? tr`Ha spostato un messaggio` : tr`Ha spostato ${n} messaggi`),
 };
-/** Una riga del registro in parole: "Ha archiviato 3 messaggi". */
+/** A log line in words: "Archived 3 messages". */
 export function descrivi(e: Pick<AssistantEvent, 'tool' | 'detail' | 'failed'>): string {
   const [fatto, provato] = FATTI[e.tool] ?? [e.tool, tr`Ha provato a usare ${e.tool}, senza riuscirci`];
   if (e.failed) return provato;
@@ -95,7 +96,7 @@ function DaCopiare({ testo }: { testo: string }) {
   );
 }
 
-/** Gli assistenti (Claude e altri) che possono usare Posta, ognuno con i suoi permessi. */
+/** The assistants (Claude and others) that can use Posta, each with its own permissions. */
 export function AssistantSettings() {
   const qc = useQueryClient();
   const { data: stato, error } = useQuery({ queryKey: ['assistants'], queryFn: api.assistants });
@@ -161,7 +162,7 @@ export function AssistantSettings() {
                       {t.lastUsed ? tr`usata ${new Date(t.lastUsed).toLocaleString(LINGUA, { day: 'numeric', month: 'short', ...ORA })} da ${t.lastIp}` : tr`mai usata`}
                     </span>
                   </span>
-                  <button className="btn danger" disabled={busy} onClick={() => window.confirm(tr`Scollegare ${t.name}?`) && void fai(async () => void (await api.deleteAssistant(t.id)))}>{tr`Scollega`}</button>
+                  <button className="btn danger" disabled={busy} onClick={async () => (await conferma(tr`Scollegare ${t.name}?`, tr`Scollega`, { pericolo: true })) && void fai(async () => void (await api.deleteAssistant(t.id)))}>{tr`Scollega`}</button>
                 </li>
               ))}
             </ul>

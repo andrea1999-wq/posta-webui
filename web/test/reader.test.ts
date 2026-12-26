@@ -72,11 +72,11 @@ function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: Re
 }
 
 describe('pixel di tracciamento', () => {
-  const con = (blocked: boolean, loaded = false) => render(detail({ trackers: { count: 2, names: ['Amazon', 'Google'], blocked, passed: [] }, remoteContentLoaded: loaded }));
+  const con = (blocked: boolean, loaded = false) => render(detail({ trackers: { count: 2, names: ['Amazon', 'Google'], blocked, passed: [], allowedBy: null }, remoteContentLoaded: loaded }));
   it('avvisa nel messaggio e dice chi c’è dietro', () => {
     expect(con(true)).toContain('Pixel di tracciamento bloccato (Amazon, Google)');
     expect(con(true)).not.toContain('è passato');
-    const passato = render(detail({ trackers: { count: 0, names: [], blocked: true, passed: ['negozio.example.com'] }, remoteContentLoaded: true }));
+    const passato = render(detail({ trackers: { count: 0, names: [], blocked: true, passed: ['negozio.example.com'], allowedBy: null }, remoteContentLoaded: true }));
     expect(passato).toContain('Un pixel di tracciamento è passato (negozio.example.com)');
     expect(passato).not.toContain('bloccato (');
     expect(con(false)).toContain('si attiva se mostri le immagini');
@@ -135,19 +135,18 @@ describe('message notices', () => {
     expect(html).not.toMatch(/Images loaded|remote image|downloaded by the server/i);
   });
 
-  it('puts the Dark/Paper and HTML/Text toggles together in one row', () => {
+  it('in the dark theme has one icon for the white background, and the HTML/text choice in a menu', () => {
     const html = render(detail());
-    const row = html.match(/<div class="view-toggles">(.*?)<\/div><\/div>/)?.[1] ?? '';
-    expect(row).toContain('Scuro');
-    expect(row).toContain('Foglio');
-    expect(html).toMatch(/<div class="view-toggles">.*Foglio.*HTML.*Testo/);
+    expect(html).toContain('title="Messaggio su sfondo bianco"');
+    expect(html).toContain('title="Altro"');
+    expect(html).not.toMatch(/Foglio|view-toggles|class="segmented"/);
   });
 
-  it('shows only the HTML/Text toggle in the light theme', () => {
+  it('has no background icon in the light theme, nor the menu without a text version', () => {
     const html = render(detail(), { theme: 'light' });
-    expect(html).toContain('view-toggles');
-    expect(html).not.toContain('Foglio');
-    expect(html).toContain('>Testo<');
+    expect(html).not.toContain('Messaggio su sfondo');
+    expect(html).toContain('title="Altro"');
+    expect(render(detail({ text: null }))).not.toContain('title="Altro"');
   });
 });
 

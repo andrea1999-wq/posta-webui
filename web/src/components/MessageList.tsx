@@ -1,4 +1,4 @@
-import { AlarmClock, Archive, Bell, Check, CheckCheck, ChevronDown, Eye, EyeOff, Flag, FolderInput, Mail, MailCheck, MailOpen, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, Users, X } from 'lucide-react';
+import { AlarmClock, Archive, Bell, CalendarDays, Check, CheckCheck, ChevronDown, Eye, EyeOff, FolderInput, Mail, MailCheck, MailOpen, Menu, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, User, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../shared/types';
@@ -6,18 +6,32 @@ import { useStretto } from '../hooks';
 import { sectionTitle, type Section, type SectionId } from '../smart';
 import { formatSnoozeTime } from '../snooze';
 import type { Direction } from '../swipe';
-import { aperture } from '../aperture';
+import { aperture } from '../openings';
 import { displayName, formatListDate, LINGUA, refKey } from '../util';
 import { Avatar } from './Avatar';
+import { LogoMono } from './Logo';
 import { azioneSpam } from '../spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SwipeRow } from './SwipeRow';
-import { tr, trn } from '../lingua';
+import { tr, trn } from '../language';
 
 interface Props {
   title: string;
-  /** Quanti da leggere qui; assente dove non ha senso contarli (Inviati, Bozze). */
+  /** On a phone the title is just the folder: the mailbox is on the line below. */
+  folderTitle: string;
+  accountTitle: string;
+  /** Opens accounts and folders, on the left. */
+  onMenu: () => void;
+  /** Starred messages still unread, with a shortcut on the phone, where the menu is closed. */
+  starredUnread: number;
+  onStarred: () => void;
+  /** Present in the starred list: the rules that fill it. */
+  onStarRules?: () => void;
+  onCalendar: () => void;
+  smartOn: boolean;
+  onSmart: (on: boolean) => void;
+  /** How many unread here; absent where counting makes no sense (Sent, Drafts). */
   unread?: number;
   unified: boolean;
   isSentLike: boolean;
@@ -25,7 +39,7 @@ interface Props {
   folders: AccountFolders[] | undefined;
   /** One row per conversation, in the order shown. */
   messages: ConversationRow[];
-  /** Posta smart: le stesse righe divise in schede; null = elenco semplice. */
+  /** Smart mail: the same rows divided into cards; null = plain list. */
   sections: Section[] | null;
   contactPhotos: boolean;
   loading: boolean;
@@ -40,8 +54,6 @@ interface Props {
   openKey: string | null;
   checked: Set<string>;
   query: string;
-  /** Avviso sopra l'elenco (per esempio: attiva la verifica in due passaggi). */
-  notice?: ReactNode;
   onQuery: (q: string) => void;
   onOpen: (m: MessageSummary) => void;
   onCheck: (m: MessageSummary, on: boolean) => void;
@@ -49,9 +61,9 @@ interface Props {
   onLoadMore: () => void;
   onRefresh: () => void;
   onReadAll: () => void;
-  /** Azione sulle righe scelte. */
+  /** Action on the chosen rows. */
   onBulk: (action: MessageAction) => void;
-  /** Azione su righe precise (pulsanti rapidi e intestazioni delle schede). */
+  /** Action on specific rows (quick buttons and card headers). */
   onRows: (rows: ConversationRow[], action: MessageAction) => void;
   onCompose: () => void;
   lastOpenKey: string | null;
@@ -61,11 +73,11 @@ interface Props {
   swipeLeft: SwipeAction;
   swipeRight: SwipeAction;
   swipeRemoves: (m: MessageSummary, dir: Direction) => boolean;
-  confirmSwipe: (m: MessageSummary, dir: Direction) => boolean;
+  confirmSwipe: (m: MessageSummary, dir: Direction) => Promise<boolean>;
   onSwipe: (m: MessageSummary, dir: Direction) => void;
 }
 
-/** Quante righe mostra una scheda chiusa: le persone si vedono tutte. */
+/** How many rows a closed card shows: people are all shown. */
 const SHOWN: Record<SectionId, number> = { person: Infinity, notification: 4, newsletter: 4, seen: Infinity };
 const SECTION_ICON: Record<SectionId, ReactNode> = {
   person: <Users size={15} />,
@@ -79,11 +91,28 @@ export function MessageList(p: Props) {
   const [expanded, setExpanded] = useState<Set<SectionId>>(new Set());
   const sentinel = useRef<HTMLDivElement>(null);
   const stretto = useStretto();
-  /** Sul telefono il titolo grande è scorso via: ne compare uno piccolo nella barra. */
-  const [scorsa, setScorsa] = useState(false);
+  const [cercaAperta, setCercaAperta] = useState(false);
+  const [viste, setViste] = useState(false);
+  const visteRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!viste) return;
+    const chiudi = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !visteRef.current?.contains(e.target as Node)) setViste(false);
+    };
+    document.addEventListener('mousedown', chiudi);
+    document.addEventListener('keydown', chiudi);
+    return () => {
+      document.removeEventListener('mousedown', chiudi);
+      document.removeEventListener('keydown', chiudi);
+    };
+  }, [viste]);
+  const vista = (fai: () => void) => () => {
+    setViste(false);
+    fai();
+  };
   const { hasMore, busy, onLoadMore } = p;
   // Well before the end, so the next page is usually there already. Not when searching: that costs the mail server a lot.
-  const ahead = p.query ? 300 : 3000;
+  const ahead = p.query ? 300 : 6000;
 
   useEffect(() => setQ(p.query), [p.query]);
 
@@ -143,6 +172,7 @@ export function MessageList(p: Props) {
         <div className="row-main">
           <div className="row-top">
             <span className="row-from">
+              {acc && !p.unified && <i className="acct-barra" style={{ background: acc.color }} title={acc.name} />}
               {m.draft && <span style={{ color: 'var(--danger)', fontWeight: 600 }}>{tr`Bozza`} </span>}
               {who}
               {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}
@@ -166,11 +196,18 @@ export function MessageList(p: Props) {
           <div className="row-subject">
             {m.spam && <b className="row-spam" title={m.spam.join(' ')}>{tr`Sembra spam`}</b>}
             <span>{m.subject || tr`(senza oggetto)`}</span>
-            {p.unified && acc && <i className="acct-dot" style={{ background: acc.color }} title={acc.name} />}
+            {acc && p.unified && (
+              <span className="acct-logo" style={{ color: acc.color }} title={acc.name} role="img" aria-label={acc.name}>
+                <LogoMono account={acc} />
+              </span>
+            )}
           </div>
           {m.snippet && <div className="row-snippet">{m.snippet}</div>}
         </div>
         <div className="row-quick desktop-only">
+          <button className="icon-btn" title={m.flagged ? tr`Togli il contrassegno` : tr`Contrassegna`} onClick={(e) => quick(e, { type: 'flagged', value: !m.flagged })}>
+            <Star size={15} fill={m.flagged ? 'currentColor' : 'none'} />
+          </button>
           <button className="icon-btn" title={m.seen ? tr`Segna da leggere` : tr`Segna letto`} onClick={(e) => quick(e, { type: 'seen', value: !m.seen })}>
             {m.seen ? <Mail size={15} /> : <MailOpen size={15} />}
           </button>
@@ -201,6 +238,7 @@ export function MessageList(p: Props) {
       <input
         className="input"
         type="search"
+        autoFocus={stretto && !p.query}
         enterKeyHint="search"
         placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`}
         aria-label={tr`Cerca`}
@@ -221,9 +259,62 @@ export function MessageList(p: Props) {
 
   return (
     <section className="pane list">
-      <div className={`list-header ${stretto && scorsa ? 'scorsa' : ''}`}>
+      <div className="list-header">
+        {stretto ? (
+          <div className="testata">
+            <button className="icon-btn" onClick={p.onMenu} title={tr`Account e cartelle`} aria-label={tr`Account e cartelle`}>
+              <Menu size={25} />
+            </button>
+            <div className="menu-wrap" ref={visteRef}>
+              <button className="testata-titolo" aria-haspopup="menu" aria-expanded={viste} onClick={() => setViste(!viste)}>
+                <h1>
+                  <span>{p.folderTitle}</span> <ChevronDown size={18} />
+                </h1>
+                <small>{p.unreadOnly ? tr`Da leggere` : p.sections ? tr`Posta smart` : tr`Elenco semplice`}</small>
+              </button>
+              {viste && (
+                <div className="menu">
+                  <button onClick={vista(() => (p.unreadOnly && p.onUnreadOnly(false), p.smartOn && p.onSmart(false)))}>
+                    <Mail size={19} /> <span className="grow">{tr`Elenco semplice`}</span> {!p.unreadOnly && !p.smartOn && <Check size={18} />}
+                  </button>
+                  <button onClick={vista(() => (p.unreadOnly && p.onUnreadOnly(false), !p.smartOn && p.onSmart(true)))}>
+                    <Users size={19} /> <span className="grow">{tr`Posta smart`}</span> {!p.unreadOnly && p.smartOn && <Check size={18} />}
+                  </button>
+                  <button onClick={vista(() => p.onUnreadOnly(!p.unreadOnly))}>
+                    <MailOpen size={19} /> <span className="grow">{tr`Da leggere`}</span> {p.unreadOnly && <Check size={18} />}
+                  </button>
+                  <button onClick={vista(p.onRefresh)}>
+                    <RefreshCw size={19} /> {tr`Aggiorna`}
+                  </button>
+                </div>
+              )}
+            </div>
+            {p.starredUnread > 0 && (
+              <button className="icon-btn stelle-nuove" title={tr`Contrassegnate da leggere: ${p.starredUnread}`} aria-label={tr`Contrassegnate da leggere: ${p.starredUnread}`} onClick={p.onStarred}>
+                <Star size={22} />
+                <b>{p.starredUnread > 99 ? '99+' : p.starredUnread}</b>
+              </button>
+            )}
+            <button
+              className={`icon-btn ${cercaAperta || p.query ? 'active' : ''}`}
+              title={tr`Cerca`}
+              aria-label={tr`Cerca`}
+              aria-expanded={cercaAperta || !!p.query}
+              onClick={() => {
+                if (p.query) p.onQuery('');
+                setQ('');
+                setCercaAperta(!(cercaAperta || p.query));
+              }}
+            >
+              {cercaAperta || p.query ? <X size={24} /> : <Search size={24} />}
+            </button>
+            <button className="icon-btn" title={tr`Calendario`} aria-label={tr`Calendario`} onClick={p.onCalendar}>
+              <CalendarDays size={24} />
+            </button>
+          </div>
+        ) : (
         <div className="list-title">
-          <h1 aria-hidden={stretto}>{p.title}</h1>
+          <h1>{p.title}</h1>
           <button className={`chip ${p.unreadOnly ? 'on' : ''}`} aria-pressed={p.unreadOnly} onClick={() => p.onUnreadOnly(!p.unreadOnly)}>
             {tr`Da leggere`}
           </button>
@@ -236,7 +327,8 @@ export function MessageList(p: Props) {
             </button>
           </div>
         </div>
-        {!stretto && cerca}
+        )}
+        {(!stretto || cercaAperta || p.query) && cerca}
       </div>
 
       {checkedMsgs.length > 0 && (
@@ -248,8 +340,8 @@ export function MessageList(p: Props) {
           <button className="icon-btn" title={anyUnread ? tr`Segna letti` : tr`Segna da leggere`} onClick={() => p.onBulk({ type: 'seen', value: anyUnread })}>
             {anyUnread ? <MailOpen size={16} /> : <Mail size={16} />}
           </button>
-          <button className="icon-btn" title={anyUnflagged ? tr`Segna importanti` : tr`Togli importanti`} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
-            <Flag size={16} />
+          <button className="icon-btn" title={anyUnflagged ? tr`Contrassegna` : tr`Togli il contrassegno`} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
+            <Star size={16} />
           </button>
           <button className="icon-btn" title={tr`Archivia`} onClick={() => p.onBulk({ type: 'archive' })}>
             <Archive size={16} />
@@ -276,15 +368,32 @@ export function MessageList(p: Props) {
         </div>
       )}
 
-      <div className="rows" onScroll={stretto ? (e) => setScorsa(e.currentTarget.scrollTop > 46) : undefined}>
+      <div className="rows">
         {stretto && (
-          <div className="titolone">
-            <h1>{p.title}</h1>
-            {p.unread !== undefined && <p>{p.unread ? tr`${p.unread} da leggere` : tr`Niente da leggere`}</p>}
+          <div className="riga-account">
+            <button className="riga-apri" onClick={p.onMenu}>
+              <User size={25} />
+              <span className="grow">{p.accountTitle}</span>
+              {!!p.unread && <span className="count">{tr`${p.unread} da leggere`}</span>}
+            </button>
+            {/* Next to what it empties. It's easy to touch by mistake: it asks first. */}
+            {!p.isSentLike && p.unread !== 0 && (
+              <button
+                className="icon-btn"
+                title={tr`Segna tutto come letto`}
+                aria-label={tr`Segna tutto come letto`}
+                onClick={p.onReadAll}
+              >
+                <CheckCheck size={20} />
+              </button>
+            )}
           </div>
         )}
-        {stretto && cerca}
-        {p.notice}
+        {p.onStarRules && (
+          <button className="btn ghost regole-apri" onClick={p.onStarRules}>
+            <Star size={15} /> {tr`Contrassegna da sola le mail con certe parole`}
+          </button>
+        )}
         {p.listError && <div className="banner error">{p.listError}</div>}
         {p.errors.map((e) => (
           <div className="banner error" key={e.accountId}>

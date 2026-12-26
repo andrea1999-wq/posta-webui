@@ -228,4 +228,14 @@ describe('message actions', () => {
     await flush();
     expect(shown()).toEqual(['Message 1']);
   });
+
+  it('puts a message just starred among the starred ones, in its place and only once', async () => {
+    const [a, b, c] = [msg(1, { arrived: 1 }), msg(2, { arrived: 2 }), msg(3, { arrived: 3, flagged: true })];
+    const qc = new QueryClient();
+    const stelle = ['messages', null, '\\Flagged', '', false];
+    qc.setQueryData(['messages', 'a', 'INBOX', '', false], { pages: [page([c, b, a])], pageParams: [null] });
+    qc.setQueryData(stelle, { pages: [page([c, msg(0, { arrived: 0, flagged: true })])], pageParams: [null] });
+    await runMessageAction(qc, [ref(b), ref(c)], { type: 'flagged', value: true }, { send: async () => ok, onError: () => {} });
+    expect(qc.getQueryData<MessagesData>(stelle)!.pages[0]!.messages.map((m) => [m.uid, m.flagged])).toEqual([[3, true], [2, true], [0, true]]);
+  });
 });

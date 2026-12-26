@@ -1,12 +1,26 @@
-import { CircleAlert, CircleCheck, Info, LoaderCircle, ShieldAlert, ShieldCheck, ShieldX, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, LoaderCircle, Shield, ShieldAlert, ShieldCheck, ShieldX, X } from 'lucide-react';
+import type { MouseEvent } from 'react';
 import type { MessageCheck } from '../../../shared/types';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 const TITOLO = { ok: tr`Non ho trovato niente di sospetto`, warning: tr`Fai attenzione`, danger: tr`Questo messaggio è pericoloso` };
 const SCUDO = { ok: ShieldCheck, warning: ShieldAlert, danger: ShieldX };
 const SEGNO = { ok: CircleCheck, info: Info, warning: CircleAlert, danger: CircleAlert };
 
-/** L'esito del controllo di un messaggio: virus e segni di truffa. */
+/** Opened by itself only for what is really dangerous; everything else is behind the shield button. */
+export const daMostrare = (chiesto: boolean, chiuso: boolean, check?: Pick<MessageCheck, 'verdict'>): boolean => chiesto || (!chiuso && check?.verdict === 'danger');
+
+/** The shield in the message header: once checked it takes the colour and shape of the outcome, and says it in words too. */
+export function CheckButton({ check, open, onClick }: { check?: Pick<MessageCheck, 'verdict'>; open: boolean; onClick: (e: MouseEvent) => void }) {
+  const Scudo = check ? SCUDO[check.verdict] : Shield;
+  return (
+    <button className={`icon-btn check-btn ${check?.verdict ?? ''} ${open ? 'active' : ''}`} title={check ? TITOLO[check.verdict] : tr`Controlla se ci sono virus o truffe`} aria-expanded={open} onClick={onClick}>
+      <Scudo size={17} />
+    </button>
+  );
+}
+
+/** The outcome of a message check: viruses and signs of fraud. */
 export function CheckResult({ check, loading, error, onClose, onRetry }: { check?: MessageCheck; loading: boolean; error: Error | null; onClose: () => void; onRetry: () => void }) {
   if (loading)
     return (

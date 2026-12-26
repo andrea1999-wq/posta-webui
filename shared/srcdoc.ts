@@ -8,7 +8,7 @@
  * fetched by the server and inlined), so it also works behind cookie-based auth proxies.
  */
 
-import { scurisciCss, scurisciHtml } from './scuro';
+import { scurisciCss, scurisciHtml } from './darkMode';
 
 export type RenderMode = 'light' | 'dark' | 'paper';
 
@@ -24,9 +24,11 @@ export interface SrcdocInput {
   html: string;
   css: string;
   mode: RenderMode;
-  /** Messaggio con una sua grafica: al buio i colori si adattano invece di toglierli. */
+  /** Message with its own design: in the dark its colours are adapted instead of removed. */
   designed?: boolean;
   palette: RenderPalette;
+  /** Text size chosen by the reader: multiplies the whole message, pictures included. */
+  scala?: number;
 }
 
 export function contentSecurityPolicy(): string {
@@ -108,7 +110,7 @@ export function buildSrcdoc(input: SrcdocInput): string {
 <meta name="color-scheme" content="${mode === 'dark' ? 'dark' : 'light'}">
 <style>${baseCss(palette)}${mode !== 'dark' ? sheetCss('#ffffff', '#1d1f23', '#1a5fd0', 'light') : adatta ? sheetCss(palette.background, palette.text, palette.link, 'dark') + designedDarkCss() : ''}</style>
 <style>${css}</style>
-<style>${adatta ? '' : modeCss(mode, palette)}</style>
+<style>${adatta ? '' : modeCss(mode, palette)}${input.scala && input.scala !== 1 ? `body { zoom: ${Number(input.scala)}; }` : ''}</style>
 </head><body>${html}</body></html>`;
 }
 

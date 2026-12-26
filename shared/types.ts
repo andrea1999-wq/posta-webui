@@ -24,7 +24,7 @@ export interface AccountView {
   imap: { host: string; port: number; tls: TlsMode; user: string };
   smtp: { host: string; port: number; tls: TlsMode; user: string };
   appendSent: boolean;
-  /** Si entra dal sito di Google o Microsoft, senza password. */
+  /** Signs in on Google's or Microsoft's site, without a password. */
   oauth: OauthProvider | null;
 }
 
@@ -32,14 +32,14 @@ export interface AccountView {
  * What the "Add account" form starts with for this user: the admin's defaults with tokens such as
  * {username} already filled in. Fields without a default are empty.
  */
-/** Server trovati dal solo indirizzo (motore/src/ricerca.rs). */
+/** Servers found from the address alone (server/src/discover.rs). */
 export interface DiscoveredServers {
   imap: { host: string; port: number; tls: TlsMode; user: string };
   smtp: { host: string; port: number; tls: TlsMode; user: string };
   source: 'domain' | 'thunderbird' | 'dns' | 'guess';
-  /** Il server è di un altro dominio e lo dice solo il DNS: va controllato da chi legge. */
+  /** The server belongs to another domain and only DNS says so: the reader must check it. */
   check: boolean;
-  /** Il servizio non accetta più password dai programmi di posta. */
+  /** The service no longer accepts passwords from mail programs. */
   oauthOnly: boolean;
 }
 
@@ -80,13 +80,25 @@ export interface Address {
   address: string;
 }
 
-/** Aperture di un messaggio spedito chiedendo di saperlo. */
+/** Openings of a message sent asking to know about them. */
 export interface Reads {
   opens: number;
   first: string | null;
   last: string | null;
-  /** L'immagine l'ha chiesta anche un programma che lo fa da solo, senza che nessuno legga. */
+  /** The image was also requested by a program that does so by itself, without anyone reading. */
   auto: boolean;
+}
+
+/** A message sent asking to know whether it gets opened. */
+export interface TrackedMessage {
+  accountId: string;
+  messageId: string;
+  /** null: no longer in Sent, so nothing else is known. */
+  subject: string | null;
+  to: Address[];
+  /** In the future if it still has to leave. */
+  sentAt: string;
+  reads: Reads;
 }
 
 export interface MessageSummary {
@@ -111,16 +123,16 @@ export interface MessageSummary {
   size: number;
   /** When it reached the mailbox (ms): what merged lists are ordered by. */
   arrived: number;
-  /** Gruppo della posta smart. */
+  /** Smart mail group. */
   category: Category;
   reads?: Reads;
-  /** Perché sembra spam, se lo sembra: solo in arrivo, e il messaggio resta dov'è. */
+  /** Why it looks like spam, if it does: only in the inbox, and the message stays where it is. */
   spam?: string[];
   /** ISO time the message returns to the inbox, while it waits in the Snoozed folder. */
   snoozedUntil?: string;
 }
 
-/** Gruppi della posta smart: persone, notifiche automatiche, newsletter. */
+/** Smart mail groups: people, automatic notifications, newsletters. */
 export type Category = 'person' | 'notification' | 'newsletter';
 
 /** Per-account position in a mailbox stream. */
@@ -168,7 +180,7 @@ export interface AttachmentView {
 export type HtmlStyle = 'simple' | 'designed';
 
 export interface MessageDetail {
-  /** Come disiscriversi da una newsletter; manca se il mittente risulta falso. */
+  /** How to unsubscribe from a newsletter; missing if the sender turns out to be forged. */
   unsubscribe?: Unsubscribe;
   accountId: string;
   folder: string;
@@ -201,7 +213,7 @@ export interface MessageDetail {
   imagesAllowedBy: DomainName | null;
   /** Images would load by themselves (allowlist or `alwaysShowImages`), but the message failed DMARC so images were not loaded automatically. */
   allowlistSkipped: 'dmarc-fail' | null;
-  /** Pixel di tracciamento trovati nel messaggio, se ce ne sono: non contano in `remoteContentBlocked` quando sono bloccati. */
+  /** Tracking pixels found in the message, if any: they don't count in `remoteContentBlocked` when blocked. */
   trackers?: Trackers;
   attachments: AttachmentView[];
   /**
@@ -211,21 +223,23 @@ export interface MessageDetail {
    */
   partial?: boolean;
   reads?: Reads;
-  /** Perché sembra spam, se lo sembra: solo in arrivo, e il messaggio resta dov'è. */
+  /** Why it looks like spam, if it does: only in the inbox, and the message stays where it is. */
   spam?: string[];
   /** ISO time the message returns to the inbox, while it waits in the Snoozed folder. */
   snoozedUntil?: string;
 }
 
-/** Immagini che servono solo a far sapere a chi ha spedito se e quando il messaggio viene aperto. */
+/** Images that only serve to tell the sender whether and when the message is opened. */
 export interface Trackers {
   count: number;
-  /** Chi c'è dietro: il nome del servizio, se è noto, o il suo server. */
+  /** Who is behind it: the service's name, if known, or its server. */
   names: string[];
-  /** Falso solo se il blocco è spento nelle impostazioni. */
+  /** False only if blocking is off in the settings. */
   blocked: boolean;
-  /** Scoperti solo dopo averli caricati, dalla misura vera: chi ha spedito può già saperlo. */
+  /** Discovered only after loading them, by their real size: the sender may already know. */
   passed: string[];
+  /** The address or domain the user allows to know when messages are opened, if that's why it isn't blocked. */
+  allowedBy: string | null;
 }
 
 /** A domain in its stored ASCII (punycode) form and its human-readable form. */
@@ -286,17 +300,19 @@ export interface ComposePayload {
   replaceDraft: MessageRef | null;
   /** Message being replied to; flagged as answered after sending. */
   answering: MessageRef | null;
-  /** Invio programmato: ora ISO. */
+  /** Scheduled send: ISO time. */
   sendAt?: string | null;
-  /** Secondi in cui l'invio si può ancora annullare. */
+  /** Seconds during which the send can still be cancelled. */
   undoSeconds?: number;
-  /** Il salvataggio automatico di questo messaggio, che da qui in poi non serve più. */
+  /** This message's autosave, no longer needed from here on. */
   autosave?: string;
-  /** Chiede di sapere se viene aperto. */
+  /** Asks to know whether it's opened. */
   track?: boolean;
+  /** With `track`: a line at the bottom of the message tells the recipient. */
+  trackNotice?: boolean;
 }
 
-/** Un messaggio che si sta scrivendo, salvato da solo. Dei file allegati c'è solo il nome. */
+/** A message being written, saved automatically. Of attached files there's only the name. */
 export interface Autosave {
   accountId: string;
   to: string;
@@ -311,7 +327,6 @@ export interface Autosave {
   replaceDraft: MessageRef | null;
   answering: MessageRef | null;
   files: string[];
-  track: boolean;
 }
 export interface AutosaveInfo {
   id: string;
@@ -324,23 +339,23 @@ export interface SendResult {
   messageId: string;
   savedToSent: boolean;
   warning: string | null;
-  /** Il messaggio aspetta nella posta in uscita: per essere annullabile o perché programmato. */
+  /** The message waits in the outbox: to be cancellable or because it's scheduled. */
   queued?: { id: string; sendAt: string; scheduled: boolean };
 }
 
-/** Un messaggio nella posta in uscita (GET /api/outbox). */
+/** A message in the outbox (GET /api/outbox). */
 export interface OutboxItem {
   id: string;
   accountId: string;
   sendAt: string;
   scheduled: boolean;
-  /** saving, sent: già partito, manca la copia in Inviati (si riprova da soli, senza rispedire). */
+  /** saving, sent: already left, the copy in Sent is missing (retried automatically, without resending). */
   state: 'waiting' | 'sending' | 'failed' | 'saving' | 'sent';
   attempts: number;
   error: string | null;
   subject: string;
   to: Address[];
-  /** Nome dell'assistente che l'ha scritto. */
+  /** Name of the assistant that wrote it. */
   assistant: string | null;
 }
 
@@ -351,13 +366,13 @@ export interface DraftResult {
 /** full: sender and subject in phone notifications; minimal: only "New message" and the account. */
 export type NotificationContent = 'preview' | 'full' | 'minimal';
 
-/** Colore di pulsanti e icone. */
+/** Colour of buttons and icons. */
 export type AccentColor = 'blue' | 'teal' | 'green' | 'orange' | 'red' | 'pink' | 'purple' | 'graphite';
 
 export interface Preferences {
-  theme: 'system' | 'light' | 'dark';
+  theme: 'system' | 'light' | 'white' | 'sepia' | 'dark' | 'amoled' | 'gray' | 'darcula' | 'dracula' | 'nord';
   accent: AccentColor;
-  /** null: la lingua del dispositivo. */
+  /** null: the device's language. */
   language: 'it' | 'en' | 'de' | null;
   pageSize: number;
   markReadOnOpen: boolean;
@@ -366,23 +381,23 @@ export interface Preferences {
   notificationContent: NotificationContent;
   /** Show senders' pictures (Gravatar, Libravatar, their domain's icon) instead of initials. */
   contactPhotos: boolean;
-  /** Le immagini esterne si vedono subito, tranne in spam e cestino e con un mittente falso. */
+  /** External images are shown right away, except in spam and trash and with a forged sender. */
   alwaysShowImages: boolean;
-  /** Avvisa se un messaggio in arrivo sembra spam e impara da ciò che si sposta in Spam. */
+  /** Warns if an incoming message looks like spam and learns from what is moved to Spam. */
   spamFilter: boolean;
-  /** I pixel di tracciamento non si scaricano mai, nemmeno mostrando le immagini. */
+  /** Tracking pixels are never downloaded, not even when showing images. */
   blockTrackers: boolean;
-  /** Secondi per annullare un invio (0 = parte subito). */
+  /** Seconds to cancel a send (0 = leaves right away). */
   undoSendSeconds: number;
-  /** Raggruppa la posta in arrivo in persone, notifiche e newsletter. */
+  /** Groups the inbox into people, notifications and newsletters. */
   smartInbox: boolean;
-  /** Per i messaggi nuovi chiede di serie di sapere se vengono aperti. */
+  /** No longer used here: asked at every send. Kept for the apps. */
   trackOpens: boolean;
-  /** Notifiche solo per i messaggi scritti da persone. */
+  /** Notifications only for messages written by people. */
   notifyPeopleOnly: boolean;
-  /** Firma in testo semplice, aggiunta ai messaggi nuovi e alle risposte. */
+  /** Plain text signature, added to new messages and replies. */
   signature: string;
-  /** Firme diverse per singole caselle; vuota = nessuna. Dove manca vale `signature`. */
+  /** Different signatures for single mailboxes; empty = none. Where missing `signature` applies. */
   signatures: Record<string, string>;
 }
 
@@ -401,12 +416,25 @@ export interface Me {
   hasPassword: boolean;
   /** Verifica in due passaggi attiva. */
   twoFactor: boolean;
-  /** Versione del server: le app per PC e Android escono insieme, con lo stesso numero. */
+  /** Server version: the PC and Android apps come out together, with the same number. */
   version: string;
-  /** Da dove si può entrare senza password: lo decide chi gestisce il server. */
+  /** Where one can sign in without a password: the server's manager decides. */
   oauth: OauthProvider[];
+  /** Manages the server: it's the first who signed up. */
+  manager: boolean;
   /** Starting values for a new mail account. */
   accountDefaults: AccountDefaults;
+}
+
+/** The app registered with Google or Microsoft by the server's manager (GET /api/server/oauth). */
+export interface ServerOauth {
+  provider: OauthProvider;
+  /** Null: there isn't one yet. */
+  clientId: string | null;
+  /** Comes from the server's configuration: can't be changed from here. */
+  fixed: boolean;
+  /** The address Google or Microsoft must return to. */
+  redirect: string;
 }
 
 /** Login options shown on the sign-in page (GET /auth/methods). */
@@ -414,9 +442,9 @@ export interface AuthMethods {
   password: boolean;
   /** A new password account can be created right now. */
   registration: boolean;
-  /** Per il primo utente serve il codice di avvio scritto nel registro del server. */
+  /** The first user needs the startup code written in the server's log. */
   registrationCode: boolean;
-  /** Qualcuno ha creato una passkey: si può entrare con impronta, volto o PIN. */
+  /** Someone created a passkey: one can sign in with fingerprint, face or PIN. */
   passkey: boolean;
   oidc: { label: string } | null;
   dev: boolean;
@@ -425,16 +453,18 @@ export interface AuthMethods {
 export type ServerEvent =
   | { type: 'mailbox'; accountId: string; folder: string }
   | { type: 'reset'; accountId: string; folder: string }
-  /** Un assistente ha cambiato qualcosa nella posta. */
+  /** An assistant changed something in the mail. */
   | { type: 'changed' }
   /** The rest of some conversations arrived after the list that needed it. */
   | { type: 'threads' }
   /** A snoozed message is back in the inbox (uid is null if the server couldn't tell). */
   | { type: 'snoozeEnded'; accountId: string; uidValidity: string; uid: number | null; from: string; subject: string }
-  /** La posta in uscita è cambiata; `sent` o `failed` dicono quale messaggio è partito o no, `assistant` chi ne ha appena messo in coda uno. */
+  /** The outbox changed; `sent` or `failed` tell which message left or didn't, `assistant` who just queued one. */
   | { type: 'outbox'; assistant?: string; sent?: string; warning?: string | null; failed?: string; error?: string }
-  /** Un messaggio spedito è stato aperto. */
+  /** A sent message was opened. */
   | { type: 'reads'; accountId: string; messageId: string; reads: Reads }
+  /** "Mark all as read" that took too long to wait for has finished. */
+  | { type: 'readAll'; marked: number; errors: { accountId: string; error: string }[] }
   | { type: 'hello' };
 
 /**
@@ -450,13 +480,25 @@ export interface Passkey {
   lastUsed: string | null;
 }
 
-/** Controllo di un messaggio (POST /api/message/check): le cose più gravi per prime. */
+/** One condition of a rule: words in the subject, in the text, in either or in the sender. */
+export interface StarCondition {
+  in: 'any' | 'subject' | 'text' | 'from';
+  words: string;
+}
+/** Stars arriving messages by itself (GET /api/star-rules). `all`: every condition must hold, otherwise one is enough. */
+export interface StarRule {
+  id: string;
+  all: boolean;
+  conditions: StarCondition[];
+}
+
+/** Check of a message (POST /api/message/check): the most serious things first. */
 export interface MessageCheck {
   verdict: 'ok' | 'warning' | 'danger';
   notes: { level: 'ok' | 'info' | 'warning' | 'danger'; text: string }[];
 }
 
-/** Un accesso aperto (GET /api/sessions). */
+/** An open session (GET /api/sessions). */
 export interface DeviceSession {
   id: string;
   current: boolean;
@@ -469,7 +511,7 @@ export interface DeviceSession {
 export interface OauthState {
   state: 'wait' | 'done' | 'error';
   accountId?: string;
-  /** Collegata, ma con un limite: per esempio non può spedire. */
+  /** Connected, but with a limit: for example it can't send. */
   warning?: string | null;
   error?: string;
 }
@@ -482,7 +524,7 @@ export interface CalendarView {
   writable: boolean;
 }
 
-/** Un servizio di calendari collegato. Password e indirizzo completo non tornano mai al browser. */
+/** A connected calendar service. Password and full address never go back to the browser. */
 export interface CalendarSource {
   id: string;
   kind: 'caldav' | 'ics' | 'google';
@@ -500,7 +542,7 @@ export interface CalendarSourceInput {
   password: string;
 }
 
-/** Una voce del calendario; quelle che si ripetono arrivano già una per volta. */
+/** A calendar entry; repeating ones already arrive one at a time. */
 export interface CalendarEvent {
   calendarId: string;
   href: string;
@@ -508,7 +550,7 @@ export interface CalendarEvent {
   editable: boolean;
   uid: string;
   title: string;
-  /** Ora ISO, oppure solo la data se dura tutto il giorno (`end` è il giorno dopo l'ultimo). */
+  /** ISO time, or just the date if it lasts all day (`end` is the day after the last). */
   start: string;
   end: string;
   allDay: boolean;
@@ -516,7 +558,7 @@ export interface CalendarEvent {
   description: string;
   tentative: boolean;
   recurring: boolean;
-  /** Ogni quanto; `custom` se è una regola che qui non si può scegliere. */
+  /** How often; `custom` if it's a rule that can't be chosen here. */
   repeat: EventRepeat | 'custom' | null;
   repeatUntil: string | null;
   /** Ripetizione cambiata a mano: quale era in origine. */
@@ -541,13 +583,13 @@ export interface EventInput {
   location: string;
   description: string;
   repeat?: EventRepeat | null;
-  /** Ultimo giorno della ripetizione. */
+  /** Last day of the repetition. */
   repeatUntil?: string | null;
-  /** Su un evento che c'è già: vale la ripetizione scritta qui. Senza, resta quella che ha. */
+  /** On an existing event: the repetition written here applies. Without it, it keeps the one it has. */
   changeRepeat?: boolean;
 }
 
-/** Che cosa è successo all'accesso di chi guarda. */
+/** What happened to the viewer's account access. */
 export interface SecurityEvent {
   id: number;
   at: string;
@@ -563,18 +605,18 @@ export interface EventTarget {
   href: string;
   etag: string | null;
   recurrenceId: string | null;
-  /** Inizio della ripetizione toccata. */
+  /** Start of the occurrence touched. */
   occurrence: string;
 }
 
 export type AssistantScope = 'mail:read' | 'mail:organize' | 'mail:draft' | 'mail:send' | 'calendar:read' | 'calendar:write';
 
-/** Un assistente che può usare Posta (MCP). Il gettone si vede solo quando si crea. */
+/** An assistant that can use Posta (MCP). The token is only seen when created. */
 export interface AssistantView {
   id: string;
   name: string;
   scopes: AssistantScope[];
-  /** null = tutte le caselle, anche quelle future. */
+  /** null = all mailboxes, future ones included. */
   accounts: string[] | null;
   createdAt: string;
   expiresAt: string | null;
@@ -582,44 +624,46 @@ export interface AssistantView {
   lastIp: string | null;
 }
 
-/** Una riga del registro degli assistenti (GET /api/assistants/activity). */
+/** A line of the assistants' log (GET /api/assistants/activity). */
 export interface AssistantEvent {
   id: number;
   at: string;
   assistant: string;
   tool: string;
-  /** Nomi delle caselle toccate; vuoto = non riguarda una casella precisa. */
+  /** Names of the mailboxes touched; empty = no specific mailbox. */
   mailbox: string;
-  /** Destinatari di un invio, oppure "azione:quanti". */
+  /** Recipients of a send, or "action:how many". */
   detail: string;
   failed: boolean;
   times: number;
 }
 
-/** click: lo chiede il server; mail: un messaggio da spedire; pagina: un sito da aprire. */
+/** click: the server asks; mail: a message to send; pagina: a site to open. */
 export type Unsubscribe = { kind: 'clic'; host: string } | { kind: 'mail'; mailto: string } | { kind: 'pagina'; url: string; host: string };
 
-/** Chi manda newsletter o liste a una casella, tra la posta in arrivo. */
+/** Who sends newsletters or lists to a mailbox, among inbox mail. */
 export interface SubscriptionSender {
   accountId: string;
   address: string;
   name: string;
   count: number;
   last: string;
-  /** Il messaggio più recente che dice come disiscriversi. */
+  /** The newest message telling how to unsubscribe. */
   message: MessageRef | null;
   unsubscribe: Unsubscribe | null;
-  /** Quando la richiesta di disiscrizione è stata accettata. */
+  /** When the unsubscribe request was accepted. */
   unsubscribedAt: string | null;
 }
 export interface SubscriptionsResponse {
   senders: SubscriptionSender[];
-  /** scanning: la lettura continua, si richiede fra poco. complete: letta tutta almeno una volta. limited: i messaggi più vecchi non si guardano. */
+  /** scanning: the reading goes on, ask again shortly. complete: read in full at least once. limited: the oldest messages aren't looked at. */
   mailboxes: { accountId: string; scanned: number; total: number; scanning: boolean; complete: boolean; limited: boolean; error: string | null }[];
 }
 
-/** Cosa è stato segnato letto con "Segna tutto come letto". */
+/** What was marked read with "Mark all as read". */
 export interface ReadAllResult {
+  /** It takes long: it goes on by itself, and `readAll` tells when it's done. */
+  pending?: boolean;
   marked: { accountId: string; folder: string; uidValidity: string; uids: number[] }[];
   errors: { accountId: string; error: string }[];
 }

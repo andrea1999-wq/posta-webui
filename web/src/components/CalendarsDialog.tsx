@@ -1,15 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Lock, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import { conferma } from '../dialogs';
 import type { AccountView, CalendarSource, CalendarView, OauthProvider } from '../../../shared/types';
 import { api } from '../api';
-import { SERVIZI, type ServizioCalendario } from '../calendario';
+import { SERVIZI, type ServizioCalendario } from '../calendar';
 import { useCalendars } from '../hooks';
-import { tr } from '../lingua';
-import { AccessoSito } from './AccessoSito';
+import { tr } from '../language';
+import { AccessoSito } from './SiteSignIn';
+import { Logo } from './Logo';
 
-/** I calendari collegati, e come collegarne altri. */
-export function CalendarsDialog({ accounts, accessi, onClose }: { accounts: AccountView[]; /** Da quali siti si può entrare senza password. */ accessi: OauthProvider[]; onClose: () => void }) {
+/** The connected calendars, and how to connect more. */
+export function CalendarsDialog({ accounts, accessi, onClose }: { accounts: AccountView[]; /** Which sites one can sign in from without a password. */ accessi: OauthProvider[]; onClose: () => void }) {
   const qc = useQueryClient();
   const { data, error } = useCalendars(true);
   const [aggiunge, setAggiunge] = useState(false);
@@ -63,7 +65,7 @@ export function CalendarsDialog({ accounts, accessi, onClose }: { accounts: Acco
                       className="icon-btn"
                       title={tr`Scollega`}
                       disabled={busy !== null}
-                      onClick={() => window.confirm(tr`Scollegare ${f.name}? Gli eventi restano dove sono, qui non si vedranno più.`) && void fai(f.id, () => api.deleteCalendarSource(f.id))}
+                      onClick={async () => (await conferma(tr`Scollegare ${f.name}?`, tr`Scollega`, { testo: tr`Gli eventi restano dove sono, qui non si vedranno più.`, pericolo: true })) && void fai(f.id, () => api.deleteCalendarSource(f.id))}
                     >
                       <Trash2 size={16} />
                     </button>
@@ -109,10 +111,10 @@ function Collega({ accounts, accessi, onAnnulla, onFatto }: { accounts: AccountV
   const [errore, setErrore] = useState('');
   const [conIndirizzo, setConIndirizzo] = useState(false);
   const sito = s?.oauth && accessi.includes(s.oauth) && !conIndirizzo ? s.oauth : null;
-  // Si propone un indirizzo solo se non ci sono dubbi su quale.
+  // An address is offered only if there's no doubt which one.
   const suoi = accounts.filter((a) => a.oauth === sito || s?.domini?.includes(a.email.split('@')[1]?.toLowerCase() ?? ''));
   const scegli = (x: ServizioCalendario) => {
-    // Se c'è già una casella di quel servizio, il nome utente di solito è quello.
+    // If there's already a mailbox of that service, the user name is usually that.
     const suo = accounts.find((a) => x.domini?.includes(a.email.split('@')[1]?.toLowerCase() ?? ''));
     setS(x);
     setConIndirizzo(false);
@@ -141,12 +143,13 @@ function Collega({ accounts, accessi, onAnnulla, onFatto }: { accounts: AccountV
       <div className="dialog-body">
         {!s ? (
           <div className="servizi">
-            {SERVIZI.map((x) => <button type="button" className="servizio" key={x.id} onClick={() => scegli(x)}>{x.nome}</button>)}
+            {SERVIZI.map((x) => <button type="button" className="servizio" key={x.id} onClick={() => scegli(x)}><Logo id={x.id} calendario /> {x.nome}</button>)}
           </div>
         ) : (
           <>
             <div className="scelto">
               <button type="button" className="icon-btn" title={tr`Cambia servizio`} onClick={() => setS(null)}><ArrowLeft size={17} /></button>
+              <Logo id={s.id} calendario />
               <b>{s.nome}</b>
             </div>
             {sito && (
@@ -156,6 +159,7 @@ function Collega({ accounts, accessi, onAnnulla, onFatto }: { accounts: AccountV
               </>
             )}
             {!sito && s.nota && <div className="hint">{s.nota}</div>}
+            {s.oauth && !accessi.includes(s.oauth) && <div className="hint">{tr`Così vedi soltanto gli appuntamenti. Per modificarli serve l’accesso con Google: lo accende chi gestisce questo server, da Impostazioni, Accessi.`}</div>}
             {!sito && !s.url && (
               <div>
                 <label className="label">{s.kind === 'ics' ? tr`Indirizzo del calendario` : tr`Indirizzo del server`}</label>

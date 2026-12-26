@@ -1,3 +1,4 @@
+import { usePosto } from '../menuPlace';
 import {
   AlarmClock,
   Archive,
@@ -7,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
   File,
   Folder,
   Inbox,
@@ -25,9 +27,11 @@ import {
 import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
-import { tr } from '../lingua';
-import { ALL_SENT } from '../routing';
-import { SceltaColore, Segno } from './Colore';
+import { tr } from '../language';
+import { CESTINO, INVIATI, SPAM, STELLE, usoUnica } from '../routing';
+import { useStretto } from '../hooks';
+import { SceltaColore, Segno } from './AccentColor';
+import { LogoMono } from './Logo';
 
 const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
   inbox: <Inbox size={16} />,
@@ -40,7 +44,7 @@ const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
   flagged: <Star size={16} />,
   snoozed: <AlarmClock size={16} />,
 };
-/** Nome italiano delle cartelle speciali, comunque le chiami il server. */
+/** Italian name of special folders, whatever the server calls them. */
 export const FOLDER_LABEL: Partial<Record<SpecialUse, string>> = {
   inbox: tr`Posta in arrivo`,
   sent: tr`Inviati`,
@@ -49,6 +53,7 @@ export const FOLDER_LABEL: Partial<Record<SpecialUse, string>> = {
   archive: tr`Archivio`,
   junk: tr`Spam`,
   snoozed: tr`Posticipati`,
+  flagged: tr`Contrassegnate`,
 };
 const SPECIAL_ORDER: SpecialUse[] = ['inbox', 'snoozed', 'drafts', 'sent', 'archive', 'junk', 'trash'];
 
@@ -60,7 +65,7 @@ function sortFolders(folders: FolderView[]): FolderView[] {
   return [...folders].sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
 }
 
-/** Nome italiano, tranne se un'altra cartella si chiama già così: due uguali non si distinguerebbero. */
+/** Italian name, unless another folder is already called that: two identical ones couldn't be told apart. */
 export function folderName(f: FolderView, all: FolderView[]): string {
   const label = f.specialUse && FOLDER_LABEL[f.specialUse];
   return label && !all.some((o) => o !== f && !o.specialUse && o.name.toLowerCase() === label.toLowerCase()) ? label : f.name;
@@ -74,31 +79,36 @@ function depth(f: FolderView): number {
 interface Props {
   accounts: AccountView[];
   folders: AccountFolders[] | undefined;
+  /** Starred messages still unread. */
+  starredUnread: number;
   sel: MailboxSel;
   onSelect: (sel: MailboxSel) => void;
-  /** Si sta guardando il calendario: nessuna cartella è quella aperta. */
+  /** The calendar is being viewed: no folder is the open one. */
   calendar: boolean;
   onCalendar: () => void;
   onSubscriptions: () => void;
+  /** Messages sent with the reading pixel. */
+  onOpenings: () => void;
   onReadAll: (sel: MailboxSel) => void;
   onCompose: () => void;
   onAccounts: () => void;
   onSettings: () => void;
   accent: AccentColor;
   onAccent: (c: AccentColor) => void;
-  /** Messaggi nella posta in uscita; la voce compare solo se ce ne sono. */
+  /** Messages in the outbox; the entry only appears if there are any. */
   outbox: { count: number; failed: boolean };
   onOutbox: () => void;
   onLogout: () => void;
   userLabel: string;
 }
 
-export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onSubscriptions, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
+export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [tinte, setTinte] = useState(false);
+  const stretto = useStretto();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [rail, setRail] = useState(() => localStorage.getItem('navRail') === '1');
   useEffect(() => localStorage.setItem('navRail', rail ? '1' : '0'), [rail]);
-  /** Tasto destro (o tocco lungo) su una cartella. */
+  /** Right click (or long press) on a folder. */
   const [menu, setMenu] = useState<{ x: number; y: number; sel: MailboxSel } | null>(null);
   const openMenu = (e: ReactMouse, sel: MailboxSel) => {
     e.preventDefault();
@@ -114,14 +124,72 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
     for (const k of kinds) window.addEventListener(k, close, true);
     return () => kinds.forEach((k) => window.removeEventListener(k, close, true));
   }, [menu]);
+  const spamUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'junk')?.unread ?? 0), 0);
+  /** Lists made of several folders. With a single mailbox only the starred ones say something its own folders don't. */
+  const unici: [string, ReactNode, string, number][] = [
+    [STELLE, <Star size={16} />, tr`Contrassegnate`, starredUnread],
+    [INVIATI, <Send size={16} />, tr`Tutti gli inviati`, 0],
+    [SPAM, <ShieldAlert size={16} />, tr`Tutto lo spam`, spamUnread],
+    [CESTINO, <Trash2 size={16} />, tr`Tutto il cestino`, 0],
+  ];
+  if (accounts.length < 2) unici.length = accounts.length;
+  const posto = usePosto();
   const totalUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0), 0);
+
+  const generali = (
+    <div className="nav-gruppo generali">
+    {accounts.length > 1 && (
+      <button
+        className={`nav-item ${!calendar && sel.accountId === null && !usoUnica(sel.folder) ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
+        onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
+        onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
+        title={tr`Tutte le caselle`}
+      >
+        <Layers size={16} />
+        <span className="name">{tr`Tutte le caselle`}</span>
+        {totalUnread > 0 && <span className="count">{totalUnread}</span>}
+      </button>
+    )}
+    {unici.map(([folder, icona, nome, quanti]) => (
+      <button
+        key={folder}
+        className={`nav-item ${!calendar && sel.accountId === null && sel.folder === folder ? 'active' : ''} ${quanti ? 'unread' : ''} ${folder === STELLE ? 'stelle' : ''}`}
+        onClick={() => onSelect({ accountId: null, folder })}
+        onContextMenu={(e) => openMenu(e, { accountId: null, folder })}
+        title={nome}
+      >
+        {icona}
+        <span className="name">{nome}</span>
+        {quanti > 0 && <span className="count">{quanti}</span>}
+      </button>
+    ))}
+    <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>
+      <CalendarDays size={16} />
+      <span className="name">{tr`Calendario`}</span>
+    </button>
+    <button className="nav-item" onClick={onSubscriptions} disabled={accounts.length === 0} title={tr`Iscrizioni a newsletter e liste`}>
+      <MailX size={16} />
+      <span className="name">{tr`Iscrizioni`}</span>
+    </button>
+    <button className="nav-item" onClick={onOpenings} disabled={accounts.length === 0} title={tr`Le mail inviate con il pixel di lettura, e se sono state aperte`}>
+      <Eye size={16} />
+      <span className="name">{tr`Pixel di lettura`}</span>
+    </button>
+    {outbox.count > 0 && (
+      <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title={tr`Posta in uscita`}>
+        <Clock size={16} />
+        <span className="name">{tr`In uscita§posta`}</span>
+        <span className="count">{outbox.count}</span>
+      </button>
+    )}
+    </div>
+  );
 
   return (
     <aside className={`pane sidebar ${rail ? 'rail' : ''}`} onContextMenu={(e) => e.preventDefault()}>
       <div className="brand">
         <Segno />
-        <span className="name desktop-only" style={{ flex: 1 }}>Posta</span>
-        <span className="mobile-only">{tr`Cartelle`}</span>
+        <span className="name" style={{ flex: 1 }}>Posta</span>
         <button className={`icon-btn name ${tinte ? 'active' : ''}`} onClick={() => setTinte(!tinte)} aria-expanded={tinte} title={tr`Cambia colore`} aria-label={tr`Cambia colore`}>
           <Palette size={17} />
         </button>
@@ -131,66 +199,25 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         <PenSquare size={16} /> <span className="name">{tr`Scrivi`}</span>
       </button>
       <nav className="nav">
-        {accounts.length > 1 && (
-          <div className="nav-section">
-            <div className="nav-heading fisso">
-              <Layers size={13} />
-              <span className="name">{tr`Tutte le caselle`}</span>
-            </div>
-            <div className="nav-gruppo">
-              <button
-                className={`nav-item ${!calendar && sel.accountId === null && sel.folder !== ALL_SENT ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
-                onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
-                onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
-                title={`${tr`Posta in arrivo`} · ${tr`Tutte le caselle`}`}
-              >
-                <Inbox size={16} />
-                <span className="name">{tr`Posta in arrivo`}</span>
-                {totalUnread > 0 && <span className="count">{totalUnread}</span>}
-              </button>
-              <button
-                className={`nav-item ${!calendar && sel.accountId === null && sel.folder === ALL_SENT ? 'active' : ''}`}
-                onClick={() => onSelect({ accountId: null, folder: ALL_SENT })}
-                title={`${tr`Inviati`} · ${tr`Tutte le caselle`}`}
-              >
-                <Send size={16} />
-                <span className="name">{tr`Inviati`}</span>
-              </button>
-            </div>
-          </div>
-        )}
-        <div className="nav-gruppo">
-        <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>
-          <CalendarDays size={16} />
-          <span className="name">{tr`Calendario`}</span>
-        </button>
-        <button className="nav-item" onClick={onSubscriptions} disabled={accounts.length === 0} title={tr`Iscrizioni a newsletter e liste`}>
-          <MailX size={16} />
-          <span className="name">{tr`Iscrizioni`}</span>
-        </button>
-        {outbox.count > 0 && (
-          <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title={tr`Posta in uscita`}>
-            <Clock size={16} />
-            <span className="name">{tr`In uscita§posta`}</span>
-            <span className="count">{outbox.count}</span>
-          </button>
-        )}
-        </div>
+        {posto === 'sopra' && generali}
         {accounts.map((acc) => {
           const af = folders?.find((f) => f.accountId === acc.id);
-          const isCollapsed = !rail && collapsed[acc.id];
+          // On a phone, with several mailboxes, all accounts come first: folders only of the open one.
+          const chiusa = collapsed[acc.id] ?? (stretto && accounts.length > 1 && sel.accountId !== acc.id);
+          const isCollapsed = (stretto || !rail) && chiusa;
+          const nuovi = af?.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0;
           return (
             <div className="nav-section" key={acc.id}>
-              <button
-                className="nav-heading"
-                onClick={() => setCollapsed((c) => ({ ...c, [acc.id]: !c[acc.id] }))}
-                onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: 'INBOX' })}
-                title={acc.name}
-              >
-                {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                <span className="dot" style={{ background: acc.color }} />
-                <span className="name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{acc.name}</span>
-              </button>
+              <div className="nav-heading" onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: 'INBOX' })}>
+                <button className="nav-account" title={acc.email} onClick={() => onSelect({ accountId: acc.id, folder: 'INBOX' })}>
+                  <LogoMono account={acc} />
+                  <span className="name">{acc.name}</span>
+                  {isCollapsed && nuovi > 0 && <span className="count">{nuovi}</span>}
+                </button>
+                <button className="nav-apri name" aria-expanded={!isCollapsed} title={isCollapsed ? tr`Mostra le cartelle` : tr`Nascondi le cartelle`} aria-label={isCollapsed ? tr`Mostra le cartelle` : tr`Nascondi le cartelle`} onClick={() => setCollapsed((c) => ({ ...c, [acc.id]: !chiusa }))}>
+                  {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                </button>
+              </div>
               {!isCollapsed && (
                 <div className="nav-gruppo">
                   {!af && (
@@ -224,6 +251,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
             </div>
           );
         })}
+        {posto === 'sotto' && generali}
       </nav>
       <div className="sidebar-footer">
         <span className="who name" title={userLabel}>

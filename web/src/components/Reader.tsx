@@ -8,7 +8,8 @@ import {
   Download,
   Eye,
   EyeOff,
-  Flag,
+  Star,
+  Sun,
   FolderInput,
   Forward,
   ImageOff,
@@ -16,35 +17,38 @@ import {
   LoaderCircle,
   Mail,
   MailOpen,
+  Moon,
+  MoreVertical,
   Paperclip,
   PenSquare,
   Reply,
   ReplyAll,
-  ScanEye,
   ShieldAlert,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Trackers, Unsubscribe } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe, SpecialUse } from '../../../shared/types';
 import { api, ApiError } from '../api';
-import { aperture } from '../aperture';
+import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
 import { CategoryMenu } from './CategoryMenu';
-import { CheckResult } from './MessageCheck';
+import { CheckButton, CheckResult, daMostrare } from './MessageCheck';
 import { MessageFrame } from './MessageFrame';
 import { MoveMenu } from './MoveMenu';
+import { Pixel } from './Pixel';
 import { SnoozeMenu } from './SnoozeMenu';
 import { formatSnoozeTime } from '../snooze';
 import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
-import { appAndroid } from '../dispositivi';
+import { appAndroid } from '../devices';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
 import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
 /** After this long, a message that is still loading says so (it gives up at MESSAGE_TIMEOUT_MS). */
 const SLOW_LOAD_MS = 8_000;
@@ -155,7 +159,7 @@ interface Props {
   /** Opens the snooze menu whenever it changes (keyboard shortcut). */
   snoozeSignal: number;
   onReply: (kind: ReplyKind, detail: MessageDetail) => void;
-  /** Presente quando si può correggere il gruppo del mittente (posta smart). */
+  /** Present when the sender's group can be corrected (smart mail). */
   onCategory?: (address: string, category: Category | null) => void;
   /** A mailto: link in a plain-text body was clicked. */
   onMailto: (mailto: string) => void;
@@ -238,6 +242,18 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
       (quoted) => onReply(kind, quoted),
       (err: Error) => setLocalError(err.message),
     );
+  const cambiaPixel = async (chi: string, si: boolean) => {
+    setBusy(true);
+    setLocalError(null);
+    try {
+      qc.setQueryData(['pixelAllowed'], await (si ? api.allowPixel(chi) : api.blockPixel(chi)));
+      await qc.invalidateQueries({ queryKey: ['message'] });
+    } catch (err) {
+      setLocalError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   // Add or remove a sender domain on the image allowlist, then refetch so the server re-decides.
   const changeAllowlist = async (change: () => Promise<DomainName[]>) => {
     setBusy(true);
@@ -254,11 +270,11 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
   const threaded = items.length > 1;
   const seen = threaded ? conversation!.seen : (d?.seen ?? true);
   const flagged = threaded ? conversation!.flagged : (d?.flagged ?? false);
-  // Il mittente di cui correggere il gruppo: mai te stesso.
+  // The sender whose group to correct: never yourself.
   const sender = (conversation?.from[0] ?? d?.from[0]) || undefined;
   const subject = threaded ? items[0]!.summary!.subject : d?.subject;
   const spam = azioneSpam(folders, ref.folder);
-  // Resta dov'è: il server impara e toglie l'avviso.
+  // Stays where it is: the server learns and removes the warning.
   const nonSpam = async (r: MessageRef) => {
     setLocalError(null);
     try {
@@ -297,8 +313,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
         <button className="icon-btn" title={seen ? tr`Segna da leggere (u)` : tr`Segna letto`} onClick={() => onAction([ref], { type: 'seen', value: !seen })}>
           {seen ? <Mail size={17} /> : <MailOpen size={17} />}
         </button>
-        <button className={`icon-btn ${flagged ? 'active' : ''}`} title={tr`Importante (s)`} onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
-          <Flag size={17} fill={flagged ? 'currentColor' : 'none'} />
+        <button className={`icon-btn ${flagged ? 'active' : ''}`} title={flagged ? tr`Togli il contrassegno` : tr`Contrassegna (s)`} onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
+          <Star size={17} fill={flagged ? 'currentColor' : 'none'} />
         </button>
         <button className="icon-btn" title={tr`Archivia (e)`} onClick={() => onAction([ref], { type: 'archive' })}>
           <Archive size={17} />
@@ -339,7 +355,9 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
               theme={theme}
               contactPhotos={contactPhotos}
               busy={busy}
+              controlla={!isDrafts && !MIE.includes(folders?.folders.find((f) => f.path === it.ref.folder)?.specialUse ?? 'inbox')}
               onAllowDomain={(domain) => void changeAllowlist(() => api.addImageDomain(domain))}
+              onPixel={(chi, si) => void cambiaPixel(chi, si)}
               onAction={onAction}
               onMailto={onMailto}
               onSpam={spam?.spam ? () => onAction([it.ref], spam.action) : undefined}
@@ -396,7 +414,7 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       aria-busy={active}
       onClick={(e) => {
         // Modified clicks (new tab, save as…) keep the browser's own behaviour.
-        // L'app per Android scarica dal collegamento: un file creato nella pagina non può salvarlo.
+        // The Android app downloads from the link: a file created in the page can't be saved there.
         if (appAndroid(navigator.userAgent)) return;
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
@@ -422,11 +440,11 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
   );
 }
 
-/** Disiscrizione da una newsletter, come l'ha prevista chi la manda. Senza un sì non parte niente. */
+/** Unsubscribing from a newsletter, the way its sender planned it. Without a yes nothing leaves. */
 export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void }) {
   const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
-  const chiedi = () => {
-    if (!window.confirm(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi? Chi li manda saprà che li hai aperti. Se è spam, meglio di no.`)) return;
+  const chiedi = async () => {
+    if (!(await conferma(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi?`, tr`Chiedi`, { testo: tr`Chi li manda saprà che li hai aperti. Se è spam, meglio di no.` }))) return;
     setStato('chiede');
     api.unsubscribe(msgRef).then(
       () => setStato('fatto'),
@@ -451,16 +469,7 @@ export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; com
   );
 }
 
-/** Avviso sui pixel di tracciamento: chi c'è dietro e che fine hanno fatto. */
-const primi = (n: string[]) => n.slice(0, 3).join(', ') + (n.length > 3 ? '…' : '');
-export const pixelPassato = (t: Trackers): string => tr`Un pixel di tracciamento è passato (${primi(t.passed)}): si è riconosciuto solo dopo averlo caricato, quindi chi l'ha mandato può sapere che hai aperto il messaggio.`;
-export function avvisoPixel(t: Trackers, immagini: boolean): string {
-  const chi = primi(t.names);
-  if (t.blocked) return tr`Pixel di tracciamento bloccato (${chi}): serviva a sapere se e quando apri il messaggio.`;
-  return immagini ? tr`Questo messaggio ha un pixel di tracciamento (${chi}): chi l'ha mandato può sapere che l'hai aperto.` : tr`Questo messaggio ha un pixel di tracciamento (${chi}): si attiva se mostri le immagini.`;
-}
-
-/** Il messaggio sembra spam: perché, e cosa farne. */
+/** The message looks like spam: why, and what to do about it. */
 export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; onSpam?: () => void; onNotSpam: () => Promise<void> }) {
   const [attesa, setAttesa] = useState(false);
   return (
@@ -481,6 +490,56 @@ export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; on
   );
 }
 
+/** Rarely needed choices about one message: HTML version or plain text. */
+function VersioneMenu({ testo, onTesto }: { testo: boolean; onTesto: (si: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  return (
+    <div className="menu-wrap" ref={ref} onClick={(e) => e.stopPropagation()}>
+      <button className="icon-btn check-btn" title={tr`Altro`} aria-label={tr`Altro`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <MoreVertical size={17} />
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          {([[false, tr`Versione HTML`], [true, tr`Solo testo`]] as const).map(([v, nome]) => (
+            <button
+              key={nome}
+              role="menuitemradio"
+              aria-checked={testo === v}
+              onClick={() => {
+                setOpen(false);
+                onTesto(v);
+              }}
+            >
+              <span className="grow">{nome}</span>
+              {testo === v && <Check size={16} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const MIE: SpecialUse[] = ['sent', 'drafts'];
+
 /** One message of the open conversation: just a summary line when collapsed. */
 function MessageCard({
   msgRef,
@@ -492,7 +551,9 @@ function MessageCard({
   theme,
   contactPhotos,
   busy,
+  controlla,
   onAllowDomain,
+  onPixel,
   onAction,
   onMailto,
   onSpam,
@@ -509,29 +570,40 @@ function MessageCard({
   theme: ResolvedTheme;
   contactPhotos: boolean;
   busy: boolean;
+  /** Checked by itself when opened: not what the user wrote. */
+  controlla: boolean;
   onAllowDomain: (domain: string) => void;
+  onPixel: (chi: string, si: boolean) => void;
   onAction: (refs: MessageRef[], action: MessageAction) => void;
   onMailto: (mailto: string) => void;
-  /** Assente se la casella non ha una cartella Spam. */
+  /** Absent if the mailbox has no Spam folder. */
   onSpam?: () => void;
   onNotSpam: () => Promise<void>;
   /** Only for the open message: it is gone or its folder changed. */
   onGone?: (stale: boolean) => void;
 }) {
-  const [remote, setRemote] = useState(false);
+  const [remote, setRemote] = useState<'auto' | 'load' | 'pixel'>('auto');
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
   const [headOpen, setHeadOpen] = useState(false);
+  /** Asked with the button; `avvisato`: the warning that came up by itself was closed. */
   const [checking, setChecking] = useState(false);
-  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking, staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const [avvisato, setAvvisato] = useState(false);
   const q = useQuery({
-    queryKey: ['message', refKey(msgRef), remote ? 'load' : 'auto'],
-    queryFn: () => api.message(msgRef, remote ? 'load' : 'auto'),
+    queryKey: ['message', refKey(msgRef), remote],
+    queryFn: () => api.message(msgRef, remote),
     enabled: expanded,
     staleTime: 5 * 60_000,
     retry,
   });
   const d = q.data;
+  // After the message, so it isn't slowed down. Never repeated by itself: a message doesn't change.
+  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking || (controlla && expanded && !!d), staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
+  const mostra = daMostrare(checking, avvisato, check.data);
+  const chiudiControllo = () => {
+    setChecking(false);
+    setAvvisato(true);
+  };
   const images = useInlineImages(msgRef, d);
   const html = useMemo(() => (d?.html && d.partial ? fillInlineImages(d.html, images) : (d?.html ?? null)), [d?.html, d?.partial, images]);
   const slow = useTakingLong(q.isLoading, SLOW_LOAD_MS);
@@ -553,32 +625,6 @@ function MessageCard({
       </button>
     );
   }
-
-  // How to show an HTML message: dark/paper (dark theme only) and HTML/plain text, kept on one line.
-  const viewToggles = d?.html && ((theme === 'dark' && !showText) || d.text) && (
-    <div className="view-toggles">
-      {theme === 'dark' && !showText && (
-        <div className="segmented" title={tr`Come mostrare il messaggio con il tema scuro`}>
-          <button className={mode === 'dark' ? 'on' : ''} onClick={() => setModeOverride('dark')}>
-            {tr`Scuro`}
-          </button>
-          <button className={mode === 'paper' ? 'on' : ''} onClick={() => setModeOverride('paper')}>
-            {tr`Foglio`}
-          </button>
-        </div>
-      )}
-      {d.text && (
-        <div className="segmented" title={tr`Versione HTML o testo semplice`}>
-          <button className={showText ? '' : 'on'} onClick={() => setShowText(false)}>
-            HTML
-          </button>
-          <button className={showText ? 'on' : ''} onClick={() => setShowText(true)}>
-            {tr`Testo`}
-          </button>
-        </div>
-      )}
-    </div>
-  );
 
   return (
     <article className="msg-card">
@@ -623,19 +669,33 @@ function MessageCard({
               <span className="desktop-only">{formatFullDate(d.date)}</span>
               <span className="mobile-only">{formatListDate(d.date)}</span>
             </div>
-            <button
-              className={`icon-btn check-btn ${checking ? 'active' : ''}`}
-              title={tr`Controlla se ci sono virus o truffe`}
+            <CheckButton
+              check={check.data}
+              open={mostra}
               onClick={(e) => {
                 e.stopPropagation();
-                setChecking((c) => !c);
+                if (mostra) chiudiControllo();
+                else setChecking(true);
               }}
-            >
-              <ShieldCheck size={17} />
-            </button>
+            />
+            {d.html && theme === 'dark' && !showText && (
+              <button
+                className="icon-btn check-btn"
+                title={mode === 'dark' ? tr`Messaggio su sfondo bianco` : tr`Messaggio su sfondo scuro`}
+                aria-label={mode === 'dark' ? tr`Messaggio su sfondo bianco` : tr`Messaggio su sfondo scuro`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setModeOverride(mode === 'dark' ? 'paper' : 'dark');
+                }}
+              >
+                {mode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+              </button>
+            )}
+            <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
+            {d.html && d.text && <VersioneMenu testo={showText} onTesto={setShowText} />}
           </div>
 
-          {checking && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={() => setChecking(false)} onRetry={() => void check.refetch()} />}
+          {mostra && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={chiudiControllo} onRetry={() => void check.refetch()} />}
 
           {d.snoozedUntil && (
             <div className="notice">
@@ -657,7 +717,7 @@ function MessageCard({
                   ? tr`Attenzione: il controllo del mittente (DMARC) per ${d.senderDomain.display} è fallito. Immagini bloccate.`
                   : tr`Contenuti esterni bloccati (${d.remoteContentBlocked}) per proteggere la tua privacy.`}
               </span>
-              <button className="btn" title={tr`Mostra le immagini di questo messaggio, senza ricordarlo`} onClick={() => setRemote(true)}>
+              <button className="btn" title={tr`Mostra le immagini di questo messaggio, senza ricordarlo`} onClick={() => setRemote('load')}>
                 {tr`Solo per questa volta`}
               </button>
               {d.senderDomain && !d.allowlistSkipped && (
@@ -670,26 +730,10 @@ function MessageCard({
                   {tr`Sempre da ${d.senderDomain.display}`}
                 </button>
               )}
-              {viewToggles}
             </div>
-          ) : (
-            viewToggles
-          )}
+          ) : null}
 
           {d.spam && <SembraSpam motivi={d.spam} onSpam={onSpam} onNotSpam={onNotSpam} />}
-          {d.trackers && d.trackers.count > 0 && (
-            <div className={`notice ${d.trackers.blocked ? '' : 'warn'}`} title={d.trackers.names.join(', ')}>
-              <ScanEye size={16} />
-              <span className="grow">{avvisoPixel(d.trackers, d.remoteContentLoaded)}</span>
-            </div>
-          )}
-          {d.trackers && d.trackers.passed.length > 0 && (
-            <div className="notice warn" title={d.trackers.passed.join(', ')}>
-              <ScanEye size={16} />
-              <span className="grow">{pixelPassato(d.trackers)}</span>
-            </div>
-          )}
-
           {d.reads && (
             <div className="notice">
               {d.reads.opens ? <Eye size={16} /> : <EyeOff size={16} />}

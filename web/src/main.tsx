@@ -1,13 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { preparaLingua } from './lingua';
+import { preparaLingua } from './language';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
-import { prendiApp } from './collegaApp';
+import { prendiApp } from './connectApp';
+import { applicaLarghezze } from './paneWidths';
+import { applicaDimensione } from './textSize';
 import './styles.css';
 
 // Apply the system theme before the first render to avoid a flash.
 document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+applicaDimensione();
+applicaLarghezze();
 
 // Opened for a mailto: link (?mailto=…): keep the link for this tab, so it survives a sign-in
 // round trip, and drop it from the URL so a reload doesn't open the composer again.
@@ -17,22 +21,23 @@ if (opened) {
   window.history.replaceState(window.history.state, '', window.location.pathname + opened.search + window.location.hash);
 }
 
-// Aperta dall'app per telefono (?app=…): la richiesta resta in questa scheda finché non si entra.
+// Opened by the phone app (?app=…): the request stays in this tab until sign-in.
 prendiApp();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
 });
 
-// Prima i testi, poi l'interfaccia. Se non arrivano si va avanti in italiano: meglio di una pagina vuota.
+// Texts first, then the interface. If they don't arrive we go on in Italian: better than an empty page.
 void preparaLingua()
   .catch(console.error)
-  .then(() => import('./App'))
-  .then(({ App }) =>
+  .then(() => Promise.all([import('./App'), import('./dialogs')]))
+  .then(([{ App }, { Domande }]) =>
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
           <App />
+          <Domande />
         </QueryClientProvider>
       </StrictMode>,
     ),

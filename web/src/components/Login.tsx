@@ -3,29 +3,31 @@ import { Fingerprint, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { entraConPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
-import { tr } from '../lingua';
+import { tr } from '../language';
 
-export const MIN_PASSWORD = 12;
+export const MIN_PASSWORD = 8;
 
 export function Login() {
   const qc = useQueryClient();
   const methods = useQuery({ queryKey: ['authMethods'], queryFn: api.authMethods, retry: false, staleTime: Infinity });
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [scelta, setMode] = useState<'login' | 'register' | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [code, setCode] = useState('');
-  /** Password giusta: manca il codice della verifica in due passaggi. */
+  /** Password right: the two-step verification code is missing. */
   const [second, setSecond] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Chi vede l'accesso non deve trovare in memoria la posta della sessione di prima.
+  // Whoever sees the sign-in must not find the previous session's mail in memory.
   useEffect(() => {
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'authMethods' });
   }, [qc]);
 
   const m = methods.data;
+  // At the very first start there's nobody yet: sign-up opens right away.
+  const mode = scelta ?? (m?.registrationCode ? 'register' : 'login');
   const registering = mode === 'register' && !!m?.registration;
 
   const submit = async () => {
@@ -187,7 +189,7 @@ export function Login() {
                 {tr`Indietro`}
               </button>
             )}
-            {m.registration && !second && (
+            {m.registration && !m.registrationCode && !second && (
               <button type="button" className="btn ghost" onClick={() => switchMode(registering ? 'login' : 'register')}>
                 {registering ? tr`Ho già un utente` : tr`Crea un utente`}
               </button>

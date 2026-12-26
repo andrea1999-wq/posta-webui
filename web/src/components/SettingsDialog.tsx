@@ -1,38 +1,46 @@
-import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../dispositivi';
+import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../devices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { DomainName, NotificationContent, Preferences, SwipeAction } from '../../../shared/types';
+import { Bell, Bot, CalendarDays, KeyRound, Layers, Mail, Palette, ShieldCheck, Star, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
-import { ATTESE, nomeAttesa } from '../attesa';
+import { ATTESE, nomeAttesa } from '../sendDelay';
 import { useAccounts } from '../hooks';
 import { handlerTemplate } from '../mailto';
+import { NOMI } from '../accountForm';
+import { AccessiServer } from './ServerSignIns';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { SpamSettings } from './SpamSettings';
+import { StarRules } from './StarRules';
 import { currentEnvironment, currentSubscription, disablePush, enablePush, pushAvailability, type PushAvailability } from '../push';
-import { type Lingua, NOMI_LINGUE, tr, trn } from '../lingua';
-import { SceltaColore } from './Colore';
+import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
+import { TEMI, type Tema } from '../themes';
+import { SceltaColore } from './AccentColor';
+import { POSTI, type PostoMenu, scegliPosto, usePosto } from '../menuPlace';
+import { scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
+import { DIMENSIONI, type Dimensione, NOMI_DIMENSIONI, scegliDimensione, useDimensione } from '../textSize';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['none', tr`Niente`],
   ['archive', tr`Archivia`],
   ['delete', tr`Elimina`],
   ['toggleRead', tr`Letto / da leggere`],
-  ['toggleFlag', tr`Importante`],
+  ['toggleFlag', tr`Contrassegna`],
   ['snooze', tr`Posticipa a domani`],
 ];
 
-type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti';
-const TABS: [Tab, string][] = [
-  ['aspetto', tr`Aspetto`],
-  ['posta', tr`Posta`],
-  ['notifiche', tr`Notifiche`],
-  ['sicurezza', tr`Sicurezza`],
-  ['assistenti', tr`Assistenti`],
+export type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti' | 'accessi';
+const TABS: [Tab, string, ReactNode][] = [
+  ['aspetto', tr`Aspetto`, <Palette size={17} />],
+  ['posta', tr`Posta`, <Mail size={17} />],
+  ['notifiche', tr`Notifiche`, <Bell size={17} />],
+  ['sicurezza', tr`Sicurezza`, <ShieldCheck size={17} />],
+  ['assistenti', tr`Assistenti`, <Bot size={17} />],
+  ['accessi', tr`Accessi`, <KeyRound size={17} />],
 ];
 
-/** Solo dentro le app per PC e Android: si aggiornano dalle release di GitHub. */
+/** Only inside the PC and Android apps: they update from GitHub releases. */
 function VersioneApp({ server }: { server: string }) {
   const ua = navigator.userAgent;
   const app = versioneApp(ua);
@@ -55,7 +63,7 @@ function VersioneApp({ server }: { server: string }) {
   );
 }
 
-/** Solo nell'app per PC, che dice com'è adesso con `window.postaAvvio`; le versioni che non lo dicono non mostrano nulla. */
+/** Only in the PC app, which tells the current state with `window.postaAvvio`; versions that don't tell show nothing. */
 function AvvioConIlPc() {
   const leggi = () => (window as { postaAvvio?: boolean }).postaAvvio;
   const [acceso, setAcceso] = useState(leggi);
@@ -77,7 +85,64 @@ function AvvioConIlPc() {
   );
 }
 
-/** La firma di tutte le caselle e, per chi ne ha più di una, quelle diverse. */
+export function DimensioneTesto() {
+  const scelta = useDimensione();
+  return (
+    <div>
+      <label className="label">{tr`Dimensione del testo`}</label>
+      <div className="segmented wide" role="group" aria-label={tr`Dimensione del testo`}>
+        {(Object.keys(DIMENSIONI) as Dimensione[]).map((d) => (
+          <button type="button" key={d} className={scelta === d ? 'on' : ''} aria-pressed={scelta === d} onClick={() => scegliDimensione(d)}>
+            {NOMI_DIMENSIONI[d]}
+          </button>
+        ))}
+      </div>
+      <div className="hint">{tr`Vale per tutte le schermate e i messaggi, solo su questo dispositivo.`}</div>
+    </div>
+  );
+}
+
+/** Where the menu keeps the lists of every mailbox, with a small picture of each choice. */
+export function PostoDelMenu() {
+  const scelto = usePosto();
+  const caselle = useAccounts(true).data ?? [];
+  const generali = [[<Layers size={10} />, tr`Tutte le caselle`], [<Star size={10} />, tr`Contrassegnate`], [<CalendarDays size={10} />, tr`Calendario`]] as const;
+  return (
+    <div>
+      <label className="label">{tr`Menu`}</label>
+      <div className="posto-menu" role="group" aria-label={tr`Menu`}>
+        {(Object.keys(POSTI) as PostoMenu[]).map((p) => {
+          const comuni = <span className="comuni">{generali.map(([icona, nome]) => <span key={nome}>{icona} {nome}</span>)}</span>;
+          return (
+            <button type="button" key={p} className={scelto === p ? 'on' : ''} aria-pressed={scelto === p} onClick={() => scegliPosto(p)}>
+              <span className="mini" aria-hidden="true">
+                {p === 'sopra' && comuni}
+                <span>{(caselle.length ? caselle.slice(0, 2).map((c) => c.name) : [tr`Casella`]).map((nome, i) => <span key={i}><Mail size={10} /> {nome}</span>)}</span>
+                {p === 'sotto' && comuni}
+              </span>
+              {POSTI[p]}
+            </button>
+          );
+        })}
+      </div>
+      <div className="hint">{tr`Dove stanno Tutte le caselle, Contrassegnate e le altre voci comuni, solo su questo dispositivo.`}</div>
+    </div>
+  );
+}
+
+/** Panes are resized by dragging: here one finds out, and puts them back. */
+function LarghezzaRiquadri() {
+  const scelte = Object.keys(useLarghezze()) as Riquadro[];
+  return (
+    <div className="solo-largo">
+      <label className="label">{tr`Larghezza dei riquadri`}</label>
+      <div className="hint">{tr`Trascina il bordo fra menu, elenco e messaggio. Vale solo su questo dispositivo.`}</div>
+      {scelte.length > 0 && <button type="button" className="btn" onClick={() => scelte.forEach((r) => scegliLarghezza(r, null))}>{tr`Rimetti le larghezze di serie`}</button>}
+    </div>
+  );
+}
+
+/** The signature for all mailboxes and, for those with more than one, the different ones. */
 function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
   const caselle = useAccounts(true).data ?? [];
   const [casella, setCasella] = useState('');
@@ -129,7 +194,7 @@ function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => 
   );
 }
 
-export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; initialTab?: Tab; onClose: () => void }) {
+export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; /** Manages the server: can turn on Google's and Microsoft's sign-ins. */ gestore: boolean; mancano: OauthProvider[]; initialTab?: Tab; onClose: () => void }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [v, setV] = useState(prefs);
@@ -158,29 +223,49 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
           </button>
         </div>
         <div className="tabs" role="tablist">
-          {TABS.filter(([t]) => (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label]) => (
+          {TABS.filter(([t]) => t === 'accessi' ? gestore : (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-              {label}
+              {icona}
+              <span>{label}</span>
+              {t === 'accessi' && mancano.length > 0 && <i className="da-fare" aria-label={tr`Da configurare`} />}
             </button>
           ))}
         </div>
         <div className="dialog-body">
+          {gestore && mancano.length > 0 && tab !== 'accessi' && (
+            <div className="notice warn">
+              <TriangleAlert size={17} />
+              <span className="grow">{mancano.length > 1 ? tr`L'accesso dal sito di Google e Microsoft non è ancora configurato.` : tr`L'accesso dal sito di ${NOMI[mancano[0]!]} non è ancora configurato.`}</span>
+              <button type="button" className="btn" onClick={() => setTab('accessi')}>{tr`Configura`}</button>
+            </div>
+          )}
+          {tab === 'accessi' && <AccessiServer />}
           {tab === 'aspetto' && (
             <>
               <div>
                 <label className="label">{tr`Tema`}</label>
-                <div className="segmented wide">
-                  {(['system', 'light', 'dark'] as const).map((t) => (
-                    <button key={t} className={v.theme === t ? 'on' : ''} onClick={() => void save({ ...v, theme: t })}>
-                      {t === 'system' ? tr`Automatico` : t === 'light' ? tr`Chiaro` : tr`Scuro`}
-                    </button>
-                  ))}
+                <div className="temi" role="group" aria-label={tr`Tema`}>
+                  {(['system', ...(Object.keys(TEMI) as Tema[])] as const).map((t) => {
+                    const [fondo, riquadro, accento] = t === 'system' ? ['linear-gradient(115deg, #f2f3f7 50%, #000 50%)', '#8a8f9c', '#0a64f0'] : TEMI[t].campione;
+                    return (
+                      <button type="button" key={t} className={v.theme === t ? 'on' : ''} aria-pressed={v.theme === t} onClick={() => void save({ ...v, theme: t })}>
+                        <span className="tema-campione" style={{ background: fondo }} aria-hidden="true">
+                          <i style={{ background: riquadro }} />
+                          <b style={{ background: accento }} />
+                        </span>
+                        {t === 'system' ? tr`Automatico` : TEMI[t].nome()}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               <div>
                 <label className="label">{tr`Colore`}</label>
                 <SceltaColore value={v.accent} onChange={(accent) => void save({ ...v, accent })} />
               </div>
+              <DimensioneTesto />
+              <PostoDelMenu />
+              <LarghezzaRiquadri />
               <div>
                 <label className="label" htmlFor="lingua">{tr`Lingua`}</label>
                 <select id="lingua" className="select" value={v.language ?? ''} onChange={(e) => void save({ ...v, language: (e.target.value || null) as Lingua | null })}>
@@ -256,18 +341,6 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
               </div>
               <div>
                 <label className="check">
-                  <input type="checkbox" checked={v.trackOpens} onChange={(e) => void save({ ...v, trackOpens: e.target.checked })} />
-                  {tr`Fammi sapere se i messaggi che invio vengono aperti`}
-                </label>
-                <div className="hint">
-                  {tr`Aggiunge un'immagine invisibile, che il destinatario non vede ma può scoprire. Si accende e si spegne anche per un solo messaggio, con l'occhio accanto a "Allega file". Non è una prova: chi blocca le immagini non risulta, e Apple Mail le scarica anche senza aprire.`}
-                </div>
-                <div className="hint">
-                  <b>{tr`Chiedi prima il permesso al destinatario: in Italia, in Germania e nel resto dell'Unione Europea di regola serve il suo consenso.`}</b>
-                </div>
-              </div>
-              <div>
-                <label className="check">
                   <input type="checkbox" checked={v.alwaysShowImages} onChange={(e) => void save({ ...v, alwaysShowImages: e.target.checked })} />
                   {tr`Mostra sempre le immagini`}
                 </label>
@@ -284,6 +357,8 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
                   {tr`Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.`}
                 </div>
               </div>
+              {v.blockTrackers && <PixelPermessi />}
+              <StarRules />
               <SpamSettings prefs={v} save={save} />
               <Firme prefs={v} save={save} />
               {!v.alwaysShowImages && <ImageDomains />}
@@ -301,6 +376,39 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
 }
 
 /** Sender domains whose mail loads remote images automatically (subdomains included). */
+/** Senders allowed to know when their messages are opened. Added from the message. */
+function PixelPermessi() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['pixelAllowed'], queryFn: api.pixelAllowed });
+  const [error, setError] = useState<string | null>(null);
+  if (!q.data?.length) return null;
+  const togli = async (chi: string) => {
+    setError(null);
+    try {
+      qc.setQueryData(['pixelAllowed'], await api.blockPixel(chi));
+      await qc.invalidateQueries({ queryKey: ['message'] });
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  return (
+    <div>
+      <label className="label">{tr`Possono sapere quando apri i loro messaggi`}</label>
+      <ul className="domain-list">
+        {q.data.map((chi) => (
+          <li key={chi}>
+            <span>{chi}</span>
+            <button className="icon-btn" title={tr`Togli ${chi}`} onClick={() => void togli(chi)}>
+              <X size={15} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <div className="error-text">{error}</div>}
+    </div>
+  );
+}
+
 function ImageDomains() {
   const qc = useQueryClient();
   const domains = useQuery({ queryKey: ['imageDomains'], queryFn: api.imageDomains });
