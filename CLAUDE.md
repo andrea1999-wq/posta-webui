@@ -77,6 +77,7 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - Elenchi preparati prima del clic (`scalda` in `mailbox.rs`).
 - Google e Microsoft si accendono al primo avvio o da Impostazioni, Accessi: può farlo solo il primo utente (`server_oauth`, segreto cifrato). La configurazione del server, se c'è, vince.
 - **Difesa dal login a forza bruta, fatta il 26/12/2026** (`Limiti` in `auth.rs`): blocchi sempre più lunghi per chi insiste (15 minuti, 1 ora, 6 ore, 24 ore), al massimo un'ora per quelli legati al solo account, limite per nome da 100 a 50, avviso al proprietario ed evento `login-blocked` in "Attività recente". Nella madre il blocco dura sempre 15 minuti e non avvisa. Numeri e motivi in `server/README.md`; i conteggi stanno in memoria.
+- La posta di servizio (`help@`, `support@`, `account@`, domini `acct.` e `account.`) non è una newsletter solo perché ha `List-Unsubscribe`, e non propone di disiscriversi (`di_servizio` in `message.rs`).
 - Password da 8 caratteri, nessun promemoria sulla verifica in due passaggi, finestre nostre al posto di quelle del browser (`dialogs.tsx`).
 
 ## Regole

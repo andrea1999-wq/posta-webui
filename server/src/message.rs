@@ -44,15 +44,27 @@ pub const INTESTAZIONI: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT ME
 /// What is needed to recognise a list and know how to leave it.
 pub const INTESTAZIONI_LISTE: &str = "BODY.PEEK[HEADER.FIELDS (DATE FROM LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED AUTHENTICATION-RESULTS)]";
 
+/// Addresses that by their name send newsletters.
+static NOTIZIE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(news|newsletter|marketing|promo|promotions?|offers?|offerte|angebote|digest|mailing|campaign)([._+-]|@)").unwrap());
+
+/// Account and support addresses, like `help@acct.example.com`. Many services put List-Unsubscribe on everything they
+/// send, account mail included: that alone doesn't make it a newsletter, and leaving could mean losing important notices.
+/// Real discussion lists say so with List-Id and `Precedence: list`.
+fn di_servizio(m: &Message, da: &str) -> bool {
+    static SERVIZIO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(help|help-?desk|support|supporto|assistenza|accounts?|acct|verify|verification|login|sign-?in)([._+-][^@]*)?@|@(accounts?|acct)\.[^.@]+\.").unwrap());
+    let discussione = m.headers().contains(HeaderName::from("List-Id")) && grezzo(m, "Precedence").is_some_and(|p| p.eq_ignore_ascii_case("list"));
+    SERVIZIO.is_match(da) && !NOTIZIE.is_match(da) && !discussione
+}
+
 /// People, notifications or newsletters: decided from the headers automatic senders must add.
 fn categoria(m: &Message, da: Option<&Indirizzo>) -> Categoria {
     static ROBOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(^|[._+-])(no-?_?reply|do-?_?not-?_?reply|non-?rispondere|nicht-?antworten|notifications?|notify|notifiche|alerts?|mailer-daemon|postmaster|bounces?|automated|system|service|security|billing|account-?update|updates?|info-?noreply)([._+-]|@|$)").unwrap());
-    static NOTIZIE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(news|newsletter|marketing|promo|promotions?|offers?|offerte|angebote|digest|mailing|campaign)([._+-]|@)").unwrap());
     let ha = |n: &str| m.headers().contains(HeaderName::from(n));
     let precedenza = grezzo(m, "Precedence").unwrap_or_default().to_lowercase();
     let auto = grezzo(m, "Auto-Submitted").is_some_and(|v| !v.to_lowercase().starts_with("no"));
     let da = da.map_or("", |a| a.address.as_str());
-    if NOTIZIE.is_match(da) || (ha("List-Unsubscribe") && !auto && !ROBOT.is_match(da)) || ["bulk", "list"].contains(&precedenza.as_str()) && ha("List-Id") {
+    let lista = (ha("List-Unsubscribe") && !auto && !ROBOT.is_match(da)) || ["bulk", "list"].contains(&precedenza.as_str()) && ha("List-Id");
+    if NOTIZIE.is_match(da) || lista && !di_servizio(m, da) {
         Categoria::Newsletter
     } else if auto || ROBOT.is_match(da) || ha("List-Unsubscribe") || ["bulk", "junk", "auto_reply"].contains(&precedenza.as_str()) {
         Categoria::Notification
@@ -275,7 +287,7 @@ pub fn leggi(crudo: &[u8]) -> Letto {
     let (html, testo) = corpo(&m.root_part(), 0, &mut allegati);
     Letto { filo: filo(&m), oggetto: m.subject().unwrap_or("").into(), da: indirizzi(m.from()), a: indirizzi(m.to()), cc: indirizzi(m.cc()), bcc: indirizzi(m.bcc()), rispondi_a: indirizzi(m.reply_to()),
         data: data(&m), html, testo, allegati, verifica: grezzo(&m, "Authentication-Results"),
-        disdetta: grezzo(&m, "List-Unsubscribe").and_then(|l| disdetta(&l, grezzo(&m, "List-Unsubscribe-Post").is_some_and(|p| p.eq_ignore_ascii_case("List-Unsubscribe=One-Click")))) }
+        disdetta: grezzo(&m, "List-Unsubscribe").filter(|_| !indirizzi(m.from()).first().is_some_and(|a| di_servizio(&m, &a.address))).and_then(|l| disdetta(&l, grezzo(&m, "List-Unsubscribe-Post").is_some_and(|p| p.eq_ignore_ascii_case("List-Unsubscribe=One-Click")))) }
 }
 
 #[derive(Serialize)]
@@ -447,6 +459,22 @@ mod prove {
         assert_eq!(c("From: x <x@y.it>\r\nAuto-Submitted: auto-generated"), Categoria::Notification);
         assert_eq!(c("From: newsletter@y.it"), Categoria::Newsletter);
         assert_eq!(c("Subject: senza mittente"), Categoria::Person);
+    }
+    /// Account mail isn't a newsletter even with List-Unsubscribe, and doesn't offer to leave; shops and real lists stay as they were.
+    #[test]
+    fn posta_di_servizio() {
+        let e = |h: String| { let t = format!("{h}\r\n\r\n"); (riepilogo(t.as_bytes(), Some(1), 0, None).category, leggi(t.as_bytes()).disdetta.is_some()) };
+        let via = "List-Unsubscribe: <https://x.example/via>";
+        for da in ["Epic Games <help@acct.epicgames.com>", "support@negozio.example", "Help.IT@negozio.example", "ciao@accounts.negozio.example"] {
+            assert_eq!(e(format!("From: {da}\r\n{via}")), (Categoria::Notification, false), "{da}");
+            assert_eq!(e(format!("From: {da}\r\n{via}\r\nList-Id: <1.x.example>\r\nPrecedence: bulk")), (Categoria::Notification, false), "{da}");
+        }
+        for da in ["ciao@negozio.example", "helpful@negozio.example", "ciao@supporters.example", "ciao@account.example", "news@acct.negozio.example"] {
+            assert_eq!(e(format!("From: {da}\r\n{via}")), (Categoria::Newsletter, true), "{da}");
+        }
+        assert_eq!(e(format!("From: help@liste.example\r\n{via}\r\nList-Id: <help.liste.example>\r\nPrecedence: list")), (Categoria::Newsletter, true));
+        // A person answering from the support address is still a person.
+        assert_eq!(e("From: Anna <support@negozio.example>".into()), (Categoria::Person, false));
     }
     #[test]
     fn mittenti_permessi() {

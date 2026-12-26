@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView, ListResponse, SubscriptionSender, SubscriptionsResponse, UndoInfo } from '../../../webui/shared/types.js';
+import type { AccountView, ListResponse, MessageDetail, SubscriptionSender, SubscriptionsResponse, UndoInfo } from '../../../webui/shared/types.js';
 import { Motore } from './engine.js';
 
 /** The subscriptions page, against a real IMAP server: two mailboxes, lists, normal mail. */
@@ -51,6 +51,7 @@ beforeAll(async () => {
     { da: 'newsletter@muta.example', giorno: 9 },
     { da: 'Finto <finto@banca.example>', giorno: 10, h: `Authentication-Results: mx.example.com; dmarc=fail header.from=banca.example\r\nList-Unsubscribe: <https://banca.example/via>\r\n${UN_CLIC}` },
     { da: 'Anna <anna@example.com>', giorno: 11 },
+    { da: 'Conto <help@acct.negozio.example>', giorno: 12, h: `List-Unsubscribe: <https://negozio.example/conto>\r\n${UN_CLIC}` },
   ]);
   await metti(DUE, [{ da: 'Negozio <news@negozio.example>', giorno: 2, h: `List-Unsubscribe: <https://negozio.example/due>\r\n${UN_CLIC}` }]);
   for (const e of [UNA, DUE]) {
@@ -78,6 +79,17 @@ describe('iscrizioni', () => {
     expect(r.senders[0]).toMatchObject({ address: 'news@negozio.example', accountId: id[UNA] });
     // The page doesn't need the address the server would write to.
     expect(JSON.stringify(r)).not.toContain('negozio.example/nuovo');
+  });
+  it('la posta sul proprio account non è una newsletter, anche se dice come disiscriversi', async () => {
+    expect(trova(await leggi(), 'help@acct.negozio.example')).toBeUndefined();
+    const vista = async (address: string) => {
+      const m = (await inArrivo(UNA)).find((x) => x.from[0]!.address === address)!;
+      const d = await api<MessageDetail>('GET', `/api/message?accountId=${m.accountId}&folder=INBOX&uid=${m.uid}&uidValidity=${m.uidValidity}`);
+      expect(d.status).toBe(200);
+      return { category: m.category, unsubscribe: d.json.unsubscribe?.kind };
+    };
+    expect(await vista('help@acct.negozio.example')).toEqual({ category: 'notification', unsubscribe: undefined });
+    expect(await vista('news@negozio.example')).toEqual({ category: 'newsletter', unsubscribe: 'clic' });
   });
   it('disiscrive con il messaggio più recente e se lo ricorda, solo per quella casella', async () => {
     const s = trova(await leggi(), 'news@negozio.example')!;
