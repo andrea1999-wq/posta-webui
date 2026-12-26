@@ -60,7 +60,7 @@ fn nome_utente(s: &str) -> Option<String> {
     ((2..=64).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || b"._@-".contains(&c))).then_some(s)
 }
 fn password_nuova(s: &str, nome: &str) -> Esito<()> {
-    if s.chars().count() < 12 { return Err(Errore::Dati(tr!("La password deve avere almeno 12 caratteri"))) }
+    if s.chars().count() < 8 { return Err(Errore::Dati(tr!("La password deve avere almeno 8 caratteri"))) }
     if s.len() > 1000 { return Err(Errore::Dati(tr!("La password è troppo lunga"))) }
     if banale(s, nome) { return Err(Errore::Dati(tr!("Questa password è fra le prime che si provano: usa per esempio quattro parole a caso"))) }
     Ok(())
