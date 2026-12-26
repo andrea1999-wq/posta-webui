@@ -5,8 +5,6 @@ WORKDIR /s
 COPY webui/package.json webui/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY webui/ ./
-# Copia privata: password da 8 caratteri, come nel motore (accesso.rs). Se la riga cambia, la build si ferma.
-RUN sed -i 's/^export const MIN_PASSWORD = 12;$/export const MIN_PASSWORD = 8;/' web/src/components/Login.tsx && grep -qx 'export const MIN_PASSWORD = 8;' web/src/components/Login.tsx
 RUN npm run build:web
 
 FROM rust:1-alpine AS motore

@@ -236,7 +236,7 @@ impl Default for Preferenze {
 }
 impl Preferenze {
     pub fn valide(&self) -> bool {
-        ["system", "light", "dark"].contains(&self.theme.as_str())
+        ["system", "light", "white", "sepia", "dark", "gray", "darcula", "dracula", "nord"].contains(&self.theme.as_str())
             && ["blue", "teal", "green", "orange", "red", "pink", "purple", "graphite"].contains(&self.accent.as_str())
             && self.language.as_ref().is_none_or(|l| Lingua::da(l).is_some())
             && (10..=200).contains(&self.page_size)

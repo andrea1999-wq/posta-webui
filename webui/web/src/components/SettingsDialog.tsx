@@ -11,6 +11,7 @@ import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { currentEnvironment, currentSubscription, disablePush, enablePush, pushAvailability, type PushAvailability } from '../push';
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../lingua';
+import { TEMI, type Tema } from '../temi';
 import { SceltaColore } from './Colore';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
@@ -168,12 +169,19 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
             <>
               <div>
                 <label className="label">{tr`Tema`}</label>
-                <div className="segmented wide">
-                  {(['system', 'light', 'dark'] as const).map((t) => (
-                    <button key={t} className={v.theme === t ? 'on' : ''} onClick={() => void save({ ...v, theme: t })}>
-                      {t === 'system' ? tr`Automatico` : t === 'light' ? tr`Chiaro` : tr`Scuro`}
-                    </button>
-                  ))}
+                <div className="temi" role="group" aria-label={tr`Tema`}>
+                  {(['system', ...(Object.keys(TEMI) as Tema[])] as const).map((t) => {
+                    const [fondo, riquadro, accento] = t === 'system' ? ['linear-gradient(115deg, #f2f3f7 50%, #000 50%)', '#8a8f9c', '#0a64f0'] : TEMI[t].campione;
+                    return (
+                      <button type="button" key={t} className={v.theme === t ? 'on' : ''} aria-pressed={v.theme === t} onClick={() => void save({ ...v, theme: t })}>
+                        <span className="tema-campione" style={{ background: fondo }} aria-hidden="true">
+                          <i style={{ background: riquadro }} />
+                          <b style={{ background: accento }} />
+                        </span>
+                        {t === 'system' ? tr`Automatico` : TEMI[t].nome()}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               <div>

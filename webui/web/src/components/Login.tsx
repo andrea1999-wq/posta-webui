@@ -5,12 +5,12 @@ import { api, ApiError } from '../api';
 import { entraConPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
 import { tr } from '../lingua';
 
-export const MIN_PASSWORD = 12;
+export const MIN_PASSWORD = 8;
 
 export function Login() {
   const qc = useQueryClient();
   const methods = useQuery({ queryKey: ['authMethods'], queryFn: api.authMethods, retry: false, staleTime: Infinity });
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [scelta, setMode] = useState<'login' | 'register' | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -26,6 +26,8 @@ export function Login() {
   }, [qc]);
 
   const m = methods.data;
+  // Al primissimo avvio non c'è ancora nessuno: si apre subito la registrazione.
+  const mode = scelta ?? (m?.registrationCode ? 'register' : 'login');
   const registering = mode === 'register' && !!m?.registration;
 
   const submit = async () => {
@@ -187,7 +189,7 @@ export function Login() {
                 {tr`Indietro`}
               </button>
             )}
-            {m.registration && !second && (
+            {m.registration && !m.registrationCode && !second && (
               <button type="button" className="btn ghost" onClick={() => switchMode(registering ? 'login' : 'register')}>
                 {registering ? tr`Ho già un utente` : tr`Crea un utente`}
               </button>

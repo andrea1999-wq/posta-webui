@@ -5,6 +5,7 @@ import { api, SCADUTA, type MailboxSel } from './api';
 import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists, type ActionOutcome } from './messageActions';
 import { FUSO } from './calendario';
 import { closeNotifications } from './push';
+import { TEMI } from './temi';
 import { applyThemeColor } from './themeColor';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
@@ -171,14 +172,22 @@ export function useTheme(pref: Preferences['theme'] | undefined, accent: Prefere
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  const theme = !pref || pref === 'system' ? system : pref;
+  const tema = !pref || pref === 'system' ? system : pref;
+  const theme = TEMI[tema]?.base ?? system;
   // Applied during render (idempotent) so children that read CSS variables, such as the message
   // iframe palette, already see the new theme in the same render.
   if (document.documentElement.dataset.theme !== theme) document.documentElement.dataset.theme = theme;
   const root = document.documentElement;
+  if (root.dataset.tema !== tema) root.dataset.tema = tema;
   if (accent === 'blue') delete root.dataset.accent;
   else if (root.dataset.accent !== accent) root.dataset.accent = accent;
-  useEffect(() => applyThemeColor(document, theme), [theme]);
+  const stretto = useStretto();
+  useEffect(() => {
+    applyThemeColor(document, theme);
+    // Le barre del telefono continuano il colore che hanno accanto: l'elenco sul telefono, il fondo sul computer.
+    const colore = getComputedStyle(document.documentElement).getPropertyValue(stretto ? '--surface' : '--bg').trim();
+    if (colore) for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', colore);
+  }, [theme, tema, stretto]);
   return theme;
 }
 

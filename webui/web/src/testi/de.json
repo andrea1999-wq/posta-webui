@@ -229,11 +229,8 @@
   "La tua password di Posta": "Dein Posta-Passwort",
   "Crea la chiave": "Schlüssel erstellen",
   "Collega un assistente": "Assistenten verbinden",
-  "Pagine": "Seiten",
   "Posta": "E-Mail",
   "Calendario": "Kalender",
-  "Cartelle": "Ordner",
-  "Opzioni": "Optionen",
   "Collega un calendario": "Kalender verbinden",
   "Calendari": "Kalender",
   "sola lettura": "nur lesen",
@@ -382,7 +379,6 @@
   "Posticipa": "Zurückstellen",
   "Annulla la scelta": "Auswahl aufheben",
   "{0} da leggere": "{0} ungelesen",
-  "Niente da leggere": "Nichts Ungelesenes",
   "Casella": "Postfach",
   "Nessun messaggio trovato.": "Keine Nachrichten gefunden.",
   "Hai letto tutto.": "Alles gelesen.",
@@ -714,5 +710,12 @@
   "Blocca i pixel di tracciamento degli altri": "Tracking-Pixel anderer blockieren",
   "Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.": "Unsichtbare Bilder von Amazon, Google, Mailchimp und ähnlichen werden nie geladen, auch nicht, wenn du Bilder anzeigst oder für eine Domain erlaubst. Die geöffnete Nachricht weist dich darauf hin.",
   "Mostra sempre le immagini": "Bilder immer anzeigen",
-  "Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.": "Externe Bilder erscheinen sofort beim Öffnen einer Nachricht, ohne Nachfrage. Im Spam, im Papierkorb und bei vermutlich gefälschtem Absender bleiben sie blockiert. Der Server lädt sie, aber der Absender kann erkennen, dass du die Nachricht geöffnet hast."
+  "Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.": "Externe Bilder erscheinen sofort beim Öffnen einer Nachricht, ohne Nachfrage. Im Spam, im Papierkorb und bei vermutlich gefälschtem Absender bleiben sie blockiert. Der Server lädt sie, aber der Absender kann erkennen, dass du die Nachricht geöffnet hast.",
+  "Account e cartelle": "Konten und Ordner",
+  "Elenco semplice": "Einfache Liste",
+  "Mostra le cartelle": "Ordner anzeigen",
+  "Nascondi le cartelle": "Ordner ausblenden",
+  "Bianco": "Weiß",
+  "Seppia": "Sepia",
+  "Grigio scuro": "Dunkelgrau"
 }

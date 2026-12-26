@@ -1,12 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, UndoInfo } from '../../shared/types';
+import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, UndoInfo, Preferences } from '../../shared/types';
 import { groupConversations, rowOf, type ConversationRow } from '../../shared/threads';
 import { mergePages } from '../../shared/pagine';
 import { inboxUnread } from '../../shared/unread';
 import { api, ApiError, SCADUTA, type MailboxSel } from './api';
 import { AccountsDialog } from './components/AccountsDialog';
-import { Barra } from './components/Barra';
 import { CalendarsDialog } from './components/CalendarsDialog';
 import { CalendarView } from './components/CalendarView';
 import { Composer, type ComposerInit } from './components/Composer';
@@ -299,6 +298,9 @@ export function App() {
 
   const runAction = useMessageAction(useCallback((m: string) => push(m, true), [push]));
 
+  const folderTitle = effectiveSel.accountId
+    ? ((folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder))
+    : tr`Posta in arrivo`;
   const title = effectiveSel.accountId
     ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
     : tr`Tutte le caselle`;
@@ -659,6 +661,16 @@ export function App() {
     window.location.href = redirect;
   };
 
+  const salvaPreferenze = (cambi: Partial<Preferences>) => {
+    const before = me.data!;
+    const next = { ...before.preferences, ...cambi };
+    qc.setQueryData(['me'], { ...before, preferences: next });
+    api.savePreferences(next).catch((e: Error) => {
+      push(e.message, true);
+      void qc.invalidateQueries({ queryKey: ['me'] });
+    });
+  };
+
   const notice = me.data!.hasPassword && !me.data!.twoFactor && accounts.length > 0 && (
     <div className="banner">
       <span className="grow">{tr`Proteggi la tua posta con la verifica in due passaggi.`}</span>
@@ -693,26 +705,25 @@ export function App() {
         onAccounts={() => openOverlay('accounts')}
         onSettings={() => openSettings('aspetto')}
         accent={me.data!.preferences.accent}
-        onAccent={(accent) => {
-          const before = me.data!;
-          const next = { ...before.preferences, accent };
-          qc.setQueryData(['me'], { ...before, preferences: next });
-          api.savePreferences(next).catch((e: Error) => {
-            push(e.message, true);
-            void qc.invalidateQueries({ queryKey: ['me'] });
-          });
-        }}
+        onAccent={(accent) => salvaPreferenze({ accent })}
         outbox={{ count: outbox.data?.length ?? 0, failed: !!outbox.data?.some((i) => i.state === 'failed') }}
         onOutbox={() => openOverlay('outbox')}
         onLogout={() => void logout()}
         userLabel={me.data!.name || me.data!.email}
       />
+      <div className="velo" aria-hidden="true" onClick={() => closeOverlay('nav')} />
       {route.calendar ? (
-        <CalendarView onManage={() => openOverlay('calendars')} onToast={push} />
+        <CalendarView onMenu={() => openOverlay('nav')} onManage={() => openOverlay('calendars')} onToast={push} />
       ) : (
         <>
           <MessageList
             title={title}
+            folderTitle={folderTitle}
+            accountTitle={effectiveSel.accountId ? (accountMap.get(effectiveSel.accountId)?.name ?? '') : tr`Tutte le caselle`}
+            onMenu={() => openOverlay('nav')}
+            onCalendar={() => go(CALENDAR)}
+            smartOn={me.data!.preferences.smartInbox}
+            onSmart={(smartInbox) => salvaPreferenze({ smartInbox })}
             unread={isSentLike ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
             unified={effectiveSel.accountId === null}
             isSentLike={isSentLike}
@@ -804,24 +815,6 @@ export function App() {
           />
         </>
       )}
-      <Barra
-        view={view}
-        unread={folders.data ? inboxUnread(folders.data) : 0}
-        onMail={() => {
-          // Sempre alla posta in arrivo; se è già lì, in cima all'elenco.
-          const casa = viewKey(route) === viewKey(HOME) && !route.calendar;
-          setChecked(new Set());
-          if (!casa) navigate(HOME, { replace: overlay === 'nav' });
-          else if (overlay === 'nav') closeOverlay('nav');
-          else document.querySelector('.rows')?.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onCalendar={() => {
-          if (overlay === 'nav' && route.calendar) closeOverlay('nav');
-          else if (!route.calendar) navigate(CALENDAR, { replace: overlay === 'nav' });
-        }}
-        onFolders={() => overlay !== 'nav' && openOverlay('nav')}
-        onSettings={() => openSettings('aspetto')}
-      />
       {composer && (
         <Composer
           key={composeId}

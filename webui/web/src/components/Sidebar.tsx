@@ -26,6 +26,7 @@ import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } fr
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../lingua';
+import { useStretto } from '../hooks';
 import { SceltaColore, Segno } from './Colore';
 
 const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
@@ -94,6 +95,7 @@ interface Props {
 
 export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onSubscriptions, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [tinte, setTinte] = useState(false);
+  const stretto = useStretto();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [rail, setRail] = useState(() => localStorage.getItem('navRail') === '1');
   useEffect(() => localStorage.setItem('navRail', rail ? '1' : '0'), [rail]);
@@ -119,8 +121,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
     <aside className={`pane sidebar ${rail ? 'rail' : ''}`} onContextMenu={(e) => e.preventDefault()}>
       <div className="brand">
         <Segno />
-        <span className="name desktop-only" style={{ flex: 1 }}>Posta</span>
-        <span className="mobile-only">{tr`Cartelle`}</span>
+        <span className="name" style={{ flex: 1 }}>Posta</span>
         <button className={`icon-btn name ${tinte ? 'active' : ''}`} onClick={() => setTinte(!tinte)} aria-expanded={tinte} title={tr`Cambia colore`} aria-label={tr`Cambia colore`}>
           <Palette size={17} />
         </button>
@@ -161,19 +162,22 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         </div>
         {accounts.map((acc) => {
           const af = folders?.find((f) => f.accountId === acc.id);
-          const isCollapsed = !rail && collapsed[acc.id];
+          // Sul telefono, con più caselle, si vedono prima tutti gli account: le cartelle solo di quello aperto.
+          const chiusa = collapsed[acc.id] ?? (stretto && accounts.length > 1 && sel.accountId !== acc.id);
+          const isCollapsed = (stretto || !rail) && chiusa;
+          const nuovi = af?.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0;
           return (
             <div className="nav-section" key={acc.id}>
-              <button
-                className="nav-heading"
-                onClick={() => setCollapsed((c) => ({ ...c, [acc.id]: !c[acc.id] }))}
-                onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: 'INBOX' })}
-                title={acc.name}
-              >
-                {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                <span className="dot" style={{ background: acc.color }} />
-                <span className="name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{acc.name}</span>
-              </button>
+              <div className="nav-heading" onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: 'INBOX' })}>
+                <button className="nav-account" title={acc.email} onClick={() => onSelect({ accountId: acc.id, folder: 'INBOX' })}>
+                  <span className="dot" style={{ background: acc.color }} />
+                  <span className="name">{acc.name}</span>
+                  {isCollapsed && nuovi > 0 && <span className="count">{nuovi}</span>}
+                </button>
+                <button className="nav-apri name" aria-expanded={!isCollapsed} title={isCollapsed ? tr`Mostra le cartelle` : tr`Nascondi le cartelle`} aria-label={isCollapsed ? tr`Mostra le cartelle` : tr`Nascondi le cartelle`} onClick={() => setCollapsed((c) => ({ ...c, [acc.id]: !chiusa }))}>
+                  {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                </button>
+              </div>
               {!isCollapsed && (
                 <div className="nav-gruppo">
                   {!af && (

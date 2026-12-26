@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat, Settings2, X } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Menu, Lock, MapPin, Plus, Repeat, Settings2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { CalendarEvent, CalendarSource, CalendarView as Calendario, EventRepeat } from '../../../shared/types';
 import { api } from '../api';
@@ -41,7 +41,7 @@ function Voce({ e, colore, onApri }: { e: CalendarEvent; colore: string | undefi
   );
 }
 
-export function CalendarView({ onManage, onToast }: { onManage: () => void; onToast: (text: string, error?: boolean) => void }) {
+export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => void; onToast: (text: string, error?: boolean) => void; onMenu: () => void }) {
   const qc = useQueryClient();
   const oggi = useOggi();
   const fonti = useCalendars(true);
@@ -84,6 +84,7 @@ export function CalendarView({ onManage, onToast }: { onManage: () => void; onTo
   return (
     <main className="pane calendario">
       <div className="cal-testa">
+        <button className="icon-btn mobile-only" title={tr`Account e cartelle`} aria-label={tr`Account e cartelle`} onClick={onMenu}><Menu size={25} /></button>
         <h1>{maiuscola(titolo)}</h1>
         {eventi.isFetching && <div className="spinner" />}
         <button className="btn" onClick={() => setGiorno(oggi)}>{tr`Oggi`}</button>
