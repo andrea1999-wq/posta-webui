@@ -78,6 +78,8 @@ function depth(f: FolderView): number {
 interface Props {
   accounts: AccountView[];
   folders: AccountFolders[] | undefined;
+  /** Starred messages still unread. */
+  starredUnread: number;
   sel: MailboxSel;
   onSelect: (sel: MailboxSel) => void;
   /** The calendar is being viewed: no folder is the open one. */
@@ -99,7 +101,7 @@ interface Props {
   userLabel: string;
 }
 
-export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
+export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [tinte, setTinte] = useState(false);
   const stretto = useStretto();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -124,7 +126,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
   const spamUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'junk')?.unread ?? 0), 0);
   /** Lists made of several folders. With a single mailbox only the starred ones say something its own folders don't. */
   const unici: [string, ReactNode, string, number][] = [
-    [STELLE, <Star size={16} />, tr`Contrassegnate`, 0],
+    [STELLE, <Star size={16} />, tr`Contrassegnate`, starredUnread],
     [INVIATI, <Send size={16} />, tr`Tutti gli inviati`, 0],
     [SPAM, <ShieldAlert size={16} />, tr`Tutto lo spam`, spamUnread],
     [CESTINO, <Trash2 size={16} />, tr`Tutto il cestino`, 0],
@@ -162,7 +164,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         {unici.map(([folder, icona, nome, quanti]) => (
           <button
             key={folder}
-            className={`nav-item ${!calendar && sel.accountId === null && sel.folder === folder ? 'active' : ''} ${quanti ? 'unread' : ''}`}
+            className={`nav-item ${!calendar && sel.accountId === null && sel.folder === folder ? 'active' : ''} ${quanti ? 'unread' : ''} ${folder === STELLE ? 'stelle' : ''}`}
             onClick={() => onSelect({ accountId: null, folder })}
             onContextMenu={(e) => openMenu(e, { accountId: null, folder })}
             title={nome}

@@ -12,6 +12,7 @@ import { AccessiServer } from './ServerSignIns';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { SpamSettings } from './SpamSettings';
+import { StarRules } from './StarRules';
 import { currentEnvironment, currentSubscription, disablePush, enablePush, pushAvailability, type PushAvailability } from '../push';
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
 import { TEMI, type Tema } from '../themes';
@@ -327,6 +328,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 </div>
               </div>
               {v.blockTrackers && <PixelPermessi />}
+              <StarRules />
               <SpamSettings prefs={v} save={save} />
               <Firme prefs={v} save={save} />
               {!v.alwaysShowImages && <ImageDomains />}

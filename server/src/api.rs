@@ -31,6 +31,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))
         .route("/api/pixel-allowed", get(pixel_permessi).post(permetti_pixel)).route("/api/pixel-allowed/{chi}", delete(vieta_pixel))
         .route("/api/categories", post(categoria))
+        .route("/api/star-rules", get(regole).post(aggiungi_regola)).route("/api/star-rules/{id}", delete(togli_regola)).route("/api/starred/unread", get(stelle_da_leggere))
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
         .route("/api/server/oauth", get(accessi_server)).route("/api/server/oauth/{chi}", put(accendi_accesso).delete(spegni_accesso))
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
@@ -147,6 +148,27 @@ async fn categoria(State(a): State<App>, io: Io, Corpo(c): Corpo<Correzione>) ->
     if !compose::indirizzo_valido(&c.address) { return Err(Errore::Dati(tr!("Indirizzo non valido"))) }
     a.c.db.imposta_categoria(&io.u.id, &c.address.to_lowercase(), c.category)?;
     Ok(Json(json!({"ok": true})))
+}
+
+// ---- starred messages ---------------------------------------------------------------------------------------
+
+async fn regole(State(a): State<App>, io: Io) -> Risposta { Ok(Json(json!(a.c.db.regole(&io.u.id)?))) }
+#[derive(Deserialize)]
+struct RegolaNuova { #[serde(flatten)] regola: crate::rules::Regola, /** Also on the latest messages already there. */ #[serde(default)] existing: bool }
+async fn aggiungi_regola(State(a): State<App>, io: Io, Corpo(x): Corpo<RegolaNuova>) -> Risposta {
+    let mut r = x.regola.pulita().ok_or_else(|| Errore::Dati(tr!("Scrivi da 1 a 10 parole o frasi, di almeno 2 lettere")))?;
+    if a.c.db.regole(&io.u.id)?.len() >= crate::rules::MAX_REGOLE { return Err(Errore::Dati(tr!("Al massimo 100 regole"))) }
+    r.id = crypto::nuovo_id();
+    let (n, mute) = a.c.regola_nuova(&io.u.id, &r, x.existing).await?;
+    Ok(Json(json!({"rules": a.c.db.regole(&io.u.id)?, "starred": n, "unreachable": mute})))
+}
+async fn togli_regola(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
+    a.c.db.togli_regola(&io.u.id, &id)?;
+    Ok(Json(json!(a.c.db.regole(&io.u.id)?)))
+}
+async fn stelle_da_leggere(State(a): State<App>, io: Io) -> Risposta {
+    let c: Vec<String> = a.c.db.caselle(&io.u.id)?.into_iter().map(|c| c.id).collect();
+    Ok(Json(json!({"unread": a.c.posta.stelle_da_leggere(&io.u.id, &c).await})))
 }
 
 // ---- push notifications -------------------------------------------------------------------------------------

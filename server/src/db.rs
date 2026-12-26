@@ -126,6 +126,10 @@ CREATE TABLE last_list (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE 
 ", "
 -- L'esito del controllo di ogni messaggio, cifrato: si controlla una volta sola. `message` e un'impronta.
 CREATE TABLE checks (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, message TEXT NOT NULL, data BLOB NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, message));
+", "
+-- Regole che contrassegnano da sole le mail in arrivo, cifrate, e fin dove sono state applicate in ogni casella.
+CREATE TABLE star_rules (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE star_state (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, uid_validity TEXT NOT NULL, last_uid INTEGER NOT NULL);
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -759,6 +763,30 @@ impl Archivio {
     pub fn utenti_con_push(&self) -> Esito<Vec<String>> {
         self.elenco("SELECT DISTINCT s.user_id FROM push_subscriptions p JOIN sessions s ON s.id = p.session_id", [], |r| r.get(0))
     }
+    // ---- rules that star messages (see rules.rs) ------------------------------------------
+    pub fn regole(&self, utente: &str) -> Esito<Vec<crate::rules::Regola>> {
+        let l = self.elenco("SELECT id, data FROM star_rules WHERE user_id = ? ORDER BY at, rowid", [utente], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?;
+        Ok(l.into_iter().filter_map(|(id, b)| {
+            let b = crypto::decifra(&self.chiavi.credenziali, &b, &format!("regola:{utente}:{id}")).ok()?;
+            Some(crate::rules::Regola { id, ..serde_json::from_slice(&b).ok()? })
+        }).collect())
+    }
+    pub fn aggiungi_regola(&self, utente: &str, r: &crate::rules::Regola) -> Esito<()> {
+        let s = crypto::cifra(&self.chiavi.credenziali, &serde_json::to_vec(r).unwrap_or_default(), &format!("regola:{utente}:{}", r.id));
+        self.esegui("INSERT INTO star_rules VALUES (?,?,?,?)", params![r.id, utente, s, adesso()]).map(drop)
+    }
+    pub fn togli_regola(&self, utente: &str, id: &str) -> Esito<bool> { Ok(self.esegui("DELETE FROM star_rules WHERE user_id = ? AND id = ?", [utente, id])? > 0) }
+    pub fn segno_regole(&self, casella: &str) -> Esito<Option<(String, u32)>> {
+        Ok(self.db().query_row("SELECT uid_validity, last_uid FROM star_state WHERE account_id = ?", [casella], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+    }
+    pub fn imposta_segno_regole(&self, casella: &str, validita: &str, ultimo: u32) -> Esito<()> {
+        self.esegui("INSERT INTO star_state SELECT id, ?2, ?3 FROM accounts WHERE id = ?1 ON CONFLICT (account_id) DO UPDATE SET uid_validity = excluded.uid_validity, last_uid = excluded.last_uid",
+            params![casella, validita, ultimo]).map(drop)
+    }
+    pub fn dimentica_segni_regole(&self, utente: &str) -> Esito<()> {
+        self.esegui("DELETE FROM star_state WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)", [utente]).map(drop)
+    }
+
     pub fn segno_arrivi(&self, casella: &str) -> Esito<Option<(String, u32)>> {
         Ok(self.db().query_row("SELECT uid_validity, last_uid FROM inbox_state WHERE account_id = ?", [casella], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
     }

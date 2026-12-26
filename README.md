@@ -18,6 +18,9 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, for starred messages, sent mail, spam and trash too, menu and list as wide as you drag them, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
+- **Starred by themselves**: words in the subject, in the text or in the sender, alone or combined, star arriving mail (Settings → Mail).
+  Unread starred messages are counted in the menu and, on a phone, at the top. Rules work while a page is open or notifications are on;
+  otherwise they catch up, on the latest 500 messages of each mailbox, the next time you open Posta.
 - **Undo send**: messages wait before leaving, up to 10 minutes as you choose (10 seconds by default, or not at all), with a countdown to stop them. **Scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
@@ -367,6 +370,9 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle, anche per contrassegnate, inviati, spam e cestino, larghezza di menu ed elenco da trascinare, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
+- **Contrassegnate da sole**: parole nell'oggetto, nel testo o nel mittente, da sole o combinate, contrassegnano le mail in arrivo
+  (Impostazioni → Posta). Quante sono da leggere si vede nel menu e, sul telefono, in alto. Le regole lavorano mentre una pagina è aperta
+  o le notifiche sono accese; altrimenti recuperano alla prossima apertura, sulle ultime 500 mail di ogni casella.
 - **Annulla invio**: i messaggi aspettano prima di partire, fino a 10 minuti a scelta (di serie 10 secondi, oppure niente attesa), con un conto alla rovescia per fermarli. **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
   impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).

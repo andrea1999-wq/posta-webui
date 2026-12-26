@@ -20,12 +20,12 @@ import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDi
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { Conto } from './components/Countdown';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
-import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useTheme, useToasts, type OutboxEvent, type SnoozeEndedEvent } from './hooks';
+import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTheme, useToasts, type OutboxEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
-import { CALENDAR, daAprire, HOME, listRoute, usoUnica, type UsoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
+import { CALENDAR, daAprire, HOME, listRoute, usoUnica, type UsoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route, STELLE } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './devices';
@@ -49,6 +49,7 @@ export function App() {
   const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const folders = useFolders(loggedIn && accounts.length > 0);
   const outbox = useOutbox(loggedIn && accounts.length > 0);
+  const starredUnread = useStarredUnread(loggedIn && accounts.length > 0);
   const { toasts, push, dismiss } = useToasts();
 
   // The server no longer recognises the session: check who we are again and the sign-in appears.
@@ -709,6 +710,7 @@ export function App() {
       <Sidebar
         accounts={accounts}
         folders={folders.data}
+        starredUnread={starredUnread}
         sel={effectiveSel}
         onSelect={(s) => {
           setChecked(new Set());
@@ -747,10 +749,13 @@ export function App() {
             folderTitle={folderTitle}
             accountTitle={effectiveSel.accountId ? (accountMap.get(effectiveSel.accountId)?.name ?? '') : tr`Tutte le caselle`}
             onMenu={() => openOverlay('nav')}
+            starredUnread={unica === 'flagged' ? 0 : starredUnread}
+            onStarred={() => go({ ...HOME, folder: STELLE })}
+            onStarRules={unica === 'flagged' ? () => { openSettings('posta'); window.setTimeout(() => document.getElementById('regole-stelle')?.scrollIntoView({ block: 'start' }), 350); } : undefined}
             onCalendar={() => go(CALENDAR)}
             smartOn={me.data!.preferences.smartInbox}
             onSmart={(smartInbox) => salvaPreferenze({ smartInbox })}
-            unread={isSentLike || unica ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
+            unread={unica === 'flagged' ? starredUnread : isSentLike || unica ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
             unified={effectiveSel.accountId === null}
             isSentLike={isSentLike}
             accounts={accountMap}

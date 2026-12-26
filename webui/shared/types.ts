@@ -478,6 +478,18 @@ export interface Passkey {
   lastUsed: string | null;
 }
 
+/** One condition of a rule: words in the subject, in the text, in either or in the sender. */
+export interface StarCondition {
+  in: 'any' | 'subject' | 'text' | 'from';
+  words: string;
+}
+/** Stars arriving messages by itself (GET /api/star-rules). `all`: every condition must hold, otherwise one is enough. */
+export interface StarRule {
+  id: string;
+  all: boolean;
+  conditions: StarCondition[];
+}
+
 /** Check of a message (POST /api/message/check): the most serious things first. */
 export interface MessageCheck {
   verdict: 'ok' | 'warning' | 'danger';

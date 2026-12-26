@@ -198,7 +198,9 @@ pub fn testo(b: &[u8], charset: &str) -> String {
     let c = if charset.is_empty() || charset.eq_ignore_ascii_case("us-ascii") { "utf-8" } else { charset };
     mail_parser::decoders::charsets::decode(c.as_bytes(), b).into_owned()
 }
-pub fn anteprima(b: &[u8], p: &Parte) -> String {
+pub fn anteprima(b: &[u8], p: &Parte) -> String { testo_di(b, p).chars().take(180).collect() }
+/// The readable text of a part, even cut in half, on one line and without quotes.
+pub fn testo_di(b: &[u8], p: &Parte) -> String {
     let mut t = testo(&decodifica(b, &p.codifica), &p.charset);
     if p.tipo == "text/html" {
         if let Some(a) = t.rfind('<') && !t[a..].contains('>') { t.truncate(a) }
@@ -209,7 +211,7 @@ pub fn anteprima(b: &[u8], p: &Parte) -> String {
     }
     let t = t.lines().filter(|l| !l.trim_start().starts_with('>')).collect::<Vec<_>>().join(" ");
     // The invisible fillers of newsletters say nothing.
-    t.split(|c: char| c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{34f}' | '\u{ad}' | '\u{feff}' | '\u{2060}' | '\u{fffd}')).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ").chars().take(180).collect()
+    t.split(|c: char| c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{34f}' | '\u{ad}' | '\u{feff}' | '\u{2060}' | '\u{fffd}')).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 // ---- whole message ----------------------------------------------------------------------------

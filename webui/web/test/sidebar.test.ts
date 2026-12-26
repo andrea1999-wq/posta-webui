@@ -11,11 +11,12 @@ beforeAll(() => {
 const account = { id: 'a1', name: 'Work', color: '#3b82f6' } as AccountView;
 const noop = () => {};
 
-function render(folders: Parameters<typeof Sidebar>[0]['folders'], accounts = [account]) {
+function render(folders: Parameters<typeof Sidebar>[0]['folders'], accounts = [account], starredUnread = 0) {
   return renderToStaticMarkup(
     createElement(Sidebar, {
       accounts,
       folders,
+      starredUnread,
       sel: { accountId: 'a1', folder: 'INBOX' },
       onSelect: noop,
       onCompose: noop,
@@ -32,6 +33,13 @@ function render(folders: Parameters<typeof Sidebar>[0]['folders'], accounts = [a
 }
 
 describe('Sidebar', () => {
+  it('le contrassegnate da leggere si notano: numero in evidenza accanto al nome', () => {
+    const voce = (n: number) => /<button class="nav-item([^"]*)"[^>]*title="Contrassegnate">.*?<\/button>/.exec(render([], [account], n))!;
+    expect(voce(3)[1]).toMatch(/unread stelle/);
+    expect(voce(3)[0]).toContain('<span class="count">3</span>');
+    expect(voce(0)[1]).not.toContain('unread');
+    expect(voce(0)[0]).not.toContain('count');
+  });
   it('shows a spinner instead of loading text while an account\'s folders load', () => {
     const html = render(undefined);
     expect(html).toContain('class="nav-loading"');

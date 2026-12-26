@@ -30,6 +30,7 @@ import type {
   Me,
   MessageAction,
   MessageCheck,
+  StarRule,
   MessageDetail,
   MessageRef,
   OutboxItem,
@@ -229,6 +230,10 @@ export const api = {
   /** Corrects a sender's group in smart mail; null = automatic again. */
   setCategory: (address: string, category: Category | null) => request<{ ok: true }>('POST', '/api/categories', { address, category }),
 
+  starRules: () => request<StarRule[]>('GET', '/api/star-rules'),
+  addStarRule: (r: Omit<StarRule, 'id'> & { existing: boolean }) => request<{ rules: StarRule[]; starred: number; unreachable: string[] }>('POST', '/api/star-rules', r, { timeoutMs: 95_000 }),
+  removeStarRule: (id: string) => request<StarRule[]>('DELETE', `/api/star-rules/${encodeURIComponent(id)}`),
+  starredUnread: () => request<{ unread: number }>('GET', '/api/starred/unread'),
   pixelAllowed: () => request<string[]>('GET', '/api/pixel-allowed'),
   allowPixel: (who: string) => request<string[]>('POST', '/api/pixel-allowed', { who }),
   blockPixel: (who: string) => request<string[]>('DELETE', `/api/pixel-allowed/${encodeURIComponent(who)}`),

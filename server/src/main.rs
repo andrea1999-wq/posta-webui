@@ -26,6 +26,7 @@ mod passkey;
 mod mailbox;
 mod sanitize;
 mod push;
+mod rules;
 mod network;
 mod discover;
 mod compose;

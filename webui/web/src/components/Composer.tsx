@@ -350,7 +350,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     >
       <div className="composer-head">
         <span className="title">{subject || tr`Nuovo messaggio`}</span>
-        <button className="icon-btn" title={maximized ? tr`Riduci` : tr`Ingrandisci`} onClick={() => setMaximized((m) => !m)}>
+        <button className="icon-btn desktop-only" title={maximized ? tr`Riduci` : tr`Ingrandisci`} onClick={() => setMaximized((m) => !m)}>
           {maximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
         </button>
         <button className="icon-btn" title={tr`Chiudi`} onClick={close}>

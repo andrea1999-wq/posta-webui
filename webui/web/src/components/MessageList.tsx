@@ -14,6 +14,7 @@ import { azioneSpam } from '../spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SwipeRow } from './SwipeRow';
+import { conferma } from '../dialogs';
 import { tr, trn } from '../language';
 
 interface Props {
@@ -23,6 +24,11 @@ interface Props {
   accountTitle: string;
   /** Opens accounts and folders, on the left. */
   onMenu: () => void;
+  /** Starred messages still unread, with a shortcut on the phone, where the menu is closed. */
+  starredUnread: number;
+  onStarred: () => void;
+  /** Present in the starred list: the rules that fill it. */
+  onStarRules?: () => void;
   onCalendar: () => void;
   smartOn: boolean;
   onSmart: (on: boolean) => void;
@@ -278,15 +284,18 @@ export function MessageList(p: Props) {
                   <button onClick={vista(() => p.onUnreadOnly(!p.unreadOnly))}>
                     <MailOpen size={19} /> <span className="grow">{tr`Da leggere`}</span> {p.unreadOnly && <Check size={18} />}
                   </button>
-                  <button onClick={vista(p.onReadAll)}>
-                    <CheckCheck size={19} /> {tr`Segna tutto come letto`}
-                  </button>
                   <button onClick={vista(p.onRefresh)}>
                     <RefreshCw size={19} /> {tr`Aggiorna`}
                   </button>
                 </div>
               )}
             </div>
+            {p.starredUnread > 0 && (
+              <button className="icon-btn stelle-nuove" title={tr`Contrassegnate da leggere: ${p.starredUnread}`} aria-label={tr`Contrassegnate da leggere: ${p.starredUnread}`} onClick={p.onStarred}>
+                <Star size={22} />
+                <b>{p.starredUnread > 99 ? '99+' : p.starredUnread}</b>
+              </button>
+            )}
             <button
               className={`icon-btn ${cercaAperta || p.query ? 'active' : ''}`}
               title={tr`Cerca`}
@@ -362,10 +371,28 @@ export function MessageList(p: Props) {
 
       <div className="rows">
         {stretto && (
-          <button className="riga-account" onClick={p.onMenu}>
-            <User size={25} />
-            <span className="grow">{p.accountTitle}</span>
-            {!!p.unread && <span className="count">{tr`${p.unread} da leggere`}</span>}
+          <div className="riga-account">
+            <button className="riga-apri" onClick={p.onMenu}>
+              <User size={25} />
+              <span className="grow">{p.accountTitle}</span>
+              {!!p.unread && <span className="count">{tr`${p.unread} da leggere`}</span>}
+            </button>
+            {/* Next to what it empties. It's easy to touch by mistake: it asks first. */}
+            {!p.isSentLike && p.unread !== 0 && (
+              <button
+                className="icon-btn"
+                title={tr`Segna tutto come letto`}
+                aria-label={tr`Segna tutto come letto`}
+                onClick={async () => (await conferma(tr`Segnare tutto come letto?`, tr`Segna letti`, { testo: `${p.folderTitle} · ${p.accountTitle}` })) && p.onReadAll()}
+              >
+                <CheckCheck size={20} />
+              </button>
+            )}
+          </div>
+        )}
+        {p.onStarRules && (
+          <button className="btn ghost regole-apri" onClick={p.onStarRules}>
+            <Star size={15} /> {tr`Contrassegna da sola le mail con certe parole`}
           </button>
         )}
         {p.listError && <div className="banner error">{p.listError}</div>}

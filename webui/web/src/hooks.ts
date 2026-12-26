@@ -14,6 +14,10 @@ export const useAccounts = (enabled: boolean) => useQuery({ queryKey: ['accounts
 export const useFolders = (enabled: boolean) =>
   useQuery({ queryKey: ['folders'], queryFn: api.folders, enabled, staleTime: 30_000, refetchInterval: 120_000 });
 
+/** Starred messages still unread. Under `folders`, so whatever refreshes the counts refreshes this one too. */
+export const useStarredUnread = (enabled: boolean) =>
+  useQuery({ queryKey: ['folders', 'starred'], queryFn: api.starredUnread, enabled, staleTime: 30_000, refetchInterval: 120_000 }).data?.unread ?? 0;
+
 export const useCalendars = (enabled: boolean) => useQuery({ queryKey: ['calendars'], queryFn: api.calendars, enabled, staleTime: 5 * 60_000 });
 export const useEvents = (from: string, to: string, enabled: boolean) =>
   useQuery({ queryKey: ['events', from, to], queryFn: () => api.events(from, to, FUSO), enabled, staleTime: 60_000, refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });

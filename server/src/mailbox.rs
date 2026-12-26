@@ -304,6 +304,14 @@ impl Posta {
         blocca(&self.pronti).entry(chiave.into()).or_insert(Pronto { quando, non_letti: false, sorgenti: sorgenti.to_vec(), messaggi, cursore: None });
         Some(())
     }
+    /// Starred by a rule.
+    pub fn stellati(&self, casella: &str, uids: &[u32]) { if !uids.is_empty() { self.corregge(casella, "INBOX", uids, Cambio::Stella(true)) } }
+    /// The inbox, open on the connection of jobs that can wait.
+    pub async fn arrivo_con_calma(&self, utente: &str, casella: &str) -> Esito<Presa> {
+        let mut i = self.presa_su(utente, casella, &linea_fili(casella)).await?;
+        i.riapri("INBOX").await?;
+        Ok(i)
+    }
     /// One of our actions applies right away to what is remembered too.
     fn corregge(&self, casella: &str, cartella: &str, uids: &[u32], c: Cambio) {
         let u: HashSet<u32> = uids.iter().copied().collect();
@@ -405,7 +413,7 @@ impl Posta {
 
         let (quali, per_uid) = if !filtro.testo.is_empty() || filtro.non_letti || sorgente.stella {
             // Gmail's "All mail" repeats the inbox, which is listed on its own.
-            let stella = sorgente.stella.then(|| if sorgente.cartella != "INBOX" && gmail_tutti(&sorgente.cartella) && i.sa("X-GM-EXT-1") { "FLAGGED X-GM-RAW \"-in:inbox -in:drafts\" " } else { "FLAGGED " });
+            let stella = sorgente.stella.then(|| criterio_stella(&i, &sorgente.cartella));
             let mut uid = cerca_con_ripieghi(&mut i, filtro, stella.unwrap_or_default(), sotto).await?;
             uid.sort_unstable();
             uid.dedup();
@@ -708,6 +716,24 @@ impl Posta {
             let cartelle = l.map_or_else(|_| vec!["INBOX".into()], |l| con_stelle(&l));
             cartelle.into_iter().map(|p| Sorgente { casella: c.clone(), cartella: p, stella: true }).collect::<Vec<_>>()
         })).await.into_iter().flatten().collect()
+    }
+    /// How many starred messages are still unread. A mailbox that doesn't answer isn't counted.
+    pub async fn stelle_da_leggere(&self, utente: &str, caselle: &[String]) -> usize {
+        futures::future::join_all(caselle.iter().map(|c| async move {
+            let conta = async {
+                let l = self.voci(utente, c, false).await?;
+                let mut i = self.presa_su(utente, c, &linea_fili(c)).await?;
+                let mut n = 0;
+                // Where nothing is unread there's nothing to look for.
+                for p in con_stelle(&l).into_iter().filter(|p| p == "INBOX" || l.iter().any(|v| v.path == *p && v.non_letti != Some(0))) {
+                    if i.riapri(&p).await?.esistono == 0 { continue }
+                    let s = criterio_stella(&i, &p);
+                    n += cerca_con_ripieghi(&mut i, &Filtro { non_letti: true, ..Default::default() }, s, None).await?.len();
+                }
+                Ok::<_, Errore>(n)
+            };
+            timeout(Duration::from_secs(30), conta).await.ok().and_then(Result::ok).unwrap_or(0)
+        })).await.into_iter().sum()
     }
     /// Folder names, even if not so recent: a click must not wait for the mail server to list them again.
     async fn voci_note(&self, utente: &str, casella: &str) -> Esito<Arc<Vec<VoceLista>>> {
@@ -1105,6 +1131,7 @@ impl Posta {
 
 /// Lists have their own connection: opening a message doesn't wait for them to finish.
 fn linea_elenco(casella: &str) -> String { format!("{casella}\0elenco") }
+fn criterio_stella(i: &Imap, cartella: &str) -> &'static str { if cartella != "INBOX" && gmail_tutti(cartella) && i.sa("X-GM-EXT-1") { "FLAGGED X-GM-RAW \"-in:inbox -in:drafts\" " } else { "FLAGGED " } }
 fn gmail_tutti(cartella: &str) -> bool { cartella.starts_with("[Gmail]/") || cartella.starts_with("[Google Mail]/") }
 /// Jobs that can wait: rest of the conversations and folder counts.
 fn linea_fili(casella: &str) -> String { format!("{casella}\0fili") }

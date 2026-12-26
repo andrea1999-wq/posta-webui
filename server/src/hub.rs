@@ -269,6 +269,7 @@ impl Centro {
         }
         *validita = Some(ap.validita);
         self.posta_nuova(utente, &a, &mut i).await?;
+        if self.regole_arrivi(utente, casella, &mut i).await? > 0 { ev("mailbox") }
         // Only now: a server refusing what we ask must be tried less and less often, since every attempt makes the open pages reload.
         *attesa = 5;
         let mut visti = ap.esistono;
@@ -282,7 +283,10 @@ impl Centro {
             let Some((arrivi, cambi)) = n else { continue };
             ev("mailbox");
             self.prepara(utente);
-            if arrivi { self.posta_nuova(utente, &a, &mut i).await? }
+            if arrivi {
+                self.posta_nuova(utente, &a, &mut i).await?;
+                if self.regole_arrivi(utente, casella, &mut i).await? > 0 { ev("mailbox"); self.prepara(utente) }
+            }
             if cambi { self.arrivo_cambiato(utente, casella) }
         }
     }

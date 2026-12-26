@@ -26,6 +26,7 @@ Names in the code are Italian, as in the original project; comments are English.
 | `hub.rs`, `push.rs` | background work: new mail, alerts, outbox, snoozed messages; Web Push |
 | `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | cleaning hostile HTML and CSS, remote images, tracking pixels |
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | openings of sent messages, newsletters, spam hints, antivirus and fraud check |
+| `rules.rs` | rules that star arriving messages |
 | `calendar.rs`, `caldav.rs` | iCalendar format; online calendars |
 | `mcp.rs` | access for assistants |
 | `discover.rs`, `network.rs` | finding a mailbox's servers; connections to public addresses only |
@@ -75,6 +76,7 @@ I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono
 | `hub.rs`, `push.rs` | lavoro in secondo piano: posta nuova, avvisi, posta in uscita, posticipi; Web Push |
 | `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | pulizia di HTML e CSS ostili, immagini remote, pixel di tracciamento |
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | aperture dei messaggi spediti, newsletter, sospetto spam, antivirus e truffe |
+| `rules.rs` | regole che contrassegnano le mail in arrivo |
 | `calendar.rs`, `caldav.rs` | formato iCalendar; calendari in rete |
 | `mcp.rs` | accesso per gli assistenti |
 | `discover.rs`, `network.rs` | ricerca dei server di una casella; collegamenti solo verso indirizzi pubblici |

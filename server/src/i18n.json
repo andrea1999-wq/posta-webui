@@ -1394,5 +1394,13 @@
   "L'ID applicazione ha questa forma: 00000000-0000-0000-0000-000000000000": [
     "The application ID looks like this: 00000000-0000-0000-0000-000000000000",
     "Die Anwendungs-ID sieht so aus: 00000000-0000-0000-0000-000000000000"
+  ],
+  "Scrivi da 1 a 10 parole o frasi, di almeno 2 lettere": [
+    "Enter 1 to 10 words or phrases of at least 2 letters",
+    "Gib 1 bis 10 Wörter oder Sätze mit mindestens 2 Buchstaben ein"
+  ],
+  "Al massimo 100 regole": [
+    "At most 100 rules",
+    "Höchstens 100 Regeln"
   ]
 }
