@@ -75,16 +75,22 @@ html, body { background: ${color(p.background)}; color: ${color(p.text)}; color-
 body * { color: inherit !important; background-color: transparent !important; border-color: ${color(p.border)} !important; }
 a, a * { color: ${color(p.link)} !important; }`;
   }
-  // light and paper: the message's own design applies on a white sheet.
+  return '';
+}
+
+/**
+ * The sheet under the message. It comes before the message's own style: a message that brings its
+ * background and its text colour must keep both, or white text would end up on a white sheet.
+ */
+function sheetCss(background: string, text: string, link: string, scheme: 'light' | 'dark'): string {
   return `
-html, body { background: #ffffff; color: #1d1f23; color-scheme: light; }
-a { color: #1a5fd0; }`;
+html { background: ${color(background)}; color: ${color(text)}; color-scheme: ${scheme}; }
+a { color: ${color(link)}; }`;
 }
 
 /** Viene prima dello stile del messaggio, che può cambiarlo. */
-function designedDarkCss(p: RenderPalette): string {
+function designedDarkCss(): string {
   return `
-a { color: ${color(p.link)}; }
 /* I marchi scuri su fondo trasparente non devono sparire: un filo chiaro ne segue il contorno. */
 img[src^="data:image/png"], img[src^="data:image/gif"], img[src^="data:image/webp"], img[src^="data:image/svg"] { filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.75)); }`;
 }
@@ -100,9 +106,9 @@ export function buildSrcdoc(input: SrcdocInput): string {
 <meta http-equiv="Content-Security-Policy" content="${escapeAttr(contentSecurityPolicy())}">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="${mode === 'dark' ? 'dark' : 'light'}">
-<style>${baseCss(palette)}${adatta ? designedDarkCss(palette) : ''}</style>
+<style>${baseCss(palette)}${mode !== 'dark' ? sheetCss('#ffffff', '#1d1f23', '#1a5fd0', 'light') : adatta ? sheetCss(palette.background, palette.text, palette.link, 'dark') + designedDarkCss() : ''}</style>
 <style>${css}</style>
-<style>${adatta ? `html, body { background: ${color(palette.background)}; color: ${color(palette.text)}; color-scheme: dark; }` : modeCss(mode, palette)}</style>
+<style>${adatta ? '' : modeCss(mode, palette)}</style>
 </head><body>${html}</body></html>`;
 }
 

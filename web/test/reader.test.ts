@@ -124,7 +124,7 @@ describe('message notices', () => {
   it('keeps the blocked-images notice while remote images are not loaded', () => {
     const html = render(detail({ remoteContentBlocked: 3 }));
     expect(html).toContain('Contenuti esterni bloccati (3)');
-    expect(html).toContain('Mostra immagini');
+    expect(html).toContain('Solo per questa volta');
   });
 
   it('shows no image message once images were loaded automatically from an allowed sender', () => {

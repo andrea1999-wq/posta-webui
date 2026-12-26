@@ -6,6 +6,7 @@ import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists,
 import { FUSO } from './calendario';
 import { closeNotifications } from './push';
 import { applyThemeColor } from './themeColor';
+import { ALL_SENT } from './routing';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
 export const useAccounts = (enabled: boolean) => useQuery({ queryKey: ['accounts'], queryFn: api.accounts, enabled, staleTime: 60_000 });
@@ -21,7 +22,7 @@ export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], 
 
 export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled: boolean) {
   const qc = useQueryClient();
-  const queryKey = ['messages', sel.accountId, sel.accountId ? sel.folder : '', q, unread];
+  const queryKey = ['messages', sel.accountId, sel.accountId || sel.folder === ALL_SENT ? sel.folder : '', q, unread];
   const list = useInfiniteQuery({
     queryKey,
     // Nothing on screen yet: take what the server remembers, the real list follows right after.

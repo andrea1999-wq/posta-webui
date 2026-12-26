@@ -2,18 +2,22 @@
  * Navigation state <-> URL. Pure functions, no DOM access, so they can be unit tested.
  *
  *   /                                     unified inbox (all accounts' INBOX)
+ *   /sent                                 unified sent mail (all accounts)
  *   /mail/<accountId>/<folder>            a folder of one account (folder is URI-encoded)
  *   /calendar                             the calendar
  *   ...?q=<text>                          server-side search in that view
  *   ...&unread=1                          only unread messages (IMAP UNSEEN, on the server)
  *   ...?open=<accountId>.<uidValidity>.<uid>
  *                                         an open message. Its folder is always the list's
- *                                         folder (INBOX in the unified view), so it isn't repeated.
+ *                                         folder (INBOX, or that account's Sent, in the unified
+ *                                         views), so it isn't repeated.
  *
  * Overlays (compose, settings, accounts, the phone folder drawer) are not part of the URL: they
  * live in history.state on an entry with the same URL, so Back closes them and a reload doesn't
  * reopen a half-written message.
  */
+
+import type { AccountFolders } from '../../shared/types';
 
 export interface OpenMessage {
   accountId: string;
@@ -22,7 +26,7 @@ export interface OpenMessage {
 }
 
 export interface Route {
-  /** null = unified inbox */
+  /** null = all accounts: their inboxes, or their sent mail if folder is ALL_SENT */
   accountId: string | null;
   folder: string;
   q: string;
@@ -41,6 +45,8 @@ export interface HistoryState {
 }
 
 export const HOME: Route = { accountId: null, folder: 'INBOX', q: '', unread: false, open: null };
+/** In place of a folder, with no account: the sent mail of every account. The server knows it too. */
+export const ALL_SENT = '\\Sent';
 export const CALENDAR: Route = { ...HOME, calendar: true };
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -74,7 +80,7 @@ export function parseLocation(pathname: string, search: string): Route {
     // An open message must belong to the account whose folder is shown.
     return { accountId, folder, q, unread, open: open && open.accountId === accountId ? open : null };
   }
-  return { accountId: null, folder: 'INBOX', q, unread, open };
+  return { accountId: null, folder: parts[0] === 'sent' && parts.length === 1 ? ALL_SENT : 'INBOX', q, unread, open };
 }
 
 /** L'indirizzo negli avvisi di sicurezza: apre le impostazioni su quella pagina. */
@@ -85,7 +91,7 @@ export const versoUscita = (search: string): boolean => new URLSearchParams(sear
 
 export function buildUrl(route: Route): string {
   if (route.calendar) return '/calendar';
-  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : '/';
+  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : route.folder === ALL_SENT ? '/sent' : '/';
   const params = new URLSearchParams();
   if (route.q) params.set('q', route.q);
   if (route.unread) params.set('unread', '1');
@@ -98,9 +104,14 @@ export function sameRoute(a: Route, b: Route): boolean {
   return buildUrl(a) === buildUrl(b);
 }
 
-/** The folder an open message lives in, given the route it was opened from. */
-export function openMessageFolder(route: Route): string {
-  return route.accountId ? route.folder : 'INBOX';
+/**
+ * The folder an open message lives in, given the route it was opened from. In the unified sent view
+ * every account has its own: null until the folders are known.
+ */
+export function openMessageFolder(route: Route, folders?: AccountFolders[]): string | null {
+  if (route.accountId) return route.folder;
+  if (route.folder !== ALL_SENT) return 'INBOX';
+  return folders?.find((f) => f.accountId === route.open?.accountId)?.folders.find((f) => f.specialUse === 'sent')?.path ?? null;
 }
 
 /** The list a message view belongs to (used for "back" and for stale-message fallback). */

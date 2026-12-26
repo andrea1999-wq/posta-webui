@@ -41,6 +41,7 @@ import type {
   UndoInfo,
 } from '../../shared/types';
 import { LINGUA_ORA, tr } from './lingua';
+import { ALL_SENT } from './routing';
 
 export class ApiError extends Error {
   constructor(
@@ -100,7 +101,7 @@ export const refQuery = (r: MessageRef) =>
   `accountId=${encodeURIComponent(r.accountId)}&folder=${encodeURIComponent(r.folder)}&uid=${r.uid}&uidValidity=${r.uidValidity}`;
 
 export interface MailboxSel {
-  /** null = unified inbox */
+  /** null = all accounts: the inboxes, or the sent mail if folder is ALL_SENT */
   accountId: string | null;
   folder: string;
 }
@@ -178,7 +179,7 @@ export const api = {
     if (sel.accountId) {
       p.set('accountId', sel.accountId);
       p.set('folder', sel.folder);
-    }
+    } else if (sel.folder === ALL_SENT) p.set('folder', ALL_SENT);
     if (cursor) p.set('cursor', cursor);
     if (q) p.set('q', q);
     if (unread) p.set('unread', '1');

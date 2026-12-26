@@ -24,7 +24,7 @@ import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
-import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
+import { ALL_SENT, CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './dispositivi';
@@ -97,9 +97,10 @@ export function App() {
   const overlay = loc.state?.overlay;
   const sel: MailboxSel = useMemo(() => ({ accountId: route.accountId, folder: route.folder }), [route.accountId, route.folder]);
   const query = route.q;
+  const openFolder = route.open && openMessageFolder(route, folders.data);
   const open: MessageRef | null = useMemo(
-    () => (route.open ? { accountId: route.open.accountId, folder: openMessageFolder(route), uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
-    [route],
+    () => (route.open && openFolder ? { accountId: route.open.accountId, folder: openFolder, uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
+    [route, openFolder],
   );
   const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' ? overlay : null;
   const view = overlay === 'nav' ? 'nav' : route.calendar ? 'calendar' : open ? 'reader' : 'list';
@@ -117,11 +118,12 @@ export function App() {
     [navigate],
   );
 
-  // With a single account the unified view is just that account's inbox.
+  // With a single account the unified inbox is just that account's inbox.
   const effectiveSel = useMemo<MailboxSel>(
-    () => (sel.accountId === null && accounts.length === 1 ? { accountId: accounts[0]!.id, folder: 'INBOX' } : sel),
+    () => (sel.accountId === null && sel.folder !== ALL_SENT && accounts.length === 1 ? { accountId: accounts[0]!.id, folder: 'INBOX' } : sel),
     [sel, accounts],
   );
+  const allSent = effectiveSel.accountId === null && effectiveSel.folder === ALL_SENT;
   const messagesQ = useMessages(effectiveSel, query, route.unread, loggedIn && accounts.length > 0);
   const serverMessages = useMemo(() => mergePages(messagesQ.data?.pages ?? []), [messagesQ.data]);
 
@@ -144,7 +146,7 @@ export function App() {
 
   const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
   const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
-  const isSentLike = folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
+  const isSentLike = allSent || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
   const inSnoozed = folderInfo?.specialUse === 'snoozed';
   const inDrafts = folderInfo?.specialUse === 'drafts';
 
@@ -156,7 +158,7 @@ export function App() {
   // non si cambia vista o si aggiorna, così l'elenco non salta mentre si legge.
   const prefs = me.data?.preferences;
   const firma = useCallback((casella: string) => firmaDi(prefs, casella), [prefs]);
-  const smart = !!prefs?.smartInbox && !query && !route.unread && (effectiveSel.accountId === null || effectiveSel.folder.toUpperCase() === 'INBOX');
+  const smart = !!prefs?.smartInbox && !query && !route.unread && !allSent && (effectiveSel.accountId === null || effectiveSel.folder.toUpperCase() === 'INBOX');
   const [opened, setOpened] = useState<{ view: string; keys: Set<string> }>({ view: '', keys: new Set() });
   useEffect(() => {
     if (!open) return;
@@ -305,7 +307,7 @@ export function App() {
 
   const title = effectiveSel.accountId
     ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
-    : tr`Tutte le caselle`;
+    : allSent ? tr`Inviati` : tr`Posta in arrivo`;
 
   /** Opening a message pushes an entry; switching to another one while open replaces it. */
   const openMessage = (m: MessageSummary) => {

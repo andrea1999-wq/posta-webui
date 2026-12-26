@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUrl, CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, viewKey, type Route } from '../src/routing';
+import { ALL_SENT, buildUrl, CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, viewKey, type Route } from '../src/routing';
 
 const ACC = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const parse = (url: string) => {
@@ -66,6 +66,13 @@ describe('routing', () => {
     const r = parse(`/mail/${ACC}/Archive?q=x&open=${ACC}.5.9`);
     expect(openMessageFolder(r)).toBe('Archive');
     expect(openMessageFolder(parse(`/?open=${ACC}.5.9`))).toBe('INBOX');
+    // Gli inviati di tutte: ogni casella ha la sua cartella, e finché non si conosce si aspetta.
+    const s = parse(`/sent?open=${ACC}.5.9`);
+    expect(s).toMatchObject({ accountId: null, folder: ALL_SENT });
+    expect(buildUrl(s)).toBe(`/sent?open=${ACC}.5.9`);
+    expect(openMessageFolder(s)).toBeNull();
+    const f = (path: string, specialUse: 'sent' | null) => ({ path, specialUse }) as never;
+    expect(openMessageFolder(s, [{ accountId: 'altra', folders: [f('Sent', 'sent')] }, { accountId: ACC, folders: [f('INBOX', null), f('[Gmail]/Inviati', 'sent')] }] as never)).toBe('[Gmail]/Inviati');
     expect(listRoute(r)).toEqual({ ...r, open: null });
     expect(sameRoute(listRoute(r), parse(`/mail/${ACC}/Archive?q=x`))).toBe(true);
   });

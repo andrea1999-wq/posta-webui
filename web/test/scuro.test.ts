@@ -65,6 +65,15 @@ describe('messaggi impaginati con il tema scuro', () => {
     expect(scuro).toContain('Content-Security-Policy');
   });
 
+  it('lo sfondo e il colore scelti dal messaggio vincono sul foglio', () => {
+    const p = { background: t.fondo, text: t.testo, muted: '#999', link: '#8ab4ff', border: '#333' };
+    for (const mode of ['paper', 'light', 'dark'] as const) {
+      const d = buildSrcdoc({ html: 'x', css: 'body{background:#000;color:#fff}', mode, designed: true, palette: p });
+      const dopo = d.slice(d.indexOf('body{background:#000;color:#fff}') + 32);
+      expect(dopo, mode).not.toMatch(/body[^{}]*\{[^}]*(?:background|color)/);
+    }
+  });
+
   it('regge un messaggio enorme o fatto apposta', () => {
     const casi: [string, () => string][] = [
       ['elemento mai chiuso', () => scurisciHtml('<a ' + 'x '.repeat(200_000), t)],

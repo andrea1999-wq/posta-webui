@@ -657,8 +657,8 @@ function MessageCard({
                   ? tr`Attenzione: il controllo del mittente (DMARC) per ${d.senderDomain.display} è fallito. Immagini bloccate.`
                   : tr`Contenuti esterni bloccati (${d.remoteContentBlocked}) per proteggere la tua privacy.`}
               </span>
-              <button className="btn" onClick={() => setRemote(true)}>
-                {tr`Mostra immagini`}
+              <button className="btn" title={tr`Mostra le immagini di questo messaggio, senza ricordarlo`} onClick={() => setRemote(true)}>
+                {tr`Solo per questa volta`}
               </button>
               {d.senderDomain && !d.allowlistSkipped && (
                 <button

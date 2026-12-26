@@ -26,6 +26,7 @@ import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } fr
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../lingua';
+import { ALL_SENT } from '../routing';
 import { SceltaColore, Segno } from './Colore';
 
 const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
@@ -130,19 +131,35 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         <PenSquare size={16} /> <span className="name">{tr`Scrivi`}</span>
       </button>
       <nav className="nav">
-        <div className="nav-gruppo">
         {accounts.length > 1 && (
-          <button
-            className={`nav-item ${!calendar && sel.accountId === null ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
-            onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
-            onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
-            title={tr`Tutte le caselle`}
-          >
-            <Layers size={16} />
-            <span className="name">{tr`Tutte le caselle`}</span>
-            {totalUnread > 0 && <span className="count">{totalUnread}</span>}
-          </button>
+          <div className="nav-section">
+            <div className="nav-heading fisso">
+              <Layers size={13} />
+              <span className="name">{tr`Tutte le caselle`}</span>
+            </div>
+            <div className="nav-gruppo">
+              <button
+                className={`nav-item ${!calendar && sel.accountId === null && sel.folder !== ALL_SENT ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
+                onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
+                onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
+                title={`${tr`Posta in arrivo`} · ${tr`Tutte le caselle`}`}
+              >
+                <Inbox size={16} />
+                <span className="name">{tr`Posta in arrivo`}</span>
+                {totalUnread > 0 && <span className="count">{totalUnread}</span>}
+              </button>
+              <button
+                className={`nav-item ${!calendar && sel.accountId === null && sel.folder === ALL_SENT ? 'active' : ''}`}
+                onClick={() => onSelect({ accountId: null, folder: ALL_SENT })}
+                title={`${tr`Inviati`} · ${tr`Tutte le caselle`}`}
+              >
+                <Send size={16} />
+                <span className="name">{tr`Inviati`}</span>
+              </button>
+            </div>
+          </div>
         )}
+        <div className="nav-gruppo">
         <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>
           <CalendarDays size={16} />
           <span className="name">{tr`Calendario`}</span>
