@@ -322,7 +322,7 @@ export function App() {
     : tuttiInviati ? tr`Inviati` : tr`Posta in arrivo`;
   const title = effectiveSel.accountId
     ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
-    : tuttiInviati ? tr`Tutti gli inviati` : tr`Tutte le caselle`;
+    : tuttiInviati ? tr`Inviati` : tr`Tutte le caselle`;
 
   /** Opening a message pushes an entry; switching to another one while open replaces it. */
   const openMessage = (m: MessageSummary) => {

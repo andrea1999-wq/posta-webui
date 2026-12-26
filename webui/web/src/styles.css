@@ -984,7 +984,7 @@ legend + * { clear: both; }
 .pixel-menu .grow { min-width: 0; overflow-wrap: anywhere; }
 .pixel-menu button svg { flex: none; }
 @media (max-width: 860px) {
-  .domanda .dialog { padding: 26px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .domanda .dialog { width: 100%; padding: 26px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
   .menu.pixel-menu { width: auto; }
   .domanda-piede .btn { flex: 1; justify-content: center; }
 }
