@@ -1,7 +1,7 @@
 import type { AccentColor } from '../../../shared/types';
 import { tr } from '../lingua';
 
-/** I colori veri stanno nel foglio di stile, uno per tema: qui solo quello del campione. */
+/** The real colours are in the style sheet, one per theme: here only the swatch's. */
 export const COLORI: [AccentColor, string, () => string][] = [
   ['blue', '#0a64f0', () => tr`Blu`],
   ['teal', '#0f7480', () => tr`Ottanio`],
@@ -23,7 +23,7 @@ export function SceltaColore({ value, onChange }: { value: AccentColor; onChange
   );
 }
 
-/** Il segno di Posta, nel colore scelto. */
+/** Posta's mark, in the chosen colour. */
 export const Segno = () => (
   <svg className="brand-mark" viewBox="0 0 512 512" aria-hidden="true">
     <rect x="16" y="16" width="480" height="480" rx="112" fill="var(--accent-fill)" />

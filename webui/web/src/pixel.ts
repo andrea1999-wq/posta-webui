@@ -1,7 +1,7 @@
 import type { Trackers } from '../../shared/types';
 import { tr } from './lingua';
 
-/** Avviso sui pixel di tracciamento: chi c'è dietro e che fine hanno fatto. */
+/** Notice about tracking pixels: who is behind them and what became of them. */
 const primi = (n: string[]) => n.slice(0, 3).join(', ') + (n.length > 3 ? '…' : '');
 export const pixelPassato = (t: Trackers): string => tr`Un pixel di tracciamento è passato (${primi(t.passed)}): si è riconosciuto solo dopo averlo caricato, quindi chi l'ha mandato può sapere che hai aperto il messaggio.`;
 export function avvisoPixel(t: Trackers, immagini: boolean): string {

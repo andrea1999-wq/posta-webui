@@ -66,7 +66,7 @@ export function swipeToAction(action: SwipeAction, m: Pick<MessageSummary, 'seen
       return { type: 'seen', value: !m.seen };
     case 'toggleFlag':
       return { type: 'flagged', value: !m.flagged };
-    // Posticipa: fino a domani mattina.
+    // Snooze: until tomorrow morning.
     case 'snooze':
       return { type: 'snooze', until: defaultCustomTime(new Date()).toISOString() };
     default:

@@ -1,0 +1,90 @@
+# Private copy: tests the code and builds the image for the server, without publishing it anywhere.
+# The image stays as a build artifact; release.yml (the author's) only starts on v* tags, which are not used here.
+name: Build
+on:
+  push: { branches: [main], paths-ignore: ["**.md"] }
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+# A newer push makes the run in progress pointless.
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rust-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # The libraries are compiled again only when Cargo.lock changes; our own code always is.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            server/target
+          key: rust-tests-${{ hashFiles('server/Cargo.lock', 'server/Cargo.toml') }}
+          restore-keys: rust-tests-
+      - run: cargo test --locked --manifest-path server/Cargo.toml
+  web-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: cd webui && npm ci --ignore-scripts && npm test
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Once a week the key changes, so the base images and their fixes are picked up again.
+      - id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - id: layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/layers
+          key: image-${{ steps.week.outputs.week }}-${{ hashFiles('Dockerfile', 'server/Cargo.lock', 'server/Cargo.toml', 'webui/package-lock.json') }}
+      - name: Build the image
+        env: { CACHED: "${{ steps.layers.outputs.cache-hit }}" }
+        run: |
+          V=$(node -p 'require("./package.json").version')
+          docker buildx create --use --driver docker-container
+          if [ "$CACHED" = true ]; then C=(--cache-from type=local,src=/tmp/layers); else C=(--cache-to type=local,dest=/tmp/layers,mode=max); fi
+          docker buildx build --progress plain --load "${C[@]}" -t "posta-webui:$V" .
+      - name: Start it and check it
+        run: |
+          V=$(node -p 'require("./package.json").version')
+          mkdir -p dati segreti; head -c 48 /dev/urandom | base64 > segreti/chiave
+          sudo chown -R 10001:10001 dati segreti; sudo chmod 400 segreti/chiave
+          docker run -d --name posta --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8090:8080 \
+            -e POSTA_INDIRIZZO=https://posta.example.com -e POSTA_REGISTRAZIONE=primo -e POSTA_PROXY=1 \
+            -v "$PWD/dati:/dati" -v "$PWD/segreti/chiave:/run/secrets/posta_chiave:ro" "posta-webui:$V"
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8090/healthz && break; sleep 1; done
+          curl -sf http://127.0.0.1:8090/healthz | grep -q '"ok":true'
+          curl -sf -H 'Host: posta.example.com' http://127.0.0.1:8090/ | grep -qi '<title>'
+          docker exec posta /posta copia /dati/copia.db
+          docker exec posta /posta verifica /dati/copia.db
+          mkdir program; docker cp posta:/posta program/posta
+          docker save "posta-webui:$V" | gzip > image.tgz
+      - if: failure()
+        run: docker logs posta || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: image, path: image.tgz, retention-days: 30, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: program, path: program/posta, retention-days: 3, if-no-files-found: error }
+  # The program from the image, the one that goes to the server, against a fake mail server (GreenMail), in parallel groups.
+  e2e-tests:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: gh run download "$GITHUB_RUN_ID" -n program -D program && chmod +x program/posta
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: |
+          curl -fsSo greenmail.jar https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/2.1.19/greenmail-standalone-2.1.19.jar
+          echo "0c605452f271d1c4e5a8f063f289b52703440f09fc53f9a835819175c15b5be8  greenmail.jar" | sha256sum -c
+          npm ci --ignore-scripts && npm --prefix webui ci --ignore-scripts
+          JAVA="$(command -v java)" GREENMAIL_JAR="$PWD/greenmail.jar" POSTA_BIN="$PWD/program/posta" npm run test:e2e -- --shard=${{ matrix.part }}/4

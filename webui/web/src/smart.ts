@@ -2,7 +2,7 @@ import type { ConversationRow } from '../../shared/threads';
 import type { Category } from '../../shared/types';
 import { tr } from './lingua';
 
-/** Posta smart: i messaggi nuovi divisi in schede, quelli già letti sotto. Funzioni pure, senza DOM. */
+/** Smart mail: new messages divided into cards, read ones below. Pure functions, no DOM. */
 
 export type SectionId = Category | 'seen';
 
@@ -15,14 +15,14 @@ export const CATEGORIES: Category[] = ['person', 'notification', 'newsletter'];
 export const CATEGORY_LABEL: Record<Category, string> = { person: tr`Persone`, notification: tr`Notifiche`, newsletter: tr`Newsletter` };
 export const sectionTitle = (id: SectionId) => (id === 'seen' ? tr`Già letti` : CATEGORY_LABEL[id]);
 
-/** Una conversazione a cui hai risposto è di persone, chiunque scriva. */
+/** A conversation you replied to is from people, whoever writes. */
 export function rowCategory(row: ConversationRow): Category {
   return row.thread.some((m) => m.folder !== row.folder) ? 'person' : (row.category ?? 'person');
 }
 
 /**
- * Divide le righe in schede. `keep` dice quali righe già lette restano al loro posto (quelle aperte
- * da questa vista), così l'elenco non salta mentre si legge.
+ * Divides the rows into cards. `keep` tells which already read rows stay in place (those opened
+ * from this view), so the list doesn't jump while reading.
  */
 export function smartSections(rows: ConversationRow[], keep: (row: ConversationRow) => boolean): Section[] {
   const by = new Map<SectionId, ConversationRow[]>();

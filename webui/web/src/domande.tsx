@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { tr } from './lingua';
 
-/** Le domande di Posta, al posto delle finestre del browser. Una sola alla volta, sopra a tutto il resto. */
+/** Posta's questions, in place of the browser's windows. Only one at a time, on top of everything else. */
 export interface Scelta<T> {
   valore: T;
   testo: string;
-  /** Una riga sotto, quando la scelta va spiegata. */
+  /** A line below, when the choice needs explaining. */
   nota?: string;
   icona?: ReactNode;
 }
 interface Aperta {
   titolo: string;
   testo?: string;
-  /** Con le spiegazioni, una sotto l'altra. */
+  /** With the explanations, one below the other. */
   scelte?: Scelta<unknown>[];
   si?: { testo: string; pericolo?: boolean };
   campo?: { segnaposto: string };
@@ -28,11 +28,11 @@ function chiudi(v: unknown) {
   mostra?.(null);
   d?.rispondi(v);
 }
-/** Null se si rinuncia. Una domanda nuova toglie quella di prima, come se si fosse rinunciato. */
+/** Null if given up. A new question removes the previous one, as if it had been given up. */
 function apri<T>(d: Omit<Aperta, 'rispondi'>): Promise<T | null> {
   chiudi(null);
   return new Promise((ok) => {
-    // Chi l'ha chiesta riprende da dov'era.
+    // Whoever asked resumes from where they were.
     const prima = document.activeElement as HTMLElement | null;
     aperta = { ...d, rispondi: (v) => (prima?.focus?.({ preventScroll: true }), ok(v as T | null)) };
     if (mostra) mostra(aperta);
@@ -45,7 +45,7 @@ export const conferma = (titolo: string, si: string, extra: { testo?: string; pe
 export const scegli = <T,>(titolo: string, scelte: Scelta<T>[], testo?: string): Promise<T | null> => apri<T>({ titolo, testo, scelte });
 export const scrivi = (titolo: string, segnaposto: string, si: string): Promise<string | null> => apri<string>({ titolo, campo: { segnaposto }, si: { testo: si } });
 
-/** Dove compaiono: una volta sola, accanto all'app. */
+/** Where they appear: only once, next to the app. */
 export function Domande() {
   const [d, setD] = useState<Aperta | null>(null);
   const [testo, setTesto] = useState('');
@@ -62,7 +62,7 @@ export function Domande() {
   useEffect(() => {
     if (!d) return;
     box.current?.querySelector<HTMLElement>('[data-primo]')?.focus({ preventScroll: true });
-    // I tasti restano qui: sotto ci sono scorciatoie che eliminano, archiviano o chiudono.
+    // Keys stay here: underneath are shortcuts that delete, archive or close.
     const tasti = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
       if (e.key === 'Escape') {

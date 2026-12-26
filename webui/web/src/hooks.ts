@@ -18,7 +18,7 @@ export const useCalendars = (enabled: boolean) => useQuery({ queryKey: ['calenda
 export const useEvents = (from: string, to: string, enabled: boolean) =>
   useQuery({ queryKey: ['events', from, to], queryFn: () => api.events(from, to, FUSO), enabled, staleTime: 60_000, refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
 
-/** Posta in uscita: invii programmati, annullabili o non riusciti. */
+/** Outbox: sends scheduled, cancellable or failed. */
 export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], queryFn: api.outbox, enabled, staleTime: 30_000, refetchInterval: 60_000 });
 
 export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled: boolean) {
@@ -145,7 +145,7 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
       };
       ws.onclose = (e) => {
         if (stopped) return;
-        // Sessione chiusa: niente nuovi tentativi, si torna all'accesso.
+        // Session closed: no more attempts, back to sign-in.
         if (e.code === 4401) return void window.dispatchEvent(new Event(SCADUTA));
         retry = window.setTimeout(connect, backoff);
         backoff = Math.min(backoff * 2, 60_000);
@@ -185,7 +185,7 @@ export function useTheme(pref: Preferences['theme'] | undefined, accent: Prefere
   const stretto = useStretto();
   useEffect(() => {
     applyThemeColor(document, theme);
-    // Le barre del telefono continuano il colore che hanno accanto: l'elenco sul telefono, il fondo sul computer.
+    // The phone's bars continue the colour next to them: the list on a phone, the background on a computer.
     const colore = getComputedStyle(document.documentElement).getPropertyValue(stretto ? '--surface' : '--bg').trim();
     if (colore) for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', colore);
   }, [theme, tema, stretto]);
@@ -197,7 +197,7 @@ export interface Toast {
   text: string;
   error: boolean;
   action?: { label: string; run: () => void };
-  /** Ora (in ms) in cui parte il messaggio: l'avviso mostra il conto alla rovescia al posto di `text`. */
+  /** Time (in ms) the message leaves: the notice shows the countdown in place of `text`. */
   parte?: number;
 }
 
@@ -217,7 +217,7 @@ export function useToasts() {
 }
 
 const STRETTO = '(max-width: 860px)';
-/** Vero quando la pagina è stretta come un telefono: la stessa misura del foglio di stile. */
+/** True when the page is as narrow as a phone: the same size as the style sheet. */
 export const useStretto = () =>
   useSyncExternalStore(
     (cambia) => {

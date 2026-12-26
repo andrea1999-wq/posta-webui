@@ -2,7 +2,7 @@ import type { Reads } from '../../shared/types';
 import { tr } from './lingua';
 import { formatFullDate } from './util';
 
-/** Che cosa si sa di un messaggio spedito. L'immagine è una sola: con più destinatari non si può dire chi l'ha aperto. */
+/** What is known about a sent message. There's a single image: with several recipients we can't tell who opened it. */
 export function aperture(r: Reads, piu: boolean): string {
   if (r.opens && r.first) {
     const quando = formatFullDate(r.first);

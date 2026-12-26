@@ -3,7 +3,7 @@ import { tr } from './lingua';
 
 export type Tema = Exclude<Preferences['theme'], 'system'>;
 
-/** I colori veri stanno nel foglio di stile ([data-tema]): qui la base, chiara o scura, e il campione (fondo, riquadro, accento). */
+/** The real colours are in the style sheet ([data-tema]): here the base, light or dark, and the swatch (background, box, accent). */
 export const TEMI: Record<Tema, { base: 'light' | 'dark'; campione: [string, string, string]; nome: () => string }> = {
   light: { base: 'light', campione: ['#f2f3f7', '#ffffff', '#0a64f0'], nome: () => tr`Chiaro` },
   white: { base: 'light', campione: ['#ffffff', '#ffffff', '#0a64f0'], nome: () => tr`Bianco` },

@@ -10,8 +10,8 @@ import { tr } from '../lingua';
 import { AccessoSito } from './AccessoSito';
 import { Logo } from './Logo';
 
-/** I calendari collegati, e come collegarne altri. */
-export function CalendarsDialog({ accounts, accessi, onClose }: { accounts: AccountView[]; /** Da quali siti si può entrare senza password. */ accessi: OauthProvider[]; onClose: () => void }) {
+/** The connected calendars, and how to connect more. */
+export function CalendarsDialog({ accounts, accessi, onClose }: { accounts: AccountView[]; /** Which sites one can sign in from without a password. */ accessi: OauthProvider[]; onClose: () => void }) {
   const qc = useQueryClient();
   const { data, error } = useCalendars(true);
   const [aggiunge, setAggiunge] = useState(false);
@@ -111,10 +111,10 @@ function Collega({ accounts, accessi, onAnnulla, onFatto }: { accounts: AccountV
   const [errore, setErrore] = useState('');
   const [conIndirizzo, setConIndirizzo] = useState(false);
   const sito = s?.oauth && accessi.includes(s.oauth) && !conIndirizzo ? s.oauth : null;
-  // Si propone un indirizzo solo se non ci sono dubbi su quale.
+  // An address is offered only if there's no doubt which one.
   const suoi = accounts.filter((a) => a.oauth === sito || s?.domini?.includes(a.email.split('@')[1]?.toLowerCase() ?? ''));
   const scegli = (x: ServizioCalendario) => {
-    // Se c'è già una casella di quel servizio, il nome utente di solito è quello.
+    // If there's already a mailbox of that service, the user name is usually that.
     const suo = accounts.find((a) => x.domini?.includes(a.email.split('@')[1]?.toLowerCase() ?? ''));
     setS(x);
     setConIndirizzo(false);

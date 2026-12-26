@@ -3,16 +3,16 @@ import type { AccountView } from '../../../shared/types';
 import { fornitoreDelServer, fornitoreDi } from '../accountForm';
 import { LOGHI_MONO } from '../loghiMono';
 
-/** I loghi stanno nell'app: per mostrarli non si chiede niente ai siti dei servizi. */
-const FILE = import.meta.glob<string>('../loghi/*.{png,jpg}', { eager: true, query: '?url', import: 'default' });
+/** The logos are in the app: showing them asks nothing of the services' sites. */
+const FILE = import.meta.glob<string>('../logos/*.{png,jpg}', { eager: true, query: '?url', import: 'default' });
 const LOGHI = new Map(Object.entries(FILE).map(([via, url]) => [via.replace(/^.*\/|\.\w+$/g, ''), url]));
-/** Servizi che usano il logo di un altro. */
+/** Services using another's logo. */
 const COME: Record<string, string> = { m365: 'microsoft', microsoft: 'outlook', alice: 'tim', ionosde: 'ionos', zohocom: 'zoho' };
 
-/** Nei calendari «microsoft» è Outlook, e il file con quel nome è il marchio dell'azienda. */
+/** In calendars "microsoft" is Outlook, and the file with that name is the company's brand. */
 export const logoDi = (id: string) => LOGHI.get(COME[id] ?? id) ?? null;
 
-/** Il logo di un servizio; chi non ne ha uno (server a mano, CalDAV generico) ha un simbolo. */
+/** A service's logo; those without one (manual server, generic CalDAV) get a symbol. */
 export function Logo({ id, calendario }: { id: string; calendario?: boolean }) {
   const url = logoDi(id);
   return (
@@ -24,10 +24,10 @@ export function Logo({ id, calendario }: { id: string; calendario?: boolean }) {
 
 export const monoDi = (id: string) => LOGHI_MONO[COME[id] ?? id] ?? null;
 
-/** Il servizio di una casella: prima dall'indirizzo, poi dal server (i domini propri). */
+/** A mailbox's service: first from the address, then from the server (own domains). */
 export const servizioDi = (a: Pick<AccountView, 'email' | 'imap'>) => fornitoreDi(a.email ?? '') ?? fornitoreDelServer(a.imap?.host ?? '');
 
-/** Il marchio a un colore di una casella; una busta se il servizio non è fra quelli conosciuti. */
+/** A mailbox's single-colour brand; an envelope if the service isn't a known one. */
 export function LogoMono({ account }: { account: Pick<AccountView, 'email' | 'imap'> }) {
   const s = servizioDi(account);
   const logo = s && monoDi(s.id);

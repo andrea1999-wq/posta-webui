@@ -1,8 +1,8 @@
 export type StatoSalvataggio = { tipo: 'fermo' } | { tipo: 'salvato'; ora: Date } | { tipo: 'errore' };
 
 /**
- * Salva da solo ciò che si sta scrivendo: poco dopo l'ultima modifica, o comunque ogni tanto se non ci si ferma mai.
- * Una richiesta alla volta, così una vecchia non arriva mai dopo una nuova.
+ * Automatically saves what is being written: shortly after the last change, or now and then if one never stops.
+ * One request at a time, so an old one never arrives after a new one.
  */
 export class Autosalva {
   private pausa: ReturnType<typeof setTimeout> | undefined;
@@ -17,7 +17,7 @@ export class Autosalva {
     private readonly tempi = { pausa: 2000, limite: 15_000, riprova: 10_000 },
   ) {}
 
-  /** È cambiato qualcosa. */
+  /** Something changed. */
   cambiato() {
     if (this.fermo) return;
     this.daSalvare = true;
@@ -25,7 +25,7 @@ export class Autosalva {
     this.pausa = setTimeout(() => void this.subito(), this.tempi.pausa);
     this.limite ??= setTimeout(() => void this.subito(), this.tempi.limite);
   }
-  /** Salva adesso ciò che manca, per esempio perché la pagina passa in secondo piano. */
+  /** Saves what is missing now, for example because the page goes to the background. */
   async subito(): Promise<void> {
     if (this.inCorso) await this.inCorso;
     if (this.fermo || !this.daSalvare || this.inCorso) return;
@@ -42,13 +42,13 @@ export class Autosalva {
     ).then(() => { this.inCorso = null; });
     await this.inCorso;
   }
-  /** Da qui non parte più niente, e ciò che era in viaggio è arrivato: solo allora si può spedire o buttare via. */
+  /** Nothing leaves from here any more, and what was travelling has arrived: only then can we send or throw away. */
   async ferma(): Promise<void> {
     this.fermo = true;
     this.togliAttese();
     await this.inCorso;
   }
-  /** L'invio non è riuscito, o la bozza è salvata e si continua a scrivere. */
+  /** The send failed, or the draft is saved and writing goes on. */
   riprendi(cambiato: boolean) {
     this.fermo = false;
     this.daSalvare = false;

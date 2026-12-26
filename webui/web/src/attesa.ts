@@ -1,13 +1,13 @@
 import { tr } from './lingua';
 
-/** Attese proposte dopo "Invia", in secondi. Il server ne accetta fino a 600. */
+/** Waits offered after "Send", in seconds. The server accepts up to 600. */
 export const ATTESE = [0, 5, 10, 20, 30, 40, 50, 60, 120, 300, 600];
 
-/** Un'attesa nelle impostazioni: "30 secondi", "2 minuti". */
+/** A wait in the settings: "30 seconds", "2 minutes". */
 export const nomeAttesa = (s: number): string =>
   s === 0 ? tr`Non aspettare: parte subito` : s === 60 ? tr`1 minuto` : s > 60 && s % 60 === 0 ? tr`${s / 60} minuti` : tr`${s} secondi`;
 
-/** Quanto manca alla partenza, come lo dice l'avviso dopo "Invia". */
+/** How long until it leaves, as the notice after "Send" puts it. */
 export function partenza(ms: number): string {
   const s = Math.ceil(ms / 1000);
   if (s <= 0) return tr`Sta partendo…`;

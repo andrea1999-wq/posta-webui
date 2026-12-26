@@ -14,7 +14,7 @@ const fuori = (href: string, testo: string) => (
   </a>
 );
 
-/** Un testo da ricopiare così com'è sul sito di Google o Microsoft. */
+/** A text to copy exactly as is on Google's or Microsoft's site. */
 function DaCopiare({ testo }: { testo: string }) {
   const [fatto, setFatto] = useState(false);
   return (
@@ -165,7 +165,7 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
   );
 }
 
-/** Le app con cui si entra dal sito di Google e Microsoft: le mette una volta sola chi gestisce il server. */
+/** The apps used to sign in on Google's and Microsoft's site: the server's manager sets them only once. */
 export function AccessiServer() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['serverOauth'], queryFn: api.serverOauth });
@@ -184,7 +184,7 @@ export function AccessiServer() {
   );
 }
 
-/** Al primo avvio, prima di aggiungere la prima casella. */
+/** At first start, before adding the first mailbox. */
 export function PrimaConfigurazione({ mancano, onContinua, onClose }: { mancano: OauthProvider[]; onContinua: () => void; onClose: () => void }) {
   return (
     <>

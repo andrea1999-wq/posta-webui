@@ -19,7 +19,7 @@ const PERMESSI: [AssistantScope, string, string][] = [
 const DURATE: [string, string][] = [['30', tr`30 giorni`], ['90', tr`3 mesi`], ['365', tr`Un anno`], ['', tr`Senza scadenza`]];
 const data = (iso: string) => new Date(iso).toLocaleDateString(LINGUA, { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** Strumento -> che cosa ha fatto, che cosa ha provato a fare. */
+/** Tool -> what it did, what it tried to do. */
 const FATTI: Record<string, [string, string]> = {
   list_mailboxes: [tr`Ha guardato l'elenco delle caselle`, tr`Ha provato a guardare l'elenco delle caselle, senza riuscirci`],
   search_messages: [tr`Ha cercato messaggi`, tr`Ha provato a cercare messaggi, senza riuscirci`],
@@ -43,7 +43,7 @@ const AZIONI: Record<string, (n: string) => string> = {
   trash: (n) => (n === '1' ? tr`Ha messo nel cestino un messaggio` : tr`Ha messo nel cestino ${n} messaggi`),
   move: (n) => (n === '1' ? tr`Ha spostato un messaggio` : tr`Ha spostato ${n} messaggi`),
 };
-/** Una riga del registro in parole: "Ha archiviato 3 messaggi". */
+/** A log line in words: "Archived 3 messages". */
 export function descrivi(e: Pick<AssistantEvent, 'tool' | 'detail' | 'failed'>): string {
   const [fatto, provato] = FATTI[e.tool] ?? [e.tool, tr`Ha provato a usare ${e.tool}, senza riuscirci`];
   if (e.failed) return provato;
@@ -96,7 +96,7 @@ function DaCopiare({ testo }: { testo: string }) {
   );
 }
 
-/** Gli assistenti (Claude e altri) che possono usare Posta, ognuno con i suoi permessi. */
+/** The assistants (Claude and others) that can use Posta, each with its own permissions. */
 export function AssistantSettings() {
   const qc = useQueryClient();
   const { data: stato, error } = useQuery({ queryKey: ['assistants'], queryFn: api.assistants });

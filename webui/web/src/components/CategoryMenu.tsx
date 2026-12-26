@@ -5,7 +5,7 @@ import { CATEGORIES, CATEGORY_LABEL } from '../smart';
 import { displayName } from '../util';
 import { tr } from '../lingua';
 
-/** Corregge il gruppo in cui finisce la posta di un mittente. */
+/** Corrects the group a sender's mail ends up in. */
 export function CategoryMenu({ sender, current, onPick }: { sender: Address; current: Category | undefined; onPick: (c: Category | null) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);

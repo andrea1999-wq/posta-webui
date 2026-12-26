@@ -99,11 +99,11 @@ function AccountForm({
 }: {
   initial: AccountInput;
   id?: string;
-  /** Casella già collegata dal sito di Google o Microsoft: niente server né password. */
+  /** Mailbox already connected on Google's or Microsoft's site: no servers or password. */
   oauth?: OauthProvider | null;
-  /** Da dove si può entrare senza password su questo server. */
+  /** Where one can sign in without a password on this server. */
   accessi: OauthProvider[];
-  /** Chi gestisce il server può accendere gli accessi che mancano. */
+  /** The server's manager can turn on the missing sign-ins. */
   onConfigura?: () => void;
   onDone: (avviso?: string | null) => void;
   onCancel: () => void;
@@ -112,23 +112,23 @@ function AccountForm({
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  /** Prima solo l'indirizzo; poi, secondo il servizio, la password o l'accesso dal suo sito. */
+  /** First only the address; then, depending on the service, the password or signing in on its site. */
   const [passo, setPasso] = useState<'indirizzo' | 'accesso'>(id ? 'accesso' : 'indirizzo');
   const [servizio, setServizio] = useState<Fornitore | null>(() => (id ? qui(fornitoreDelServer(initial.imap.host)) : null));
-  /** I server si scrivono a mano (o si vogliono vedere). */
+  /** Servers are typed by hand (or one wants to see them). */
   const [server, setServer] = useState(false);
-  /** Trovati cercando il dominio; `check` = li indica solo il DNS e vanno riconosciuti. */
+  /** Found by searching the domain; `check` = only DNS points to them and they must be recognised. */
   const [trovati, setTrovati] = useState<DiscoveredServers | null>(null);
   const [confermati, setConfermati] = useState(false);
-  /** Anche i servizi meno usati. */
+  /** The less used services too. */
   const [altri, setAltri] = useState(false);
   const ricerca = useRef(0);
   const email = v.email.trim();
-  /** Con Gmail si può ancora usare la password per le app: chi ce l'ha già la tiene finché non cambia. */
+  /** Gmail still allows app passwords: whoever already has one keeps it until they change it. */
   const [conPassword, setConPassword] = useState(!!id && !oauth && !!servizio?.imap);
   const sito = oauth ?? (conPassword ? null : servizio?.oauth) ?? null;
 
-  /** Il nome della casella segue l'indirizzo finché non lo si cambia. */
+  /** The mailbox name follows the address until it's changed. */
   const conEmail = (cur: AccountInput, email: string): AccountInput => {
     const segue = (user: string) => (!user || user === cur.email ? email : user);
     return { ...cur, email, name: cur.name && cur.name !== cur.email ? cur.name : email, imap: { ...cur.imap, user: segue(cur.imap.user) }, smtp: { ...cur.smtp, user: segue(cur.smtp.user) } };
@@ -138,7 +138,7 @@ function AccountForm({
     setBusy(null);
     setStatus(null);
     setV((cur) => {
-      // In una casella già collegata cambia solo l'indirizzo mostrato, non con che nome si entra.
+      // In an already connected mailbox only the shown address changes, not the sign-in name.
       if (id) return { ...cur, email: nuova };
       const n = conEmail(cur, nuova);
       return servizio && !server ? conFornitore(n, servizio) : n;
@@ -172,11 +172,11 @@ function AccountForm({
     setServizio(null);
     setTrovati(null);
     setServer(false);
-    // Server e password di quel servizio non devono restare per il prossimo.
+    // That service's servers and password must not remain for the next one.
     setV((cur) => ({ ...newAccountInput(0, VUOTI), name: cur.name, displayName: cur.displayName, email: cur.email, color: cur.color }));
   };
 
-  /** Dal solo indirizzo ai server. La password non serve e non viene mandata. */
+  /** From the address alone to the servers. The password isn't needed and isn't sent. */
   const continua = async () => {
     if (!indirizzoIntero(email)) return setStatus({ ok: false, text: tr`Scrivi un indirizzo intero, come nome@example.com.` });
     const noto = qui(fornitoreDi(email));
@@ -186,7 +186,7 @@ function AccountForm({
     setStatus(null);
     try {
       const { found } = await api.discoverAccount(email);
-      // Nel frattempo l'indirizzo può essere cambiato: quel risultato non vale più.
+      // The address may have changed meanwhile: that result is no longer valid.
       if (giro !== ricerca.current) return;
       if (!found) {
         aMano();
@@ -369,7 +369,7 @@ function AccountForm({
                     autoComplete="new-password"
                     placeholder={id ? tr`Non cambiata` : ''}
                     onChange={(e) => {
-                      // Google la mostra a gruppi di quattro lettere: gli spazi non ne fanno parte.
+                      // Google shows it in groups of four letters: the spaces aren't part of it.
                       const password = servizio?.id === 'gmail' ? e.target.value.replace(/\s/g, '') : e.target.value;
                       setV({ ...v, imap: { ...v.imap, password }, smtp: { ...v.smtp, password } });
                     }}
@@ -446,7 +446,7 @@ export function AccountsDialog({
   accounts: AccountView[];
   defaults: AccountDefaults;
   accessi: OauthProvider[];
-  /** Gestisce il server: al primo avvio prepara gli accessi di Google e Microsoft. */
+  /** Manages the server: at first start sets up Google's and Microsoft's sign-ins. */
   gestore: boolean;
   onConfigura: () => void;
   onClose: () => void;
@@ -526,7 +526,7 @@ export function AccountsDialog({
                     onClick={async () => {
                       if (!(await conferma(tr`Togliere ${a.name}?`, tr`Togli`, { testo: tr`La posta sul server resta dov'è.`, pericolo: true }))) return;
                       setAvviso(null);
-                      // Con posta ancora in uscita il server rifiuta e dice che cosa fare.
+                      // With mail still in the outbox the server refuses and says what to do.
                       await api.deleteAccount(a.id).then(refresh, (err: Error) => setAvviso(err.message));
                     }}
                   >

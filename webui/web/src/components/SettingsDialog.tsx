@@ -36,7 +36,7 @@ const TABS: [Tab, string, ReactNode][] = [
   ['accessi', tr`Accessi`, <KeyRound size={17} />],
 ];
 
-/** Solo dentro le app per PC e Android: si aggiornano dalle release di GitHub. */
+/** Only inside the PC and Android apps: they update from GitHub releases. */
 function VersioneApp({ server }: { server: string }) {
   const ua = navigator.userAgent;
   const app = versioneApp(ua);
@@ -59,7 +59,7 @@ function VersioneApp({ server }: { server: string }) {
   );
 }
 
-/** Solo nell'app per PC, che dice com'è adesso con `window.postaAvvio`; le versioni che non lo dicono non mostrano nulla. */
+/** Only in the PC app, which tells the current state with `window.postaAvvio`; versions that don't tell show nothing. */
 function AvvioConIlPc() {
   const leggi = () => (window as { postaAvvio?: boolean }).postaAvvio;
   const [acceso, setAcceso] = useState(leggi);
@@ -81,7 +81,7 @@ function AvvioConIlPc() {
   );
 }
 
-/** La firma di tutte le caselle e, per chi ne ha più di una, quelle diverse. */
+/** The signature for all mailboxes and, for those with more than one, the different ones. */
 function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
   const caselle = useAccounts(true).data ?? [];
   const [casella, setCasella] = useState('');
@@ -133,7 +133,7 @@ function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => 
   );
 }
 
-export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; /** Gestisce il server: può accendere gli accessi di Google e Microsoft. */ gestore: boolean; mancano: OauthProvider[]; initialTab?: Tab; onClose: () => void }) {
+export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; /** Manages the server: can turn on Google's and Microsoft's sign-ins. */ gestore: boolean; mancano: OauthProvider[]; initialTab?: Tab; onClose: () => void }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [v, setV] = useState(prefs);
@@ -311,7 +311,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
 }
 
 /** Sender domains whose mail loads remote images automatically (subdomains included). */
-/** Mittenti a cui si è permesso di sapere quando si aprono i loro messaggi. Si aggiungono dal messaggio. */
+/** Senders allowed to know when their messages are opened. Added from the message. */
 function PixelPermessi() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['pixelAllowed'], queryFn: api.pixelAllowed });

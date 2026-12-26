@@ -17,15 +17,15 @@ import { tr, trn } from '../lingua';
 
 interface Props {
   title: string;
-  /** Sul telefono il titolo è la sola cartella: la casella sta nella riga sotto. */
+  /** On a phone the title is just the folder: the mailbox is on the line below. */
   folderTitle: string;
   accountTitle: string;
-  /** Apre gli account e le cartelle, a sinistra. */
+  /** Opens accounts and folders, on the left. */
   onMenu: () => void;
   onCalendar: () => void;
   smartOn: boolean;
   onSmart: (on: boolean) => void;
-  /** Quanti da leggere qui; assente dove non ha senso contarli (Inviati, Bozze). */
+  /** How many unread here; absent where counting makes no sense (Sent, Drafts). */
   unread?: number;
   unified: boolean;
   isSentLike: boolean;
@@ -33,7 +33,7 @@ interface Props {
   folders: AccountFolders[] | undefined;
   /** One row per conversation, in the order shown. */
   messages: ConversationRow[];
-  /** Posta smart: le stesse righe divise in schede; null = elenco semplice. */
+  /** Smart mail: the same rows divided into cards; null = plain list. */
   sections: Section[] | null;
   contactPhotos: boolean;
   loading: boolean;
@@ -55,9 +55,9 @@ interface Props {
   onLoadMore: () => void;
   onRefresh: () => void;
   onReadAll: () => void;
-  /** Azione sulle righe scelte. */
+  /** Action on the chosen rows. */
   onBulk: (action: MessageAction) => void;
-  /** Azione su righe precise (pulsanti rapidi e intestazioni delle schede). */
+  /** Action on specific rows (quick buttons and card headers). */
   onRows: (rows: ConversationRow[], action: MessageAction) => void;
   onCompose: () => void;
   lastOpenKey: string | null;
@@ -71,7 +71,7 @@ interface Props {
   onSwipe: (m: MessageSummary, dir: Direction) => void;
 }
 
-/** Quante righe mostra una scheda chiusa: le persone si vedono tutte. */
+/** How many rows a closed card shows: people are all shown. */
 const SHOWN: Record<SectionId, number> = { person: Infinity, notification: 4, newsletter: 4, seen: Infinity };
 const SECTION_ICON: Record<SectionId, ReactNode> = {
   person: <Users size={15} />,

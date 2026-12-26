@@ -49,7 +49,7 @@ export function App() {
   const outbox = useOutbox(loggedIn && accounts.length > 0);
   const { toasts, push, dismiss } = useToasts();
 
-  // Il server non riconosce più la sessione: si rilegge chi siamo e compare l'accesso.
+  // The server no longer recognises the session: check who we are again and the sign-in appears.
   useEffect(() => {
     if (!loggedIn) return;
     const on = () => void qc.invalidateQueries({ queryKey: ['me'] });
@@ -65,7 +65,7 @@ export function App() {
   const [lastOpenKey, setLastOpenKey] = useState<string | null>(null);
   const [snoozeSignal, setSnoozeSignal] = useState(0);
   const composerDirty = useRef(false);
-  // La lingua scelta segue l'utente su ogni dispositivo. Cambiarla ricarica la pagina: non mentre si scrive.
+  // The chosen language follows the user on every device. Changing it reloads the page: not while writing.
   const lingua = me.data?.preferences.language;
   useEffect(() => {
     if (lingua !== undefined && !composer) usaLingua(lingua);
@@ -167,8 +167,8 @@ export function App() {
   const related = useMemo(() => messagesQ.data?.pages.flatMap((p) => p.related ?? []) ?? [], [messagesQ.data]);
   const grouped = useMemo(() => groupConversations(messages, related, { group: !inDrafts }), [messages, related, inDrafts]);
 
-  // Posta smart: la posta nuova in schede. Quello che si apre da qui resta nella sua scheda finché
-  // non si cambia vista o si aggiorna, così l'elenco non salta mentre si legge.
+  // Smart mail: new mail in cards. What is opened from here stays in its card until
+  // the view changes or refreshes, so the list doesn't jump while reading.
   const prefs = me.data?.preferences;
   const firma = useCallback((casella: string) => firmaDi(prefs, casella), [prefs]);
   const smart = !!prefs?.smartInbox && !query && !route.unread && effectiveSel.folder.toUpperCase() === 'INBOX';
@@ -181,7 +181,7 @@ export function App() {
   const wasNew = useRef(new Set<string>());
   const sections = useMemo(() => {
     if (!smart) return null;
-    // Solo i messaggi visti da leggere restano nella scheda: aprirne uno già letto non lo sposta.
+    // Only messages seen as unread stay in the card: opening one already read doesn't move it.
     for (const r of grouped) if (!r.seen) for (const m of r.members) wasNew.current.add(refKey(m));
     const kept = opened.view === currentView ? opened.keys : new Set<string>();
     return smartSections(grouped, (r) => r.members.some((m) => kept.has(refKey(m)) && wasNew.current.has(refKey(m))));
@@ -210,7 +210,7 @@ export function App() {
     },
     [push, go],
   );
-  /** Messaggi spediti da questa pagina che aspettano ancora, col loro avviso: di questi si dice quando partono davvero. */
+  /** Messages sent from this page still waiting, with their notice: for these we tell when they really leave. */
   const inPartenza = useRef(new Map<string, number>());
   const viaConto = useCallback(
     (id: string) => {
@@ -244,13 +244,13 @@ export function App() {
     },
     [openOverlay],
   );
-  // Aperta da un avviso di sicurezza quando la pagina non c'era ancora.
+  // Opened from a security alert when the page wasn't there yet.
   useEffect(() => {
     if (!loggedIn || !versoSicurezza(window.location.search)) return;
     window.history.replaceState(window.history.state, '', '/');
     openSettings('sicurezza');
   }, [loggedIn, openSettings]);
-  // Aperta dall'avviso di un assistente che sta per spedire.
+  // Opened from the alert of an assistant about to send.
   useEffect(() => {
     if (!loggedIn || !versoUscita(window.location.search)) return;
     window.history.replaceState(window.history.state, '', '/');
@@ -273,7 +273,7 @@ export function App() {
       else go(parseLocation(u.pathname, u.search));
       return true;
     };
-    // Dalle app per PC e Android: se nessuno risponde (pagina non pronta) caricano loro l'indirizzo.
+    // From the PC and Android apps: if nobody answers (page not ready) they load the address themselves.
     const fromApp = (e: Event) => open((e as CustomEvent).detail) && e.preventDefault();
     const onMessage = (e: MessageEvent) => {
       const data = e.data as { type?: string; url?: unknown } | null;
@@ -305,9 +305,9 @@ export function App() {
     if (messagesQ.data?.pages.some((p) => p.reset)) void qc.resetQueries({ queryKey: ['messages'] });
   }, [messagesQ.data, qc]);
 
-  // Le app leggono il titolo: mentre si scrive non si aggiornano, o il messaggio andrebbe perso.
+  // The apps read the title: while writing they don't update, or the message would be lost.
   useEffect(() => {
-    // Le app per PC e Android riconoscono da questo titolo che si sta scrivendo: lì non si vede e non si traduce.
+    // The PC and Android apps tell from this title that something is being written: it isn't visible there and isn't translated.
     document.title = !composer ? 'Posta' : versioneApp(navigator.userAgent) ? 'Posta – scrivi' : tr`Posta – scrivi`;
   }, [composer]);
 
@@ -389,7 +389,7 @@ export function App() {
     [open, neighbour, expand, runAction, runUndo, route, back, push, inSnoozed],
   );
 
-  /** Segna letto tutto quello che c'è da leggere in una cartella (o in arrivo ovunque), anche se non è nell'elenco. */
+  /** Marks as read everything unread in a folder (or in every inbox), even if it isn't in the list. */
   const readAll = async (where: MailboxSel) => {
     try {
       const r = await api.readAll({ accountId: where.accountId, folder: where.folder });
@@ -405,7 +405,7 @@ export function App() {
     for (const queryKey of [['messages'], ['message'], ['folders']]) void qc.invalidateQueries({ queryKey });
   };
 
-  /** Tutta la posta di lista di un mittente nel cestino, a pezzi. Anche se si ferma a metà, ciò che è già spostato si può annullare. */
+  /** All of a sender's list mail to the trash, in pieces. Even if it stops halfway, what has moved can be undone. */
   const trashSender = async (s: SubscriptionSender) => {
     const undo: UndoInfo[] = [];
     let moved = 0;
@@ -429,7 +429,7 @@ export function App() {
   const swipeFor = (dir: Direction) => (dir === 'left' ? prefs?.swipeLeft : prefs?.swipeRight) ?? 'none';
   const isTrash = (m: MessageRef) =>
     folders.data?.find((f) => f.accountId === m.accountId)?.folders.find((f) => f.path === m.folder)?.specialUse === 'trash';
-  /** Dal cestino si elimina per sempre: si chiede prima. */
+  /** From the trash deletion is forever: ask first. */
   const askDelete = async (refs: MessageRef[]) => !refs.some(isTrash) || conferma(refs.length === 1 ? tr`Eliminare per sempre?` : tr`Eliminare per sempre ${refs.length} messaggi?`, tr`Elimina`, { pericolo: true });
   const actAsked = async (refs: MessageRef[], action: MessageAction) => (action.type !== 'delete' || (await askDelete(refs)) ? act(refs, action) : undefined);
   const onSwipe = async (m: MessageSummary, dir: Direction) => {
@@ -478,7 +478,7 @@ export function App() {
     sessionStorage.removeItem(PENDING_MAILTO_KEY);
     void composeMailto(pending);
   }, [loggedIn, accountsQ.isSuccess, accounts.length, composeMailto]);
-  // Nelle app non ci sono schede nuove: un indirizzo toccato in un messaggio apre qui la scrittura.
+  // The apps have no new tabs: an address tapped in a message opens the composer here.
   useEffect(() => {
     const fromApp = (e: Event) => {
       const target = notificationTarget((e as CustomEvent).detail, window.location.origin);
@@ -498,12 +498,12 @@ export function App() {
     [accountMap, startCompose, firma],
   );
 
-  // Messaggi rimasti a metà quando la finestra si è chiusa all'improvviso: si propongono all'apertura, uno alla volta.
+  // Messages left halfway when the window closed suddenly: offered at opening, one at a time.
   const [rimasti, setRimasti] = useState<AutosaveInfo[]>([]);
   const aMeta = rimasti[0];
   useEffect(() => {
     if (loggedIn) api.autosaves().then(setRimasti, () => {});
-    // Sessione finita mentre si scriveva: dopo l'accesso il testo si riprende dal salvataggio.
+    // Session ended while writing: after signing in the text is recovered from the autosave.
     else setComposer(null);
   }, [loggedIn]);
   const togliRimasto = (x: AutosaveInfo) => setRimasti((l) => l.filter((y) => y.id !== x.id));
@@ -539,7 +539,7 @@ export function App() {
     void qc.invalidateQueries({ queryKey: ['folders'] });
   }, [qc]);
 
-  /** Operazione sulla posta in uscita: se nel frattempo il messaggio è partito, lo si dice. */
+  /** Operation on the outbox: if the message left meanwhile, we say so. */
   const outboxAction = async (fn: () => Promise<unknown>) => {
     try {
       await fn();
@@ -548,7 +548,7 @@ export function App() {
     }
     await qc.invalidateQueries({ queryKey: ['outbox'] });
   };
-  /** Ferma un invio e riapre il messaggio, che intanto è tornato in Bozze. */
+  /** Stops a send and reopens the message, which has gone back to Drafts. */
   const backToDraft = (id: string, accountId: string, answering: MessageRef | null) =>
     outboxAction(async () => {
       const { draft } = await api.cancelSend(id);
@@ -572,7 +572,7 @@ export function App() {
     };
     if (q.scheduled) push(tr`Parte ${formatSnoozeTime(q.sendAt)}`, false, { label: tr`Annulla§disfa`, run: undo });
     else {
-      // Mai più dell'attesa scelta, anche se l'orologio del dispositivo è indietro.
+      // Never more than the chosen wait, even if the device's clock is behind.
       const ms = Math.min(Math.max(1000, new Date(q.sendAt).getTime() - Date.now()), me.data!.preferences.undoSendSeconds * 1000);
       inPartenza.current.set(q.id, push('', false, { label: tr`Annulla§disfa`, run: undo }, ms, Date.now() + ms));
     }

@@ -12,19 +12,19 @@ export interface Fornitore {
   domini: string[];
   imap?: Server;
   smtp?: Server;
-  /** Si entra dal sito di Google o Microsoft. Se ci sono anche i server, resta possibile la password. */
+  /** Signs in on Google's or Microsoft's site. If servers are given too, a password remains possible. */
   oauth?: OauthProvider;
-  /** Salvare una copia in Inviati: no se lo fa già il servizio. */
+  /** Save a copy in Sent: no if the service already does. */
   appendSent: boolean;
-  /** Il nome utente è solo la parte prima della @. */
+  /** The user name is only the part before the @. */
   senzaDominio?: boolean;
-  /** Serve una password creata apposta, non quella solita. */
+  /** Needs a password created on purpose, not the usual one. */
   perApp?: boolean;
   nota?: string;
   link?: string;
-  /** Con i programmi di posta non può funzionare: il motivo. */
+  /** Can't work with mail programs: the reason. */
   chiuso?: string;
-  /** Fra i pulsanti; gli altri stanno nell'elenco. */
+  /** Among the buttons; the others are in the list. */
   principale?: boolean;
 }
 
@@ -32,7 +32,7 @@ const tls = (host: string, port: number): Server => ({ host, port, tls: 'tls' })
 const starttls = (host: string, port: number): Server => ({ host, port, tls: 'starttls' });
 const attiva = tr`Prima va acceso l’accesso IMAP nelle impostazioni della casella, sul sito.`;
 
-/** I servizi con i server già pronti. Quelli senza `domini` ospitano i domini degli altri. */
+/** The services with their servers ready. Those without `domini` host other people's domains. */
 export const FORNITORI: Fornitore[] = [
   {
     id: 'gmail', nome: 'Gmail', principale: true, oauth: 'google', domini: ['gmail.com', 'googlemail.com'],
@@ -80,40 +80,40 @@ export const FORNITORI: Fornitore[] = [
 
 const M365 = FORNITORI.find((f) => f.id === 'm365')!;
 
-/** Il servizio riconosciuto dal dominio dell'indirizzo, se è uno di quelli pronti. */
+/** The service recognised from the address's domain, if it's one of the ready ones. */
 export function fornitoreDi(email: string): Fornitore | null {
   const dominio = email.split('@')[1]?.trim().toLowerCase();
   return (dominio && FORNITORI.find((f) => f.domini.includes(dominio))) || null;
 }
 
-/** Il servizio che usa questo server: lo si riconosce anche dietro un dominio proprio. */
+/** The service using this server: recognisable even behind one's own domain. */
 export function fornitoreDelServer(host: string): Fornitore | null {
   const h = host.toLowerCase();
   if (/(^|\.)(outlook|office365|office|hotmail|live)\.com$/.test(h)) return M365;
   return FORNITORI.find((f) => f.imap?.host === h) ?? null;
 }
 
-/** Da dove non si può ancora entrare. */
+/** Where one can't sign in from yet. */
 export const mancanti = (accessi: OauthProvider[]): OauthProvider[] => (Object.keys(NOMI) as OauthProvider[]).filter((c) => !accessi.includes(c));
-/** La preparazione del primo avvio si propone una volta sola per dispositivo: poi resta nelle impostazioni. */
+/** First-start setup is offered only once per device: afterwards it stays in the settings. */
 const VISTA = 'posta-accessi-visti';
 export const primaVista = (): boolean => localStorage.getItem(VISTA) === '1';
 export const segnaVista = (): void => localStorage.setItem(VISTA, '1');
 export const idMicrosoft = (s: string): boolean => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s.trim());
-/** Il file JSON di un client "Applicazione web", così come lo dà Google. */
+/** The JSON file of a "Web application" client, exactly as Google gives it. */
 export function leggiGoogle(testo: string, ritorno: string): { id: string; segreto: string } | { errore: string } {
   let web: { client_id?: unknown; client_secret?: unknown; redirect_uris?: unknown } | undefined;
   try {
     web = (JSON.parse(testo) as { web?: typeof web } | null)?.web;
   } catch {
-    // Non è JSON: lo dice il messaggio qui sotto.
+    // Not JSON: the message below says so.
   }
   if (typeof web?.client_id !== 'string' || typeof web.client_secret !== 'string') return { errore: tr`Non è il file giusto: serve il JSON di un client «Applicazione web», con il segreto.` };
   if (!Array.isArray(web.redirect_uris) || !web.redirect_uris.includes(ritorno)) return { errore: tr`In questo client manca l'URI di reindirizzamento ${ritorno}: aggiungilo su Google e scarica di nuovo il file.` };
   return { id: web.client_id, segreto: web.client_secret };
 }
 
-/** Il servizio come si può usare qui: senza l'accesso dal sito resta la password, se c'è. */
+/** The service as it can be used here: without signing in on the site the password remains, if any. */
 export function conAccessi(f: Fornitore, accessi: OauthProvider[]): Fornitore {
   if (!f.oauth || accessi.includes(f.oauth)) return f;
   const { oauth, ...senza } = f;
@@ -122,9 +122,9 @@ export function conAccessi(f: Fornitore, accessi: OauthProvider[]): Fornitore {
 
 export const indirizzoIntero = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(email.trim());
 
-/** Mette i server, tenendo quello che è già scritto. */
+/** Fills in the servers, keeping what is already written. */
 export function conServer(v: AccountInput, imap: Server & { user?: string }, smtp: Server & { user?: string }, appendSent: boolean): AccountInput {
-  // Una password scritta per un altro servizio non deve finire a questo.
+  // A password typed for another service must not end up at this one.
   const via = v.imap.host !== '' && v.imap.host !== imap.host;
   return {
     ...v,
@@ -134,7 +134,7 @@ export function conServer(v: AccountInput, imap: Server & { user?: string }, smt
   };
 }
 
-/** Il modulo riempito con i server del servizio scelto. */
+/** The form filled with the chosen service's servers. */
 export function conFornitore(v: AccountInput, f: Fornitore): AccountInput {
   if (!f.imap || !f.smtp) return v;
   const user = f.senzaDominio ? v.email.split('@')[0]! : v.email;

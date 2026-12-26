@@ -29,7 +29,7 @@ export interface Route {
   q: string;
   unread: boolean;
   open: OpenMessage | null;
-  /** Al posto della posta si vede il calendario. */
+  /** The calendar is shown in place of the mail. */
   calendar?: true;
 }
 
@@ -41,7 +41,7 @@ export interface HistoryState {
   overlay?: Overlay;
 }
 
-/** La cartella che vuol dire "gli inviati di ogni casella", quando non se ne sceglie una. Il server la capisce. */
+/** The folder meaning "every mailbox's sent mail", when none is chosen. The server understands it. */
 export const INVIATI = '\\Sent';
 
 export const HOME: Route = { accountId: null, folder: 'INBOX', q: '', unread: false, open: null };
@@ -82,10 +82,10 @@ export function parseLocation(pathname: string, search: string): Route {
   return { accountId: null, folder: 'INBOX', q, unread, open };
 }
 
-/** L'indirizzo negli avvisi di sicurezza: apre le impostazioni su quella pagina. */
+/** The address in security alerts: opens the settings on that page. */
 export const versoSicurezza = (search: string): boolean => new URLSearchParams(search).get('settings') === 'sicurezza';
 
-/** L'indirizzo negli avvisi di un assistente che spedisce: apre la posta in uscita. */
+/** The address in alerts about an assistant sending: opens the outbox. */
 export const versoUscita = (search: string): boolean => new URLSearchParams(search).get('outbox') === '1';
 
 export function buildUrl(route: Route): string {

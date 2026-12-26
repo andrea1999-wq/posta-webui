@@ -7,13 +7,13 @@ import { avvisoPixel, pixelPassato } from '../pixel';
 interface Props {
   d: MessageDetail;
   busy: boolean;
-  /** Solo per questa volta, in questo messaggio. */
+  /** Only this time, in this message. */
   onOra: () => void;
-  /** Un indirizzo o un dominio: sì o no, da qui in poi. */
+  /** An address or a domain: yes or no, from now on. */
   onPermetti: (chi: string, si: boolean) => void;
 }
 
-/** I pixel di tracciamento di un messaggio: un'icona, e toccandola chi c'è dietro e a chi permetterli. */
+/** A message's tracking pixels: an icon, and tapping it who is behind them and whom to allow. */
 export function Pixel({ d, busy, onOra, onPermetti }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -33,7 +33,7 @@ export function Pixel({ d, busy, onOra, onPermetti }: Props) {
   if (!t || (!t.count && !t.passed.length)) return null;
   const frasi = [...(t.count ? [avvisoPixel(t, d.remoteContentLoaded)] : []), ...(t.passed.length ? [pixelPassato(t)] : [])];
   const chi = [...new Set([...t.names, ...t.passed])];
-  // Sanno, o possono già sapere, che il messaggio è stato aperto.
+  // They know, or may already know, that the message was opened.
   const passa = t.passed.length > 0 || (!t.blocked && d.remoteContentLoaded);
   const indirizzo = d.from[0]?.address;
   const fai = (cosa: () => void) => () => {

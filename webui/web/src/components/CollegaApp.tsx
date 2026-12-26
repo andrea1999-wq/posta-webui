@@ -3,7 +3,7 @@ import { api } from '../api';
 import { appInAttesa, dimenticaApp } from '../collegaApp';
 import { tr } from '../lingua';
 
-/** Chi è appena entrato dal browser aperto dall'app conferma di volerla collegare. Mai da solo: il link potrebbe averlo mandato un altro. */
+/** Whoever just signed in from the browser opened by the app confirms they want to connect it. Never automatic: someone else may have sent the link. */
 export function CollegaApp({ nome, chiudi }: { nome: string; chiudi: () => void }) {
   const [busy, setBusy] = useState(false);
   const [fatto, setFatto] = useState(false);

@@ -19,19 +19,19 @@ function dedupe(addrs: Address[], exclude: Set<string>): Address[] {
 
 /** The original message body as quotable HTML (server-sanitized HTML, or escaped text). */
 function originalBody(d: MessageDetail): string {
-  // La riga che annuncia il pixel vale per l'invio di allora, non per una bozza ripresa o una citazione.
+  // The line announcing the pixel applies to that send, not to a resumed draft or a quote.
   return d.html?.replace(/<p\b[^>]*\bclass="posta-avviso"[^>]*>[^<]*<\/p>/g, '') ?? textToHtml(d.text ?? '');
 }
 
-/** La firma (testo semplice, dalle impostazioni) come HTML da mettere sotto il messaggio. */
+/** The signature (plain text, from the settings) as HTML to put below the message. */
 export function firmaHtml(firma: string): string {
   return firma.trim() ? `<div data-firma="">-- <br>${textToHtml(firma.trim())}</div>` : '';
 }
-/** La firma di una casella: la sua, se ne ha una, altrimenti quella di tutte. */
+/** A mailbox's signature: its own, if it has one, otherwise the one for all. */
 export function firmaDi(p: Pick<Preferences, 'signature' | 'signatures'> | undefined, casella: string): string {
   return p?.signatures?.[casella] ?? p?.signature ?? '';
 }
-/** Cambiando casella mentre si scrive cambia la firma, a meno che non sia stata ritoccata a mano. */
+/** Changing mailbox while writing changes the signature, unless it was edited by hand. */
 export function cambiaFirma(editor: HTMLElement, prima: string, dopo: string, nuovo: boolean) {
   if (prima.trim() === dopo.trim()) return;
   const c = editor.ownerDocument.createElement('div');

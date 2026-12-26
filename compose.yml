@@ -1,16 +1,16 @@
-# Prima dell'avvio, nella stessa cartella: vedi "Installazione" nel README.
+# Before starting, in the same folder: see "Installation" in the README.
 services:
   posta:
-    build: . # solo se si parte dal codice; altrimenti si scarica l'immagine pronta
+    build: . # only when starting from the code; otherwise the ready-made image is downloaded
     image: ghcr.io/andrea1999-wq/posta-api:latest
     restart: unless-stopped
-    stop_grace_period: 30s # prima di fermarsi finisce gli invii in corso
+    stop_grace_period: 30s # finishes the sends in progress before stopping
     environment:
       POSTA_INDIRIZZO: ${POSTA_INDIRIZZO:?manca in .env, per esempio https://posta.example.com}
-      POSTA_REGISTRAZIONE: ${POSTA_REGISTRAZIONE:-primo} # dopo il primo utente si chiude da sola
+      POSTA_REGISTRAZIONE: ${POSTA_REGISTRAZIONE:-primo} # closes by itself after the first user
       POSTA_HOST_INTERNI: ${POSTA_HOST_INTERNI:-}
-      POSTA_PROXY: "1" # c'è un solo proxy davanti, che scrive X-Forwarded-For
-    ports: ["127.0.0.1:${POSTA_PORTA:-8090}:8080"] # solo per il proxy sulla stessa macchina
+      POSTA_PROXY: "1" # there is a single proxy in front, which writes X-Forwarded-For
+    ports: ["127.0.0.1:${POSTA_PORTA:-8090}:8080"] # only for the proxy on the same machine
     volumes: ["./dati:/dati", "./segreti/chiave:/run/secrets/posta_chiave:ro"]
     read_only: true
     cap_drop: [ALL]

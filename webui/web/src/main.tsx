@@ -17,14 +17,14 @@ if (opened) {
   window.history.replaceState(window.history.state, '', window.location.pathname + opened.search + window.location.hash);
 }
 
-// Aperta dall'app per telefono (?app=…): la richiesta resta in questa scheda finché non si entra.
+// Opened by the phone app (?app=…): the request stays in this tab until sign-in.
 prendiApp();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
 });
 
-// Prima i testi, poi l'interfaccia. Se non arrivano si va avanti in italiano: meglio di una pagina vuota.
+// Texts first, then the interface. If they don't arrive we go on in Italian: better than an empty page.
 void preparaLingua()
   .catch(console.error)
   .then(() => Promise.all([import('./App'), import('./domande')]))

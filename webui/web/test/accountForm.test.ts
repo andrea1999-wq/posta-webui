@@ -24,7 +24,7 @@ describe('nuova casella', () => {
     for (const f of FORNITORI) {
       for (const s of [f.imap, f.smtp]) expect(s?.tls, f.id).not.toBe('none');
       expect(!!f.imap, f.id).toBe(!!f.smtp);
-      // O si entra (dal sito, con la password o in tutti e due i modi) o si dice perché no.
+      // Either one signs in (on the site, with the password or both ways) or we say why not.
       expect(!!(f.imap || f.oauth), f.id).toBe(!f.chiuso);
       if (f.link) expect(f.link).toMatch(/^https:\/\//);
     }

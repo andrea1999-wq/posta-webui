@@ -2,12 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decidi } from '../src/lingua';
-import de from '../src/testi/de.json';
-import en from '../src/testi/en.json';
+import de from '../src/i18n/de.json';
+import en from '../src/i18n/en.json';
 
 const SRC = path.join(import.meta.dirname, '../src');
 
-/** Da dopo l'accento grave: il testo con {0} al posto dei valori, e dove finisce. */
+/** From after the backtick: the text with {0} in place of the values, and where it ends. */
 function leggi(s: string, i: number): [string, number] {
   let k = '';
   let n = 0;

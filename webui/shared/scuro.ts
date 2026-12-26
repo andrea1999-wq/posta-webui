@@ -1,9 +1,9 @@
 /**
- * Adatta al tema scuro un messaggio impaginato (newsletter, avvisi): i fondi chiari diventano scuri, le
- * scritte scure diventano chiare, e pulsanti e marchi tengono la loro tinta. Funzioni pure, senza DOM.
+ * Adapts a designed message (newsletters, notices) to the dark theme: light backgrounds become dark, dark
+ * text becomes light, and buttons and brands keep their hue. Pure functions, no DOM.
  *
- * Riceve l'HTML già ripulito dal server e tocca solo i colori dentro gli attributi e il CSS: ciò che
- * scrive è sempre un colore, quindi non può aggiungere né elementi né indirizzi.
+ * Takes the HTML already cleaned by the server and only touches colours inside attributes and CSS: what it
+ * writes is always a colour, so it can't add elements or addresses.
  */
 
 const NOMI = new Map(
@@ -36,7 +36,7 @@ type Uso = 'fondo' | 'testo' | 'bordo';
 
 const stringi = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n));
 
-/** Un colore CSS come rosso, verde, blu e opacità fra 0 e 1; null se non lo è o dipende dal contesto. */
+/** A CSS colour as red, green, blue and opacity between 0 and 1; null if it isn't one or depends on context. */
 export function leggiColore(s: string): Rgba | null {
   const t = s.trim().toLowerCase();
   const h = t.startsWith('#') ? t.slice(1) : NOMI.get(t);
@@ -64,7 +64,7 @@ export function leggiColore(s: string): Rgba | null {
   return [k(0), k(8), k(4), a];
 }
 
-// OKLab: qui "chiaro" vuol dire chiaro per l'occhio, così il giallo conta come chiaro e il blu come scuro.
+// OKLab: here "light" means light to the eye, so yellow counts as light and blue as dark.
 const lineare = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const curva = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 function inLab([r0, g0, b0]: Rgba): [number, number, number] {
@@ -91,7 +91,7 @@ function daLab(L: number, A: number, B: number, a: number): string {
 }
 
 export interface Tinte {
-  /** Fondo e testo del tema scuro: il bianco e il nero del messaggio diventano questi. */
+  /** Background and text of the dark theme: the message's white and black become these. */
   fondo: string;
   testo: string;
 }
@@ -104,7 +104,7 @@ export function scurisci(colore: string, uso: Uso, t: Tinte): string {
   if (uso === 'testo') {
     if (L >= 0.75) return colore;
     const [T, TA, TB] = inLab(leggiColore(t.testo) ?? [0.91, 0.93, 0.96, 1]);
-    // Il nero e i grigi prendono la tinta del tema; i colori restano sé stessi, solo più chiari.
+    // Black and greys take the theme's hue; colours stay themselves, only lighter.
     const grigio = Math.hypot(A, B) < 0.03;
     return daLab(tra(0, 0.75, T, 0.75), grigio ? TA : A * 0.8, grigio ? TB : B * 0.8, c[3]);
   }
@@ -121,8 +121,8 @@ const PROPRIETA =
 const PEZZI = /#[0-9a-f]{3,8}(?![\w-])|(?<![\w-])(?:rgb|hsl)a?\([^()]*\)|(?<![\w#.-])[a-z]+(?![\w(-])/gi;
 
 /**
- * Mette da parte gli url(…): dentro un'immagine non ci sono colori, e può pesare decine di MB. Si scorre a
- * mano, sempre in avanti: un'espressione regolare su un messaggio fatto apposta potrebbe non finire mai.
+ * Sets the url(…) aside: there are no colours inside an image, and it can weigh tens of MB. Scanned by
+ * hand, always forwards: a regular expression on a message made on purpose might never end.
  */
 function senzaIndirizzi(css: string): { css: string; via: string[] } {
   const via: string[] = [];
@@ -145,21 +145,21 @@ function senzaIndirizzi(css: string): { css: string; via: string[] } {
   return { css: out + css.slice(da), via };
 }
 
-/** Dichiarazioni CSS: un attributo style o un foglio intero. */
+/** CSS declarations: a style attribute or a whole sheet. */
 export function scurisciCss(css: string, t: Tinte): string {
   const s = senzaIndirizzi(css.replaceAll('\u0000', ''));
   return s.css
     .replace(PROPRIETA, (_, prima: string, nome: string, punti: string, valore: string) => {
       const p = nome.toLowerCase();
       const uso: Uso = p.startsWith('background') ? 'fondo' : /^(?:border|outline)/.test(p) ? 'bordo' : 'testo';
-      // Un'immagine di sfondo si scurisce con il fondo che ha sotto, o le scritte schiarite sparirebbero.
+      // A background image darkens with the background under it, or the lightened text would vanish.
       const sfondo = uso === 'fondo' && valore.includes('\u0000') ? ';background-blend-mode:multiply' : '';
       return prima + nome + punti + valore.replace(PEZZI, (x) => scurisci(x, uso, t)) + sfondo;
     })
     .replace(/\u0000(\d+)\u0000/g, (_, n: string) => s.via[Number(n)]!);
 }
 
-/** Colori scritti negli elementi: style, bgcolor e il color di font. Anche qui si scorre solo in avanti. */
+/** Colours written in elements: style, bgcolor and font's color. Here too scanning only goes forwards. */
 export function scurisciHtml(html: string, t: Tinte): string {
   let out = '';
   let da = 0;
@@ -176,7 +176,7 @@ export function scurisciHtml(html: string, t: Tinte): string {
       const n = a[1].toLowerCase();
       if (n !== 'style' && n !== 'bgcolor' && n !== 'color') continue;
       const v = html.slice(inizio, fine);
-      // Nell'HTML vecchio il cancelletto spesso manca.
+      // In old HTML the hash sign is often missing.
       const c = /^[0-9a-f]{6}$/i.test(v.trim()) ? `#${v.trim()}` : v;
       out += html.slice(da, inizio) + (n === 'style' ? scurisciCss(v, t) : scurisci(c, n === 'color' ? 'testo' : 'fondo', t));
       da = fine;

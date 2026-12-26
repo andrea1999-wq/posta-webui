@@ -1,6 +1,6 @@
 const CHIAVE = 'posta-app';
 
-/** L'impronta mandata dall'app: SHA-256 in base64url. Tutto il resto si ignora. */
+/** The fingerprint sent by the app: SHA-256 in base64url. Anything else is ignored. */
 export function parametroApp(search: string): { impronta: string | null; search: string } | null {
   const p = new URLSearchParams(search);
   const v = p.get('app');
@@ -9,7 +9,7 @@ export function parametroApp(search: string): { impronta: string | null; search:
   const resto = p.toString();
   return { impronta: /^[\w-]{43}$/.test(v) ? v : null, search: resto ? `?${resto}` : '' };
 }
-/** Toglie la richiesta dall'indirizzo e la tiene per questa scheda, così sopravvive all'accesso. */
+/** Takes the request off the address and keeps it for this tab, so it survives the sign-in. */
 export function prendiApp() {
   const r = parametroApp(window.location.search);
   if (!r) return;

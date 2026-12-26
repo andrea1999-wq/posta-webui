@@ -1,8 +1,8 @@
 import { tr } from './lingua';
-/** L'app per Android (android/): scarica gli allegati da sola e ha una schermata di impostazioni. */
+/** The Android app (android/): downloads attachments by itself and has a settings screen. */
 export const appAndroid = (ua: string): boolean => /\bPostaApp\//.test(ua) && /Android/.test(ua);
 
-/** Versione dell'app per PC o Android in cui gira la pagina; null nel browser. */
+/** Version of the PC or Android app the page runs in; null in the browser. */
 export const versioneApp = (ua: string): string | null => /\bPostaApp\/(\d+\.\d+\.\d+)/.exec(ua)?.[1] ?? null;
 
 export function piuNuova(a: string, b: string): boolean {
@@ -11,10 +11,10 @@ export function piuNuova(a: string, b: string): boolean {
   return false;
 }
 
-/** Da questa versione le app aprono da qui la ricerca degli aggiornamenti. */
+/** From this version on the apps open the update search from here. */
 export const cercaDaQui = (versione: string): boolean => !piuNuova('0.3.2', versione);
 
-/** "Chrome su Android" da uno User-Agent: basta a riconoscere i propri dispositivi. */
+/** "Chrome on Android" from a User-Agent: enough to recognise one's own devices. */
 export function nomeDispositivo(ua: string): string {
   const browser = /\bPostaApp\//.test(ua) ? 'App' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null;
   const sistema = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? tr`iPhone o iPad` : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : null;

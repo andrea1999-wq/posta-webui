@@ -1,4 +1,4 @@
-# Prove a ogni proposta di modifica; con un'etichetta vX.Y.Z anche la release.
+# Tests on every proposed change; with a vX.Y.Z tag the release too.
 name: Versione
 on:
   push: { tags: ["v*"] }

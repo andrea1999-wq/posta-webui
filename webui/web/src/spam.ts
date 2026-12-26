@@ -1,6 +1,6 @@
 import type { AccountFolders, MessageAction } from '../../shared/types';
 
-/** "È spam" o "Non è spam" sono spostamenti: il server impara da quelli. Null se la casella non ha una cartella Spam. */
+/** "Spam" and "Not spam" are moves: the server learns from them. Null if the mailbox has no Spam folder. */
 export function azioneSpam(account: AccountFolders | undefined, cartella: string): { spam: boolean; action: MessageAction } | null {
   const uso = (path: string) => account?.folders.find((f) => f.path === path)?.specialUse;
   const verso = (u: 'junk' | 'inbox') => account?.folders.find((f) => f.specialUse === u && f.selectable)?.path;

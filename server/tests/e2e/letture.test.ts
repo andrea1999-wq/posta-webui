@@ -1,0 +1,145 @@
+import { ImapFlow } from 'imapflow';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import type { MessageDetail, MessageSummary, Reads } from '../../../webui/shared/types.js';
+import { Motore } from './engine.js';
+
+/** Knowing whether a sent message was opened: only if asked, and without counting the writer. */
+const gm = inject('greenmail');
+const [IDA, TEO] = ['ida@example.com', 'teo@example.com'];
+const BROWSER = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+let ctx: Motore;
+let cookie = '';
+let ida = '';
+let teo = '';
+
+async function api<T>(method: string, url: string, body?: unknown, c = cookie): Promise<T> {
+  const r = await ctx.inject({ method, url, headers: { cookie: c, 'x-posta': '1', 'content-type': 'application/json' }, payload: body === undefined ? undefined : JSON.stringify(body) });
+  expect(r.statusCode, r.body).toBe(200);
+  return JSON.parse(r.body) as T;
+}
+const casella = async (email: string) => {
+  const s = (port: number) => ({ host: gm.host, port, tls: 'none', user: email, password: `password-di-${email}` });
+  return (await api<{ id: string }>('POST', '/api/accounts', { name: email, displayName: '', email, color: '#112233', imap: s(gm.imapPort), smtp: s(gm.smtpPort), appendSent: true })).id;
+};
+async function invia(subject: string, extra: object = {}) {
+  const f = new FormData();
+  f.append('payload', JSON.stringify({ accountId: ida, to: TEO, cc: '', bcc: '', subject, html: `<p>${subject}</p>`, inReplyTo: null, references: [], forwardFrom: null, replaceDraft: null, answering: null, ...extra }));
+  const q = new Request('http://x/', { method: 'POST', body: f });
+  const r = await ctx.inject({ method: 'POST', url: '/api/send', headers: { cookie, 'x-posta': '1', 'content-type': q.headers.get('content-type')! }, payload: Buffer.from(await q.arrayBuffer()) });
+  expect(r.statusCode, r.body).toBe(200);
+  return JSON.parse(r.body) as { messageId: string; queued?: { id: string } };
+}
+const trova = async (accountId: string, folder: string, subject: string) => (await api<{ messages: MessageSummary[] }>('GET', `/api/messages?accountId=${accountId}&folder=${folder}`)).messages.find((m) => m.subject === subject)!;
+const apri = (m: { accountId: string; folder: string; uid: number; uidValidity: string }, c = cookie) =>
+  api<MessageDetail>('GET', `/api/message?accountId=${m.accountId}&folder=${m.folder}&uid=${m.uid}&uidValidity=${m.uidValidity}&remote=1`, undefined, c);
+/** The image address, as the recipient gets it. */
+async function immagine(subject: string) {
+  const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: TEO, pass: 'x' }, logger: false });
+  await c.connect();
+  await c.mailboxOpen('INBOX');
+  const m = (await c.fetchAll('1:*', { source: true, envelope: true })).find((x) => x.envelope!.subject === subject)!;
+  await c.logout();
+  const crudo = m.source!.toString();
+  const piano = crudo.replace(/=\r\n/g, '').replace(/=3D/g, '=') + [...crudo.matchAll(/base64\r\n(?:[^\r\n]+\r\n)*\r\n([A-Za-z0-9+/=\r\n]+)/g)].map((x) => Buffer.from(x[1]!, 'base64').toString()).join('');
+  return /src="http:\/\/localhost:\d+(\/i\/[\w-]{22}\.gif)"/.exec(piano)?.[1];
+}
+const chiedi = (url: string, ua?: string, method = 'GET') => ctx.inject({ method, url, headers: { 'user-agent': ua ?? BROWSER, 'sec-fetch-site': 'cross-site' } });
+
+beforeAll(async () => {
+  ctx = new Motore();
+  await ctx.avvia();
+  cookie = await ctx.entra();
+  const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: IDA, pass: 'x' }, logger: false });
+  await c.connect();
+  for (const f of ['Sent', 'Drafts', 'Trash']) await c.mailboxCreate(f).catch(() => undefined);
+  await c.logout();
+  ida = await casella(IDA);
+  teo = await casella(TEO);
+});
+afterAll(() => ctx.close());
+
+describe('aperture dei messaggi spediti', () => {
+  it('senza chiederlo non c’è nessuna immagine', async () => {
+    await invia('Semplice');
+    expect(await immagine('Semplice')).toBeUndefined();
+    const m = await trova(ida, 'Sent', 'Semplice');
+    expect(m.reads).toBeUndefined();
+    expect((await apri(m)).reads).toBeUndefined();
+    expect((await api<{ preferences: { trackOpens: boolean } }>('GET', '/api/me')).preferences.trackOpens).toBe(false);
+  });
+
+  it('conta le aperture del destinatario, avvisa la pagina aperta e non conserva chi è stato', async () => {
+    await invia('Seguito', { track: true });
+    const url = (await immagine('Seguito'))!;
+    expect(url).toBeTruthy();
+    const niente: Reads = { opens: 0, first: null, last: null, auto: false };
+    const m = await trova(ida, 'Sent', 'Seguito');
+    expect(m.reads).toEqual(niente);
+
+    const ws = await ctx.injectWS('/api/ws', { headers: { cookie, origin: ctx.base } });
+    const avviso = new Promise<Record<string, unknown>>((ok) => ws.on('message', (d) => { const e = JSON.parse(String(d)); if (e.type === 'reads') ok(e); }));
+    // Whoever downloads images automatically isn't a reader, nor is whoever only checks whether the address exists.
+    await chiedi(url, BROWSER, 'HEAD');
+    expect((await apri(m)).reads).toEqual(niente);
+    await chiedi(url, 'Mozilla/5.0');
+    expect((await apri(m)).reads).toEqual({ ...niente, auto: true });
+    expect(await avviso).toMatchObject({ accountId: ida, messageId: m.messageId, reads: { opens: 0, auto: true } });
+    ws.close();
+
+    const r = await chiedi(url);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers).toMatchObject({ 'content-type': 'image/gif', 'cache-control': 'private, no-store, max-age=0', 'cross-origin-resource-policy': 'cross-origin' });
+    await chiedi(url);
+    const letto = (await trova(ida, 'Sent', 'Seguito')).reads!;
+    expect(letto).toMatchObject({ opens: 1, auto: true });
+    expect(Math.abs(Date.now() - Date.parse(letto.first!))).toBeLessThan(60_000);
+    expect(JSON.stringify(ctx.righe('SELECT * FROM tracked'))).not.toMatch(/127\.0\.0\.1|Firefox/);
+  });
+
+  it('rileggere la propria copia, anche con le immagini, non è un’apertura né un contenuto bloccato', async () => {
+    await invia('Riletto', { track: true });
+    for (const [c, f] of [[ida, 'Sent'], [teo, 'INBOX']] as const) {
+      const d = await apri(await trova(c, f, 'Riletto'));
+      expect(d.html).toContain('Riletto');
+      expect(d.html).not.toContain('/i/');
+      expect(d.remoteContentBlocked).toBe(0);
+    }
+    expect((await trova(ida, 'Sent', 'Riletto')).reads!.opens).toBe(0);
+    // The received copy doesn't tell the recipient what the writer knows.
+    expect((await trova(teo, 'INBOX', 'Riletto')).reads).toBeUndefined();
+  });
+
+  it('la riga che lo annuncia c’è solo se la si chiede, e mai senza l’immagine', async () => {
+    await invia('Annunciato', { track: true, trackNotice: true });
+    await invia('Zitto', { trackNotice: true });
+    const testo = async (o: string) => (await apri(await trova(teo, 'INBOX', o))).html!;
+    expect(await testo('Annunciato')).toMatch(/class="posta-avviso"[^>]*>Questo messaggio contiene un'immagine/);
+    expect(await immagine('Annunciato')).toBeTruthy();
+    for (const o of ['Zitto', 'Seguito']) expect(await testo(o)).not.toContain('posta-avviso');
+  });
+
+  it('gli inviati di tutte le caselle stanno in un elenco solo, e si possono filtrare', async () => {
+    const r = await api<{ messages: MessageSummary[]; errors: unknown[] }>('GET', '/api/messages?folder=%5CSent');
+    expect(r.errors).toEqual([]);
+    expect(r.messages.length).toBeGreaterThan(3);
+    expect(r.messages.every((m) => m.folder === 'Sent')).toBe(true);
+    expect(r.messages.find((m) => m.subject === 'Seguito')!.reads).toBeTruthy();
+    expect((await api<{ messages: MessageSummary[] }>('GET', '/api/messages')).messages.every((m) => m.folder === 'INBOX')).toBe(true);
+  });
+
+  it('un indirizzo inventato risponde uguale e non segna niente', async () => {
+    const prima = ctx.righe('SELECT token, opens, auto_opens FROM tracked ORDER BY token');
+    const vero = await chiedi((await immagine('Riletto'))!, BROWSER, 'HEAD');
+    for (const u of [`/i/${'A'.repeat(22)}.gif`, '/i/x.gif', "/i/'%20OR%201=1.gif", '/i/niente']) {
+      const r = await chiedi(u);
+      expect([r.statusCode, r.headers['content-type'], r.rawPayload.length]).toEqual([200, vero.headers['content-type'], 43]);
+    }
+    expect(ctx.righe('SELECT token, opens, auto_opens FROM tracked ORDER BY token')).toEqual(prima);
+  });
+
+  it('annullato e tornato in Bozze ricorda la scelta', async () => {
+    const { queued } = await invia('Ripensato', { track: true, undoSeconds: 30 });
+    const { draft } = await api<{ draft: { accountId: string; folder: string; uid: number; uidValidity: string } }>('POST', `/api/outbox/${queued!.id}/cancel`, {});
+    expect((await apri({ ...draft, accountId: ida, folder: 'Drafts' })).reads).toMatchObject({ opens: 0 });
+  });
+});

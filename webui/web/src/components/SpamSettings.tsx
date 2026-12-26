@@ -5,7 +5,7 @@ import type { Preferences } from '../../../shared/types';
 import { api } from '../api';
 import { tr } from '../lingua';
 
-/** L'avviso "Sembra spam" e ciò che il filtro ha imparato. */
+/** The "Looks like spam" warning and what the filter has learnt. */
 export function SpamSettings({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['spam'], queryFn: api.spamLearned, enabled: prefs.spamFilter });

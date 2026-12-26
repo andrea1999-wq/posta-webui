@@ -24,7 +24,7 @@ export interface SrcdocInput {
   html: string;
   css: string;
   mode: RenderMode;
-  /** Messaggio con una sua grafica: al buio i colori si adattano invece di toglierli. */
+  /** Message with its own design: in the dark its colours are adapted instead of removed. */
   designed?: boolean;
   palette: RenderPalette;
 }
@@ -81,11 +81,11 @@ html, body { background: #ffffff; color: #1d1f23; color-scheme: light; }
 a { color: #1a5fd0; }`;
 }
 
-/** Viene prima dello stile del messaggio, che può cambiarlo. */
+/** Comes before the message's style, which can change it. */
 function designedDarkCss(p: RenderPalette): string {
   return `
 a { color: ${color(p.link)}; }
-/* I marchi scuri su fondo trasparente non devono sparire: un filo chiaro ne segue il contorno. */
+/* Dark brands on a transparent background must not vanish: a thin light line follows their outline. */
 img[src^="data:image/png"], img[src^="data:image/gif"], img[src^="data:image/webp"], img[src^="data:image/svg"] { filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.75)); }`;
 }
 

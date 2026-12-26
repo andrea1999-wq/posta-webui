@@ -41,7 +41,7 @@ export interface ComposerInit {
   forwardAttachments: AttachmentView[];
   replaceDraft: MessageRef | null;
   answering: MessageRef | null;
-  /** Ripreso da un salvataggio automatico: il suo id. */
+  /** Resumed from an autosave: its id. */
   autosave?: string;
 }
 
@@ -140,18 +140,18 @@ function Tool({ title, cmd, arg, children, onRun }: { title: string; cmd?: strin
 interface Props {
   init: ComposerInit;
   accounts: AccountView[];
-  /** La firma di ogni casella. */
+  /** Each mailbox's signature. */
   firma: (accountId: string) => string;
   onClose: () => void;
   onToast: (msg: string, error?: boolean) => void;
-  /** Una bozza è cambiata: gli elenchi vanno riletti. */
+  /** A draft changed: the lists must be read again. */
   onChanged: () => void;
   onSent: (result: SendResult, answering: MessageRef | null) => void;
-  /** Secondi per annullare l'invio (dalle impostazioni). */
+  /** Seconds to cancel the send (from the settings). */
   undoSeconds: number;
   /** Mirrors the unsaved-changes state, so browser Back can ask before discarding. */
   dirtyRef?: { current: boolean };
-  /** Per chi chiude da fuori (tasto Indietro): butta via anche il salvataggio automatico. */
+  /** For whoever closes from outside (Back button): throws away the autosave too. */
   discardRef?: { current: () => void };
 }
 
@@ -169,7 +169,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [busy, setBusy] = useState<'send' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [maximized, setMaximized] = useState(false);
-  // Un messaggio ripreso non è ancora al sicuro da nessun'altra parte.
+  // A resumed message isn't safe anywhere else yet.
   const [dirty, setDirty] = useState(!!init.autosave);
   const [salvataggio, setSalvataggio] = useState<StatoSalvataggio>({ tipo: 'fermo' });
   const editor = useRef<HTMLDivElement>(null);
@@ -197,9 +197,9 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   }, [unsaved, dirtyRef]);
 
   const [autoId] = useState(() => init.autosave ?? crypto.randomUUID());
-  /** Come `editor`, ma resta anche mentre la finestra si chiude, quando React ha già lasciato andare l'altro. */
+  /** Like `editor`, but stays even while the window closes, when React has already let the other go. */
   const area = useRef<HTMLDivElement | null>(null);
-  /** Quante modifiche: dice se si è scritto ancora mentre una richiesta era in viaggio. */
+  /** How many changes: tells whether more was written while a request was travelling. */
   const modifiche = useRef(0);
   const adesso = useRef<() => Parameters<typeof api.putAutosave>[1]>(null!);
   adesso.current = () => ({
@@ -215,25 +215,25 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   useEffect(() => {
     if (primaVolta.current === fields) return;
     primaVolta.current = fields;
-    // Dopo "Salva bozza" i campi cambiano ma non c'è niente da salvare.
+    // After "Save draft" the fields change but there's nothing to save.
     if (!unsaved) return;
     modifiche.current++;
     auto.cambiato();
   }, [fields, unsaved, auto]);
   useEffect(() => {
     area.current = editor.current;
-    // Sul telefono un'app in secondo piano può sparire senza preavviso.
+    // On a phone an app in the background can vanish without warning.
     const nascosta = () => document.visibilityState === 'hidden' && void auto.subito();
     document.addEventListener('visibilitychange', nascosta);
     window.addEventListener('pagehide', nascosta);
     return () => {
       document.removeEventListener('visibilitychange', nascosta);
       window.removeEventListener('pagehide', nascosta);
-      // Chiusa senza che l'utente l'abbia deciso (sessione scaduta, altro messaggio aperto): l'ultimo testo si salva.
+      // Closed without the user deciding it (session expired, another message opened): the last text is saved.
       void auto.subito();
     };
   }, [auto]);
-  /** L'utente non lo vuole più. */
+  /** The user no longer wants it. */
   const scarta = () => void auto.ferma().then(() => api.deleteAutosave(autoId)).catch(() => {});
   if (discardRef) discardRef.current = scarta;
 
@@ -258,12 +258,12 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const send = async (at?: Date) => {
     if (busy) return;
     if (![to, cc, bcc].some((x) => x.trim())) return setError(tr`Aggiungi almeno un destinatario`);
-    // Si chiede ogni volta, e senza risposta non parte niente.
+    // Asked every time, and without an answer nothing leaves.
     const traccia = await scegli(tr`Vuoi sapere se viene aperto?`, TRACCIA(), tr`Chi blocca le immagini non risulta. Nell'Unione Europea di regola serve il consenso di chi riceve.`);
     if (!traccia) return;
     setBusy('send');
     setError(null);
-    // Un salvataggio arrivato dopo l'invio riproporrebbe un messaggio già partito.
+    // An autosave arriving after the send would offer a message already sent.
     await auto.ferma();
     try {
       const res = await api.send({ ...payload(), track: traccia !== 'no', trackNotice: traccia === 'avviso', undoSeconds, sendAt: at?.toISOString() ?? null }, files);
@@ -298,7 +298,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
           remainingFiles = 0;
         }
       }
-      // Ciò che si è scritto intanto non è nella bozza.
+      // What was written meanwhile isn't in the draft.
       ancora = modifiche.current !== prima;
       setDirty(ancora);
       setSalvataggio({ tipo: 'fermo' });
@@ -320,7 +320,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   };
 
   const addLink = async () => {
-    // Mentre si scrive l'indirizzo la selezione nel testo si perde: si rimette dopo.
+    // While typing the address the text selection is lost: it's restored afterwards.
     const sel = window.getSelection();
     const dove = sel?.rangeCount && editor.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
     const url = await scrivi(tr`Indirizzo del link`, 'https://…', tr`Aggiungi`);

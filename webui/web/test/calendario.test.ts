@@ -5,14 +5,14 @@ import { conInizio, daModulo, eventiDelGiorno, giorniEvento, giorniMese, giorniS
 const ev = (title: string, start: string, end: string): CalendarEvent => ({
   calendarId: 'c', href: `/${title}`, etag: null, editable: true, uid: title, title, start, end, allDay: start.length === 10, location: '', description: '', tentative: false, recurring: false, repeat: null, repeatUntil: null, recurrenceId: null, organizer: null, attendees: [],
 });
-/** Un'ora locale, qualunque sia il fuso di chi lancia le prove. */
+/** A local time, whatever the time zone of whoever runs the tests. */
 const l = (s: string) => new Date(s).toISOString();
 
 describe('calendario', () => {
   it('mostra il mese a settimane intere, da lunedì', () => {
     const g = giorniMese('2026-12-22');
     expect([g[0], g.at(-1), g.length]).toEqual(['2026-11-30', '2027-01-03', 35]);
-    expect(giorniMese('2027-02-10')).toHaveLength(28); // comincia di lunedì
+    expect(giorniMese('2027-02-10')).toHaveLength(28); // starts on Monday
     expect(giorniMese('2026-08-01')).toHaveLength(42);
     expect(lunedi('2026-12-27')).toBe('2026-12-21');
     expect(giorniSettimana('2026-12-21')[6]).toBe('2026-12-27');
@@ -47,7 +47,7 @@ describe('calendario', () => {
     expect(daModulo(n)).toEqual({ errore: 'Dai un titolo all’evento.' });
     expect(daModulo({ ...n, title: 'x', al: '2026-08-09' })).toHaveProperty('errore');
     expect(daModulo({ ...n, title: 'x', repeat: 'weekly', repeatUntil: '2026-08-01' })).toHaveProperty('errore');
-    // La ripetizione si manda solo se è cambiata; la fine può venire prima della volta aperta.
+    // The repetition is only sent if it changed; the end may come before the opened occurrence.
     const serie = moduloDi({ ...ora, recurring: true, repeat: 'weekly', repeatUntil: null });
     expect(daModulo({ ...serie, title: 'y' }, serie)).not.toHaveProperty('evento.changeRepeat');
     expect(daModulo({ ...serie, repeatUntil: '2026-01-01' }, serie)).toMatchObject({ evento: { repeat: 'weekly', repeatUntil: '2026-01-01', changeRepeat: true } });

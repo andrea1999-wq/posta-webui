@@ -11,8 +11,20 @@ and Italian. The server already includes it: **to use Posta, start [there](https
     npm run dev:web        # development, with the server running next to it
 
 `web/` is the interface, `shared/` the types it shares with the server. Every [release](https://github.com/andrea1999-wq/posta-webui/releases) has the compiled files.
-It holds no address and no key: it only talks to the server it is opened from. Texts and comments in the code are in Italian; the texts are
-the keys of the translations in `web/src/testi/`, and the tests fail if one is missing.
+It holds no address and no key: it only talks to the server it is opened from. Comments in the code are in English, texts in Italian: the texts are
+the keys of the translations in `web/src/i18n/`, and the tests fail if one is missing.
+
+| Folder | What it is |
+|---|---|
+| `web/src/components/` | one file per screen or dialog |
+| `web/src/*.ts` | logic without screens (calendar, smart mail, themes, autosave…), each with its test |
+| `web/src/i18n/` | English and German texts |
+| `web/src/logos/` | logos of the mail services |
+| `web/public/` | icons, manifest, service worker for notifications |
+| `shared/` | types and functions shared with the server's tests |
+| `web/test/` | tests |
+| `scripts/icons.mjs` | draws the icons again |
+
 
 ## License
 
@@ -30,7 +42,19 @@ e tedesco. Il server la comprende già: **per usare Posta si parte [da lì](http
 
 I comandi sono quelli qui sopra. `web/` è l'interfaccia, `shared/` i tipi in comune con il server. Ogni [versione](https://github.com/andrea1999-wq/posta-webui/releases)
 ha i file compilati. Dentro non ci sono indirizzi né chiavi: parla solo con il server da cui viene aperta. I testi nel codice sono in
-italiano e fanno da chiave per le traduzioni in `web/src/testi/`; se ne manca una, le prove non passano.
+italiano e fanno da chiave per le traduzioni in `web/src/i18n/`; se ne manca una, le prove non passano. I commenti sono in inglese.
+
+| Cartella | Che cos'è |
+|---|---|
+| `web/src/components/` | un file per schermata o finestra |
+| `web/src/*.ts` | logica senza schermate (calendario, posta smart, temi, salvataggio automatico…), ognuna con la sua prova |
+| `web/src/i18n/` | testi in inglese e tedesco |
+| `web/src/logos/` | loghi dei servizi di posta |
+| `web/public/` | icone, manifest, service worker per le notifiche |
+| `shared/` | tipi e funzioni in comune con le prove del server |
+| `web/test/` | prove |
+| `scripts/icons.mjs` | ridisegna le icone |
+
 
 ## Licenza
 

@@ -68,7 +68,7 @@ describe('routing', () => {
     const r = parse(`/mail/${ACC}/Archive?q=x&open=${ACC}.5.9`);
     expect(openMessageFolder(r)).toBe('Archive');
     expect(openMessageFolder(parse(`/?open=${ACC}.5.9`))).toBe('INBOX');
-    // Negli inviati di tutte le caselle ognuna chiama la cartella a modo suo.
+    // In every mailbox's sent mail each calls the folder its own way.
     const sent = parse(`/sent?open=${ACC}.5.9`);
     expect(openMessageFolder(sent, (id) => (id === ACC ? 'INBOX.Sent' : undefined))).toBe('INBOX.Sent');
     expect(openMessageFolder(sent)).toBeNull();

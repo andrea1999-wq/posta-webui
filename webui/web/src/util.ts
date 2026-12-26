@@ -1,7 +1,7 @@
 import { LOCALE, ORA, tr } from './lingua';
 import type { Address, MessageRef, MessageSummary } from '../../shared/types';
 
-/** Lingua di date e ore. */
+/** Language of dates and times. */
 export const LINGUA = LOCALE;
 
 export const toRef = (m: Pick<MessageSummary, 'accountId' | 'folder' | 'uid' | 'uidValidity'>): MessageRef => ({

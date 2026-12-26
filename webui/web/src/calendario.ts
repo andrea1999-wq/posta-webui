@@ -2,12 +2,12 @@ import type { CalendarEvent, EventInput, EventTarget, OauthProvider } from '../.
 import { LINGUA } from './util';
 import { ORA, tr } from './lingua';
 
-/** Conti del calendario, senza DOM. I giorni sono "AAAA-MM-GG" nel fuso di chi guarda. */
+/** Calendar arithmetic, without DOM. Days are "YYYY-MM-DD" in the viewer's time zone. */
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
 
 const due = (n: number) => String(n).padStart(2, '0');
 export const giornoDi = (d: Date) => `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}`;
-/** Mezzanotte locale. Con l'ora legale un giorno non dura sempre 24 ore: si contano i giorni, non le ore. */
+/** Local midnight. With clock changes a day doesn't always last 24 hours: count days, not hours. */
 export function dataDi(g: string): Date {
   const [a, m, d] = g.split('-').map(Number);
   return new Date(a!, m! - 1, d!);
@@ -23,11 +23,11 @@ export function piuMesi(g: string, n: number): string {
   const ultimo = new Date(primo.getFullYear(), primo.getMonth() + 1, 0).getDate();
   return giornoDi(new Date(primo.getFullYear(), primo.getMonth(), Math.min(d.getDate(), ultimo)));
 }
-/** La settimana comincia di lunedì. */
+/** The week starts on Monday. */
 export const lunedi = (g: string) => piuGiorni(g, -((dataDi(g).getDay() + 6) % 7));
 const fila = (da: string, n: number) => Array.from({ length: n }, (_, i) => piuGiorni(da, i));
 export const giorniSettimana = (g: string) => fila(lunedi(g), 7);
-/** Le settimane intere che coprono il mese. */
+/** The whole weeks covering the month. */
 export function giorniMese(g: string): string[] {
   const da = lunedi(`${g.slice(0, 8)}01`);
   const fine = piuGiorni(piuMesi(`${g.slice(0, 8)}01`, 1), -1);
@@ -36,7 +36,7 @@ export function giorniMese(g: string): string[] {
   return fila(da, n);
 }
 
-/** Primo e ultimo giorno occupati da un evento. */
+/** First and last day taken up by an event. */
 export function giorniEvento(e: Pick<CalendarEvent, 'start' | 'end' | 'allDay'>): [string, string] {
   if (e.allDay) {
     const u = piuGiorni(e.end.slice(0, 10), -1);
@@ -44,11 +44,11 @@ export function giorniEvento(e: Pick<CalendarEvent, 'start' | 'end' | 'allDay'>)
     return [p, u < p ? p : u];
   }
   const p = new Date(e.start);
-  // Chi finisce a mezzanotte non occupa il giorno dopo.
+  // What ends at midnight doesn't take up the next day.
   const u = new Date(Math.max(p.getTime(), new Date(e.end).getTime() - 1));
   return [giornoDi(p), giornoDi(u)];
 }
-/** Gli eventi di un giorno: prima quelli di tutto il giorno, poi per ora. */
+/** A day's events: all-day ones first, then by time. */
 export function eventiDelGiorno(l: CalendarEvent[], g: string): CalendarEvent[] {
   return l
     .filter((e) => {
@@ -60,15 +60,15 @@ export function eventiDelGiorno(l: CalendarEvent[], g: string): CalendarEvent[] 
 
 export interface Posto {
   evento: CalendarEvent;
-  /** Minuti dall'inizio del giorno. */
+  /** Minutes since the start of the day. */
   da: number;
   a: number;
   colonna: number;
   colonne: number;
 }
-/** Eventi a ore di un giorno, affiancati quando si accavallano. */
+/** A day's timed events, side by side when they overlap. */
 export function posti(l: CalendarEvent[], g: string): Posto[] {
-  // L'ora che segna l'orologio, non quella passata: nei giorni del cambio d'ora sarebbero diverse.
+  // The time the clock shows, not the time elapsed: on clock-change days they'd differ.
   const minuti = (iso: string, fuori: number) => {
     const d = new Date(iso);
     const suo = giornoDi(d);
@@ -107,7 +107,7 @@ export function quando(e: CalendarEvent): string {
   return p === u ? `${ora(e.start)} – ${ora(e.end)}` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} ${ora(e.start)} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })} ${ora(e.end)}`;
 }
 
-/** Il modulo di un evento, come lo si scrive: qui l'ultimo giorno è compreso. */
+/** An event's form, as it's written: here the last day is included. */
 export interface Modulo {
   calendarId: string;
   title: string;
@@ -118,14 +118,14 @@ export interface Modulo {
   alleA: string;
   location: string;
   description: string;
-  /** `custom`: una regola nata altrove, che si può solo lasciare com'è o sostituire. */
+  /** `custom`: a rule born elsewhere, which can only be left as is or replaced. */
   repeat: '' | 'custom' | NonNullable<EventInput['repeat']>;
   repeatUntil: string;
 }
 const oraLocale = (d: Date) => `${due(d.getHours())}:${due(d.getMinutes())}`;
 
 export function moduloNuovo(g: string, calendarId: string, adesso = new Date(), alle?: number): Modulo {
-  // Oggi si propone la prossima ora intera; gli altri giorni, le nove.
+  // Today the next full hour is offered; on other days, nine o'clock.
   const h = alle ?? (g === giornoDi(adesso) ? Math.min(23, adesso.getHours() + 1) : 9);
   const fine = h === 23 ? { al: piuGiorni(g, 1), alleA: '00:00' } : { al: g, alleA: `${due(h + 1)}:00` };
   return { calendarId, title: '', allDay: false, dal: g, alleDa: `${due(h)}:00`, ...fine, location: '', description: '', repeat: '', repeatUntil: '' };
@@ -139,20 +139,20 @@ export function moduloDi(e: CalendarEvent): Modulo {
   const [p, u] = [new Date(e.start), new Date(e.end)];
   return { ...base, dal: giornoDi(p), alleDa: oraLocale(p), al: giornoDi(u), alleA: oraLocale(u) };
 }
-/** Quello da mandare al server, o che cosa non va. `prima`: com'era, se l'evento c'è già. */
+/** What to send to the server, or what's wrong. `prima`: how it was, if the event already exists. */
 export function daModulo(m: Modulo, prima?: Modulo): { evento: EventInput } | { errore: string } {
   if (!m.title.trim()) return { errore: tr`Dai un titolo all’evento.` };
   if (!m.dal || !m.al || (!m.allDay && (!m.alleDa || !m.alleA))) return { errore: tr`Mancano la data o l’ora.` };
   const start = m.allDay ? m.dal : new Date(`${m.dal}T${m.alleDa}`).toISOString();
   const end = m.allDay ? piuGiorni(m.al, 1) : new Date(`${m.al}T${m.alleA}`).toISOString();
   if (m.allDay ? m.al < m.dal : end < start) return { errore: tr`La fine viene prima dell’inizio.` };
-  // Di una serie si può aprire una volta qualunque: se la fine viene prima dell'inizio vero lo dice il server.
+  // Any occurrence of a series can be opened: if the end comes before the real start the server says so.
   if (!prima?.repeat && m.repeat && m.repeatUntil && m.repeatUntil < m.dal) return { errore: tr`La ripetizione finisce prima di cominciare.` };
   const cambiata = !!prima && (m.repeat !== prima.repeat || (!!m.repeat && m.repeatUntil !== prima.repeatUntil));
   const regola = m.repeat === 'custom' ? '' : m.repeat;
   return { evento: { title: m.title.trim(), start, end, allDay: m.allDay, tz: FUSO, location: m.location.trim(), description: m.description.trim(), repeat: regola || null, repeatUntil: (regola && m.repeatUntil) || null, ...(cambiata && m.repeat !== 'custom' && { changeRepeat: true }) } };
 }
-/** Spostando l'inizio si sposta anche la fine, così la durata resta. */
+/** Moving the start moves the end too, so the duration stays. */
 export function conInizio(m: Modulo, dal: string, alleDa: string): Modulo {
   if (!dal || !alleDa || !m.dal || !m.al) return { ...m, dal, alleDa };
   const giorni = Math.round((dataDi(dal).getTime() - dataDi(m.dal).getTime()) / 86_400_000);
@@ -163,7 +163,7 @@ export function conInizio(m: Modulo, dal: string, alleDa: string): Modulo {
 }
 export const bersaglio = (e: CalendarEvent): EventTarget => ({ calendarId: e.calendarId, href: e.href, etag: e.etag, recurrenceId: e.recurrenceId, occurrence: e.start });
 
-/** I servizi di calendario con l'indirizzo già pronto. */
+/** Calendar services with the address ready. */
 export interface ServizioCalendario {
   id: string;
   nome: string;
@@ -171,7 +171,7 @@ export interface ServizioCalendario {
   url?: string;
   domini?: string[];
   nota?: string;
-  /** Se il server ha l'accesso acceso si entra dal suo sito, senza copiare niente. */
+  /** If the server has the sign-in on, you sign in on its site, without copying anything. */
   oauth?: OauthProvider;
 }
 export const SERVIZI: ServizioCalendario[] = [

@@ -49,7 +49,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly stale = false,
-    /** Accesso: manca il codice della verifica in due passaggi. */
+    /** Sign-in: the two-step verification code is missing. */
     readonly totpRequired = false,
   ) {
     super(message);
@@ -59,7 +59,7 @@ export class ApiError extends Error {
 /** How long opening a message may take; the server gives up a little earlier (see posta.rs). */
 export const MESSAGE_TIMEOUT_MS = 75_000;
 
-/** Evento lanciato quando il server non riconosce più la sessione. */
+/** Event fired when the server no longer recognises the session. */
 export const SCADUTA = 'posta:scaduta';
 
 async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean } = {}): Promise<T> {
@@ -91,7 +91,7 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
     } catch {
       /* not JSON */
     }
-    // Sessione scaduta o chiusa da un altro dispositivo: si torna all'accesso.
+    // Session expired or closed from another device: back to sign-in.
     if (res.status === 401 && url.startsWith('/api/') && url !== '/api/me') window.dispatchEvent(new Event(SCADUTA));
     throw new ApiError(msg, res.status, stale, totp);
   }
@@ -107,7 +107,7 @@ export interface MailboxSel {
   folder: string;
 }
 
-/** pixel: come load, e per questa volta passano anche i pixel di tracciamento. */
+/** pixel: like load, and this time tracking pixels pass too. */
 export type RemoteMode = 'auto' | 'load' | 'pixel' | 'block';
 
 /** Until when first pages of message lists ask the server to check with the mail server first (after Refresh). */
@@ -163,7 +163,7 @@ export const api = {
   events: (from: string, to: string, tz: string) => request<EventsResponse>('GET', `/api/events?${new URLSearchParams({ from, to, tz }).toString()}`),
   createEvent: (calendarId: string, event: EventInput) => request<{ uid: string }>('POST', '/api/events', { calendarId, event }),
   updateEvent: (target: EventTarget, event: EventInput) => request<unknown>('PUT', '/api/events', { target, event }),
-  /** `single`: solo quella ripetizione, le altre restano. */
+  /** `single`: only that occurrence, the others stay. */
   deleteEvent: (target: EventTarget, single: boolean, tz: string) => request<unknown>('POST', '/api/events/delete', { target, single, tz }),
 
   assistants: () => request<{ url: string; tokens: AssistantView[] }>('GET', '/api/assistants'),
@@ -198,14 +198,14 @@ export const api = {
     request<MessageDetail>('GET', `/api/message?${refQuery(r)}${remote === 'auto' ? '' : `&remote=${remote === 'block' ? 0 : 1}${remote === 'pixel' ? '&pixel=1' : ''}`}`, undefined, {
       timeoutMs: MESSAGE_TIMEOUT_MS,
     }),
-  /** Antivirus e segni di truffa, sul nostro server. */
+  /** Antivirus and signs of fraud, on our server. */
   unsubscribe: (r: MessageRef) => request<{ ok: true; host: string }>('POST', '/api/message/unsubscribe', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity }, { timeoutMs: 30_000 }),
   checkMessage: (r: MessageRef) => request<MessageCheck>('POST', '/api/message/check', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity }, { timeoutMs: 95_000 }),
   /** By part for messages that were opened without downloading them whole, else by index. */
   attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>) =>
     `/api/attachment?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}`,
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
-  /** Un po' per volta: si richiama finché `remaining` non è zero. */
+  /** A bit at a time: called again until `remaining` is zero. */
   trashSubscription: (accountId: string, address: string) => request<{ undo: UndoInfo[]; moved: number; remaining: number }>('POST', '/api/subscriptions/trash', { accountId, address }, { timeoutMs: 120_000 }),
   readAll: (sel: MailboxSel) => request<ReadAllResult>('POST', '/api/folders/read', sel),
   action: (messages: MessageRef[], action: MessageAction) => request<ActionResult>('POST', '/api/messages/actions', { messages, action }),
@@ -213,16 +213,16 @@ export const api = {
   send: (payload: ComposePayload, files: File[]) => request<SendResult>('POST', '/api/send', composeForm(payload, files)),
   saveDraft: (payload: ComposePayload, files: File[]) => request<DraftResult>('POST', '/api/drafts', composeForm(payload, files)),
   outbox: () => request<OutboxItem[]>('GET', '/api/outbox'),
-  /** Ferma l'invio: il messaggio torna in Bozze. */
+  /** Stops the send: the message goes back to Drafts. */
   cancelSend: (id: string) => request<DraftResult>('POST', `/api/outbox/${encodeURIComponent(id)}/cancel`),
   autosaves: () => request<AutosaveInfo[]>('GET', '/api/autosaves'),
   autosave: (id: string) => request<Autosave>('GET', `/api/autosaves/${encodeURIComponent(id)}`),
-  /** Anche mentre la pagina si chiude, se il messaggio è abbastanza corto per i browser (64 KB). */
+  /** Even while the page is closing, if the message is short enough for browsers (64 KB). */
   putAutosave: (id: string, a: Autosave) => request<{ updatedAt: string }>('PUT', `/api/autosaves/${encodeURIComponent(id)}`, a, { timeoutMs: 30_000, keepalive: a.html.length < 15_000 }),
   deleteAutosave: (id: string) => request<{ ok: true }>('DELETE', `/api/autosaves/${encodeURIComponent(id)}`),
   sendNow: (id: string) => request<{ ok: true }>('POST', `/api/outbox/${encodeURIComponent(id)}/send-now`),
   discardSend: (id: string) => request<{ ok: true }>('DELETE', `/api/outbox/${encodeURIComponent(id)}`),
-  /** Corregge il gruppo di un mittente nella posta smart; null = di nuovo automatico. */
+  /** Corrects a sender's group in smart mail; null = automatic again. */
   setCategory: (address: string, category: Category | null) => request<{ ok: true }>('POST', '/api/categories', { address, category }),
 
   pixelAllowed: () => request<string[]>('GET', '/api/pixel-allowed'),

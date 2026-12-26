@@ -3,8 +3,8 @@ import { tr } from './lingua';
 type Fatto = 'archive' | 'delete' | 'forever' | 'move' | 'snooze' | 'unsnooze' | 'update';
 
 /**
- * Che cosa è successo ai messaggi: "Conversazione archiviata", "3 messaggi archiviati".
- * Frasi intere e non pezzi da incollare, perché ogni lingua le accorda a modo suo.
+ * What happened to the messages: "Conversation archived", "3 messages archived".
+ * Whole sentences and not pieces to glue, because each language makes them agree its own way.
  */
 export function esito(fatto: Fatto, n: number, conversazioni: boolean, dove = ''): string {
   const scegli = (messaggio: string, conversazione: string, messaggi: string, piu: string) =>

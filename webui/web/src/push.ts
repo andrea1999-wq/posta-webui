@@ -14,7 +14,7 @@ export type PushAvailability =
   | 'needs-install'
   /** The user blocked notifications for this site; only the browser settings can undo that. */
   | 'denied'
-  /** L'app per PC o Android: gli avvisi li mostra lei, dal suo menu. */
+  /** The PC or Android app: it shows the alerts itself, from its menu. */
   | 'app'
   | 'unsupported';
 
@@ -24,7 +24,7 @@ export interface PushEnvironment {
   pushManager: boolean;
   notification: boolean;
   permission: NotificationPermission | null;
-  /** Aperta dentro l'app per PC o Android (app/ e android/). */
+  /** Opened inside the PC or Android app (app/ and android/). */
   app?: boolean;
   ios: boolean;
   standalone: boolean;
@@ -151,7 +151,7 @@ export function setAppBadge(count: number) {
 
 /**
  * Tags of this device's new-mail notifications that `action` makes obsolete: the message was read,
- * or left the inbox. Same tags as buildNotification in motore/src/centro.rs. Summaries of
+ * or left the inbox. Same tags as buildNotification in server/src/centro.rs. Summaries of
  * several messages are left to the server, which knows whether the others are still unread.
  */
 export function obsoleteNotificationTags(refs: MessageRef[], action: MessageAction): string[] {

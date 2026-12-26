@@ -23,8 +23,8 @@ export function Marchio({ chi }: { chi: OauthProvider }) {
 }
 
 /**
- * "Continua con Google" o "Continua con Microsoft": si entra dal loro sito, nel browser vero.
- * L'indirizzo è pronto prima del tocco: aperto dopo un'attesa, il browser lo bloccherebbe come finestra indesiderata.
+ * "Continue with Google" or "Continue with Microsoft": you sign in on their site, in the real browser.
+ * The address is ready before the tap: opened after a wait, the browser would block it as an unwanted window.
  */
 export function AccessoSito({
   chi,
@@ -41,9 +41,9 @@ export function AccessoSito({
   displayName: string;
   color: string;
   ricollega?: boolean;
-  /** Solo il pulsante, senza spiegazioni. */
+  /** Only the button, without explanations. */
   breve?: boolean;
-  /** Il permesso per i calendari, invece di quello per la posta. */
+  /** The permission for calendars, instead of the one for mail. */
   calendari?: boolean;
   onDone: (avviso?: string | null) => void;
 }) {
@@ -66,7 +66,7 @@ export function AccessoSito({
         (err: Error) => !via && setErrore(err.message),
       );
     const t = setTimeout(prepara, 400);
-    // La richiesta vale 15 minuti: la finestra può restare aperta di più.
+    // The request is valid for 15 minutes: the window may stay open longer.
     const rinnova = setInterval(prepara, 10 * 60_000);
     return () => {
       via = true;
@@ -80,7 +80,7 @@ export function AccessoSito({
     let via = false;
     let t: ReturnType<typeof setTimeout>;
     const guarda = async () => {
-      const s = await api.oauthState(chi, attesa).catch(() => null); // rete assente: si riprova
+      const s = await api.oauthState(chi, attesa).catch(() => null); // no network: try again
       if (via) return;
       if (s?.state === 'done') return fine.current(s.warning);
       if (s?.state === 'error') {

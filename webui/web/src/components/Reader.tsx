@@ -156,7 +156,7 @@ interface Props {
   /** Opens the snooze menu whenever it changes (keyboard shortcut). */
   snoozeSignal: number;
   onReply: (kind: ReplyKind, detail: MessageDetail) => void;
-  /** Presente quando si può correggere il gruppo del mittente (posta smart). */
+  /** Present when the sender's group can be corrected (smart mail). */
   onCategory?: (address: string, category: Category | null) => void;
   /** A mailto: link in a plain-text body was clicked. */
   onMailto: (mailto: string) => void;
@@ -267,11 +267,11 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
   const threaded = items.length > 1;
   const seen = threaded ? conversation!.seen : (d?.seen ?? true);
   const flagged = threaded ? conversation!.flagged : (d?.flagged ?? false);
-  // Il mittente di cui correggere il gruppo: mai te stesso.
+  // The sender whose group to correct: never yourself.
   const sender = (conversation?.from[0] ?? d?.from[0]) || undefined;
   const subject = threaded ? items[0]!.summary!.subject : d?.subject;
   const spam = azioneSpam(folders, ref.folder);
-  // Resta dov'è: il server impara e toglie l'avviso.
+  // Stays where it is: the server learns and removes the warning.
   const nonSpam = async (r: MessageRef) => {
     setLocalError(null);
     try {
@@ -410,7 +410,7 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       aria-busy={active}
       onClick={(e) => {
         // Modified clicks (new tab, save as…) keep the browser's own behaviour.
-        // L'app per Android scarica dal collegamento: un file creato nella pagina non può salvarlo.
+        // The Android app downloads from the link: a file created in the page can't be saved there.
         if (appAndroid(navigator.userAgent)) return;
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
@@ -436,7 +436,7 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
   );
 }
 
-/** Disiscrizione da una newsletter, come l'ha prevista chi la manda. Senza un sì non parte niente. */
+/** Unsubscribing from a newsletter, the way its sender planned it. Without a yes nothing leaves. */
 export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void }) {
   const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
   const chiedi = async () => {
@@ -465,7 +465,7 @@ export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; com
   );
 }
 
-/** Il messaggio sembra spam: perché, e cosa farne. */
+/** The message looks like spam: why, and what to do about it. */
 export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; onSpam?: () => void; onNotSpam: () => Promise<void> }) {
   const [attesa, setAttesa] = useState(false);
   return (
@@ -519,7 +519,7 @@ function MessageCard({
   onPixel: (chi: string, si: boolean) => void;
   onAction: (refs: MessageRef[], action: MessageAction) => void;
   onMailto: (mailto: string) => void;
-  /** Assente se la casella non ha una cartella Spam. */
+  /** Absent if the mailbox has no Spam folder. */
   onSpam?: () => void;
   onNotSpam: () => Promise<void>;
   /** Only for the open message: it is gone or its folder changed. */

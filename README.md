@@ -1,19 +1,18 @@
-# Posta
+# Posta WebUI
 
-**English** · [Italiano](#posta-in-italiano)
+**English** · [Italiano](#posta-webui-in-italiano)
 
 Personal email for desktop and phone, with the comforts of Spark but on your own server.
 Use it in the browser or install it as an app; it works with any IMAP/SMTP mailbox.
 
 > In English, German and Italian: pages, error messages, notifications and apps follow the language of the device, and you can
-> choose another one in the settings. Code comments, log messages and command line are in Italian only.
+> choose another one in the settings. Code comments are in English; log messages and command line are in Italian only.
 
 [Installation](#installation) · [Security](#security) · [Apps](#windows-linux-and-android-apps) · [Development](#development)
 
 | Repository | What it is |
 |---|---|
-| **posta-api** (this one) | the server, with the installation guide |
-| [posta-webui](https://github.com/andrea1999-wq/posta-webui) | the interface, already included in the server |
+| **posta-webui** (this one) | server and web interface together, with the installation guide. Private copy derived from [posta-api](https://github.com/andrea1999-wq/posta-api) and [posta-webui](https://github.com/andrea1999-wq/posta-webui) |
 | [posta-windows](https://github.com/andrea1999-wq/posta-windows) | the Windows and Linux app · [download](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | the Android app · [download](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
@@ -39,7 +38,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 ## Security
 
 - **Sign-in**: password (scrypt, the obvious ones are refused), two-step verification with recovery codes, limits on
-  attempts counted before the check. A device is signed out after 30 days without use, and after 90 days in any case.
+  attempts counted before the check. Whoever insists is blocked for longer and longer, from 15 minutes to a day, and you get an alert ([details](server/README.md#password-guessing)). A device is signed out after 30 days without use, and after 90 days in any case.
 - **Recent activity**: every sign-in, failed attempt and change to security is listed with device and address. Your devices
   are notified of new sign-ins, changed passwords and of anyone who has the right password but not the code.
 - **Passkeys** (WebAuthn): valid for this address only, so a look-alike site can't use them. The device has to verify who is
@@ -110,7 +109,7 @@ HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends 
            reverse_proxy 127.0.0.1:8090
        }
 
-   A fuller example is in `installazione/proxy/`, with a CrowdSec scenario. There must be exactly one proxy.
+   A fuller example is in `deploy/proxy/`, with a CrowdSec scenario. There must be exactly one proxy.
 2. **First user**: open the address and register with the code printed in the log. After that, registration closes.
 
        sudo docker compose logs posta | grep 'codice di avvio'
@@ -139,9 +138,9 @@ To try it on your own PC without a proxy, set `POSTA_INDIRIZZO=http://localhost:
 ### On Proxmox, without Docker
 
 Unpack `posta-server.tgz` from the [latest release](https://github.com/andrea1999-wq/posta-api/releases/latest) into an empty folder on the host and run
-`crea.sh` there (usage is at the top of the file). To update, copy the new `posta-server.tgz` into the container as `/root/posta-nuova.tgz` and run
-`aggiorna.sh <version>`, from the same package, there: if the new version doesn't answer, the previous one comes back with its data. `crea.sh` creates a Debian container with Posta as a restricted service, nginx for HTTPS and a firewall that isolates it
-from the rest of the network: only the proxy can reach it. `prova.sh`, run inside the container, checks it with fake data.
+`create.sh` there (usage is at the top of the file). To update, copy the new `posta-server.tgz` into the container as `/root/posta-nuova.tgz` and run
+`update.sh <version>`, from the same package, there: if the new version doesn't answer, the previous one comes back with its data. `create.sh` creates a Debian container with Posta as a restricted service, nginx for HTTPS and a firewall that isolates it
+from the rest of the network: only the proxy can reach it. `test.sh`, run inside the container, checks it with fake data.
 
 ### Antivirus (optional)
 
@@ -313,11 +312,17 @@ Without the apps you can still install Posta from the browser ("Add to Home Scre
 
 ## Development
 
-`motore/` is the server in Rust, `webui/` the [interface](https://github.com/andrea1999-wq/posta-webui), as a submodule.
-`cargo test` tests the parts of the server, `npm run test:server` the whole program against a fake mail server
+| Folder | What it is |
+|---|---|
+| [`server/`](server/README.md) | the server in Rust |
+| [`server/tests/`](server/tests/README.md) | tests of the whole program |
+| [`webui/`](webui/README.md) | the web interface in React |
+| [`deploy/`](deploy/README.md) | proxy examples, installation without Docker, updates |
+
+`cargo test` tests the parts of the server, `npm run test:e2e` the whole program against a fake mail server
 (variables `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` for calendars), attacks included (`attacchi.test.ts`).
 
-The texts in the code are in Italian and are the keys of their translations, in `motore/src/testi.json`
+The texts in the code are in Italian and are the keys of their translations, in `server/src/i18n.json`
 and in the other repositories; the tests fail if one is missing.
 
 ## License
@@ -329,22 +334,21 @@ Derived from [Ratatoskr](https://github.com/magnuspihl/Ratatoskr): the interface
 
 ---
 
-# Posta, in italiano
+# Posta WebUI, in italiano
 
-[English](#posta) · **Italiano**
+[English](#posta-webui) · **Italiano**
 
 Posta elettronica personale per PC e telefono, con le comodità di Spark ma sul proprio server.
 Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/SMTP.
 
 > In italiano, inglese e tedesco: pagine, errori, avvisi e app seguono la lingua del dispositivo, e nelle impostazioni se ne può
-> scegliere un'altra. Commenti del codice, registro e riga di comando sono solo in italiano.
+> scegliere un'altra. I commenti del codice sono in inglese; registro e riga di comando solo in italiano.
 
 [Installazione](#installazione) · [Sicurezza](#sicurezza) · [App](#app-per-windows-linux-e-android) · [Sviluppo](#sviluppo)
 
 | Repo | Che cos'è |
 |---|---|
-| **posta-api** (questo) | il server, con la guida all'installazione |
-| [posta-webui](https://github.com/andrea1999-wq/posta-webui) | l'interfaccia, già compresa nel server |
+| **posta-webui** (questo) | server e pagina web insieme, con la guida all'installazione. Copia privata derivata da [posta-api](https://github.com/andrea1999-wq/posta-api) e [posta-webui](https://github.com/andrea1999-wq/posta-webui) |
 | [posta-windows](https://github.com/andrea1999-wq/posta-windows) | l'app per Windows e Linux · [scarica](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | l'app per Android · [scarica](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
@@ -370,7 +374,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 ## Sicurezza
 
 - **Accesso**: password (scrypt, quelle ovvie sono rifiutate), verifica in due passaggi con codici di recupero, limiti ai
-  tentativi contati prima della verifica. Un dispositivo esce da solo dopo 30 giorni senza uso, e comunque dopo 90.
+  tentativi contati prima della verifica. Chi insiste resta bloccato sempre più a lungo, da 15 minuti a un giorno, e arriva un avviso ([dettagli](server/README.md#chi-prova-a-indovinare-la-password)). Un dispositivo esce da solo dopo 30 giorni senza uso, e comunque dopo 90.
 - **Attività recente**: ogni accesso, tentativo fallito e modifica alla sicurezza è in elenco, con dispositivo e indirizzo. I
   propri dispositivi ricevono un avviso per accessi nuovi, password cambiate e per chi ha la password giusta ma non il codice.
 - **Passkey** (WebAuthn): valgono solo per questo indirizzo, quindi un sito che lo imita non le può usare. Il dispositivo
@@ -442,7 +446,7 @@ Bastano 384 MB di RAM. L'immagine la costruisce GitHub da questo codice; per com
            reverse_proxy 127.0.0.1:8090
        }
 
-   Un esempio più completo è in `installazione/proxy/`, con uno scenario per CrowdSec. Il proxy deve essere uno solo.
+   Un esempio più completo è in `deploy/proxy/`, con uno scenario per CrowdSec. Il proxy deve essere uno solo.
 2. **Primo utente**: si apre l'indirizzo e ci si registra con il codice scritto nel registro. Poi la registrazione si chiude.
 
        sudo docker compose logs posta | grep 'codice di avvio'
@@ -471,9 +475,9 @@ Per provarla sul proprio PC senza proxy si mette `POSTA_INDIRIZZO=http://localho
 ### Su Proxmox, senza Docker
 
 Si apre `posta-server.tgz` dell'[ultima versione](https://github.com/andrea1999-wq/posta-api/releases/latest) in una cartella vuota sull'host e lì si esegue
-`crea.sh` (in cima al file c'è come). Per aggiornare si copia il nuovo `posta-server.tgz` nel contenitore come `/root/posta-nuova.tgz` e lì si esegue
-`aggiorna.sh <versione>`, che è nello stesso pacchetto: se la versione nuova non risponde, torna quella di prima con i suoi dati. `crea.sh` crea un contenitore Debian con Posta come servizio ristretto, nginx per HTTPS e un firewall che la isola dal
-resto della rete: la raggiunge solo il proxy. `prova.sh`, da eseguire nel contenitore, la verifica con dati finti.
+`create.sh` (in cima al file c'è come). Per aggiornare si copia il nuovo `posta-server.tgz` nel contenitore come `/root/posta-nuova.tgz` e lì si esegue
+`update.sh <versione>`, che è nello stesso pacchetto: se la versione nuova non risponde, torna quella di prima con i suoi dati. `create.sh` crea un contenitore Debian con Posta come servizio ristretto, nginx per HTTPS e un firewall che la isola dal
+resto della rete: la raggiunge solo il proxy. `test.sh`, da eseguire nel contenitore, la verifica con dati finti.
 
 ### Antivirus (facoltativo)
 
@@ -647,11 +651,17 @@ Senza app si può comunque installare Posta dal browser ("Aggiungi a schermata H
 
 ## Sviluppo
 
-`motore/` è il server in Rust, `webui/` l'[interfaccia](https://github.com/andrea1999-wq/posta-webui), come sottomodulo.
-`cargo test` prova le parti del server, `npm run test:server` il programma intero contro un server di posta finto
+| Cartella | Che cos'è |
+|---|---|
+| [`server/`](server/README.md) | il server in Rust |
+| [`server/tests/`](server/tests/README.md) | prove del programma intero |
+| [`webui/`](webui/README.md) | la pagina web in React |
+| [`deploy/`](deploy/README.md) | esempi di proxy, installazione senza Docker, aggiornamenti |
+
+`cargo test` prova le parti del server, `npm run test:e2e` il programma intero contro un server di posta finto
 (variabili `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` per i calendari), attacchi compresi (`attacchi.test.ts`).
 
-I testi nel codice sono in italiano e fanno da chiave per le traduzioni, in `motore/src/testi.json`
+I testi nel codice sono in italiano e fanno da chiave per le traduzioni, in `server/src/i18n.json`
 e negli altri repo; se ne manca una, le prove non passano.
 
 ## Licenza

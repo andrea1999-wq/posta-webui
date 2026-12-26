@@ -15,18 +15,18 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [code, setCode] = useState('');
-  /** Password giusta: manca il codice della verifica in due passaggi. */
+  /** Password right: the two-step verification code is missing. */
   const [second, setSecond] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Chi vede l'accesso non deve trovare in memoria la posta della sessione di prima.
+  // Whoever sees the sign-in must not find the previous session's mail in memory.
   useEffect(() => {
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'authMethods' });
   }, [qc]);
 
   const m = methods.data;
-  // Al primissimo avvio non c'è ancora nessuno: si apre subito la registrazione.
+  // At the very first start there's nobody yet: sign-up opens right away.
   const mode = scelta ?? (m?.registrationCode ? 'register' : 'login');
   const registering = mode === 'register' && !!m?.registration;
 

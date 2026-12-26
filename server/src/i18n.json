@@ -1,0 +1,1398 @@
+{
+  "Troppi tentativi falliti. Riprova fra {0} minuti.": [
+    "Too many failed attempts. Try again in {0} minutes.",
+    "Zu viele Fehlversuche. Versuch es in {0} Minuten noch einmal."
+  ],
+  "Troppi tentativi falliti. Riprova fra {0} ore.": [
+    "Too many failed attempts. Try again in {0} hours.",
+    "Zu viele Fehlversuche. Versuch es in {0} Stunden noch einmal."
+  ],
+  "Troppi tentativi di entrare in Posta: accesso bloccato per un po'": [
+    "Too many attempts to sign in to Posta: blocked for a while",
+    "Zu viele Anmeldeversuche bei Posta: vorübergehend gesperrt"
+  ],
+  "La password deve avere almeno 8 caratteri": [
+    "The password must have at least 8 characters",
+    "Das Passwort muss mindestens 8 Zeichen haben"
+  ],
+  "La password è troppo lunga": [
+    "The password is too long",
+    "Das Passwort ist zu lang"
+  ],
+  "Questa password è fra le prime che si provano: usa per esempio quattro parole a caso": [
+    "This password is among the first ones people try: use four random words, for example",
+    "Dieses Passwort gehört zu den ersten, die ausprobiert werden: Nimm zum Beispiel vier zufällige Wörter"
+  ],
+  "Richiesta rifiutata: manca l'intestazione di sicurezza": [
+    "Request refused: the security header is missing",
+    "Anfrage abgelehnt: Der Sicherheits-Header fehlt"
+  ],
+  "Accesso non effettuato": [
+    "Not signed in",
+    "Nicht angemeldet"
+  ],
+  "Nuovo accesso a Posta": [
+    "New sign-in to Posta",
+    "Neue Anmeldung bei Posta"
+  ],
+  "Qualcuno conosce la tua password": [
+    "Someone knows your password",
+    "Jemand kennt dein Passwort"
+  ],
+  "Password di Posta cambiata": [
+    "Posta password changed",
+    "Posta-Passwort geändert"
+  ],
+  "Verifica in due passaggi attivata": [
+    "Two-step verification turned on",
+    "Zwei-Schritt-Verifizierung aktiviert"
+  ],
+  "Verifica in due passaggi disattivata": [
+    "Two-step verification turned off",
+    "Zwei-Schritt-Verifizierung deaktiviert"
+  ],
+  "Nuova passkey per Posta": [
+    "New passkey for Posta",
+    "Neuer Passkey für Posta"
+  ],
+  "Nuovo assistente collegato a Posta": [
+    "New assistant connected to Posta",
+    "Neuer Assistent mit Posta verbunden"
+  ],
+  "Se non sei tu, apri Sicurezza.": [
+    "If this isn’t you, open Security.",
+    "Wenn du das nicht bist, öffne „Sicherheit“."
+  ],
+  "{0} su {1}": [
+    "{0} on {1}",
+    "{0} auf {1}"
+  ],
+  "Dispositivo sconosciuto": [
+    "Unknown device",
+    "Unbekanntes Gerät"
+  ],
+  "Nome utente o password errati": [
+    "Wrong username or password",
+    "Benutzername oder Passwort falsch"
+  ],
+  "Serve il codice di verifica": [
+    "The verification code is needed",
+    "Der Bestätigungscode wird benötigt"
+  ],
+  "Codice di verifica errato o già usato": [
+    "Verification code wrong or already used",
+    "Bestätigungscode falsch oder schon benutzt"
+  ],
+  "La registrazione è chiusa": [
+    "Registration is closed",
+    "Die Registrierung ist geschlossen"
+  ],
+  "Codice di avvio errato: è scritto nel registro del server": [
+    "Wrong setup code: it is written in the server log",
+    "Startcode falsch: Er steht im Protokoll des Servers"
+  ],
+  "Il nome utente può avere da 2 a 64 lettere senza accenti, numeri e . _ @ -": [
+    "The username can have 2 to 64 unaccented letters, numbers and . _ @ -",
+    "Der Benutzername darf 2 bis 64 Buchstaben ohne Umlaute und Akzente, Ziffern und . _ @ - enthalten"
+  ],
+  "Questo nome utente è già preso": [
+    "This username is already taken",
+    "Dieser Benutzername ist schon vergeben"
+  ],
+  "Non trovato": [
+    "Not found",
+    "Nicht gefunden"
+  ],
+  "Nome non valido": [
+    "Invalid name",
+    "Ungültiger Name"
+  ],
+  "Questo utente ha una password": [
+    "This user has a password",
+    "Dieser Benutzer hat ein Passwort"
+  ],
+  "Questo utente non ha una password": [
+    "This user has no password",
+    "Dieser Benutzer hat kein Passwort"
+  ],
+  "La password attuale è errata": [
+    "The current password is wrong",
+    "Das aktuelle Passwort ist falsch"
+  ],
+  "La verifica in due passaggi è già attiva": [
+    "Two-step verification is already on",
+    "Die Zwei-Schritt-Verifizierung ist schon aktiv"
+  ],
+  "Codice errato: controlla che l'ora del telefono sia giusta": [
+    "Wrong code: check that your phone’s clock is right",
+    "Code falsch: Prüfe, ob die Uhrzeit deines Handys stimmt"
+  ],
+  "Sessione non trovata": [
+    "Session not found",
+    "Sitzung nicht gefunden"
+  ],
+  "Posta si sta aggiornando: riprova fra qualche secondo": [
+    "Posta is updating: try again in a few seconds",
+    "Posta wird gerade aktualisiert: Versuch es in ein paar Sekunden noch einmal"
+  ],
+  "Richiesta rifiutata: arriva da un altro sito": [
+    "Request refused: it comes from another website",
+    "Anfrage abgelehnt: Sie kommt von einer anderen Website"
+  ],
+  "Richiesta non valida: {0}": [
+    "Invalid request: {0}",
+    "Ungültige Anfrage: {0}"
+  ],
+  "Messaggio non valido": [
+    "Invalid message",
+    "Ungültige Nachricht"
+  ],
+  "Preferenze non valide": [
+    "Invalid preferences",
+    "Ungültige Einstellungen"
+  ],
+  "Indirizzo non valido": [
+    "Invalid address",
+    "Ungültige Adresse"
+  ],
+  "Iscrizione alle notifiche non valida": [
+    "Invalid notification subscription",
+    "Ungültige Anmeldung für Benachrichtigungen"
+  ],
+  "Servizio di notifiche non raggiungibile": [
+    "Notification service unreachable",
+    "Benachrichtigungsdienst nicht erreichbar"
+  ],
+  "Le notifiche funzionano su questo dispositivo.": [
+    "Notifications work on this device.",
+    "Benachrichtigungen funktionieren auf diesem Gerät."
+  ],
+  "Dominio non valido": [
+    "Invalid domain",
+    "Ungültige Domain"
+  ],
+  "Al massimo 500 domini": [
+    "At most 500 domains",
+    "Höchstens 500 Domains"
+  ],
+  "Dominio non in elenco": [
+    "Domain not in the list",
+    "Domain nicht in der Liste"
+  ],
+  "Dai un nome alla casella": [
+    "Give the mailbox a name",
+    "Gib dem Postfach einen Namen"
+  ],
+  "Nome del mittente non valido": [
+    "Invalid sender name",
+    "Ungültiger Absendername"
+  ],
+  "Indirizzo email non valido": [
+    "Invalid email address",
+    "Ungültige E-Mail-Adresse"
+  ],
+  "Colore non valido": [
+    "Invalid colour",
+    "Ungültige Farbe"
+  ],
+  "Nome del server non valido": [
+    "Invalid server name",
+    "Ungültiger Servername"
+  ],
+  "Dati del server non validi": [
+    "Invalid server details",
+    "Ungültige Serverdaten"
+  ],
+  "Serve la password IMAP": [
+    "The IMAP password is needed",
+    "Das IMAP-Passwort wird benötigt"
+  ],
+  "Hai cambiato server: scrivi di nuovo la password": [
+    "You changed the server: enter the password again",
+    "Du hast den Server geändert: Gib das Passwort noch einmal ein"
+  ],
+  "Senza cifratura la password va scritta di nuovo": [
+    "Without encryption the password must be entered again",
+    "Ohne Verschlüsselung muss das Passwort noch einmal eingegeben werden"
+  ],
+  "Troppe ricerche. Riprova fra qualche minuto o scrivi i server a mano.": [
+    "Too many searches. Try again in a few minutes or enter the servers by hand.",
+    "Zu viele Suchanfragen. Versuch es in ein paar Minuten noch einmal oder gib die Server von Hand ein."
+  ],
+  "Al massimo 50 caselle": [
+    "At most 50 mailboxes",
+    "Höchstens 50 Postfächer"
+  ],
+  "Nome o colore non validi": [
+    "Invalid name or colour",
+    "Name oder Farbe ungültig"
+  ],
+  "È passato troppo tempo: ricomincia": [
+    "It took too long: start again",
+    "Es hat zu lange gedauert: Fang noch einmal an"
+  ],
+  "Accesso non valido": [
+    "Invalid sign-in",
+    "Ungültige Anmeldung"
+  ],
+  "È scaduto o è già stato usato. Torna in Posta e ricomincia.": [
+    "It has expired or has already been used. Go back to Posta and start again.",
+    "Sie ist abgelaufen oder wurde schon benutzt. Geh zurück zu Posta und fang noch einmal an."
+  ],
+  "Di chi è questa Posta?": [
+    "Whose Posta is this?",
+    "Wem gehört dieses Posta?"
+  ],
+  "Stai per dare la tua casella {0} alla Posta di {1}, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.": [
+    "You are about to give your {0} mailbox to the Posta of {1}, who will be able to read and send in your place. Continue only if that is you.",
+    "Du bist dabei, dein {0}-Postfach mit dem Posta von {1} zu verbinden. Diese Person kann dann an deiner Stelle lesen und senden. Mach nur weiter, wenn du das bist."
+  ],
+  "Sono io, collega": [
+    "It’s me, connect",
+    "Das bin ich, verbinden"
+  ],
+  "Se non sei tu, chiudi questa pagina.": [
+    "If it isn’t you, close this page.",
+    "Wenn du das nicht bist, schließ diese Seite."
+  ],
+  "È già stato usato. Torna in Posta e ricomincia.": [
+    "It has already been used. Go back to Posta and start again.",
+    "Sie wurde schon benutzt. Geh zurück zu Posta und fang noch einmal an."
+  ],
+  "In questo browser è entrato un altro utente di Posta": [
+    "Another Posta user has signed in to this browser",
+    "In diesem Browser hat sich ein anderer Posta-Benutzer angemeldet"
+  ],
+  "{0} è in Posta. Puoi chiudere questa pagina.": [
+    "{0} is in Posta. You can close this page.",
+    "{0} ist jetzt in Posta. Du kannst diese Seite schließen."
+  ],
+  "{0} è in Posta. Puoi chiudere questa pagina. Attenzione: {1}.": [
+    "{0} is in Posta. You can close this page. Please note: {1}.",
+    "{0} ist jetzt in Posta. Du kannst diese Seite schließen. Achtung: {1}."
+  ],
+  "Casella collegata": [
+    "Mailbox connected",
+    "Postfach verbunden"
+  ],
+  "Errore interno": [
+    "Internal error",
+    "Interner Fehler"
+  ],
+  "Non è andata": [
+    "That didn’t work",
+    "Das hat nicht geklappt"
+  ],
+  "{0}. Torna in Posta e riprova.": [
+    "{0}. Go back to Posta and try again.",
+    "{0}. Geh zurück zu Posta und versuch es noch einmal."
+  ],
+  "per ora si può solo leggere, l'invio non funziona ({0})": [
+    "for now you can only read, sending doesn’t work ({0})",
+    "vorerst kannst du nur lesen, das Senden funktioniert nicht ({0})"
+  ],
+  "Casella non trovata": [
+    "Mailbox not found",
+    "Postfach nicht gefunden"
+  ],
+  "Questa casella ha ancora un messaggio in uscita. Apri \"In uscita\" e spedisci, riporta in Bozze o elimina, poi riprova.": [
+    "This mailbox still has a message waiting to go out. Open “Outbox” and send it, move it back to Drafts or delete it, then try again.",
+    "In diesem Postfach wartet noch eine Nachricht auf den Versand. Öffne „Postausgang“ und sende sie, leg sie zurück in die Entwürfe oder lösch sie, dann versuch es noch einmal."
+  ],
+  "Questa casella ha ancora {0} messaggi in uscita. Apri \"In uscita\" e spedisci, riporta in Bozze o elimina, poi riprova.": [
+    "This mailbox still has {0} messages waiting to go out. Open “Outbox” and send them, move them back to Drafts or delete them, then try again.",
+    "In diesem Postfach warten noch {0} Nachrichten auf den Versand. Öffne „Postausgang“ und sende sie, leg sie zurück in die Entwürfe oder lösch sie, dann versuch es noch einmal."
+  ],
+  "Richiesta non valida": [
+    "Invalid request",
+    "Ungültige Anfrage"
+  ],
+  "Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.": [
+    "The mail server is taking too long to deliver this message. Try again shortly.",
+    "Der Mailserver braucht zu lange für diese Nachricht. Versuch es gleich noch einmal."
+  ],
+  "Il controllo impiega troppo: il messaggio è molto grande o il server è occupato. Riprova fra poco.": [
+    "The check is taking too long: the message is very large or the server is busy. Try again shortly.",
+    "Die Prüfung dauert zu lange: Die Nachricht ist sehr groß oder der Server ist beschäftigt. Versuch es gleich noch einmal."
+  ],
+  "Troppe richieste. Riprova fra qualche minuto.": [
+    "Too many requests. Try again in a few minutes.",
+    "Zu viele Anfragen. Versuch es in ein paar Minuten noch einmal."
+  ],
+  "Questo messaggio non permette la disiscrizione con un clic": [
+    "This message doesn’t support one-click unsubscribe",
+    "Diese Nachricht unterstützt keine Abmeldung mit einem Klick"
+  ],
+  "Indica l'allegato": [
+    "Specify the attachment",
+    "Gib den Anhang an"
+  ],
+  "Le foto dei contatti sono disattivate": [
+    "Contact pictures are turned off",
+    "Kontaktbilder sind ausgeschaltet"
+  ],
+  "Nessuna foto": [
+    "No picture",
+    "Kein Bild"
+  ],
+  "Da 1 a 1000 messaggi per volta": [
+    "1 to 1000 messages at a time",
+    "1 bis 1000 Nachrichten auf einmal"
+  ],
+  "Cartella non valida": [
+    "Invalid folder",
+    "Ungültiger Ordner"
+  ],
+  "Gli allegati sono troppo grandi": [
+    "The attachments are too large",
+    "Die Anhänge sind zu groß"
+  ],
+  "Gli allegati sono troppo grandi (al massimo {0} MB)": [
+    "The attachments are too large ({0} MB at most)",
+    "Die Anhänge sind zu groß (höchstens {0} MB)"
+  ],
+  "Richiesta non valida: manca il messaggio": [
+    "Invalid request: the message is missing",
+    "Ungültige Anfrage: Die Nachricht fehlt"
+  ],
+  "Il messaggio è troppo lungo": [
+    "The message is too long",
+    "Die Nachricht ist zu lang"
+  ],
+  "Aggiungi almeno un destinatario": [
+    "Add at least one recipient",
+    "Füge mindestens einen Empfänger hinzu"
+  ],
+  "In questa casella non c'è una cartella Bozze": [
+    "This mailbox has no Drafts folder",
+    "In diesem Postfach gibt es keinen Ordner für Entwürfe"
+  ],
+  "Questo messaggio non c'è più": [
+    "This message is no longer there",
+    "Diese Nachricht gibt es nicht mehr"
+  ],
+  "Identificativo non valido": [
+    "Invalid identifier",
+    "Ungültige Kennung"
+  ],
+  "Il messaggio è già partito": [
+    "The message has already been sent",
+    "Die Nachricht wurde schon gesendet"
+  ],
+  "Il messaggio è già partito: manca solo la copia in Inviati": [
+    "The message has already been sent: only the copy in Sent is missing",
+    "Die Nachricht wurde schon gesendet: Es fehlt nur die Kopie in „Gesendet“"
+  ],
+  "Il messaggio sta già partendo": [
+    "The message is already being sent",
+    "Die Nachricht wird gerade schon gesendet"
+  ],
+  "Invio annullato, ma non è stato possibile salvarlo in Bozze": [
+    "Sending cancelled, but it couldn’t be saved to Drafts",
+    "Senden abgebrochen, aber die Nachricht konnte nicht in den Entwürfen gespeichert werden"
+  ],
+  "Troppi tentativi. Riprova fra qualche minuto.": [
+    "Too many attempts. Try again in a few minutes.",
+    "Zu viele Versuche. Versuch es in ein paar Minuten noch einmal."
+  ],
+  "Calendario non trovato": [
+    "Calendar not found",
+    "Kalender nicht gefunden"
+  ],
+  "Dai un nome al calendario": [
+    "Give the calendar a name",
+    "Gib dem Kalender einen Namen"
+  ],
+  "Periodo non valido": [
+    "Invalid period",
+    "Ungültiger Zeitraum"
+  ],
+  "il calendario ha dato una risposta che non si capisce": [
+    "the calendar gave an answer that can’t be understood",
+    "der Kalender hat eine unverständliche Antwort gegeben"
+  ],
+  "Indirizzo del calendario non valido": [
+    "Invalid calendar address",
+    "Ungültige Kalenderadresse"
+  ],
+  "Nome e password vanno nei loro campi, non nell'indirizzo": [
+    "Name and password go in their own fields, not in the address",
+    "Name und Passwort gehören in ihre eigenen Felder, nicht in die Adresse"
+  ],
+  "L'indirizzo è troppo lungo": [
+    "The address is too long",
+    "Die Adresse ist zu lang"
+  ],
+  "Il calendario deve avere un indirizzo https": [
+    "The calendar must have an https address",
+    "Der Kalender braucht eine https-Adresse"
+  ],
+  "Serve il nome del server, non un numero": [
+    "The server’s name is needed, not a number",
+    "Gebraucht wird der Name des Servers, keine Nummer"
+  ],
+  "{0} non risponde": [
+    "{0} is not responding",
+    "{0} antwortet nicht"
+  ],
+  "il calendario non risponde": [
+    "the calendar is not responding",
+    "der Kalender antwortet nicht"
+  ],
+  "{0} rimanda a un altro servizio ({1}): usa direttamente quell'indirizzo": [
+    "{0} redirects to another service ({1}): use that address directly",
+    "{0} leitet zu einem anderen Dienst weiter ({1}): Verwende direkt diese Adresse"
+  ],
+  "il calendario è troppo grande": [
+    "the calendar is too large",
+    "der Kalender ist zu groß"
+  ],
+  "{0}: nome utente o password non accettati. Molti servizi vogliono una password per le app.": [
+    "{0}: username or password not accepted. Many services require an app password.",
+    "{0}: Benutzername oder Passwort nicht akzeptiert. Viele Dienste verlangen ein App-Passwort."
+  ],
+  "il calendario continua a rimandare altrove": [
+    "the calendar keeps redirecting elsewhere",
+    "der Kalender leitet immer wieder woandershin weiter"
+  ],
+  "Qui non c'è un calendario CalDAV: controlla l'indirizzo": [
+    "There is no CalDAV calendar here: check the address",
+    "Hier gibt es keinen CalDAV-Kalender: Prüfe die Adresse"
+  ],
+  "il calendario rimanda a un altro servizio": [
+    "the calendar redirects to another service",
+    "der Kalender leitet zu einem anderen Dienst weiter"
+  ],
+  "il servizio non dà l'elenco dei calendari": [
+    "the service doesn’t provide the list of calendars",
+    "der Dienst liefert keine Liste der Kalender"
+  ],
+  "indirizzo di calendario non valido": [
+    "invalid calendar address",
+    "ungültige Kalenderadresse"
+  ],
+  "Calendario": [
+    "Calendar",
+    "Kalender"
+  ],
+  "Accesso riuscito, ma non c'è nessun calendario": [
+    "Signed in, but there is no calendar",
+    "Anmeldung erfolgreich, aber es gibt keinen Kalender"
+  ],
+  "Al massimo 20 servizi di calendario": [
+    "At most 20 calendar services",
+    "Höchstens 20 Kalenderdienste"
+  ],
+  "Servono nome utente e password": [
+    "Username and password are needed",
+    "Benutzername und Passwort werden benötigt"
+  ],
+  "Tipo di calendario non valido": [
+    "Invalid calendar type",
+    "Ungültiger Kalendertyp"
+  ],
+  "l'indirizzo iCal non funziona più ({0})": [
+    "the iCal address no longer works ({0})",
+    "die iCal-Adresse funktioniert nicht mehr ({0})"
+  ],
+  "A questo indirizzo non c'è un calendario iCal": [
+    "There is no iCal calendar at this address",
+    "Unter dieser Adresse gibt es keinen iCal-Kalender"
+  ],
+  "il calendario ha risposto con un errore ({0})": [
+    "the calendar answered with an error ({0})",
+    "der Kalender hat mit einem Fehler geantwortet ({0})"
+  ],
+  "un evento non si riesce a leggere": [
+    "an event can’t be read",
+    "ein Termin lässt sich nicht lesen"
+  ],
+  "Il periodo può essere al massimo di un anno": [
+    "The period can be at most one year",
+    "Der Zeitraum darf höchstens ein Jahr umfassen"
+  ],
+  "il calendario impiega troppo a rispondere": [
+    "the calendar is taking too long to respond",
+    "der Kalender braucht zu lange für die Antwort"
+  ],
+  "errore interno": [
+    "internal error",
+    "interner Fehler"
+  ],
+  "Questo calendario si può solo leggere": [
+    "This calendar is read-only",
+    "Dieser Kalender ist schreibgeschützt"
+  ],
+  "Evento non valido": [
+    "Invalid event",
+    "Ungültiger Termin"
+  ],
+  "L'evento è cambiato nel frattempo: ricarica e riprova": [
+    "The event has changed in the meantime: reload and try again",
+    "Der Termin wurde inzwischen geändert: Lade neu und versuch es noch einmal"
+  ],
+  "L'evento non c'è più": [
+    "The event is no longer there",
+    "Den Termin gibt es nicht mehr"
+  ],
+  "Il servizio non permette di cambiare questo calendario": [
+    "The service doesn’t allow changes to this calendar",
+    "Der Dienst erlaubt keine Änderungen an diesem Kalender"
+  ],
+  "il calendario non ha accettato la modifica ({0})": [
+    "the calendar didn’t accept the change ({0})",
+    "der Kalender hat die Änderung nicht angenommen ({0})"
+  ],
+  "il calendario non si riesce a leggere": [
+    "the calendar can’t be read",
+    "der Kalender lässt sich nicht lesen"
+  ],
+  "Fuso orario non valido": [
+    "Invalid time zone",
+    "Ungültige Zeitzone"
+  ],
+  "Data non valida": [
+    "Invalid date",
+    "Ungültiges Datum"
+  ],
+  "Data e ora non valide": [
+    "Invalid date and time",
+    "Datum und Uhrzeit ungültig"
+  ],
+  "non è un calendario": [
+    "it isn’t a calendar",
+    "das ist kein Kalender"
+  ],
+  "più di {0} eventi in questo periodo": [
+    "more than {0} events in this period",
+    "mehr als {0} Termine in diesem Zeitraum"
+  ],
+  "Scrivi un titolo": [
+    "Enter a title",
+    "Gib einen Titel ein"
+  ],
+  "Il testo è troppo lungo": [
+    "The text is too long",
+    "Der Text ist zu lang"
+  ],
+  "La fine viene prima dell'inizio": [
+    "The end comes before the start",
+    "Das Ende liegt vor dem Beginn"
+  ],
+  "L'evento è troppo lungo": [
+    "The event is too long",
+    "Der Termin ist zu lang"
+  ],
+  "La ripetizione finisce prima di cominciare": [
+    "The repetition ends before it starts",
+    "Die Wiederholung endet, bevor sie beginnt"
+  ],
+  "evento in un formato non previsto": [
+    "event in an unexpected format",
+    "Termin in einem unerwarteten Format"
+  ],
+  "Questa serie ha giorni cambiati a mano: per ripeterla in un altro modo creane una nuova": [
+    "Some days of this series were changed by hand: to repeat it differently, create a new one",
+    "In dieser Serie wurden einzelne Tage von Hand geändert: Leg eine neue an, um sie anders zu wiederholen"
+  ],
+  "evento senza inizio": [
+    "event without a start",
+    "Termin ohne Beginn"
+  ],
+  "Per una serie non si può passare da giorno intero a orario: creane una nuova": [
+    "A series can’t be switched between all-day and timed: create a new one",
+    "Eine Serie lässt sich nicht zwischen ganztägig und mit Uhrzeit umstellen: Leg eine neue an"
+  ],
+  "Questa serie ha giorni cambiati a mano: per spostarla usa il calendario in cui è nata": [
+    "Some days of this series were changed by hand: to move it, use the calendar it was created in",
+    "In dieser Serie wurden einzelne Tage von Hand geändert: Verschieb sie in dem Kalender, in dem sie angelegt wurde"
+  ],
+  "Questa serie ha giorni fissi: puoi cambiarne l'ora, non il giorno": [
+    "This series has fixed days: you can change its time, not its day",
+    "Diese Serie hat feste Tage: Du kannst die Uhrzeit ändern, nicht den Tag"
+  ],
+  "L'evento non si ripete": [
+    "The event doesn’t repeat",
+    "Der Termin wiederholt sich nicht"
+  ],
+  "Mittente sconosciuto": [
+    "Unknown sender",
+    "Unbekannter Absender"
+  ],
+  "(senza oggetto)": [
+    "(no subject)",
+    "(kein Betreff)"
+  ],
+  "Di nuovo in arrivo": [
+    "Back in your inbox",
+    "Wieder im Posteingang"
+  ],
+  "Nuovo messaggio": [
+    "New message",
+    "Neue Nachricht"
+  ],
+  "e altri {0}": [
+    "and {0} more",
+    "und {0} weitere"
+  ],
+  "{0} messaggi di nuovo in arrivo": [
+    "{0} messages back in your inbox",
+    "{0} Nachrichten wieder im Posteingang"
+  ],
+  "{0} nuovi messaggi in {1}": [
+    "{0} new messages in {1}",
+    "{0} neue Nachrichten in {1}"
+  ],
+  "{0} nuovi messaggi": [
+    "{0} new messages",
+    "{0} neue Nachrichten"
+  ],
+  "Scegli un momento futuro": [
+    "Choose a time in the future",
+    "Wähle einen Zeitpunkt in der Zukunft"
+  ],
+  "Al massimo cinque anni": [
+    "Five years at most",
+    "Höchstens fünf Jahre"
+  ],
+  "Un aggiornamento di Posta è stato annullato mentre questo messaggio partiva.": [
+    "A Posta update was rolled back while this message was being sent.",
+    "Ein Posta-Update wurde rückgängig gemacht, während diese Nachricht gesendet wurde."
+  ],
+  "Troppi dispositivi collegati": [
+    "Too many connected devices",
+    "Zu viele verbundene Geräte"
+  ],
+  "Ci sono già troppi messaggi in attesa di partire": [
+    "There are already too many messages waiting to be sent",
+    "Es warten schon zu viele Nachrichten auf den Versand"
+  ],
+  "A {0}: {1}": [
+    "To {0}: {1}",
+    "An {0}: {1}"
+  ],
+  "“{0}” sta per spedire un messaggio": [
+    "“{0}” is about to send a message",
+    "„{0}“ sendet gleich eine Nachricht"
+  ],
+  "Parte fra un minuto: apri per fermarlo.": [
+    "It goes out in one minute: open to stop it.",
+    "Sie geht in einer Minute raus: Öffne sie, um sie zu stoppen."
+  ],
+  "“{0}” ha spedito un messaggio": [
+    "“{0}” has sent a message",
+    "„{0}“ hat eine Nachricht gesendet"
+  ],
+  "Lo trovi in Inviati.": [
+    "You’ll find it in Sent.",
+    "Du findest sie unter „Gesendet“."
+  ],
+  "Messaggio non inviato": [
+    "Message not sent",
+    "Nachricht nicht gesendet"
+  ],
+  "Apri Posta per vedere il motivo e riprovare.": [
+    "Open Posta to see why and try again.",
+    "Öffne Posta, um den Grund zu sehen und es noch einmal zu versuchen."
+  ],
+  "Questa casella non ha una cartella Inviati: la copia non c'è.": [
+    "This mailbox has no Sent folder: there is no copy.",
+    "Dieses Postfach hat keinen Ordner für gesendete Nachrichten: Es gibt keine Kopie."
+  ],
+  "La copia in Inviati non è riuscita, ci riprovo da solo: {0}": [
+    "The copy in Sent failed, I’ll keep trying: {0}",
+    "Die Kopie in „Gesendet“ hat nicht geklappt, ich versuche es weiter: {0}"
+  ],
+  "La copia in Inviati non è riuscita: {0}": [
+    "The copy in Sent failed: {0}",
+    "Die Kopie in „Gesendet“ hat nicht geklappt: {0}"
+  ],
+  "Il server non ha detto dove sono finiti i messaggi in \"{0}\": non potranno tornare da soli, vanno rimessi a mano.": [
+    "The server didn’t say where the messages in “{0}” ended up: they can’t come back by themselves, you’ll have to move them back by hand.",
+    "Der Server hat nicht gesagt, wo die Nachrichten in „{0}“ gelandet sind: Sie können nicht von selbst zurückkommen, du musst sie von Hand zurücklegen."
+  ],
+  "Virus trovato in {0}: {1}. Non aprirlo.": [
+    "Virus found in {0}: {1}. Don’t open it.",
+    "Virus gefunden: {0} ({1}). Nicht öffnen."
+  ],
+  "{0} è protetto da password: l'antivirus non può guardarci dentro.": [
+    "{0} is password-protected: the antivirus can’t look inside.",
+    "{0} ist passwortgeschützt: Der Virenscanner kann nicht hineinschauen."
+  ],
+  "{0} contiene macro, cioè piccoli programmi: aprilo solo se lo aspettavi e non attivarle.": [
+    "{0} contains macros, that is, small programs: open it only if you were expecting it, and don’t enable them.",
+    "{0} enthält Makros, also kleine Programme: Nur öffnen, wenn du es erwartet hast, und die Makros nicht aktivieren."
+  ],
+  "{0} è troppo grande o troppo annidato: l'antivirus non lo ha guardato tutto.": [
+    "{0} is too large or too deeply nested: the antivirus didn’t check all of it.",
+    "{0} ist zu groß oder zu verschachtelt: Der Virenscanner hat nicht alles geprüft."
+  ],
+  "L'antivirus riconosce i tratti di una truffa in {0}.": [
+    "The antivirus recognises signs of a scam in {0}.",
+    "Der Virenscanner erkennt Anzeichen von Betrug: {0}."
+  ],
+  "L'antivirus trova qualcosa di strano in {0}: {1}.": [
+    "The antivirus finds something odd in {0}: {1}.",
+    "Der Virenscanner findet etwas Auffälliges: {0} ({1})."
+  ],
+  "Su questo server non c'è un antivirus: ho fatto solo gli altri controlli.": [
+    "There is no antivirus on this server: I only did the other checks.",
+    "Auf diesem Server gibt es keinen Virenscanner: Ich habe nur die anderen Prüfungen gemacht."
+  ],
+  "questo messaggio": [
+    "this message",
+    "diese Nachricht"
+  ],
+  "«{0}»": [
+    "“{0}”",
+    "„{0}“"
+  ],
+  "L'antivirus non risponde: gli allegati non sono stati controllati del tutto.": [
+    "The antivirus isn’t responding: the attachments were not fully checked.",
+    "Der Virenscanner antwortet nicht: Die Anhänge wurden nicht vollständig geprüft."
+  ],
+  "Nessun virus noto nel messaggio.": [
+    "No known viruses in the message.",
+    "Keine bekannten Viren in der Nachricht."
+  ],
+  "Nessun virus noto nel messaggio e nell'allegato.": [
+    "No known viruses in the message or the attachment.",
+    "Keine bekannten Viren in der Nachricht und im Anhang."
+  ],
+  "Nessun virus noto nel messaggio e nei {0} allegati.": [
+    "No known viruses in the message or its {0} attachments.",
+    "Keine bekannten Viren in der Nachricht und in den {0} Anhängen."
+  ],
+  "L'elenco dei virus noti è fermo da {0} giorni: il controllo vale meno.": [
+    "The list of known viruses hasn’t been updated for {0} days: the check is less reliable.",
+    "Die Liste der bekannten Viren ist seit {0} Tagen nicht aktualisiert: Die Prüfung ist weniger zuverlässig."
+  ],
+  "{0} usa lettere di un altro alfabeto che sembrano uguali alle nostre": [
+    "{0} uses letters from another alphabet that look just like ours",
+    "{0} benutzt Buchstaben eines anderen Alphabets, die wie unsere aussehen"
+  ],
+  "{0} imita il nome di {1}": [
+    "{0} imitates the name of {1}",
+    "{0} ahmt den Namen von {1} nach"
+  ],
+  "{0} finge di essere {1}, ma appartiene a {2}": [
+    "{0} pretends to be {1}, but belongs to {2}",
+    "{0} gibt sich als {1} aus, gehört aber zu {2}"
+  ],
+  "{0} contiene il nome di {1}, ma non è un suo indirizzo": [
+    "{0} contains the name of {1}, but isn’t one of its addresses",
+    "{0} enthält den Namen von {1}, ist aber keine Adresse von dort"
+  ],
+  "Il mittente non ha un indirizzo valido.": [
+    "The sender has no valid address.",
+    "Der Absender hat keine gültige Adresse."
+  ],
+  "Il messaggio dichiara più di un mittente: è insolito, e serve anche a confondere i controlli.": [
+    "The message declares more than one sender: that’s unusual, and it’s also a way to confuse checks.",
+    "Die Nachricht nennt mehr als einen Absender: Das ist ungewöhnlich und dient auch dazu, Prüfungen zu verwirren."
+  ],
+  "Il messaggio dice di essere verificato, ma non risulta che l'abbia scritto la tua casella: non è una prova che arrivi da {0}.": [
+    "The message claims to be verified, but nothing shows that your mailbox wrote that: it’s no proof that it comes from {0}.",
+    "Die Nachricht behauptet, geprüft zu sein, aber nichts zeigt, dass das von deinem Postfach stammt: Das ist kein Beweis, dass sie von {0} kommt."
+  ],
+  "Il mittente è verificato: secondo la tua casella arriva davvero da {0}.": [
+    "The sender is verified: according to your mailbox it really comes from {0}.",
+    "Der Absender ist bestätigt: Laut deinem Postfach kommt die Nachricht wirklich von {0}."
+  ],
+  "Il controllo del mittente è fallito. Può capitare con le liste di discussione, ma non è sicuro che arrivi da {0}.": [
+    "The sender check failed. This can happen with mailing lists, but it’s not certain that it comes from {0}.",
+    "Die Absenderprüfung ist fehlgeschlagen. Das kommt bei Mailinglisten vor, aber es ist nicht sicher, dass die Nachricht von {0} kommt."
+  ],
+  "Il controllo del mittente è fallito: probabilmente non arriva da {0}.": [
+    "The sender check failed: it probably doesn’t come from {0}.",
+    "Die Absenderprüfung ist fehlgeschlagen: Die Nachricht kommt wahrscheinlich nicht von {0}."
+  ],
+  "Il messaggio è firmato, ma il dominio del mittente non dice come riconoscere i falsi.": [
+    "The message is signed, but the sender’s domain doesn’t say how to recognise fakes.",
+    "Die Nachricht ist signiert, aber die Domain des Absenders sagt nicht, wie man Fälschungen erkennt."
+  ],
+  "Non si può dire se arrivi davvero da {0}: la casella non riporta il controllo del mittente.": [
+    "There’s no telling whether it really comes from {0}: the mailbox doesn’t report a sender check.",
+    "Ob die Nachricht wirklich von {0} kommt, lässt sich nicht sagen: Das Postfach meldet keine Absenderprüfung."
+  ],
+  "L'indirizzo del mittente è sospetto: {0}.": [
+    "The sender’s address is suspicious: {0}.",
+    "Die Adresse des Absenders ist verdächtig: {0}."
+  ],
+  "Il nome mostra un indirizzo di {0}, ma il messaggio parte da {1}.": [
+    "The name shows an address at {0}, but the message comes from {1}.",
+    "Der Name zeigt eine Adresse von {0}, aber die Nachricht kommt von {1}."
+  ],
+  "Si presenta come {0}, ma scrive da {1}.": [
+    "It presents itself as {0}, but writes from {1}.",
+    "Gibt sich als {0} aus, schreibt aber von {1}."
+  ],
+  "Le risposte non vanno a {0} ma a una casella gratuita: {1}.": [
+    "Replies don’t go to {0} but to a free mailbox: {1}.",
+    "Antworten gehen nicht an {0}, sondern an ein kostenloses Postfach: {1}."
+  ],
+  "Un collegamento è scritto per ingannare: sembra portare a {0}, ma porta a {1}.": [
+    "A link is written to deceive: it seems to lead to {0}, but leads to {1}.",
+    "Ein Link soll täuschen: Er scheint zu {0} zu führen, führt aber zu {1}."
+  ],
+  "Un collegamento porta a un indirizzo numerico ({0}) invece che a un sito con un nome.": [
+    "A link leads to a numeric address ({0}) instead of a website with a name.",
+    "Ein Link führt zu einer Zahlenadresse ({0}) statt zu einer Website mit Namen."
+  ],
+  "Un collegamento è sospetto: {0}.": [
+    "A link is suspicious: {0}.",
+    "Ein Link ist verdächtig: {0}."
+  ],
+  "Un collegamento mostra {0} ma porta a {1}.": [
+    "A link shows {0} but leads to {1}.",
+    "Ein Link zeigt {0}, führt aber zu {1}."
+  ],
+  "Un collegamento scarica un programma (.{0}) da {1}.": [
+    "A link downloads a program (.{0}) from {1}.",
+    "Ein Link lädt ein Programm (.{0}) von {1} herunter."
+  ],
+  "Nessun inganno nei collegamenti: portano a un solo sito.": [
+    "No deception in the links: they lead to a single website.",
+    "Keine Täuschung in den Links: Sie führen zu einer einzigen Website."
+  ],
+  "Nessun inganno nei collegamenti: portano a {0} siti.": [
+    "No deception in the links: they lead to {0} websites.",
+    "Keine Täuschung in den Links: Sie führen zu {0} Websites."
+  ],
+  "Il nome di «{0}» contiene caratteri che ne nascondono il vero tipo.": [
+    "The name of “{0}” contains characters that hide its real type.",
+    "Der Name von „{0}“ enthält Zeichen, die den wahren Dateityp verbergen."
+  ],
+  "«{0}» è un programma travestito da documento.": [
+    "“{0}” is a program disguised as a document.",
+    "„{0}“ ist ein als Dokument getarntes Programm."
+  ],
+  "«{0}» è un programma o può avviarne uno: aprilo solo se sai per certo cos'è.": [
+    "“{0}” is a program or can start one: open it only if you know for certain what it is.",
+    "„{0}“ ist ein Programm oder kann eines starten: Nur öffnen, wenn du sicher weißt, was es ist."
+  ],
+  "«{0}» è un programma, anche se il nome non lo dice.": [
+    "“{0}” is a program, even if its name doesn’t say so.",
+    "„{0}“ ist ein Programm, auch wenn der Name es nicht verrät."
+  ],
+  "«{0}» può contenere macro, cioè piccoli programmi: non attivarle se non lo aspettavi.": [
+    "“{0}” may contain macros, that is, small programs: don’t enable them if you weren’t expecting it.",
+    "„{0}“ kann Makros enthalten, also kleine Programme: Aktiviere sie nicht, wenn du die Datei nicht erwartet hast."
+  ],
+  "«{0}» è una pagina web: le truffe la usano per mostrare un accesso finto. Non scriverci password.": [
+    "“{0}” is a web page: scams use these to show a fake sign-in. Don’t type passwords into it.",
+    "„{0}“ ist eine Webseite: Betrüger zeigen damit eine gefälschte Anmeldung. Gib dort keine Passwörter ein."
+  ],
+  "Dentro «{0}» c'è un programma: {1}.": [
+    "There is a program inside “{0}”: {1}.",
+    "In „{0}“ steckt ein Programm: {1}."
+  ],
+  "«{0}» è protetto da password: è un modo comune per nascondere un virus all'antivirus.": [
+    "“{0}” is password-protected: a common way to hide a virus from the antivirus.",
+    "„{0}“ ist passwortgeschützt: So werden Viren oft vor dem Virenscanner versteckt."
+  ],
+  "L'allegato non è di un tipo pericoloso.": [
+    "The attachment isn’t of a dangerous type.",
+    "Der Anhang hat keinen gefährlichen Dateityp."
+  ],
+  "Gli allegati non sono di tipi pericolosi.": [
+    "The attachments aren’t of dangerous types.",
+    "Die Anhänge haben keine gefährlichen Dateitypen."
+  ],
+  "Il messaggio è costruito in modo anomalo: non ho potuto controllarne i collegamenti.": [
+    "The message is built in an unusual way: I couldn’t check its links.",
+    "Die Nachricht ist ungewöhnlich aufgebaut: Ich konnte ihre Links nicht prüfen."
+  ],
+  "Su questo server l'accesso con {0} non è acceso": [
+    "Sign-in with {0} is not enabled on this server",
+    "Die Anmeldung mit {0} ist auf diesem Server nicht eingeschaltet"
+  ],
+  "Il server si è fermato durante l'invio.": [
+    "The server stopped while sending.",
+    "Der Server wurde während des Sendens angehalten."
+  ],
+  "I dati vengono da una copia ripristinata.": [
+    "The data comes from a restored backup.",
+    "Die Daten stammen aus einer wiederhergestellten Sicherung."
+  ],
+  "La cartella è cambiata sul server. Ricarica l'elenco.": [
+    "The folder has changed on the server. Reload the list.",
+    "Der Ordner hat sich auf dem Server geändert. Lade die Liste neu."
+  ],
+  "collegamento con il server di posta interrotto ({0})": [
+    "connection to the mail server lost ({0})",
+    "Verbindung zum Mailserver unterbrochen ({0})"
+  ],
+  "il server di posta non risponde": [
+    "the mail server is not responding",
+    "der Mailserver antwortet nicht"
+  ],
+  "Il server di posta ha rifiutato la richiesta: {0}": [
+    "The mail server refused the request: {0}",
+    "Der Mailserver hat die Anfrage abgelehnt: {0}"
+  ],
+  "impossibile collegarsi (tempo scaduto)": [
+    "can’t connect (timed out)",
+    "keine Verbindung möglich (Zeitüberschreitung)"
+  ],
+  "il server ha rifiutato il collegamento": [
+    "the server refused the connection",
+    "der Server hat die Verbindung abgelehnt"
+  ],
+  "risposta sospetta prima della cifratura": [
+    "suspicious reply before encryption",
+    "verdächtige Antwort vor der Verschlüsselung"
+  ],
+  "accesso rifiutato, controlla nome utente e password": [
+    "sign-in refused, check username and password",
+    "Anmeldung abgelehnt, prüfe Benutzername und Passwort"
+  ],
+  "il server di posta ha chiuso il collegamento": [
+    "the mail server closed the connection",
+    "der Mailserver hat die Verbindung geschlossen"
+  ],
+  "risposta troppo grande": [
+    "reply too large",
+    "Antwort zu groß"
+  ],
+  "risposta incomprensibile dal server di posta": [
+    "incomprehensible reply from the mail server",
+    "unverständliche Antwort vom Mailserver"
+  ],
+  "Impossibile aprire la cartella \"{0}\": {1}": [
+    "Can’t open the folder “{0}”: {1}",
+    "Der Ordner „{0}“ lässt sich nicht öffnen: {1}"
+  ],
+  "IDLE rifiutato": [
+    "IDLE refused",
+    "IDLE abgelehnt"
+  ],
+  "collegamento chiuso": [
+    "connection closed",
+    "Verbindung geschlossen"
+  ],
+  "La casella è troppo lenta: riprova più tardi.": [
+    "The mailbox is too slow: try again later.",
+    "Das Postfach ist zu langsam: Versuch es später noch einmal."
+  ],
+  "Sto ancora leggendo questa casella: riprova fra poco.": [
+    "I’m still reading this mailbox: try again shortly.",
+    "Ich lese dieses Postfach noch: Versuch es gleich noch einmal."
+  ],
+  "Dai un nome all'assistente": [
+    "Give the assistant a name",
+    "Gib dem Assistenten einen Namen"
+  ],
+  "Scegli almeno un permesso": [
+    "Choose at least one permission",
+    "Wähle mindestens eine Berechtigung"
+  ],
+  "Durata non valida": [
+    "Invalid duration",
+    "Ungültige Dauer"
+  ],
+  "Scegli almeno una casella": [
+    "Choose at least one mailbox",
+    "Wähle mindestens ein Postfach"
+  ],
+  "Al massimo 20 assistenti": [
+    "At most 20 assistants",
+    "Höchstens 20 Assistenten"
+  ],
+  "Assistente non trovato": [
+    "Assistant not found",
+    "Assistent nicht gefunden"
+  ],
+  "Ci vuole troppo tempo: restringi la richiesta": [
+    "It’s taking too long: narrow the request",
+    "Es dauert zu lange: Schränk die Anfrage ein"
+  ],
+  "Caselle e cartelle": [
+    "Mailboxes and folders",
+    "Postfächer und Ordner"
+  ],
+  "Cerca messaggi": [
+    "Search messages",
+    "Nachrichten suchen"
+  ],
+  "Leggi un messaggio": [
+    "Read a message",
+    "Nachricht lesen"
+  ],
+  "Controlla un messaggio": [
+    "Check a message",
+    "Nachricht prüfen"
+  ],
+  "Riordina messaggi": [
+    "Tidy up messages",
+    "Nachrichten aufräumen"
+  ],
+  "Prepara una bozza": [
+    "Prepare a draft",
+    "Entwurf vorbereiten"
+  ],
+  "Spedisci un messaggio": [
+    "Send a message",
+    "Nachricht senden"
+  ],
+  "Calendari": [
+    "Calendars",
+    "Kalender"
+  ],
+  "Eventi": [
+    "Events",
+    "Termine"
+  ],
+  "Crea un evento": [
+    "Create an event",
+    "Termin anlegen"
+  ],
+  "Cambia un evento": [
+    "Change an event",
+    "Termin ändern"
+  ],
+  "Elimina un evento": [
+    "Delete an event",
+    "Termin löschen"
+  ],
+  "Parametri non validi: {0}": [
+    "Invalid parameters: {0}",
+    "Ungültige Parameter: {0}"
+  ],
+  "id non valido: usa quelli ricevuti dall'elenco": [
+    "invalid id: use the ones received from the list",
+    "ungültige id: Verwende die aus der Liste"
+  ],
+  "Parametri non validi": [
+    "Invalid parameters",
+    "Ungültige Parameter"
+  ],
+  "Per una cartella serve anche mailbox_id": [
+    "A folder also needs mailbox_id",
+    "Für einen Ordner wird auch mailbox_id benötigt"
+  ],
+  "Da 1 a 100 messaggi per volta": [
+    "1 to 100 messages at a time",
+    "1 bis 100 Nachrichten auf einmal"
+  ],
+  "Per spostare serve folder": [
+    "Moving needs folder",
+    "Zum Verschieben wird folder benötigt"
+  ],
+  "Azione sconosciuta": [
+    "Unknown action",
+    "Unbekannte Aktion"
+  ],
+  "Un messaggio è già nel cestino: l'eliminazione definitiva si fa solo da Posta": [
+    "A message is already in the trash: permanent deletion can only be done from Posta",
+    "Eine Nachricht liegt schon im Papierkorb: Endgültig löschen geht nur in Posta"
+  ],
+  "Il messaggio è vuoto o troppo lungo": [
+    "The message is empty or too long",
+    "Die Nachricht ist leer oder zu lang"
+  ],
+  "Da qui si può scrivere al massimo a 20 persone per volta": [
+    "From here you can write to at most 20 people at a time",
+    "Von hier aus kannst du höchstens 20 Personen auf einmal schreiben"
+  ],
+  "Troppi messaggi in poco tempo: aspetta qualche minuto": [
+    "Too many messages in a short time: wait a few minutes",
+    "Zu viele Nachrichten in kurzer Zeit: Warte ein paar Minuten"
+  ],
+  "Le date vanno scritte come 2026-05-01T00:00:00+02:00": [
+    "Dates must be written like 2026-05-01T00:00:00+02:00",
+    "Datumsangaben müssen so aussehen: 2026-05-01T00:00:00+02:00"
+  ],
+  "Le date vanno scritte come 2026-05-01T09:00:00+02:00, oppure 2026-05-01 per un giorno intero": [
+    "Dates must be written like 2026-05-01T09:00:00+02:00, or 2026-05-01 for a whole day",
+    "Datumsangaben müssen so aussehen: 2026-05-01T09:00:00+02:00, oder 2026-05-01 für einen ganzen Tag"
+  ],
+  "Strumento sconosciuto": [
+    "Unknown tool",
+    "Unbekanntes Werkzeug"
+  ],
+  "Serve l'approvazione dell'amministratore dell'organizzazione ({0})": [
+    "Your organisation’s administrator needs to approve this ({0})",
+    "Der Administrator deiner Organisation muss das genehmigen ({0})"
+  ],
+  "Su questo server l'accesso con {0} non è impostato bene: avvisa chi lo gestisce ({1})": [
+    "Sign-in with {0} isn’t set up properly on this server: tell the person who runs it ({1})",
+    "Die Anmeldung mit {0} ist auf diesem Server nicht richtig eingerichtet: Sag der Person Bescheid, die ihn betreibt ({1})"
+  ],
+  "L'amministratore dell'organizzazione non permette a Posta di entrare": [
+    "Your organisation’s administrator doesn’t allow Posta access",
+    "Der Administrator deiner Organisation erlaubt Posta keinen Zugriff"
+  ],
+  "Hai annullato l'accesso con {0}": [
+    "You cancelled signing in with {0}",
+    "Du hast die Anmeldung mit {0} abgebrochen"
+  ],
+  "{0} ha chiuso l'accesso a questa casella: ricollegala da Caselle con \"Continua con {0}\"{1}": [
+    "{0} has closed access to this mailbox: reconnect it under Mailboxes with “Continue with {0}”{1}",
+    "{0} hat den Zugriff auf dieses Postfach beendet: Verbinde es unter „Postfächer“ neu mit „Weiter mit {0}“{1}"
+  ],
+  "{0} ha rifiutato la richiesta ({1})": [
+    "{0} refused the request ({1})",
+    "{0} hat die Anfrage abgelehnt ({1})"
+  ],
+  "Google ha rifiutato l'accesso IMAP: ricollega la casella con \"Continua con Google\"": [
+    "Google refused IMAP access: reconnect the mailbox with “Continue with Google”",
+    "Google hat den IMAP-Zugriff abgelehnt: Verbinde das Postfach neu mit „Weiter mit Google“"
+  ],
+  "Microsoft ha rifiutato l'accesso IMAP: ricollega la casella con \"Continua con Microsoft\" oppure chiedi all'amministratore se IMAP è acceso": [
+    "Microsoft refused IMAP access: reconnect the mailbox with “Continue with Microsoft” or ask the administrator whether IMAP is enabled",
+    "Microsoft hat den IMAP-Zugriff abgelehnt: Verbinde das Postfach neu mit „Weiter mit Microsoft“ oder frag den Administrator, ob IMAP eingeschaltet ist"
+  ],
+  "{0} in questo momento non risponde": [
+    "{0} isn’t responding right now",
+    "{0} antwortet gerade nicht"
+  ],
+  "Non hai dato a Posta il permesso di leggere e inviare la posta: riprova e lascia tutte le spunte": [
+    "You didn’t give Posta permission to read and send mail: try again and leave all the boxes ticked",
+    "Du hast Posta nicht erlaubt, E-Mails zu lesen und zu senden: Versuch es noch einmal und lass alle Häkchen gesetzt"
+  ],
+  "{0} non ha detto di chi è la casella": [
+    "{0} didn’t say whose mailbox it is",
+    "{0} hat nicht gesagt, wem das Postfach gehört"
+  ],
+  "{0} non ha dato un accesso duraturo: riprova": [
+    "{0} didn’t grant lasting access: try again",
+    "{0} hat keinen dauerhaften Zugriff gewährt: Versuch es noch einmal"
+  ],
+  "{0} non ha dato l'accesso": [
+    "{0} didn’t grant access",
+    "{0} hat keinen Zugriff gewährt"
+  ],
+  "Privacy": [
+    "Privacy",
+    "Datenschutz"
+  ],
+  "Condizioni": [
+    "Terms",
+    "Nutzungsbedingungen"
+  ],
+  "Le passkey funzionano solo con un nome di dominio, non con un indirizzo IP": [
+    "Passkeys only work with a domain name, not with an IP address",
+    "Passkeys funktionieren nur mit einem Domainnamen, nicht mit einer IP-Adresse"
+  ],
+  "Al massimo 20 passkey": [
+    "At most 20 passkeys",
+    "Höchstens 20 Passkeys"
+  ],
+  "Dai un nome alla passkey": [
+    "Give the passkey a name",
+    "Gib dem Passkey einen Namen"
+  ],
+  "La passkey non è valida o ci è voluto troppo: riprova": [
+    "The passkey isn’t valid or it took too long: try again",
+    "Der Passkey ist ungültig oder es hat zu lange gedauert: Versuch es noch einmal"
+  ],
+  "Questa passkey c'è già": [
+    "This passkey is already there",
+    "Diesen Passkey gibt es schon"
+  ],
+  "Passkey non trovata": [
+    "Passkey not found",
+    "Passkey nicht gefunden"
+  ],
+  "Passkey non riconosciuta. Entra con la password.": [
+    "Passkey not recognised. Sign in with your password.",
+    "Passkey nicht erkannt. Melde dich mit dem Passwort an."
+  ],
+  "Il messaggio non c'è più": [
+    "The message is no longer there",
+    "Die Nachricht gibt es nicht mehr"
+  ],
+  "La casella è occupata, riprova tra poco.": [
+    "The mailbox is busy, try again shortly.",
+    "Das Postfach ist beschäftigt, versuch es gleich noch einmal."
+  ],
+  "In questa casella manca la cartella {0} e non si è potuta creare: {1}": [
+    "This mailbox has no {0} folder and it couldn’t be created: {1}",
+    "In diesem Postfach fehlt der Ordner {0} und er konnte nicht angelegt werden: {1}"
+  ],
+  "Il messaggio è troppo grande per essere mostrato ({0} MB)": [
+    "The message is too large to be shown ({0} MB)",
+    "Die Nachricht ist zu groß, um angezeigt zu werden ({0} MB)"
+  ],
+  "Questo messaggio non si può mostrare: è costruito in modo anomalo, forse apposta per bloccare i programmi di posta.": [
+    "This message can’t be shown: it’s built in an unusual way, perhaps on purpose to crash email programs.",
+    "Diese Nachricht kann nicht angezeigt werden: Sie ist ungewöhnlich aufgebaut, vielleicht absichtlich, um E-Mail-Programme lahmzulegen."
+  ],
+  "Allegato non trovato": [
+    "Attachment not found",
+    "Anhang nicht gefunden"
+  ],
+  "Allegato non valido": [
+    "Invalid attachment",
+    "Ungültiger Anhang"
+  ],
+  "In questa casella non c'è un cestino": [
+    "This mailbox has no trash folder",
+    "In diesem Postfach gibt es keinen Papierkorb"
+  ],
+  "ricerca rifiutata": [
+    "search refused",
+    "Suche abgelehnt"
+  ],
+  "Il testo è costruito in modo anomalo, forse nella parte citata: toglila e riprova.": [
+    "The text is built in an unusual way, perhaps in the quoted part: remove it and try again.",
+    "Der Text ist ungewöhnlich aufgebaut, vielleicht im zitierten Teil: Entfern ihn und versuch es noch einmal."
+  ],
+  "Servizio di notifiche non supportato": [
+    "Notification service not supported",
+    "Benachrichtigungsdienst nicht unterstützt"
+  ],
+  "Questo browser non ha un servizio di notifiche funzionante: provane un altro.": [
+    "This browser has no working notification service: try another one.",
+    "Dieser Browser hat keinen funktionierenden Benachrichtigungsdienst: Probier einen anderen."
+  ],
+  "host non trovato": [
+    "host not found",
+    "Host nicht gefunden"
+  ],
+  "gli indirizzi interni non sono ammessi": [
+    "internal addresses are not allowed",
+    "interne Adressen sind nicht erlaubt"
+  ],
+  "tempo scaduto": [
+    "timed out",
+    "Zeitüberschreitung"
+  ],
+  "impossibile collegarsi ({0})": [
+    "can’t connect ({0})",
+    "keine Verbindung möglich ({0})"
+  ],
+  "nome host non valido": [
+    "invalid host name",
+    "ungültiger Hostname"
+  ],
+  "connessione cifrata non riuscita: {0}": [
+    "encrypted connection failed: {0}",
+    "verschlüsselte Verbindung fehlgeschlagen: {0}"
+  ],
+  "Indirizzo di disiscrizione non valido": [
+    "Invalid unsubscribe address",
+    "Ungültige Abmeldeadresse"
+  ],
+  "Il servizio della newsletter non risponde: riprova più tardi": [
+    "The newsletter service isn’t responding: try again later",
+    "Der Newsletter-Dienst antwortet nicht: Versuch es später noch einmal"
+  ],
+  "Il servizio della newsletter non ha accettato la richiesta ({0})": [
+    "The newsletter service didn’t accept the request ({0})",
+    "Der Newsletter-Dienst hat die Anfrage nicht angenommen ({0})"
+  ],
+  "Indirizzo non valido: {0}": [
+    "Invalid address: {0}",
+    "Ungültige Adresse: {0}"
+  ],
+  "Potrebbe essere partito lo stesso, e in Inviati non lo vedresti: chiedi al destinatario prima di rispedirlo.": [
+    "It may have been sent anyway, and you wouldn’t see it in Sent: ask the recipient before sending it again.",
+    "Sie wurde vielleicht trotzdem gesendet, und unter „Gesendet“ würdest du sie nicht sehen: Frag beim Empfänger nach, bevor du sie noch einmal sendest."
+  ],
+  "Potrebbe essere partito lo stesso: guarda in Inviati prima di rispedirlo.": [
+    "It may have been sent anyway: look in Sent before sending it again.",
+    "Sie wurde vielleicht trotzdem gesendet: Schau unter „Gesendet“ nach, bevor du sie noch einmal sendest."
+  ],
+  "L'amministratore ha spento l'invio dai programmi di posta per questa casella: in Exchange va acceso \"Authenticated SMTP\"": [
+    "The administrator has turned off sending from email programs for this mailbox: “Authenticated SMTP” must be enabled in Exchange",
+    "Der Administrator hat das Senden aus E-Mail-Programmen für dieses Postfach ausgeschaltet: In Exchange muss „Authenticated SMTP“ eingeschaltet werden"
+  ],
+  "SMTP {0}: accesso rifiutato, controlla nome utente e password": [
+    "SMTP {0}: sign-in refused, check username and password",
+    "SMTP {0}: Anmeldung abgelehnt, prüfe Benutzername und Passwort"
+  ],
+  "SMTP {0}: connessione cifrata non riuscita: {1}": [
+    "SMTP {0}: encrypted connection failed: {1}",
+    "SMTP {0}: verschlüsselte Verbindung fehlgeschlagen: {1}"
+  ],
+  "SMTP {0}: impossibile collegarsi ({1})": [
+    "SMTP {0}: can’t connect ({1})",
+    "SMTP {0}: keine Verbindung möglich ({1})"
+  ],
+  "SMTP {0}: il server non ha confermato l'invio ({1}). {2}": [
+    "SMTP {0}: the server didn’t confirm sending ({1}). {2}",
+    "SMTP {0}: Der Server hat das Senden nicht bestätigt ({1}). {2}"
+  ],
+  "SMTP {0}: {1} ha rifiutato l'accesso, ricollega la casella con \"Continua con {1}\"": [
+    "SMTP {0}: {1} refused the sign-in, reconnect the mailbox with “Continue with {1}”",
+    "SMTP {0}: {1} hat die Anmeldung abgelehnt, verbinde das Postfach neu mit „Weiter mit {1}“"
+  ],
+  "SMTP {0}: il server non risponde": [
+    "SMTP {0}: the server is not responding",
+    "SMTP {0}: Der Server antwortet nicht"
+  ],
+  "{0} ha chiuso l'accesso ai calendari: ricollegali da Calendari con \"Continua con {0}\"": [
+    "{0} has closed access to the calendars: reconnect them under Calendars with “Continue with {0}”",
+    "{0} hat den Zugriff auf die Kalender beendet: Verbinde sie unter „Kalender“ neu mit „Weiter mit {0}“"
+  ],
+  "Non hai dato a Posta il permesso di vedere e cambiare i calendari: riprova e lascia tutte le spunte": [
+    "You didn’t give Posta permission to see and change your calendars: try again and leave every box ticked",
+    "Du hast Posta nicht erlaubt, deine Kalender zu sehen und zu ändern: Versuch es noch einmal und lass alle Häkchen gesetzt"
+  ],
+  "Su questo server i calendari di Google non sono impostati bene: avvisa chi lo gestisce ({0})": [
+    "Google calendars aren’t set up properly on this server: tell whoever runs it ({0})",
+    "Die Google-Kalender sind auf diesem Server nicht richtig eingerichtet: Sag der Person Bescheid, die ihn betreibt ({0})"
+  ],
+  "Stai per dare i tuoi calendari {0} alla Posta di {1}, che potrà leggerli e cambiarli al posto tuo. Continua solo se sei tu.": [
+    "You are about to give your {0} calendars to the Posta of {1}, who will be able to read and change them in your place. Continue only if that is you.",
+    "Du bist dabei, deine {0}-Kalender mit dem Posta von {1} zu verbinden. Diese Person kann sie dann an deiner Stelle lesen und ändern. Mach nur weiter, wenn du das bist."
+  ],
+  "I calendari di {0} sono in Posta. Puoi chiudere questa pagina.": [
+    "The calendars of {0} are in Posta. You can close this page.",
+    "Die Kalender von {0} sind jetzt in Posta. Du kannst diese Seite schließen."
+  ],
+  "Calendari collegati": [
+    "Calendars connected",
+    "Kalender verbunden"
+  ],
+  "La richiesta dell'app non è valida: riprova dall'app": [
+    "The app's request isn't valid: try again from the app",
+    "Die Anfrage der App ist ungültig: Versuche es in der App noch einmal"
+  ],
+  "Il collegamento dell'app è scaduto: riprova": [
+    "The app link has expired: try again",
+    "Die Verbindung der App ist abgelaufen: Versuche es noch einmal"
+  ],
+  "Somiglia ai messaggi che hai segnato come spam.": [
+    "It resembles the messages you marked as spam.",
+    "Sie ähnelt den Nachrichten, die du als Spam markiert hast."
+  ],
+  "Hai già segnato come spam messaggi di questo mittente.": [
+    "You have already marked messages from this sender as spam.",
+    "Du hast schon Nachrichten von diesem Absender als Spam markiert."
+  ],
+  "Il server di posta impiega troppo. Riprova fra poco.": [
+    "The mail server is taking too long. Try again shortly.",
+    "Der Mailserver braucht zu lange. Versuch es gleich noch einmal."
+  ],
+  "Questo messaggio contiene un'immagine che avvisa chi l'ha scritto quando viene aperto.": [
+    "This message contains an image that tells its sender when it is opened.",
+    "Diese Nachricht enthält ein Bild, das dem Absender meldet, wenn sie geöffnet wird."
+  ],
+  "Indirizzo o dominio non valido": [
+    "Invalid address or domain",
+    "Ungültige Adresse oder Domain"
+  ],
+  "L'accesso con {0} è deciso dalla configurazione del server": [
+    "Sign-in with {0} is set by the server configuration",
+    "Die Anmeldung mit {0} legt die Serverkonfiguration fest"
+  ],
+  "Ci sono caselle o calendari collegati con {0}: prima vanno tolti": [
+    "Some mailboxes or calendars are connected with {0}: remove them first",
+    "Es sind Postfächer oder Kalender mit {0} verbunden: Entferne sie zuerst"
+  ],
+  "Può farlo solo chi gestisce il server": [
+    "Only the person who runs the server can do this",
+    "Das kann nur, wer den Server betreibt"
+  ],
+  "ID client o segreto non validi: prendili dal file JSON di un client \"Applicazione web\"": [
+    "Invalid client ID or secret: take them from the JSON file of a “Web application” client",
+    "Client-ID oder Secret ungültig: Nimm sie aus der JSON-Datei eines Clients vom Typ „Webanwendung“"
+  ],
+  "L'ID applicazione ha questa forma: 00000000-0000-0000-0000-000000000000": [
+    "The application ID looks like this: 00000000-0000-0000-0000-000000000000",
+    "Die Anwendungs-ID sieht so aus: 00000000-0000-0000-0000-000000000000"
+  ]
+}

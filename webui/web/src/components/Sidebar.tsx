@@ -42,7 +42,7 @@ const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
   flagged: <Star size={16} />,
   snoozed: <AlarmClock size={16} />,
 };
-/** Nome italiano delle cartelle speciali, comunque le chiami il server. */
+/** Italian name of special folders, whatever the server calls them. */
 export const FOLDER_LABEL: Partial<Record<SpecialUse, string>> = {
   inbox: tr`Posta in arrivo`,
   sent: tr`Inviati`,
@@ -62,7 +62,7 @@ function sortFolders(folders: FolderView[]): FolderView[] {
   return [...folders].sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
 }
 
-/** Nome italiano, tranne se un'altra cartella si chiama già così: due uguali non si distinguerebbero. */
+/** Italian name, unless another folder is already called that: two identical ones couldn't be told apart. */
 export function folderName(f: FolderView, all: FolderView[]): string {
   const label = f.specialUse && FOLDER_LABEL[f.specialUse];
   return label && !all.some((o) => o !== f && !o.specialUse && o.name.toLowerCase() === label.toLowerCase()) ? label : f.name;
@@ -78,7 +78,7 @@ interface Props {
   folders: AccountFolders[] | undefined;
   sel: MailboxSel;
   onSelect: (sel: MailboxSel) => void;
-  /** Si sta guardando il calendario: nessuna cartella è quella aperta. */
+  /** The calendar is being viewed: no folder is the open one. */
   calendar: boolean;
   onCalendar: () => void;
   onSubscriptions: () => void;
@@ -88,7 +88,7 @@ interface Props {
   onSettings: () => void;
   accent: AccentColor;
   onAccent: (c: AccentColor) => void;
-  /** Messaggi nella posta in uscita; la voce compare solo se ce ne sono. */
+  /** Messages in the outbox; the entry only appears if there are any. */
   outbox: { count: number; failed: boolean };
   onOutbox: () => void;
   onLogout: () => void;
@@ -101,7 +101,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [rail, setRail] = useState(() => localStorage.getItem('navRail') === '1');
   useEffect(() => localStorage.setItem('navRail', rail ? '1' : '0'), [rail]);
-  /** Tasto destro (o tocco lungo) su una cartella. */
+  /** Right click (or long press) on a folder. */
   const [menu, setMenu] = useState<{ x: number; y: number; sel: MailboxSel } | null>(null);
   const openMenu = (e: ReactMouse, sel: MailboxSel) => {
     e.preventDefault();
@@ -170,7 +170,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         </div>
         {accounts.map((acc) => {
           const af = folders?.find((f) => f.accountId === acc.id);
-          // Sul telefono, con più caselle, si vedono prima tutti gli account: le cartelle solo di quello aperto.
+          // On a phone, with several mailboxes, all accounts come first: folders only of the open one.
           const chiusa = collapsed[acc.id] ?? (stretto && accounts.length > 1 && sel.accountId !== acc.id);
           const isCollapsed = (stretto || !rail) && chiusa;
           const nuovi = af?.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0;

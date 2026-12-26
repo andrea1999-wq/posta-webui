@@ -16,7 +16,7 @@ const ALTEZZA_ORA = 46;
 const maiuscola = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tinta = (c: string | undefined) => ({ '--cal': c ?? 'var(--muted)' }) as CSSProperties;
 
-/** Oggi, aggiornato da solo quando passa la mezzanotte. */
+/** Today, updated by itself when midnight passes. */
 function useOggi() {
   const [oggi, setOggi] = useState(() => giornoDi(new Date()));
   useEffect(() => {
@@ -203,7 +203,7 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
 
 function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onApri }: { giorni: string[]; oggi: string; scelto: string; lista: CalendarEvent[]; colore: (e: CalendarEvent) => string | undefined; onGiorno: (g: string) => void; onNuovo: (g: string, alle?: number) => void; onApri: (e: CalendarEvent) => void }) {
   const box = useRef<HTMLDivElement>(null);
-  // Si apre sulle ore di lavoro, non a mezzanotte.
+  // Opens on working hours, not at midnight.
   useEffect(() => {
     if (box.current) box.current.scrollTop = 7 * ALTEZZA_ORA;
   }, []);

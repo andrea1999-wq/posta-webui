@@ -1,5 +1,5 @@
-# Compila tutto da sola: sul server basta Docker. La prima volta servono qualche GB di RAM e alcuni minuti.
-# L'interfaccia sta in un altro repo, collegato nella cartella webui (git clone --recurse-submodules).
+# Builds everything by itself: the server only needs Docker. The first time takes a few GB of RAM and some minutes.
+# The interface comes from another repo and lives in the webui folder.
 FROM node:24-alpine AS web
 WORKDIR /s
 COPY webui/package.json webui/package-lock.json ./
@@ -7,15 +7,19 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY webui/ ./
 RUN npm run build:web
 
-FROM rust:1-alpine AS motore
+FROM rust:1-alpine AS server
 RUN apk add --no-cache gcc make musl-dev
 WORKDIR /s
-COPY motore motore
-RUN cargo build --release --locked --manifest-path motore/Cargo.toml
+# First only the libraries, with an empty program: this slow layer is reused until Cargo.toml or Cargo.lock change.
+COPY server/Cargo.toml server/Cargo.lock server/
+RUN mkdir server/src && echo 'fn main() {}' > server/src/main.rs && cargo build --release --locked --manifest-path server/Cargo.toml
+# Then our code; the new date makes sure the empty program is replaced.
+COPY server/src server/src
+RUN touch server/src/main.rs && cargo build --release --locked --manifest-path server/Cargo.toml
 
-# Dentro c'è solo il programma: niente shell, niente sistema, nulla da aggiornare o da sfruttare.
+# Only the program is inside: no shell, no system, nothing to update or exploit.
 FROM scratch
-COPY --from=motore --chmod=0555 /s/motore/target/release/posta /posta
+COPY --from=server --chmod=0555 /s/server/target/release/posta /posta
 COPY --from=web /s/dist/web /web
 COPY --chmod=0444 LICENSE /LICENSE
 USER 10001:10001

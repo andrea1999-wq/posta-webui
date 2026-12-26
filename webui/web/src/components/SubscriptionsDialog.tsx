@@ -10,17 +10,17 @@ import { Avatar } from './Avatar';
 
 const GIORNO = 86_400_000;
 
-/** Chi manda ha qualche giorno per smettere; se scrive ancora dopo, si può richiedere. */
+/** Senders have a few days to stop; if they still write afterwards, one can ask again. */
 export const scriveAncora = (s: Pick<SubscriptionSender, 'last' | 'unsubscribedAt'>) => !!s.unsubscribedAt && Date.parse(s.last) - Date.parse(s.unsubscribedAt) > 3 * GIORNO;
 
-/** Dal server arrivano già da chi scrive di più. */
+/** The server already sorts them by who writes most. */
 export function scegliMittenti(l: SubscriptionSender[], testo: string, recenti: boolean): SubscriptionSender[] {
   const t = testo.trim().toLowerCase();
   const scelti = t ? l.filter((s) => s.address.includes(t) || s.name.toLowerCase().includes(t)) : l;
   return recenti ? [...scelti].sort((a, b) => Date.parse(b.last) - Date.parse(a.last)) : scelti;
 }
 
-/** A che punto è la lettura delle caselle, o null se è finita. */
+/** How far the reading of the mailboxes has got, or null if finished. */
 export function avanzamento(m: SubscriptionsResponse['mailboxes']): string | null {
   const l = m.filter((x) => x.scanning);
   if (!l.length) return null;
@@ -38,7 +38,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Tutti i mittenti di newsletter e liste: da qui ci si disiscrive e si butta ciò che hanno mandato. */
+/** All newsletter and list senders: from here one unsubscribes and throws away what they sent. */
 export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow, onTrash, onToast, onClose }: Props) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['subscriptions'], queryFn: api.subscriptions, refetchInterval: (x) => (x.state.data?.mailboxes.some((m) => m.scanning) ? 1000 : false) });

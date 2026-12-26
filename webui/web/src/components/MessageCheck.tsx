@@ -6,7 +6,7 @@ const TITOLO = { ok: tr`Non ho trovato niente di sospetto`, warning: tr`Fai atte
 const SCUDO = { ok: ShieldCheck, warning: ShieldAlert, danger: ShieldX };
 const SEGNO = { ok: CircleCheck, info: Info, warning: CircleAlert, danger: CircleAlert };
 
-/** L'esito del controllo di un messaggio: virus e segni di truffa. */
+/** The outcome of a message check: viruses and signs of fraud. */
 export function CheckResult({ check, loading, error, onClose, onRetry }: { check?: MessageCheck; loading: boolean; error: Error | null; onClose: () => void; onRetry: () => void }) {
   if (loading)
     return (

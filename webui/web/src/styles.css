@@ -1,16 +1,16 @@
-/* Colori e misure. Il tema chiaro è quello di partenza; lo scuro con [data-theme="dark"]. */
+/* Colours and sizes. The light theme is the starting one; the dark one with [data-theme="dark"]. */
 :root {
   --font: -apple-system, 'Segoe UI Variable Text', 'SamsungOne', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   --font-title: -apple-system, 'Segoe UI Variable Display', 'SamsungOne', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   --radius: 24px;
   --radius-sm: 14px;
-  /* Movimento: parte svelto e si posa piano. */
+  /* Motion: starts fast and settles gently. */
   --posa: cubic-bezier(0.32, 0.72, 0, 1);
 
   --bg: #f2f3f7;
   --surface: #ffffff;
   --surface-2: #f4f5f9;
-  /* Fondo di campi e pulsanti secondari: niente bordi, solo un velo. */
+  /* Background of fields and secondary buttons: no borders, just a veil. */
   --fill: rgba(116, 120, 136, 0.13);
   --fill-hover: rgba(116, 120, 136, 0.21);
   --thumb: #ffffff;
@@ -25,7 +25,7 @@
   --text-2: #454b59;
   --muted: #686d7c;
   --accent: #0a64f0;
-  /* Fondo dei pulsanti principali e blu delle icone, uguale nei due temi; --accent serve per testo e icone. */
+  /* Background of main buttons and blue of the icons, the same in both themes; --accent is for text and icons. */
   --accent-fill: #0a64f0;
   --accent-hover: #0854cc;
   --accent-text: #ffffff;
@@ -90,7 +90,7 @@
   color-scheme: dark;
 }
 
-/* Temi in più. Partono dal chiaro o dallo scuro di sopra e ne cambiano solo i colori. */
+/* Extra themes. They start from the light or dark one above and only change its colours. */
 [data-tema='white'] { --bg: #ffffff; --surface: #ffffff; --surface-2: #f6f6f8; --border: #ececf0; --shadow: 0 0 0 1px #ececf0; }
 [data-tema='sepia'] {
   --bg: #efe6d3; --surface: #fbf5e6; --surface-2: #f3ead6; --border: #e4d8be; --border-strong: #cbbb98;
@@ -126,7 +126,7 @@
   --link: #88c0d0; --unread-dot: #88c0d0; --person: #88c0d0; --notification: #dd9a80; --newsletter: #c5a0be; --flag: #ebcb8b; --danger: #e88a93; --success: #a3be8c;
 }
 
-/* Colore scelto dall'utente (--tinta per fondi e tema chiaro, --tinta-chiara per testo e icone su scuro). Senza, il blu di sopra. */
+/* Colour chosen by the user (--tinta for backgrounds and light theme, --tinta-chiara for text and icons on dark). Without it, the blue above. */
 [data-accent='teal'] { --tinta: #0f7480; --tinta-chiara: #5cc8d6; }
 [data-accent='green'] { --tinta: #157a3c; --tinta-chiara: #5fd38a; }
 [data-accent='orange'] { --tinta: #bd4d08; --tinta-chiara: #ffa05c; }
@@ -194,7 +194,7 @@ a.btn { text-decoration: none; }
 .icon-btn:hover { background: var(--fill); color: var(--text); }
 .icon-btn.active { color: var(--accent); }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
-/* Pulsanti vicini raccolti in una capsula. */
+/* Neighbouring buttons gathered in a capsule. */
 .gruppo { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); }
 .input.area { height: auto; padding: 10px 14px; resize: vertical; }
 .input.code { font-family: ui-monospace, monospace; letter-spacing: 0.08em; }
@@ -205,7 +205,7 @@ a.btn { text-decoration: none; }
 }
 .select option { background: var(--surface); color: var(--text); }
 .input:focus, .select:focus { box-shadow: inset 0 0 0 2px var(--accent); }
-/* Il vetro sta dietro, su un livello suo: sull'elemento stesso imprigionerebbe i menu che si aprono da lì. */
+/* The glass sits behind, on its own layer: on the element itself it would trap the menus opening from there. */
 .vetro { isolation: isolate; box-shadow: var(--shadow-float); }
 .vetro::before {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
@@ -304,7 +304,7 @@ a.btn { text-decoration: none; }
 .bulk-bar > input { width: 18px; height: 18px; accent-color: var(--accent-fill); }
 .bulk-bar .count { flex: 1; font-size: 13.5px; font-weight: 600; padding-left: 8px; white-space: nowrap; }
 .rows { flex: 1; overflow-y: auto; padding: 2px 14px 14px; }
-/* Schede della posta smart. */
+/* Smart mail cards. */
 .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; margin-bottom: 12px; }
 .card-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 4px 18px; min-height: 46px; }
 .card-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
@@ -326,7 +326,7 @@ a.btn { text-decoration: none; }
 .chip:hover { color: var(--text); }
 .chip.on { background: var(--accent-fill); color: var(--accent-text); }
 .swipe { position: relative; overflow: hidden; touch-action: pan-y; }
-/* La riga di separazione parte dal testo, non dal bordo. */
+/* The separator starts at the text, not at the edge. */
 .swipe + .swipe::before { content: ''; position: absolute; z-index: 1; top: 0; left: 76px; right: 18px; height: 1px; background: var(--border); pointer-events: none; }
 .swipe-bg {
   position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 22px;
@@ -346,20 +346,20 @@ a.btn { text-decoration: none; }
 }
 .row:hover { --tint: var(--hover); }
 .row.recent { --tint: var(--hover); }
-/* La riga aperta o scelta ha un riquadro suo, staccato dai bordi della scheda. */
+/* The open or chosen row has its own box, detached from the card's edges. */
 .row { isolation: isolate; }
 .row.selected, .row.checked { --tint: transparent; }
 .row.selected::before, .row.checked::before { content: ''; position: absolute; z-index: -1; inset: 3px 6px; border-radius: 18px; background: var(--active); }
 /* Read while "Unread only" is on: kept in place until the view changes, but visibly done. */
 .row.read-in-filter .row-main { opacity: 0.55; }
-/* La foto del mittente fa anche da casella di scelta. */
+/* The sender's photo doubles as a checkbox. */
 .row-check { position: relative; width: 44px; height: 44px; cursor: pointer; align-self: start; }
 .row-check input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .row-check .avatar { width: 44px; height: 44px; font-size: 15px; }
 .row-tick { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent-fill); color: #fff; opacity: 0; transform: scale(0.7); transition: opacity 0.12s, transform 0.12s; pointer-events: none; }
 .row-check input:checked ~ .row-tick { opacity: 1; transform: none; }
 .row-check input:focus-visible ~ .avatar { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Con il mouse compaiono tre azioni rapide al posto della data. */
+/* With the mouse three quick actions appear in place of the date. */
 .row-quick { position: absolute; right: 10px; top: 7px; display: flex; gap: 0; padding: 2px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-float); opacity: 0; pointer-events: none; }
 .row-quick .icon-btn { width: 32px; height: 30px; }
 @media (hover: hover) {
@@ -509,7 +509,7 @@ a.btn { text-decoration: none; }
 fieldset { border: 0; background: var(--fill); border-radius: 20px; padding: 14px 16px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
 legend { float: left; padding: 0; margin-bottom: 4px; font-weight: 650; font-size: 14px; }
 legend + * { clear: both; }
-/* Le scelte sì/no sono interruttori, con il testo a sinistra. */
+/* Yes/no choices are switches, with the text on the left. */
 .check { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 14px; min-height: 32px; cursor: pointer; }
 .check > span { flex: 1; }
 .check input[type=checkbox], .riga-cal input[type=checkbox] {
@@ -591,7 +591,7 @@ legend + * { clear: both; }
 .tabs button.on { background: var(--accent-fill); color: var(--accent-text); }
 .settings > .tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 0 auto; padding: 0 12px; }
 [data-tema='amoled'] .dialog.settings { background: #000000; }
-/* Le impostazioni sono riquadri su fondo grigio, uno per argomento. */
+/* Settings are boxes on a grey background, one per topic. */
 .dialog.settings { background: var(--bg); }
 [data-theme='dark'] .dialog.settings { background: #0c0c0e; }
 .settings .dialog-body { gap: 12px; padding: 4px 16px 20px; }
@@ -646,7 +646,7 @@ legend + * { clear: both; }
 .fab { position: absolute; z-index: 19; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 62px; height: 62px; border: 0; border-radius: 20px; place-items: center; background: var(--accent-fill); color: #fff; box-shadow: var(--shadow-float); cursor: pointer; transition: transform 0.25s var(--posa); }
 .velo, .testata { display: none; }
 .reply-bar { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
-/* In tedesco le parole sono più lunghe: ogni pulsante prende lo spazio che gli serve. */
+/* German words are longer: each button takes the room it needs. */
 .reply-bar:lang(de) { grid-auto-columns: auto; }
 .reply-bar .btn { height: 50px; padding: 0 6px; background: var(--surface); box-shadow: var(--shadow); font-size: 15px; }
 .reply-bar .btn:first-child { background: var(--accent-fill); color: var(--accent-text); }
@@ -704,7 +704,7 @@ legend + * { clear: both; }
   .grid2, .grid3 { grid-template-columns: 1fr; }
   .icon-btn { width: 42px; height: 42px; }
   .btn, .input, .select { min-height: 44px; }
-  /* Sotto i 16px iOS ingrandisce la pagina quando si scrive. */
+  /* Below 16px iOS zooms the page while typing. */
   .input, .select, .field input, .field select, .editor-content { font-size: 16px; }
   .search svg { top: 14px; }
   .rows { padding: 0 0 calc(96px + env(safe-area-inset-bottom, 0px)); }
@@ -730,7 +730,7 @@ legend + * { clear: both; }
   .msg-card { padding: 16px; }
   .msg-collapsed { padding: 12px 16px; }
   .msg-frame-wrap { margin: 0 -16px -16px; }
-  /* I menu salgono dal basso, a portata di pollice. */
+  /* Menus rise from the bottom, within thumb's reach. */
   .menu:not(.folder-menu), .menu.up { position: fixed; z-index: 50; inset: auto 10px calc(10px + env(safe-area-inset-bottom, 0px)); max-height: 72dvh; padding: 12px; border-radius: 30px; box-shadow: 0 0 0 100vmax rgba(10, 12, 20, 0.42); animation: sale 0.3s var(--posa); }
   .menu button { padding: 14px 16px; font-size: 16px; }
   .menu .menu-label { font-size: 14px; }
@@ -746,7 +746,7 @@ legend + * { clear: both; }
   .overlay { padding: 0; place-items: end center; }
   .dialog, .dialog.settings { width: 100%; max-height: 94dvh; border-radius: 32px 32px 0 0; animation: sale 0.36s var(--posa); }
   .dialog.settings, .dialog.iscrizioni { height: 94dvh; }
-  /* I pulsanti sotto: di fianco non resta posto per il nome. */
+  /* Buttons below: beside there's no room for the name. */
   .iscrizione { flex-wrap: wrap; gap: 0; padding-bottom: 8px; }
   .iscrizione-chi { flex-basis: 100%; }
   .iscrizione-azioni { width: 100%; padding-left: 62px; justify-content: space-between; }
@@ -782,7 +782,7 @@ legend + * { clear: both; }
 .password-form { display: flex; flex-direction: column; gap: 8px; }
 .password-form .label { margin: 0; }
 
-/* Accesso dal sito di Google o Microsoft */
+/* Signing in on Google's or Microsoft's site */
 .accesso-sito { display: grid; gap: 8px; justify-items: start; }
 .siti { display: grid; gap: 8px; }
 .accesso-sito + .link-btn { justify-self: start; align-self: flex-start; font-size: 13px; }
@@ -792,7 +792,7 @@ legend + * { clear: both; }
 .siti .accesso-sito { justify-items: stretch; }
 .btn.sito.spento { opacity: .55; pointer-events: none; }
 
-/* Aggiunta di una casella o di un calendario */
+/* Adding a mailbox or a calendar */
 .dialog-form { display: flex; flex-direction: column; min-height: 0; }
 .ok-text { color: var(--success); }
 .input.grande { height: 48px; font-size: 16px; }
@@ -887,17 +887,17 @@ legend + * { clear: both; }
   .elenco, .cal-lato, .settimana { overflow: visible; }
   .settimana { height: 58vh; overflow: auto; }
   .sett-testa, .sett-ore { grid-template-columns: 40px repeat(7, minmax(64px, 1fr)); min-width: 488px; }
-  /* Sul telefono il mese ha solo i puntini: gli eventi del giorno toccato stanno sotto. */
+  /* On a phone the month only has dots: the tapped day's events are below. */
   .casella { min-height: 50px; text-align: center; }
   .casella-eventi { display: none; }
   .puntini { display: flex; justify-content: center; gap: 3px; margin-top: 3px; }
   .puntini i { width: 6px; height: 6px; border-radius: 50%; background: var(--cal); }
 }
 
-/* Menu del tasto destro sulle cartelle */
+/* Right-click menu on folders */
 .menu.folder-menu { position: fixed; right: auto; z-index: 50; }
 
-/* ---- elenco piatto e account a sinistra (copia privata) ------------------------ */
+/* ---- flat list and accounts on the left (private copy) ------------------------ */
 .list { background: var(--surface); }
 .list .card { border-radius: 0; box-shadow: none; margin-bottom: 0; }
 .list .card + .card { border-top: 1px solid var(--border); }
@@ -910,7 +910,7 @@ legend + * { clear: both; }
 .nav-account .count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .nav-apri { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .sidebar.rail .nav-account { justify-content: center; padding: 0; }
-/* Il menu è una colonna come l'elenco: stesso fondo, a filo, separata da una riga. */
+/* The menu is a column like the list: same background, flush, separated by a line. */
 .sidebar { margin: 0; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); }
 .nav-item:not(.active, .alert) svg, .nav-account .logo-mono { color: var(--text-2); }
 .logo-mono { flex: none; width: 18px; height: 18px; }
@@ -959,7 +959,7 @@ legend + * { clear: both; }
 }
 @media (prefers-reduced-motion: reduce) { .app .pane.sidebar, .velo { transition: none !important; } }
 
-/* ---- domande e pixel ------------------------------------------------------- */
+/* ---- questions and pixels -------------------------------------------------- */
 .overlay.domanda { z-index: 90; }
 .domanda .dialog { width: min(420px, 100%); padding: 24px; gap: 12px; overflow-y: auto; }
 .domanda h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
@@ -989,7 +989,7 @@ legend + * { clear: both; }
   .domanda-piede .btn { flex: 1; justify-content: center; }
 }
 
-/* Accessi di Google e Microsoft: chi gestisce il server li prepara una volta sola. */
+/* Google's and Microsoft's sign-ins: the server's manager sets them up only once. */
 .settings > .tabs button { position: relative; }
 .da-fare { position: absolute; top: 5px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: #d97706; }
 .settings .dialog-body > .notice.warn { display: flex; background: color-mix(in srgb, #d97706 14%, var(--surface)); }

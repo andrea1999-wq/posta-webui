@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [react()],
   build: { outDir: path.join(root, 'dist/web'), emptyOutDir: true, sourcemap: false },
   server: {
-    // Solo /api e /auth vanno al server in Rust: il resto è l'interfaccia.
+    // Only /api and /auth go to the Rust server: the rest is the interface.
     proxy: { '^/api/ws$': { target: server, ws: true }, '^/api/': { target: server }, '^/auth/': { target: server } },
   },
 });

@@ -3,15 +3,15 @@ import { appAndroid } from './dispositivi';
 import { tr } from './lingua';
 
 /**
- * Passkey: si entra con impronta, volto o PIN del dispositivo. La chiave resta lì, il server ha solo quella pubblica.
- * Nell'app per Android la pagina non le può usare: c'è il blocco dell'app.
+ * Passkeys: you sign in with the device's fingerprint, face or PIN. The key stays there, the server only has the public one.
+ * In the Android app the page can't use them: there's the app lock.
  */
 export const passkeyPossibili = (): boolean => typeof PublicKeyCredential !== 'undefined' && !!navigator.credentials && !appAndroid(navigator.userAgent);
 
 const da = (s: string) => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 const a = (b: ArrayBuffer) => btoa(Array.from(new Uint8Array(b), (x) => String.fromCharCode(x)).join('')).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 
-/** Il messaggio per chi legge; null se ha solo chiuso la finestra. */
+/** The message for the reader; null if they just closed the window. */
 export function spiegaPasskey(err: unknown): string | null {
   const nome = (err as Error).name;
   if (nome === 'NotAllowedError' || nome === 'AbortError') return null;
