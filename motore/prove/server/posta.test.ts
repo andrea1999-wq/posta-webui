@@ -651,7 +651,8 @@ describe('sender-domain image allowlist', () => {
     }
     expect(altrove).toHaveLength(3);
     const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
-    expect(preferences.alwaysShowImages).toBe(false);
+    expect(preferences.alwaysShowImages).toBe(true);
+    await api('PUT', '/api/preferences', { ...preferences, alwaysShowImages: false });
     await api('PUT', '/api/preferences', { ...preferences, alwaysShowImages: true });
     try {
       for (const name of ['plain', 'passed', 'lookalike']) expect(await message(name), name).toMatchObject({ remoteContentLoaded: true, remoteContentBlocked: 0, imagesAllowedBy: null });

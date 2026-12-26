@@ -671,15 +671,6 @@ export function App() {
     });
   };
 
-  const notice = me.data!.hasPassword && !me.data!.twoFactor && accounts.length > 0 && (
-    <div className="banner">
-      <span className="grow">{tr`Proteggi la tua posta con la verifica in due passaggi.`}</span>
-      <button className="btn primary" onClick={() => openSettings('sicurezza')}>
-        {tr`Attiva`}
-      </button>
-    </div>
-  );
-
   return (
     <div className="app" data-view={view}>
       <Sidebar
@@ -732,7 +723,6 @@ export function App() {
             messages={rows}
             sections={sections}
             contactPhotos={me.data!.preferences.contactPhotos}
-            notice={notice}
             onCompose={compose}
             onRows={(list, action) => void actAsked(list.map(toRef), action)}
             loading={messagesQ.isLoading && accounts.length > 0}

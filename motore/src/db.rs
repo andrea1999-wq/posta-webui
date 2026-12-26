@@ -97,6 +97,9 @@ CREATE TABLE tracked (
   token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   message_id TEXT NOT NULL, created_at INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, auto_opens INTEGER NOT NULL DEFAULT 0, first_open INTEGER, last_open INTEGER);
 CREATE INDEX tracked_message ON tracked(user_id, account_id, message_id);
+", "
+-- Le immagini ora si vedono di serie: anche per chi aveva già salvato le preferenze. Da qui in poi vale la sua scelta.
+UPDATE users SET preferences = json_set(preferences, '$.alwaysShowImages', json('true')) WHERE json_valid(preferences);
 "];
 
 /// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
@@ -911,6 +914,30 @@ mod prove {
         assert_eq!(a.caselle("u").unwrap().iter().map(|c| (c.id.as_str(), c.oauth)).collect::<HashMap<_, _>>(), HashMap::from([("m", Some(Chi::Microsoft)), ("p", None)]));
         assert_eq!(a.db().query_row("SELECT count(*) FROM sqlite_master WHERE name LIKE '%\\_clients' ESCAPE '\\'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
         assert!(a.cliente(Chi::Microsoft).is_err() && a.stesso_accesso("altra", Chi::Microsoft, "A@x.it").unwrap() && !a.stesso_accesso("m", Chi::Microsoft, "a@x.it").unwrap());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+    /// Le immagini si accendono una volta sola: chi poi le spegne le ritrova spente.
+    #[test]
+    fn immagini_accese_una_volta() {
+        let d = std::env::temp_dir().join(format!("posta-migrazione-{}", cifra::nuovo_id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("posta.db");
+        let n = MIGRAZIONI.iter().position(|m| m.contains("$.alwaysShowImages")).unwrap();
+        {
+            let c = Connection::open(&f).unwrap();
+            for m in &MIGRAZIONI[..n] { c.execute_batch(m).unwrap() }
+            c.execute_batch(&format!("PRAGMA user_version = {n};")).unwrap();
+            c.execute("INSERT INTO users (id, username, preferences, created_at) VALUES ('u', 'anna', ?1, 1)", [r#"{"theme":"nord","alwaysShowImages":false}"#]).unwrap();
+            c.execute("INSERT INTO users (id, username, created_at) VALUES ('v', 'bruno', 1)", []).unwrap();
+        }
+        let apri = || Archivio::apri(&f, Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
+        let preferenze = |a: &Archivio, id: &str| serde_json::from_str::<Preferenze>(&a.db().query_row("SELECT preferences FROM users WHERE id = ?", [id], |r| r.get::<_, String>(0)).unwrap()).unwrap();
+        let a = apri();
+        let p = preferenze(&a, "u");
+        assert!(p.always_show_images && p.theme == "nord" && preferenze(&a, "v").always_show_images);
+        a.db().execute("UPDATE users SET preferences = ?1 WHERE id = 'u'", [serde_json::to_string(&Preferenze { always_show_images: false, ..p }).unwrap()]).unwrap();
+        drop(a);
+        assert!(!preferenze(&apri(), "u").always_show_images);
         std::fs::remove_dir_all(d).unwrap();
     }
 }

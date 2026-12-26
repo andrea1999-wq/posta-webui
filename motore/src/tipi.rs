@@ -230,13 +230,13 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "minimal".into(), contact_photos: false, always_show_images: false, block_trackers: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
+            notification_content: "minimal".into(), contact_photos: false, always_show_images: true, block_trackers: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
         }
     }
 }
 impl Preferenze {
     pub fn valide(&self) -> bool {
-        ["system", "light", "white", "sepia", "dark", "gray", "darcula", "dracula", "nord"].contains(&self.theme.as_str())
+        ["system", "light", "white", "sepia", "dark", "amoled", "gray", "darcula", "dracula", "nord"].contains(&self.theme.as_str())
             && ["blue", "teal", "green", "orange", "red", "pink", "purple", "graphite"].contains(&self.accent.as_str())
             && self.language.as_ref().is_none_or(|l| Lingua::da(l).is_some())
             && (10..=200).contains(&self.page_size)

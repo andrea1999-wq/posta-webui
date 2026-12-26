@@ -28,6 +28,7 @@ import type { MailboxSel } from '../api';
 import { tr } from '../lingua';
 import { useStretto } from '../hooks';
 import { SceltaColore, Segno } from './Colore';
+import { LogoMono } from './Logo';
 
 const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
   inbox: <Inbox size={16} />,
@@ -170,7 +171,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
             <div className="nav-section" key={acc.id}>
               <div className="nav-heading" onContextMenu={(e) => openMenu(e, { accountId: acc.id, folder: 'INBOX' })}>
                 <button className="nav-account" title={acc.email} onClick={() => onSelect({ accountId: acc.id, folder: 'INBOX' })}>
-                  <span className="dot" style={{ background: acc.color }} />
+                  <LogoMono account={acc} />
                   <span className="name">{acc.name}</span>
                   {isCollapsed && nuovi > 0 && <span className="count">{nuovi}</span>}
                 </button>

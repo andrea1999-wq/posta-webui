@@ -47,8 +47,6 @@ interface Props {
   openKey: string | null;
   checked: Set<string>;
   query: string;
-  /** Avviso sopra l'elenco (per esempio: attiva la verifica in due passaggi). */
-  notice?: ReactNode;
   onQuery: (q: string) => void;
   onOpen: (m: MessageSummary) => void;
   onCheck: (m: MessageSummary, on: boolean) => void;
@@ -353,7 +351,6 @@ export function MessageList(p: Props) {
             {!!p.unread && <span className="count">{tr`${p.unread} da leggere`}</span>}
           </button>
         )}
-        {p.notice}
         {p.listError && <div className="banner error">{p.listError}</div>}
         {p.errors.map((e) => (
           <div className="banner error" key={e.accountId}>

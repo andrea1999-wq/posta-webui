@@ -98,6 +98,10 @@
   --accent: #8a5a1c; --accent-fill: var(--accent); --accent-hover: #6f4714; --accent-soft: #f0dfbf; --active: rgba(138, 90, 28, 0.13);
   --link: #7a4c10; --unread-dot: #8a5a1c; --person: #8a5a1c;
 }
+[data-tema='amoled'] {
+  --bg: #000000; --surface: #000000; --surface-2: #121214; --border: #1f2024; --border-strong: #3a3c44;
+  --glass: rgba(18, 18, 20, 0.92); --message-bg: #000000; --shadow: 0 0 0 1px #1f2024; --shadow-float: 0 0 0 1px #2a2b30; --shadow-lg: 0 0 0 1px #2a2b30;
+}
 [data-tema='gray'] {
   --bg: #1b1b1f; --surface: #1b1b1f; --surface-2: #26262b; --border: #303036; --border-strong: #494951;
   --text: #e4e2e6; --text-2: #c7c6ca; --muted: #929096; --glass: rgba(45, 45, 50, 0.86); --message-bg: #1b1b1f;
@@ -582,6 +586,8 @@ legend + * { clear: both; }
 .tabs { display: flex; gap: 6px; padding: 4px 20px 12px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .tabs button { height: 36px; padding: 0 15px; border: 0; border-radius: 999px; background: var(--surface); color: var(--text-2); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tabs button.on { background: var(--accent-fill); color: var(--accent-text); }
+.settings > .tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 0 auto; padding: 0 12px; }
+[data-tema='amoled'] .dialog.settings { background: #000000; }
 /* Le impostazioni sono riquadri su fondo grigio, uno per argomento. */
 .dialog.settings { background: var(--bg); }
 [data-theme='dark'] .dialog.settings { background: #0c0c0e; }
@@ -901,6 +907,11 @@ legend + * { clear: both; }
 .nav-account .count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .nav-apri { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .sidebar.rail .nav-account { justify-content: center; padding: 0; }
+/* Il menu è una colonna come l'elenco: stesso fondo, a filo, separata da una riga. */
+.sidebar { margin: 0; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); }
+.nav-item:not(.active, .alert) svg, .nav-account .logo-mono { color: var(--text-2); }
+.logo-mono { flex: none; width: 18px; height: 18px; }
+.sidebar.rail .nav-heading .logo-mono { display: block; }
 .temi { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
 .temi button { display: grid; justify-items: center; gap: 7px; padding: 8px 4px; border: 0; border-radius: 16px; background: none; color: var(--text); font-size: 13px; cursor: pointer; }
 .temi button:hover { background: var(--hover); }
@@ -922,7 +933,9 @@ legend + * { clear: both; }
   .sidebar .nav-item, .nav-account { height: 48px; font-size: 16px; }
   .nav-apri { width: 48px; height: 48px; }
   .nav-section { margin-top: 6px; }
-  .nav-item svg { width: 20px; height: 20px; }
+  .nav-item svg, .logo-mono { width: 20px; height: 20px; }
+  .settings > .tabs { gap: 4px; padding: 4px 12px 12px; }
+  .settings > .tabs button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 3px; height: 54px; padding: 0 2px; border-radius: 18px; font-size: 11px; }
   .sidebar .sidebar-footer { border-top: 1px solid var(--border); }
   .list-header { padding: 6px 8px; gap: 6px; }
   .list-header .search { margin: 0 6px 4px; }

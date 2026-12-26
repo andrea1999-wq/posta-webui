@@ -1,7 +1,7 @@
 import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../dispositivi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Bell, Bot, Mail, Palette, ShieldCheck, X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
 import { ATTESE, nomeAttesa } from '../attesa';
@@ -24,12 +24,12 @@ const SWIPE_OPTIONS: [SwipeAction, string][] = [
 ];
 
 type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti';
-const TABS: [Tab, string][] = [
-  ['aspetto', tr`Aspetto`],
-  ['posta', tr`Posta`],
-  ['notifiche', tr`Notifiche`],
-  ['sicurezza', tr`Sicurezza`],
-  ['assistenti', tr`Assistenti`],
+const TABS: [Tab, string, ReactNode][] = [
+  ['aspetto', tr`Aspetto`, <Palette size={17} />],
+  ['posta', tr`Posta`, <Mail size={17} />],
+  ['notifiche', tr`Notifiche`, <Bell size={17} />],
+  ['sicurezza', tr`Sicurezza`, <ShieldCheck size={17} />],
+  ['assistenti', tr`Assistenti`, <Bot size={17} />],
 ];
 
 /** Solo dentro le app per PC e Android: si aggiornano dalle release di GitHub. */
@@ -158,9 +158,10 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
           </button>
         </div>
         <div className="tabs" role="tablist">
-          {TABS.filter(([t]) => (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label]) => (
+          {TABS.filter(([t]) => (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-              {label}
+              {icona}
+              <span>{label}</span>
             </button>
           ))}
         </div>

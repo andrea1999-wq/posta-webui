@@ -349,7 +349,7 @@ export type NotificationContent = 'preview' | 'full' | 'minimal';
 export type AccentColor = 'blue' | 'teal' | 'green' | 'orange' | 'red' | 'pink' | 'purple' | 'graphite';
 
 export interface Preferences {
-  theme: 'system' | 'light' | 'white' | 'sepia' | 'dark' | 'gray' | 'darcula' | 'dracula' | 'nord';
+  theme: 'system' | 'light' | 'white' | 'sepia' | 'dark' | 'amoled' | 'gray' | 'darcula' | 'dracula' | 'nord';
   accent: AccentColor;
   /** null: la lingua del dispositivo. */
   language: 'it' | 'en' | 'de' | null;

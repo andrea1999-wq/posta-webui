@@ -9,6 +9,7 @@ export const TEMI: Record<Tema, { base: 'light' | 'dark'; campione: [string, str
   white: { base: 'light', campione: ['#ffffff', '#ffffff', '#0a64f0'], nome: () => tr`Bianco` },
   sepia: { base: 'light', campione: ['#efe6d3', '#fbf5e6', '#8a5a1c'], nome: () => tr`Seppia` },
   dark: { base: 'dark', campione: ['#000000', '#1a1b1f', '#6aa8ff'], nome: () => tr`Scuro` },
+  amoled: { base: 'dark', campione: ['#000000', '#000000', '#6aa8ff'], nome: () => 'AMOLED' },
   gray: { base: 'dark', campione: ['#1b1b1f', '#26262b', '#a8c7fa'], nome: () => tr`Grigio scuro` },
   darcula: { base: 'dark', campione: ['#2b2b2b', '#3c3f41', '#6ea6dd'], nome: () => 'Darcula' },
   dracula: { base: 'dark', campione: ['#21222c', '#282a36', '#bd93f9'], nome: () => 'Dracula' },
