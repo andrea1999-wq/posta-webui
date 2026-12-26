@@ -127,11 +127,17 @@ export const api = {
   passkeyStart: (password: string, code: string) => request<{ challenge: string; rpId: string; userId: string; userName: string; exclude: string[] }>('POST', '/api/passkeys/start', { password, code }),
   addPasskey: (p: { name: string; id: string; clientData: string; authenticatorData: string; publicKey: string; alg: number }) => request<unknown>('POST', '/api/passkeys', p),
   deletePasskey: (id: string) => request<unknown>('DELETE', `/api/passkeys/${encodeURIComponent(id)}`),
+  codiceApp: (challenge: string) => request<{ code: string }>('POST', '/auth/app/code', { challenge }),
   passkeyLoginStart: () => request<{ challenge: string; rpId: string }>('POST', '/auth/passkey/start'),
   passkeyLogin: (p: { id: string; clientData: string; authenticatorData: string; signature: string; userHandle: string | null }) => request<{ ok: true }>('POST', '/auth/passkey/login', p),
   sessions: () => request<DeviceSession[]>('GET', '/api/sessions'),
   closeSession: (id: string) => request<{ ok: true }>('DELETE', `/api/sessions/${encodeURIComponent(id)}`),
   closeOtherSessions: () => request<{ closed: number }>('POST', '/api/sessions/revoke-others'),
+
+  notSpam: (messages: MessageRef[]) => request<{ ok: true }>('POST', '/api/not-spam', { messages }),
+  spamLearned: () => request<{ spam: number; ham: number }>('GET', '/api/spam'),
+  spamForget: () => request<{ spam: number; ham: number }>('DELETE', '/api/spam'),
+  spamLearn: () => request<{ spam: number; ham: number; errors: { accountId: string; error: string }[] }>('POST', '/api/spam/learn'),
 
   accounts: () => request<AccountView[]>('GET', '/api/accounts'),
   testAccount: (account: AccountInput, id?: string) => request<{ ok: true }>('POST', '/api/accounts/test', { account, id }),

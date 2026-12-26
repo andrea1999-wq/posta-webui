@@ -8,6 +8,7 @@ import { api, ApiError, SCADUTA, type MailboxSel } from './api';
 import { AccountsDialog } from './components/AccountsDialog';
 import { CalendarsDialog } from './components/CalendarsDialog';
 import { CalendarView } from './components/CalendarView';
+import { CollegaApp } from './components/CollegaApp';
 import { Composer, type ComposerInit } from './components/Composer';
 import { Login } from './components/Login';
 import { MessageList } from './components/MessageList';
@@ -26,7 +27,9 @@ import { CALENDAR, HOME, listRoute, openMessageFolder, parseLocation, versoSicur
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './dispositivi';
+import { appInAttesa } from './collegaApp';
 import { esito } from './esito';
+import { azioneSpam } from './spam';
 import { num, tr, usaLingua } from './lingua';
 import { formatSnoozeTime } from './snooze';
 import { smartSections } from './smart';
@@ -52,6 +55,7 @@ export function App() {
     return () => window.removeEventListener(SCADUTA, on);
   }, [qc, loggedIn]);
 
+  const [daCollegare, setDaCollegare] = useState(() => appInAttesa() !== null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [composer, setComposer] = useState<ComposerInit | null>(null);
   /** Bumped for every new composer, so it starts fresh even if the previous one looked alike. */
@@ -613,6 +617,11 @@ export function App() {
         case 'Delete':
           if (open) void actAsked([open], { type: 'delete' });
           break;
+        case '!': {
+          const spam = open && azioneSpam(folders.data?.find((f) => f.accountId === open.accountId), open.folder);
+          if (open && spam) void act([open], spam.action);
+          break;
+        }
         case 's':
           if (open && cur) void act([open], { type: 'flagged', value: !cur.flagged });
           break;
@@ -651,6 +660,8 @@ export function App() {
     if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
     return <div className="center error-text">{tr`Server non raggiungibile: ${(me.error as Error).message}`}</div>;
   }
+
+  if (daCollegare) return <CollegaApp nome={me.data!.name} chiudi={() => setDaCollegare(false)} />;
 
   const logout = async () => {
     // Stop this device's notifications along with the session.
