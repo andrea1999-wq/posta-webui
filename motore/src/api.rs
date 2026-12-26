@@ -32,6 +32,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/pixel-allowed", get(pixel_permessi).post(permetti_pixel)).route("/api/pixel-allowed/{chi}", delete(vieta_pixel))
         .route("/api/categories", post(categoria))
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
+        .route("/api/server/oauth", get(accessi_server)).route("/api/server/oauth/{chi}", put(accendi_accesso).delete(spegni_accesso))
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
         .merge(crate::pagine::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
@@ -129,9 +130,10 @@ pub fn rif_valido(r: &Rif) -> Esito<()> {
 async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
     // Gli avvisi parlano la lingua dell'ultimo dispositivo da cui si è aperta Posta.
     if let Some(l) = Lingua::detta(&h).filter(|l| *l != io.u.lingua) { a.c.db.salva_lingua(&io.u.id, l)?; }
+    let accesi = a.c.db.accesi();
     let s = |porta: u16, tls: &str| json!({"host": "", "port": porta, "tls": tls, "user": ""});
     Ok(Json(json!({"id": io.u.id, "name": io.u.username, "email": "", "preferences": io.u.preferenze, "hasPassword": a.c.db.hash_utente(&io.u.id)?.is_some(), "twoFactor": io.u.totp, "version": env!("CARGO_PKG_VERSION"),
-        "oauth": Vec::from_iter([Chi::Google, Chi::Microsoft].into_iter().filter(|c| a.c.db.oauth.contains_key(c))),
+        "oauth": Vec::from_iter([Chi::Google, Chi::Microsoft].into_iter().filter(|c| accesi.contains_key(c))), "manager": a.c.db.gestore()?.as_ref() == Some(&io.u.id),
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }
 async fn preferenze(State(a): State<App>, io: Io, Corpo(p): Corpo<Preferenze>) -> Esito<Json<Preferenze>> {
@@ -285,6 +287,33 @@ async fn cambia_casella(State(a): State<App>, io: Io, Path(id): Path<String>, Co
 
 fn servizio(s: &str) -> Esito<Chi> { Chi::da(s).ok_or_else(|| Errore::Assente(tr!("Non trovato"))) }
 fn indirizzo_ritorno(a: &App, chi: Chi) -> String { a.c.cfg.base.join(&format!("/auth/{}/ritorno", chi.sigla())).expect("indirizzo").into() }
+/// Con quali app si entra da Google e Microsoft: le mette solo chi gestisce il server. Il segreto non torna mai indietro.
+fn solo_gestore(a: &App, io: &Io) -> Esito<()> {
+    if a.c.db.gestore()?.as_ref() == Some(&io.u.id) { Ok(()) } else { Err(Errore::Codice(403, tr!("Può farlo solo chi gestisce il server"))) }
+}
+async fn accessi_server(State(a): State<App>, io: Io) -> Risposta {
+    solo_gestore(&a, &io)?;
+    let accesi = a.c.db.accesi();
+    Ok(Json(json!([Chi::Google, Chi::Microsoft].map(|c| { let x = accesi.get(&c); json!({"provider": c, "clientId": x.map(|x| &x.0), "fixed": x.is_some_and(|x| x.1), "redirect": indirizzo_ritorno(&a, c)}) }))))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NuovoAccesso { client_id: String, #[serde(default)] secret: String }
+async fn accendi_accesso(State(a): State<App>, io: Io, Path(chi): Path<String>, Corpo(d): Corpo<NuovoAccesso>) -> Risposta {
+    solo_gestore(&a, &io)?;
+    let chi = servizio(&chi)?;
+    let (mut id, segreto) = (d.client_id.trim().to_string(), d.secret.trim());
+    if chi == Chi::Microsoft { id = id.to_lowercase() }
+    if !chi.valida(&id, segreto) { return Err(Errore::Dati(match chi { Chi::Google => tr!("ID client o segreto non validi: prendili dal file JSON di un client \"Applicazione web\""), Chi::Microsoft => tr!("L'ID applicazione ha questa forma: 00000000-0000-0000-0000-000000000000") })) }
+    a.c.db.imposta_accesso(chi, Some((&id, segreto)))?;
+    tracing::info!("accesso con {} acceso dalle impostazioni", chi.nome());
+    accessi_server(State(a), io).await
+}
+async fn spegni_accesso(State(a): State<App>, io: Io, Path(chi): Path<String>) -> Risposta {
+    solo_gestore(&a, &io)?;
+    a.c.db.imposta_accesso(servizio(&chi)?, None)?;
+    accessi_server(State(a), io).await
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InizioOauth { #[serde(default)] email: String, #[serde(default)] display_name: String, #[serde(default)] color: String, /** I calendari invece della posta. */ #[serde(default)] calendar: bool }

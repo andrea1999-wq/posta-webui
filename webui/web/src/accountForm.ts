@@ -93,11 +93,31 @@ export function fornitoreDelServer(host: string): Fornitore | null {
   return FORNITORI.find((f) => f.imap?.host === h) ?? null;
 }
 
+/** Da dove non si può ancora entrare. */
+export const mancanti = (accessi: OauthProvider[]): OauthProvider[] => (Object.keys(NOMI) as OauthProvider[]).filter((c) => !accessi.includes(c));
+/** La preparazione del primo avvio si propone una volta sola per dispositivo: poi resta nelle impostazioni. */
+const VISTA = 'posta-accessi-visti';
+export const primaVista = (): boolean => localStorage.getItem(VISTA) === '1';
+export const segnaVista = (): void => localStorage.setItem(VISTA, '1');
+export const idMicrosoft = (s: string): boolean => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s.trim());
+/** Il file JSON di un client "Applicazione web", così come lo dà Google. */
+export function leggiGoogle(testo: string, ritorno: string): { id: string; segreto: string } | { errore: string } {
+  let web: { client_id?: unknown; client_secret?: unknown; redirect_uris?: unknown } | undefined;
+  try {
+    web = (JSON.parse(testo) as { web?: typeof web } | null)?.web;
+  } catch {
+    // Non è JSON: lo dice il messaggio qui sotto.
+  }
+  if (typeof web?.client_id !== 'string' || typeof web.client_secret !== 'string') return { errore: tr`Non è il file giusto: serve il JSON di un client «Applicazione web», con il segreto.` };
+  if (!Array.isArray(web.redirect_uris) || !web.redirect_uris.includes(ritorno)) return { errore: tr`In questo client manca l'URI di reindirizzamento ${ritorno}: aggiungilo su Google e scarica di nuovo il file.` };
+  return { id: web.client_id, segreto: web.client_secret };
+}
+
 /** Il servizio come si può usare qui: senza l'accesso dal sito resta la password, se c'è. */
 export function conAccessi(f: Fornitore, accessi: OauthProvider[]): Fornitore {
   if (!f.oauth || accessi.includes(f.oauth)) return f;
   const { oauth, ...senza } = f;
-  return f.imap ? senza : { ...senza, principale: false, chiuso: tr`${f.nome} fa entrare solo dal sito di ${NOMI[oauth]}, e su questo server non è ancora possibile.` };
+  return f.imap ? senza : { ...senza, chiuso: tr`${f.nome} fa entrare solo dal sito di ${NOMI[oauth]}, e su questo server non è ancora possibile.` };
 }
 
 export const indirizzoIntero = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(email.trim());

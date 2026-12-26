@@ -1,7 +1,7 @@
 //! Accesso alle caselle dal sito di chi le gestisce, Google o Microsoft: OAuth 2.0 con PKCE, senza password. Con Google
 //! anche ai calendari, con un permesso a parte. La posta resta IMAP e SMTP, i calendari CalDAV. Il server conserva solo il gettone di rinnovo, cifrato come le password; quello
 //! d'accesso vive un'ora in memoria. Ognuno va solo a chi l'ha dato: i server di queste caselle non si cambiano.
-//! L'app la registra una volta chi gestisce il server (README); chi usa Posta vede solo il pulsante. Quella di Microsoft
+//! L'app la registra una volta chi gestisce il server (dalle impostazioni o come dice il README); chi usa Posta vede solo il pulsante. Quella di Microsoft
 //! è "pubblica" e non ha segreti; Google ne vuole uno, che resta nella configurazione del server.
 use crate::{cifra::{b64u, casuali, da_b64u, sha256}, errore::{Errore, Esito}, tipi::*};
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,13 @@ impl Chi {
     /// Come si scrive negli indirizzi e nel database.
     pub fn sigla(self) -> &'static str { match self { Chi::Google => "google", Chi::Microsoft => "microsoft" } }
     pub fn nome(self) -> &'static str { match self { Chi::Google => "Google", Chi::Microsoft => "Microsoft" } }
+    /// I dati dell'app registrata hanno la forma giusta? Se funzionano davvero lo dice solo il primo accesso.
+    pub fn valida(self, id: &str, segreto: &str) -> bool {
+        match self {
+            Chi::Google => id.ends_with(".apps.googleusercontent.com") && !segreto.is_empty() && [id, segreto].iter().all(|s| s.len() <= 300 && s.bytes().all(|b| b.is_ascii_graphic())),
+            Chi::Microsoft => segreto.is_empty() && id.split('-').map(str::len).eq([8, 4, 4, 4, 12]) && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'),
+        }
+    }
 }
 /// Ogni permesso si chiede da solo: chi collega la posta non dà anche i calendari.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -39,6 +46,7 @@ pub type Salva = Arc<dyn Fn(&str, &str) + Send + Sync>;
 pub struct Cliente { pub chi: Chi, pub uso: Scopo, pub id: String, /** Vuoto con Microsoft. */ pub segreto: String, /** Solo sviluppo: un servizio finto. */ pub finto: Option<Url>, pub salva: Option<Salva> }
 impl std::fmt::Debug for Cliente { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("Cliente(…)") } }
 impl Cliente {
+    pub fn nuovo(chi: Chi, id: String, segreto: String) -> Self { Cliente { chi, uso: Scopo::Posta, id, segreto, finto: None, salva: None } }
     pub fn per(self, uso: Scopo) -> Self { Cliente { uso, ..self } }
     fn ambiti(&self) -> String {
         match (self.chi, self.uso) {

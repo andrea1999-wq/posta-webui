@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput } from '../src/accountForm';
+import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, idMicrosoft, leggiGoogle, mancanti } from '../src/accountForm';
 
 const server = (port: number) => ({ host: '', port, tls: 'tls' as const, user: '' });
 const defaults = { name: '', displayName: '', email: '', imap: server(993), smtp: server(465), password: false };
@@ -39,9 +39,23 @@ describe('nuova casella', () => {
     expect([con('gmail', []).oauth, con('gmail', []).chiuso]).toEqual([undefined, undefined]);
     for (const id of ['outlook', 'm365']) {
       expect(con(id, ['microsoft'])).toBe(FORNITORI.find((f) => f.id === id));
-      expect(con(id, ['google'])).toMatchObject({ principale: false, chiuso: expect.stringContaining('sito di Microsoft') });
+      expect(con(id, ['google'])).toMatchObject({ principale: true, chiuso: expect.stringContaining('sito di Microsoft') });
     }
     expect(con('libero', [])).toBe(FORNITORI.find((f) => f.id === 'libero'));
+  });
+
+  it('dice quali accessi mancano e riconosce un ID di Microsoft', () => {
+    expect([mancanti([]), mancanti(['google']), mancanti(['google', 'microsoft'])]).toEqual([['google', 'microsoft'], ['microsoft'], []]);
+    expect(idMicrosoft(' AAAAAAAA-2222-3333-4444-555555555555 ')).toBe(true);
+    for (const x of ['', 'aaaaaaaa-2222-3333-4444', 'gggggggg-2222-3333-4444-555555555555', 'AAAAAAAA-2222-3333-4444-555555555555x']) expect(idMicrosoft(x), x).toBe(false);
+  });
+
+  it('legge il file di Google e si accorge se è quello sbagliato', () => {
+    const qui = 'https://posta.example.com/auth/google/ritorno';
+    const file = (web: object) => JSON.stringify({ web: { client_id: 'a.apps.googleusercontent.com', client_secret: 's', redirect_uris: [qui], ...web } });
+    expect(leggiGoogle(file({}), qui)).toEqual({ id: 'a.apps.googleusercontent.com', segreto: 's' });
+    for (const x of ['', 'null', '[]', '{"installed":{"client_id":"a","client_secret":"b"}}', file({ client_secret: undefined })]) expect(leggiGoogle(x, qui), x).toEqual({ errore: expect.stringContaining('Applicazione web') });
+    for (const redirect_uris of [undefined, ['https://altro.example.com/auth/google/ritorno']]) expect(leggiGoogle(file({ redirect_uris }), qui)).toEqual({ errore: expect.stringContaining(qui) });
   });
 
   it('usa i server trovati, con il loro nome utente, senza portarsi dietro la password di un altro servizio', () => {

@@ -1366,5 +1366,25 @@
   "Indirizzo o dominio non valido": [
     "Invalid address or domain",
     "Ungültige Adresse oder Domain"
+  ],
+  "L'accesso con {0} è deciso dalla configurazione del server": [
+    "Sign-in with {0} is set by the server configuration",
+    "Die Anmeldung mit {0} legt die Serverkonfiguration fest"
+  ],
+  "Ci sono caselle o calendari collegati con {0}: prima vanno tolti": [
+    "Some mailboxes or calendars are connected with {0}: remove them first",
+    "Es sind Postfächer oder Kalender mit {0} verbunden: Entferne sie zuerst"
+  ],
+  "Può farlo solo chi gestisce il server": [
+    "Only the person who runs the server can do this",
+    "Das kann nur, wer den Server betreibt"
+  ],
+  "ID client o segreto non validi: prendili dal file JSON di un client \"Applicazione web\"": [
+    "Invalid client ID or secret: take them from the JSON file of a “Web application” client",
+    "Client-ID oder Secret ungültig: Nimm sie aus der JSON-Datei eines Clients vom Typ „Webanwendung“"
+  ],
+  "L'ID applicazione ha questa forma: 00000000-0000-0000-0000-000000000000": [
+    "The application ID looks like this: 00000000-0000-0000-0000-000000000000",
+    "Die Anwendungs-ID sieht so aus: 00000000-0000-0000-0000-000000000000"
   ]
 }

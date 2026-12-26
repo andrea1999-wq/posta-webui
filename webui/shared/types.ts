@@ -408,8 +408,21 @@ export interface Me {
   version: string;
   /** Da dove si può entrare senza password: lo decide chi gestisce il server. */
   oauth: OauthProvider[];
+  /** Gestisce il server: è il primo che si è registrato. */
+  manager: boolean;
   /** Starting values for a new mail account. */
   accountDefaults: AccountDefaults;
+}
+
+/** L'app registrata presso Google o Microsoft da chi gestisce il server (GET /api/server/oauth). */
+export interface ServerOauth {
+  provider: OauthProvider;
+  /** Null: non c'è ancora. */
+  clientId: string | null;
+  /** Viene dalla configurazione del server: da qui non si cambia. */
+  fixed: boolean;
+  /** L'indirizzo a cui Google o Microsoft devono tornare. */
+  redirect: string;
 }
 
 /** Login options shown on the sign-in page (GET /auth/methods). */

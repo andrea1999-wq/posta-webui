@@ -14,7 +14,7 @@ import { Login } from './components/Login';
 import { MessageList } from './components/MessageList';
 import { OutboxDialog } from './components/OutboxDialog';
 import { quotableDetail, Reader, replyTarget, type ReplyKind } from './components/Reader';
-import { SettingsDialog } from './components/SettingsDialog';
+import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDialog';
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { Conto } from './components/Conto';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
@@ -28,6 +28,7 @@ import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './dispositivi';
 import { appInAttesa } from './collegaApp';
+import { mancanti } from './accountForm';
 import { conferma } from './domande';
 import { esito } from './esito';
 import { azioneSpam } from './spam';
@@ -235,9 +236,9 @@ export function App() {
   );
   useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent);
 
-  const [settingsTab, setSettingsTab] = useState<'aspetto' | 'sicurezza'>('aspetto');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('aspetto');
   const openSettings = useCallback(
-    (tab: 'aspetto' | 'sicurezza') => {
+    (tab: SettingsTab) => {
       setSettingsTab(tab);
       openOverlay('settings');
     },
@@ -846,9 +847,9 @@ export function App() {
           onSent={onSent}
         />
       )}
-      {dialog === 'accounts' && <AccountsDialog accounts={accounts} defaults={me.data!.accountDefaults} accessi={me.data!.oauth} startWithNew={accounts.length === 0} onClose={() => closeOverlay('accounts')} />}
+      {dialog === 'accounts' && <AccountsDialog accounts={accounts} defaults={me.data!.accountDefaults} accessi={me.data!.oauth} gestore={me.data!.manager} onConfigura={() => { closeOverlay('accounts'); openSettings('accessi'); }} startWithNew={accounts.length === 0} onClose={() => closeOverlay('accounts')} />}
       {dialog === 'calendars' && <CalendarsDialog accounts={accounts} accessi={me.data!.oauth} onClose={() => closeOverlay('calendars')} />}
-      {dialog === 'settings' && <SettingsDialog key={settingsTab} prefs={me.data!.preferences} hasPassword={me.data!.hasPassword} version={me.data!.version} initialTab={settingsTab} onClose={() => closeOverlay('settings')} />}
+      {dialog === 'settings' && <SettingsDialog key={settingsTab} prefs={me.data!.preferences} hasPassword={me.data!.hasPassword} version={me.data!.version} gestore={me.data!.manager} mancano={mancanti(me.data!.oauth)} initialTab={settingsTab} onClose={() => closeOverlay('settings')} />}
       {dialog === 'subscriptions' && (
         <SubscriptionsDialog
           accounts={accountMap}

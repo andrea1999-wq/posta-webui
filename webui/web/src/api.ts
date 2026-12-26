@@ -16,6 +16,7 @@ import type {
   EventsResponse,
   EventTarget,
   OauthProvider,
+  ServerOauth,
   OauthState,
   ReadAllResult,
   DiscoveredServers,
@@ -148,6 +149,9 @@ export const api = {
   updateAccount: (id: string, a: AccountInput) => request<AccountView>('PUT', `/api/accounts/${encodeURIComponent(id)}`, a),
   deleteAccount: (id: string) => request<{ ok: true }>('DELETE', `/api/accounts/${encodeURIComponent(id)}`),
 
+  serverOauth: () => request<ServerOauth[]>('GET', '/api/server/oauth'),
+  setServerOauth: (chi: OauthProvider, a: { clientId: string; secret: string }) => request<ServerOauth[]>('PUT', `/api/server/oauth/${chi}`, a),
+  clearServerOauth: (chi: OauthProvider) => request<ServerOauth[]>('DELETE', `/api/server/oauth/${chi}`),
   startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string; calendar?: boolean }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
   oauthState: (chi: OauthProvider, id: string) => request<OauthState>('GET', `/api/oauth/${chi}/start/${encodeURIComponent(id)}`),
 

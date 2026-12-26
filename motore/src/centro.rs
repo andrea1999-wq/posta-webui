@@ -93,7 +93,7 @@ impl Centro {
     pub fn nuovo(cfg: Config) -> Esito<Arc<Self>> {
         let chiavi = Arc::new(cifra::Chiavi::nuove(&cfg.chiave));
         let mut db = Archivio::apri(&cfg.dati.join("posta.db"), chiavi.clone())?;
-        db.oauth = cfg.oauth.clone();
+        db.accendi(cfg.oauth.clone())?;
         let db = Arc::new(db);
         let c = Arc::new(Centro {
             posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, letture::prefisso(&cfg.base))), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
@@ -234,12 +234,13 @@ impl Centro {
             if ids.is_empty() { return }
             let s: Vec<Sorgente> = ids.iter().map(|c| Sorgente { casella: c.clone(), cartella: "INBOX".into() }).collect();
             if !aperta && let Err(e) = c.posta.elenca(&u, &s, None, io.preferenze.page_size as usize, &Filtro::default(), true, false).await { tracing::info!(errore = %e, "elenco non preparato") }
+            c.posta.scalda(&u, &ids, io.preferenze.page_size as usize, true).await;
             // Gli altri elenchi anche con la pagina aperta, che guarda solo il suo. Uno in corso e al massimo uno in attesa.
             static FILA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
             if !b(&c.da_scaldare).insert(u.clone()) { return }
             let _f = FILA.lock().await;
             b(&c.da_scaldare).remove(&u);
-            c.posta.scalda(&u, &ids, io.preferenze.page_size as usize).await;
+            c.posta.scalda(&u, &ids, io.preferenze.page_size as usize, false).await;
         });
     }
     async fn guardia(self: Arc<Self>, utente: String, casella: String) {

@@ -631,14 +631,16 @@ impl Posta {
     }
     /// Tiene pronti anche gli elenchi che nessuno sta guardando: "Da leggere", gli inviati e le altre cartelle. Così al
     /// clic non si aspetta il server di posta. Uno per volta: chi legge passa in mezzo.
-    pub async fn scalda(self: &Arc<Self>, utente: &str, caselle: &[String], limite: usize) {
+    /// `arrivi`: solo la posta in arrivo, che cambia di continuo; altrimenti tutto il resto.
+    pub async fn scalda(self: &Arc<Self>, utente: &str, caselle: &[String], limite: usize, arrivi: bool) {
         let arrivo = |l: &[String]| -> Vec<Sorgente> { l.iter().map(|c| Sorgente { casella: c.clone(), cartella: "INBOX".into() }).collect() };
         // (sorgenti, solo da leggere, si rifà anche se è recente)
         let mut l: Vec<(Vec<Sorgente>, bool, bool)> = vec![];
-        if caselle.len() > 1 { l.push((arrivo(caselle), true, true)) }
-        for c in caselle { for non_letti in [true, false] { l.push((arrivo(std::slice::from_ref(c)), non_letti, true)) } }
-        if caselle.len() > 1 { l.push((self.inviati(utente, caselle).await, false, false)) }
-        for c in caselle {
+        if arrivi {
+            if caselle.len() > 1 { l.push((arrivo(caselle), true, true)) }
+            for c in caselle { for non_letti in [true, false] { l.push((arrivo(std::slice::from_ref(c)), non_letti, true)) } }
+        } else if caselle.len() > 1 { l.push((self.inviati(utente, caselle).await, false, false)) }
+        for c in caselle.iter().filter(|_| !arrivi) {
             let Ok(v) = self.voci(utente, c, false).await else { continue };
             let mut v: Vec<(bool, &str)> = v.iter().filter(|x| apribile(x) && x.path != "INBOX").filter_map(|x| { let u = uso_di(&v, x); (!matches!(u, Some(Uso::All | Uso::Flagged))).then_some((u.is_none(), x.path.as_str())) }).collect();
             v.sort();

@@ -13,12 +13,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, submodules: true }
       - run: cargo test --locked --manifest-path motore/Cargo.toml
-      - run: cargo build --locked --manifest-path motore/Cargo.toml
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: programma, path: motore/target/debug/posta, retention-days: 1, if-no-files-found: error }
-  # Il programma vero contro un server di posta finto (GreenMail), a gruppi in parallelo.
+  # Il programma dell'immagine, quello che va sul server, contro un server di posta finto (GreenMail), a gruppi in parallelo.
   prove-server:
-    needs: prove
+    needs: immagine
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy: { fail-fast: false, matrix: { parte: [1, 2, 3, 4] } }
@@ -30,7 +27,7 @@ jobs:
       - run: |
           curl -fsSo greenmail.jar https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/2.1.19/greenmail-standalone-2.1.19.jar
           echo "0c605452f271d1c4e5a8f063f289b52703440f09fc53f9a835819175c15b5be8  greenmail.jar" | sha256sum -c
-          npm ci --ignore-scripts
+          npm ci --ignore-scripts && npm --prefix webui ci --ignore-scripts
           JAVA="$(command -v java)" GREENMAIL_JAR="$PWD/greenmail.jar" POSTA_BIN="$PWD/programma/posta" npm run test:server -- --shard=${{ matrix.parte }}/4
   prove-webui:
     runs-on: ubuntu-24.04
@@ -59,8 +56,11 @@ jobs:
           curl -sf -H 'Host: posta.example.com' http://127.0.0.1:8090/ | grep -qi '<title>'
           docker exec posta /posta copia /dati/copia.db
           docker exec posta /posta verifica /dati/copia.db
+          docker cp posta:/posta programma
           docker save "posta-api:$V" | gzip > immagine.tgz
       - if: failure()
         run: docker logs posta || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: immagine, path: immagine.tgz, retention-days: 30, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: programma, path: programma, retention-days: 3, if-no-files-found: error }

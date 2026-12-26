@@ -988,3 +988,25 @@ legend + * { clear: both; }
   .menu.pixel-menu { width: auto; }
   .domanda-piede .btn { flex: 1; justify-content: center; }
 }
+
+/* Accessi di Google e Microsoft: chi gestisce il server li prepara una volta sola. */
+.settings > .tabs button { position: relative; }
+.da-fare { position: absolute; top: 5px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: #d97706; }
+.settings .dialog-body > .notice.warn { display: flex; background: color-mix(in srgb, #d97706 14%, var(--surface)); }
+.accesso-server { display: grid; gap: 10px; }
+.accesso-server .hint { margin: 0; }
+.accesso-server > .btn { justify-self: start; }
+.accesso-server form { display: grid; gap: 10px; }
+.accesso-server-testa { display: flex; align-items: center; gap: 10px; }
+.accesso-server-testa .grow { flex: 1; min-width: 0; }
+.accesso-server .stato { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.accesso-server .stato.ok { color: var(--success); }
+.accesso-server .stato.manca { color: var(--notification); }
+.accesso-server-azioni { display: flex; justify-content: flex-end; gap: 8px; }
+.passi { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13.5px; color: var(--text-2); }
+.passi a { color: var(--link, var(--accent)); }
+.da-copiare { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.da-copiare code { overflow-wrap: anywhere; font-size: 12.5px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2); color: var(--text); user-select: all; }
+.carica-file { justify-self: start; position: relative; overflow: hidden; }
+.carica-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.prima-configurazione > .accesso-server { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }

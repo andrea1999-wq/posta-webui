@@ -4,9 +4,10 @@ import { useRef, useState } from 'react';
 import { DEFAULT_PORTS } from '../../../shared/mailPorts';
 import { conferma } from '../domande';
 import type { AccountDefaults, AccountInput, AccountView, DiscoveredServers, OauthProvider, TlsMode } from '../../../shared/types';
-import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, NOMI, type Fornitore } from '../accountForm';
+import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, mancanti, newAccountInput, primaVista, segnaVista, NOMI, type Fornitore } from '../accountForm';
 import { api } from '../api';
 import { ACCOUNT_COLORS } from '../util';
+import { PrimaConfigurazione } from './AccessiServer';
 import { AccessoSito } from './AccessoSito';
 import { Logo } from './Logo';
 import { tr, trn } from '../lingua';
@@ -92,6 +93,7 @@ function AccountForm({
   id,
   oauth,
   accessi,
+  onConfigura,
   onDone,
   onCancel,
 }: {
@@ -101,6 +103,8 @@ function AccountForm({
   oauth?: OauthProvider | null;
   /** Da dove si può entrare senza password su questo server. */
   accessi: OauthProvider[];
+  /** Chi gestisce il server può accendere gli accessi che mancano. */
+  onConfigura?: () => void;
   onDone: (avviso?: string | null) => void;
   onCancel: () => void;
 }) {
@@ -329,7 +333,14 @@ function AccountForm({
           </div>
         )}
         {servizio?.chiuso ? (
-          <div className="error-text">{servizio.chiuso}</div>
+          <>
+            <div className="error-text">{onConfigura ? tr`${servizio.nome} fa entrare solo dal suo sito: prima va configurato su questo server.` : servizio.chiuso}</div>
+            {onConfigura && (
+              <button type="button" className="btn primary" style={{ justifySelf: 'start', alignSelf: 'flex-start' }} onClick={onConfigura}>
+                {tr`Configura`}
+              </button>
+            )}
+          </>
         ) : (
           <>
             <div>
@@ -427,12 +438,17 @@ export function AccountsDialog({
   accounts,
   defaults,
   accessi,
+  gestore,
+  onConfigura,
   onClose,
   startWithNew,
 }: {
   accounts: AccountView[];
   defaults: AccountDefaults;
   accessi: OauthProvider[];
+  /** Gestisce il server: al primo avvio prepara gli accessi di Google e Microsoft. */
+  gestore: boolean;
+  onConfigura: () => void;
   onClose: () => void;
   startWithNew?: boolean;
 }) {
@@ -441,12 +457,29 @@ export function AccountsDialog({
     startWithNew ? { input: newAccountInput(accounts.length, defaults) } : null,
   );
   const [avviso, setAvviso] = useState<string | null>(null);
+  const mancano = mancanti(accessi);
+  const [prima, setPrima] = useState(() => !!startWithNew && gestore && mancano.length > 0 && !primaVista());
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['accounts'] });
     void qc.invalidateQueries({ queryKey: ['folders'] });
     void qc.invalidateQueries({ queryKey: ['messages'] });
   };
 
+  if (prima)
+    return (
+      <div className="overlay">
+        <div className="dialog" role="dialog" aria-modal="true">
+          <PrimaConfigurazione
+            mancano={mancano}
+            onClose={onClose}
+            onContinua={() => {
+              segnaVista();
+              setPrima(false);
+            }}
+          />
+        </div>
+      </div>
+    );
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true">
@@ -462,6 +495,7 @@ export function AccountsDialog({
             id={editing.id}
             oauth={editing.oauth}
             accessi={accessi}
+            onConfigura={gestore ? onConfigura : undefined}
             onCancel={() => (accounts.length ? setEditing(null) : onClose())}
             onDone={(a) => {
               setAvviso(a ?? null);

@@ -3,7 +3,7 @@
 //! all'utente: non esiste una funzione che legga una casella senza dire di chi è.
 use crate::{cifra::{self, Chiavi}, errore::{Errore, Esito}, lingua::{self, LINGUE, Lingua}, oauth::{Chi, Cliente}, tipi::*};
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use std::{collections::HashMap, path::Path, sync::{Arc, Mutex, MutexGuard}};
+use std::{collections::HashMap, path::Path, sync::{Arc, Mutex, MutexGuard, RwLock}};
 
 const MIGRAZIONI: &[&str] = &["
 CREATE TABLE users (
@@ -113,6 +113,9 @@ CREATE TABLE spam_senders (
 ", "
 -- Indirizzi e domini a cui l'utente permette di sapere quando apre i loro messaggi.
 CREATE TABLE pixel_allowed (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, who TEXT NOT NULL, PRIMARY KEY (user_id, who));
+", "
+-- Le app registrate presso Google e Microsoft da chi gestisce il server, quando le mette dalle impostazioni.
+CREATE TABLE server_oauth (provider TEXT PRIMARY KEY, client_id TEXT NOT NULL, secret BLOB NOT NULL);
 "];
 
 /// Una sessione finisce dopo 30 giorni senza usarla e comunque 90 giorni dopo l'accesso: un cookie rubato non
@@ -157,7 +160,7 @@ pub struct Fonte { pub id: String, pub tipo: String, pub nome: String, pub url: 
 #[derive(Clone, Debug)]
 pub struct Calendario { pub id: String, pub fonte: String, pub url: String, pub nome: String, pub colore: String, pub visibile: bool, pub scrive: bool }
 
-pub struct Archivio { db: Arc<Mutex<Connection>>, chiavi: Arc<Chiavi>, /** Da entrambi si entra dal loro sito: vedi config.rs. */ pub oauth: HashMap<Chi, Cliente> }
+pub struct Archivio { db: Arc<Mutex<Connection>>, chiavi: Arc<Chiavi>, /** Da entrambi si entra dal loro sito. Il segno dice che viene dalla configurazione del server, che vince: vedi config.rs. */ oauth: RwLock<HashMap<Chi, (Cliente, bool)>> }
 
 impl Archivio {
     pub fn apri(file: &Path, chiavi: Arc<Chiavi>) -> Esito<Self> {
@@ -179,7 +182,7 @@ impl Archivio {
         for (i, m) in MIGRAZIONI.iter().enumerate().skip(versione) {
             db.execute_batch(&format!("BEGIN; {m} PRAGMA user_version = {}; COMMIT;", i + 1))?;
         }
-        Ok(Archivio { db: Arc::new(Mutex::new(db)), chiavi, oauth: HashMap::new() })
+        Ok(Archivio { db: Arc::new(Mutex::new(db)), chiavi, oauth: Default::default() })
     }
     fn db(&self) -> MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
@@ -381,8 +384,48 @@ impl Archivio {
     }
 
     // ---- Google e Microsoft ---------------------------------------------------------------------
+    /// Chi gestisce il server: il primo che si è registrato.
+    pub fn gestore(&self) -> Esito<Option<String>> {
+        Ok(self.db().query_row("SELECT id FROM users ORDER BY created_at, rowid LIMIT 1", [], |r| r.get(0)).optional()?)
+    }
+    /// All'avvio: prima ciò che dice la configurazione, poi ciò che è stato messo dalle impostazioni.
+    pub fn accendi(&self, fissi: HashMap<Chi, Cliente>) -> Esito<()> {
+        let mut tutti: HashMap<Chi, (Cliente, bool)> = fissi.into_iter().map(|(k, c)| (k, (c, true))).collect();
+        for (sigla, id, s) in self.elenco("SELECT provider, client_id, secret FROM server_oauth", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Vec<u8>>(2)?)))? {
+            let Some(chi) = Chi::da(&sigla).filter(|c| !tutti.contains_key(c)) else { continue };
+            match cifra::decifra(&self.chiavi.credenziali, &s, &format!("server-oauth:{sigla}")) {
+                Ok(s) => { tutti.insert(chi, (Cliente::nuovo(chi, id, String::from_utf8_lossy(&s).into_owned()), false)); }
+                Err(e) => tracing::error!(errore = %e, "accesso con {} non leggibile", chi.nome()),
+            }
+        }
+        *self.oauth.write().unwrap_or_else(|e| e.into_inner()) = tutti;
+        Ok(())
+    }
+    /// Quelli accesi: l'ID dell'app e se la decide la configurazione del server.
+    pub fn accesi(&self) -> HashMap<Chi, (String, bool)> {
+        self.oauth.read().unwrap_or_else(|e| e.into_inner()).iter().map(|(k, c)| (*k, (c.0.id.clone(), c.1))).collect()
+    }
+    /// `None` spegne. I gettoni valgono solo per l'app che li ha chiesti: finché c'è qualcosa di collegato non la si cambia.
+    pub fn imposta_accesso(&self, chi: Chi, nuovo: Option<(&str, &str)>) -> Esito<()> {
+        let mut tutti = self.oauth.write().unwrap_or_else(|e| e.into_inner());
+        let vecchio = tutti.get(&chi);
+        if vecchio.is_some_and(|c| c.1) { return Err(Errore::Codice(409, tr!("L'accesso con {0} è deciso dalla configurazione del server", chi.nome()))) }
+        if vecchio.is_some_and(|c| nuovo.is_none_or(|n| n.0 != c.0.id)) {
+            let usato: bool = self.db().query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE oauth = ?1) OR EXISTS(SELECT 1 FROM calendar_sources WHERE kind = ?1)", [chi.sigla()], |r| r.get(0))?;
+            if usato { return Err(Errore::Codice(409, tr!("Ci sono caselle o calendari collegati con {0}: prima vanno tolti", chi.nome()))) }
+        }
+        match nuovo {
+            Some((id, segreto)) => {
+                let s = cifra::cifra(&self.chiavi.credenziali, segreto.as_bytes(), &format!("server-oauth:{}", chi.sigla()));
+                self.esegui("INSERT INTO server_oauth (provider, client_id, secret) VALUES (?1, ?2, ?3) ON CONFLICT (provider) DO UPDATE SET client_id = ?2, secret = ?3", params![chi.sigla(), id, s])?;
+                tutti.insert(chi, (Cliente::nuovo(chi, id.into(), segreto.into()), false));
+            }
+            None => { self.esegui("DELETE FROM server_oauth WHERE provider = ?", [chi.sigla()])?; tutti.remove(&chi); }
+        }
+        Ok(())
+    }
     pub fn cliente(&self, chi: Chi) -> Esito<Cliente> {
-        self.oauth.get(&chi).cloned().ok_or_else(|| Errore::Server(tr!("Su questo server l'accesso con {0} non è acceso", chi.nome())))
+        self.oauth.read().unwrap_or_else(|e| e.into_inner()).get(&chi).map(|c| c.0.clone()).ok_or_else(|| Errore::Server(tr!("Su questo server l'accesso con {0} non è acceso", chi.nome())))
     }
     /// C'è un'altra casella o un altro calendario, di chiunque, con lo stesso indirizzo? Revocando un gettone Google li chiude tutti.
     /// `questo`: la casella o la fonte di calendari che si sta togliendo.
@@ -973,6 +1016,35 @@ mod prove {
             assert_eq!(a.db().query_row("SELECT count(*) FROM sqlite_master WHERE name = 'google_clients'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
             assert!(a.calendari("u").unwrap().is_empty() && a.gettoni("u").unwrap().is_empty() && a.passkey("u").unwrap().is_empty());
         }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+    /// Gli accessi messi dalle impostazioni restano dopo un riavvio, cifrati, e non si tolgono sotto a una casella collegata.
+    #[test]
+    fn accessi_dalle_impostazioni() {
+        let d = std::env::temp_dir().join(format!("posta-accessi-{}", cifra::nuovo_id()));
+        let apri = || Archivio::apri(&d.join("posta.db"), Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
+        let a = apri();
+        assert_eq!(a.gestore().unwrap(), None);
+        let anna = a.crea_utente("anna", None).unwrap().unwrap();
+        a.crea_utente("bruno", None).unwrap();
+        assert_eq!(a.gestore().unwrap().as_ref(), Some(&anna));
+        let g = "1-a.apps.googleusercontent.com";
+        a.imposta_accesso(Chi::Google, Some((g, "segretissimo"))).unwrap();
+        assert!(!a.db().query_row("SELECT secret FROM server_oauth", [], |r| r.get::<_, Vec<u8>>(0)).unwrap().windows(12).any(|w| w == b"segretissimo"));
+        drop(a);
+        let a = apri();
+        a.accendi(HashMap::from([(Chi::Microsoft, Cliente::nuovo(Chi::Microsoft, "m".into(), String::new()))])).unwrap();
+        assert_eq!(a.cliente(Chi::Google).unwrap().segreto, "segretissimo");
+        assert_eq!(a.accesi(), HashMap::from([(Chi::Google, (g.into(), false)), (Chi::Microsoft, ("m".into(), true))]));
+        // Ciò che sta nella configurazione del server non si tocca da qui.
+        assert!(a.imposta_accesso(Chi::Microsoft, None).is_err());
+        a.db().execute("INSERT INTO calendar_sources (id, user_id, kind, name, url, username, password, created_at) VALUES ('f', ?1, 'google', '', x'', '', x'', 1)", [&anna]).unwrap();
+        assert!(a.imposta_accesso(Chi::Google, None).is_err() && a.imposta_accesso(Chi::Google, Some(("2-b.apps.googleusercontent.com", "x"))).is_err());
+        a.imposta_accesso(Chi::Google, Some((g, "nuovo"))).unwrap();
+        a.db().execute("DELETE FROM calendar_sources", []).unwrap();
+        a.imposta_accesso(Chi::Google, None).unwrap();
+        assert!(a.cliente(Chi::Google).is_err());
+        drop(a);
         std::fs::remove_dir_all(d).unwrap();
     }
     /// Chi ha già una casella Microsoft dalla 0.9.0 la ritrova collegata; l'app ora la dà il server.

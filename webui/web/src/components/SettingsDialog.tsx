@@ -1,12 +1,14 @@
 import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../dispositivi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Bot, Mail, Palette, ShieldCheck, X } from 'lucide-react';
+import { Bell, Bot, KeyRound, Mail, Palette, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import type { DomainName, NotificationContent, Preferences, SwipeAction } from '../../../shared/types';
+import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
 import { ATTESE, nomeAttesa } from '../attesa';
 import { useAccounts } from '../hooks';
 import { handlerTemplate } from '../mailto';
+import { NOMI } from '../accountForm';
+import { AccessiServer } from './AccessiServer';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { SpamSettings } from './SpamSettings';
@@ -24,13 +26,14 @@ const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['snooze', tr`Posticipa a domani`],
 ];
 
-type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti';
+export type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti' | 'accessi';
 const TABS: [Tab, string, ReactNode][] = [
   ['aspetto', tr`Aspetto`, <Palette size={17} />],
   ['posta', tr`Posta`, <Mail size={17} />],
   ['notifiche', tr`Notifiche`, <Bell size={17} />],
   ['sicurezza', tr`Sicurezza`, <ShieldCheck size={17} />],
   ['assistenti', tr`Assistenti`, <Bot size={17} />],
+  ['accessi', tr`Accessi`, <KeyRound size={17} />],
 ];
 
 /** Solo dentro le app per PC e Android: si aggiornano dalle release di GitHub. */
@@ -130,7 +133,7 @@ function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => 
   );
 }
 
-export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; initialTab?: Tab; onClose: () => void }) {
+export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; /** Gestisce il server: può accendere gli accessi di Google e Microsoft. */ gestore: boolean; mancano: OauthProvider[]; initialTab?: Tab; onClose: () => void }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [v, setV] = useState(prefs);
@@ -159,14 +162,23 @@ export function SettingsDialog({ prefs, hasPassword, version, initialTab = 'aspe
           </button>
         </div>
         <div className="tabs" role="tablist">
-          {TABS.filter(([t]) => (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
+          {TABS.filter(([t]) => t === 'accessi' ? gestore : (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
               {icona}
               <span>{label}</span>
+              {t === 'accessi' && mancano.length > 0 && <i className="da-fare" aria-label={tr`Da configurare`} />}
             </button>
           ))}
         </div>
         <div className="dialog-body">
+          {gestore && mancano.length > 0 && tab !== 'accessi' && (
+            <div className="notice warn">
+              <TriangleAlert size={17} />
+              <span className="grow">{mancano.length > 1 ? tr`L'accesso dal sito di Google e Microsoft non è ancora configurato.` : tr`L'accesso dal sito di ${NOMI[mancano[0]!]} non è ancora configurato.`}</span>
+              <button type="button" className="btn" onClick={() => setTab('accessi')}>{tr`Configura`}</button>
+            </div>
+          )}
+          {tab === 'accessi' && <AccessiServer />}
           {tab === 'aspetto' && (
             <>
               <div>

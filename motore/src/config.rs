@@ -75,13 +75,13 @@ impl Config {
         if let Some(f) = v("POSTA_GOOGLE_FILE") {
             // Il file così come lo dà Google. Gli errori non ne riportano mai il contenuto.
             let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).map_err(|e| format!("POSTA_GOOGLE_FILE: {e}"))?).unwrap_or_default();
-            let campo = |k: &str| j["web"][k].as_str().filter(|s| s.len() <= 300 && s.bytes().all(|b| b.is_ascii_graphic())).unwrap_or_default();
+            let campo = |k: &str| j["web"][k].as_str().unwrap_or_default();
             let (id, segreto) = (campo("client_id"), campo("client_secret"));
-            if !id.ends_with(".apps.googleusercontent.com") || segreto.is_empty() { return Err("POSTA_GOOGLE_FILE deve essere il file JSON di un client \"Applicazione web\" scaricato da Google, con il segreto".into()) }
+            if !Chi::Google.valida(id, segreto) { return Err("POSTA_GOOGLE_FILE deve essere il file JSON di un client \"Applicazione web\" scaricato da Google, con il segreto".into()) }
             app(Chi::Google, id, segreto, "POSTA_PROVA_GOOGLE");
         }
         if let Some(id) = v("POSTA_MICROSOFT_ID") {
-            if !id.split('-').map(str::len).eq([8, 4, 4, 4, 12]) || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') { return Err("POSTA_MICROSOFT_ID ha questa forma: 00000000-0000-0000-0000-000000000000".into()) }
+            if !Chi::Microsoft.valida(&id, "") { return Err("POSTA_MICROSOFT_ID ha questa forma: 00000000-0000-0000-0000-000000000000".into()) }
             app(Chi::Microsoft, &id.to_lowercase(), "", "POSTA_PROVA_MICROSOFT");
         }
         Ok(Config {

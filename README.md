@@ -483,6 +483,9 @@ imposta `POSTA_ANTIVIRUS`. Senza antivirus il pulsante "Controlla" guarda solo i
 
 ### Accesso con Google e Microsoft (facoltativo)
 
+Il modo più semplice è da Posta: al primo avvio, o poi in Impostazioni, Accessi, il primo utente registrato trova i passi e gli
+indirizzi da ricopiare, e i dati restano cifrati nel database. Qui sotto c'è la strada dalla configurazione del server, che se c'è vince.
+
 Lo fa una volta sola chi gestisce il server, con il proprio account Google o Microsoft; è gratis. Chi usa Posta vede poi solo i
 pulsanti "Continua con Google" e "Continua con Microsoft". Nei passi, al posto di `posta.example.com` va il proprio indirizzo.
 
