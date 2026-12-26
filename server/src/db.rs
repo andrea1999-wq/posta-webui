@@ -116,6 +116,10 @@ CREATE TABLE pixel_allowed (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE
 ", "
 -- Le app registrate presso Google e Microsoft da chi gestisce il server, quando le mette dalle impostazioni.
 CREATE TABLE server_oauth (provider TEXT PRIMARY KEY, client_id TEXT NOT NULL, secret BLOB NOT NULL);
+", "
+-- Oggetto e destinatari dei messaggi seguiti, cifrati, per l'elenco delle aperture. `cancelled`: non e mai partito.
+ALTER TABLE tracked ADD COLUMN detail BLOB;
+ALTER TABLE tracked ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -330,6 +334,10 @@ impl Archivio {
     /// Without passwords.
     pub fn caselle(&self, utente: &str) -> Esito<Vec<Account>> {
         self.elenco(&format!("{} ORDER BY position, created_at", Self::CASELLA), [utente], |r| Ok(Self::riga_casella(r)?.0))
+    }
+    /// (user, mailbox) of the whole server.
+    pub fn tutte_le_caselle(&self) -> Esito<Vec<(String, String)>> {
+        self.elenco("SELECT user_id, id FROM accounts ORDER BY user_id, position, created_at", [], |r| Ok((r.get(0)?, r.get(1)?)))
     }
     pub fn possiede(&self, utente: &str, casella: &str) -> Esito<()> {
         let c: bool = self.db().query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id = ? AND id = ?)", [utente, casella], |r| r.get(0))?;
@@ -670,6 +678,23 @@ impl Archivio {
         self.esegui("INSERT INTO tracked (token, user_id, account_id, message_id, created_at) VALUES (?,?,?,?,?)", params![segno, utente, casella, messaggio, adesso()])?;
         self.esegui("DELETE FROM tracked WHERE created_at < ?1 OR (user_id = ?2 AND token NOT IN (SELECT token FROM tracked WHERE user_id = ?2 ORDER BY created_at DESC LIMIT ?3))", params![adesso() - DURATA_TRACCIATI, utente, MAX_TRACCIATI]).map(drop)
     }
+    /// Subject and recipients of a followed message, to list it without asking the mail server.
+    pub fn descrivi_traccia(&self, utente: &str, casella: &str, messaggio: &str, v: &serde_json::Value) -> Esito<()> {
+        let s = crypto::cifra(&self.chiavi.credenziali, v.to_string().as_bytes(), &format!("tracciato:{casella}:{messaggio}"));
+        self.esegui("UPDATE tracked SET detail = ? WHERE user_id = ? AND account_id = ? AND message_id = ?", params![s, utente, casella, messaggio]).map(drop)
+    }
+    /// It never left: the choice is remembered, but there's nothing to wait for.
+    pub fn ritira_traccia(&self, utente: &str, casella: &str, messaggio: &str) -> Esito<()> {
+        self.esegui("UPDATE tracked SET cancelled = 1 WHERE user_id = ? AND account_id = ? AND message_id = ?", [utente, casella, messaggio]).map(drop)
+    }
+    /// The followed messages, newest first: mailbox, Message-ID, when written, what is known about it, openings.
+    pub fn tracciati(&self, utente: &str) -> Esito<Vec<(String, String, i64, Option<serde_json::Value>, serde_json::Value)>> {
+        self.elenco("SELECT account_id, message_id, created_at, detail, opens, first_open, last_open, auto_opens > 0 FROM tracked WHERE user_id = ? AND cancelled = 0 ORDER BY created_at DESC, rowid DESC LIMIT 500", [utente], |r| {
+            let (c, m): (String, String) = (r.get(0)?, r.get(1)?);
+            let d = r.get::<_, Option<Vec<u8>>>(3)?.and_then(|b| crypto::decifra(&self.chiavi.credenziali, &b, &format!("tracciato:{c}:{m}")).ok()).and_then(|b| serde_json::from_slice(&b).ok());
+            Ok((c, m, r.get(2)?, d, serde_json::json!({"opens": r.get::<_, i64>(4)?, "first": r.get::<_, Option<i64>>(5)?.map(iso), "last": r.get::<_, Option<i64>>(6)?.map(iso), "auto": r.get::<_, bool>(7)?})))
+        })
+    }
     /// Whose message it is: user, mailbox, Message-ID. `da_solo`: requested by a program that does so even when nobody reads.
     pub fn segna_apertura(&self, segno: &str, da_solo: bool) -> Esito<Option<(String, String, String)>> {
         let sql = if da_solo { "UPDATE tracked SET auto_opens = auto_opens + 1 WHERE token = ?1 AND ?2 > 0 AND ?3 > 0 RETURNING user_id, account_id, message_id" }
@@ -986,6 +1011,14 @@ mod prove {
         a.esegui("UPDATE tracked SET first_open = 1000, last_open = 1000", []).unwrap();
         a.segna_apertura("segno", false).unwrap();
         assert!(l(&a)["opens"] == 2 && l(&a)["first"] == iso(1000) && l(&a)["last"] != iso(1000));
+        // In the list with subject and recipients, unreadable in the database; gone if it never left.
+        assert!(matches!(&a.tracciati(&u).unwrap()[..], [(c, m, _, None, l)] if c == "c" && m == "<1@x>" && l["opens"] == 2));
+        a.descrivi_traccia(&u, "c", "<1@x>", &serde_json::json!({"subject": "Riservato"})).unwrap();
+        assert_eq!(a.tracciati(&u).unwrap()[0].3.as_ref().unwrap()["subject"], "Riservato");
+        let cifrato: Vec<u8> = a.db().query_row("SELECT detail FROM tracked", [], |r| r.get(0)).unwrap();
+        assert!(!cifrato.windows(9).any(|w| w == b"Riservato") && a.tracciati(&v).unwrap().is_empty());
+        a.ritira_traccia(&u, "c", "<1@x>").unwrap();
+        assert!(a.tracciati(&u).unwrap().is_empty() && a.lettura(&u, "c", "<1@x>").unwrap().is_some());
         a.esegui("UPDATE tracked SET created_at = 1", []).unwrap();
         a.traccia(&u, "c", "nuovo", "<2@x>").unwrap();
         assert!(a.lettura(&u, "c", "<1@x>").unwrap().is_none() && a.lettura(&u, "c", "<2@x>").unwrap().is_some());

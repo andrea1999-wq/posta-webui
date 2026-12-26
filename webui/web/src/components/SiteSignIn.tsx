@@ -22,6 +22,18 @@ export function Marchio({ chi }: { chi: OauthProvider }) {
   );
 }
 
+/** Google's warning scares: said beforehand, with why it's there and what to press. */
+export const AvvisoGoogle = () => (
+  <div className="avviso-google">
+    <b>{tr`Google dirà che l’app non è verificata o non è sicura: è normale.`}</b> {tr`L’app l’ha creata chi gestisce questo server e Google non l’ha controllata. Se ti fidi di chi lo gestisce, vai avanti così:`}
+    <ol className="passi">
+      <li>{tr`Premi «Avanzate», in piccolo sotto l’avviso.`}</li>
+      <li>{tr`Premi «Apri Posta (non sicura)». Al posto di Posta può esserci un altro nome, quello dato all’app.`}</li>
+      <li>{tr`Lascia tutte le spunte e premi «Continua».`}</li>
+    </ol>
+  </div>
+);
+
 /**
  * "Continue with Google" or "Continue with Microsoft": you sign in on their site, in the real browser.
  * The address is ready before the tap: opened after a wait, the browser would block it as an unwanted window.
@@ -101,8 +113,9 @@ export function AccessoSito({
     <div className="accesso-sito" aria-live="polite">
       {attesa ? (
         <div className="hint">
-          {tr`Ti aspetto: finisci l'accesso nella pagina di ${NOMI[chi]}.`} {chi === 'google' && tr`Se avvisa che l’app non è verificata: «Avanzate», poi «Apri». Lascia tutte le spunte.`}{' '}
+          {tr`Ti aspetto: finisci l'accesso nella pagina di ${NOMI[chi]}.`} {' '}
           <button type="button" className="link-btn" onClick={() => setAttesa(null)}>{tr`Ricomincia`}</button>
+          {chi === 'google' && <AvvisoGoogle />}
         </div>
       ) : (
         <a
@@ -128,10 +141,11 @@ export function AccessoSito({
       {!breve && (
         <div className="hint">
           {calendari
-            ? tr`Si apre il sito di Google e ti chiede il permesso per i calendari, separato da quello per la posta. Avvisa che l’app non è verificata perché questo server è privato: «Avanzate», poi «Apri».`
+            ? tr`Si apre il sito di Google e ti chiede il permesso per i calendari, separato da quello per la posta.`
             : chi === 'google'
-            ? tr`Si apre il sito di Google: Posta non vede la tua password. Avvisa che l’app non è verificata perché questo server è privato: «Avanzate», poi «Apri». Lascia tutte le spunte.`
+            ? tr`Si apre il sito di Google: Posta non vede la tua password.`
             : tr`Si apre il sito di Microsoft: Posta non vede la tua password. Con una casella di lavoro può servire il via libera di chi gestisce l’azienda.`}
+          {!attesa && chi === 'google' && <AvvisoGoogle />}
         </div>
       )}
     </div>

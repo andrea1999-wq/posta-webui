@@ -1,6 +1,6 @@
 //! Who sends newsletters and lists, mailbox by mailbox. Taken from the headers of inbox mail, a chunk at
-//! a time from the newest and on a separate connection, so the reader doesn't wait. Stays only in memory: after a
-//! restart it's read again, then each time only what changed is looked at.
+//! a time from the newest and on a separate connection, so the reader doesn't wait. It's done in the background, every
+//! so often, not when the page opens. Stays only in memory: after a restart it's read again, then only what changed is looked at.
 use crate::{error::{Errore, Esito}, imap::{P, values::compatta}, language, message::{self as msg, Disdetta}, mailbox::Posta, types::*};
 use futures::future::join_all;
 use serde_json::{Value, json};
@@ -13,8 +13,13 @@ const A_PEZZI: usize = 300;
 /// How long to wait for the reading before answering with what is already known.
 const ATTESA: Duration = Duration::from_millis(1500);
 const TEMPO: Duration = Duration::from_secs(15 * 60);
-/// How long a finished reading stays valid.
+/// How long a failed or partial reading holds before whoever opens the page has it tried again.
 const FRESCA: Duration = Duration::from_secs(20);
+/// How often each mailbox is read again in the background. Longer than idle connections last, so none stays open just for this.
+const PERIODO: Duration = Duration::from_secs(30 * 60);
+/// After a start the mailboxes on screen come first.
+const PRIMA: Duration = Duration::from_secs(15);
+const GIRO: Duration = Duration::from_secs(60);
 /// Whoever hasn't written for a year (in ms) has already stopped: they aren't listed.
 const FERMA: i64 = 365 * 24 * 3600 * 1000;
 
@@ -83,12 +88,26 @@ impl Posta {
         }
         Ok(())
     }
-    /// Starts reading, unless it's already under way or was just done.
-    fn avvia_liste(self: &Arc<Self>, utente: &str, casella: &str) -> Option<JoinHandle<()>> {
+    /// Keeps the lists of every mailbox ready, one mailbox at a time.
+    pub async fn liste_pronte(self: Arc<Self>) {
+        tokio::time::sleep(PRIMA).await;
+        loop {
+            match self.db.tutte_le_caselle() {
+                Ok(l) => for (utente, casella) in l {
+                    let r = language::qui(self.db.lingua(&utente), || self.avvia_liste(&utente, &casella, PERIODO));
+                    if let Some(r) = r { let _ = r.await; }
+                },
+                Err(e) => tracing::warn!(errore = %e, "iscrizioni non preparate"),
+            }
+            tokio::time::sleep(GIRO).await;
+        }
+    }
+    /// Starts reading, unless it's already under way or was done less than `dopo` ago.
+    fn avvia_liste(self: &Arc<Self>, utente: &str, casella: &str, dopo: Duration) -> Option<JoinHandle<()>> {
         {
             let mut l = self.iscrizioni.blocca();
             let r = l.entry(casella.into()).or_default();
-            if r.in_corso || r.finita.is_some_and(|t| t.elapsed() < FRESCA) { return None }
+            if r.in_corso || r.finita.is_some_and(|t| t.elapsed() < dopo) { return None }
             r.in_corso = true;
         }
         let (io, utente, casella) = (self.clone(), utente.to_string(), casella.to_string());
@@ -111,10 +130,15 @@ impl Posta {
             }
         }))
     }
-    /// List senders of these mailboxes who wrote in the last year, with all their mail, older too. If the reading is long we answer with what is there, and the caller tries again.
+    /// List senders of these mailboxes who wrote in the last year, with all their mail, older too. Usually it's all ready;
+    /// if a mailbox still has to be read we answer with what is there, and the caller tries again.
     pub async fn mittenti_liste(self: &Arc<Self>, utente: &str, caselle: &[String]) -> Esito<Value> {
         for c in caselle { self.db.possiede(utente, c)? }
-        let _ = timeout(ATTESA, join_all(caselle.iter().filter_map(|c| self.avvia_liste(utente, c)))).await;
+        let da_leggere: Vec<&String> = {
+            let l = self.iscrizioni.blocca();
+            caselle.iter().filter(|c| l.get(*c).is_none_or(|r| !r.completa || r.errore.is_some() || r.finita.is_none())).collect()
+        };
+        let _ = timeout(ATTESA, join_all(da_leggere.into_iter().filter_map(|c| self.avvia_liste(utente, c, FRESCA)))).await;
         let disdette = self.db.disdette(utente)?;
         let l = self.iscrizioni.blocca();
         let (mut mittenti, mut stato) = (vec![], vec![]);

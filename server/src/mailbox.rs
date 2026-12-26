@@ -49,6 +49,7 @@ const MAX_NOTI: usize = 4000;
 const MAX_PRONTI: usize = 150;
 /// The name used to request the sent mail of all mailboxes together.
 pub const INVIATI: &str = "\\Sent";
+pub const SPAM: &str = "\\Junk";
 /// How many folders per mailbox are prepared, and after how long they're redone.
 const MAX_SCALDATE: usize = 25;
 const ANCORA_CALDO: Duration = Duration::from_secs(10 * 60);
@@ -625,10 +626,25 @@ impl Posta {
         self.rifinisci(utente, &mut altri)?;
         Ok(Some(json!({"messages": m, "related": altri, "cursor": c, "errors": [], "reset": false, "stale": true})))
     }
+    /// Subject and recipients of messages already sent, looked up in Sent and remembered. One no longer there has no subject.
+    pub async fn ritrova_inviati(&self, utente: &str, casella: &str, ids: &[String]) -> Esito<()> {
+        let c = self.speciale(utente, casella, Uso::Sent).await?;
+        let mut i = self.presa_su(utente, casella, &crate::subscriptions::linea(casella)).await?;
+        let vuota = match &c { Some(c) => i.riapri(c).await?.esistono == 0, None => true };
+        for id in ids {
+            let uid = if vuota { None } else { per_id(&mut i, id).await? };
+            let r = match uid { Some(u) => i.prendi(&u.to_string(), &format!("UID {}", msg::INTESTAZIONI), true).await?.iter().find(|p| p.uid == u).and_then(|p| Some(msg::riepilogo(p.sezioni.first()?, None, 0, None))), None => None };
+            self.db.descrivi_traccia(utente, casella, id, &r.map_or(json!({"subject": null, "to": []}), |r| json!({"subject": r.subject, "to": r.to})))?;
+        }
+        Ok(())
+    }
     /// The sent folder of each mailbox. A mailbox that doesn't answer stays in the list, so the error is visible.
-    pub async fn inviati(&self, utente: &str, caselle: &[String]) -> Vec<Sorgente> {
+    pub async fn inviati(&self, utente: &str, caselle: &[String]) -> Vec<Sorgente> { self.di_tutte(utente, caselle, Uso::Sent, "Sent").await }
+    /// As above, for spam.
+    pub async fn spam(&self, utente: &str, caselle: &[String]) -> Vec<Sorgente> { self.di_tutte(utente, caselle, Uso::Junk, "Junk").await }
+    async fn di_tutte(&self, utente: &str, caselle: &[String], uso: Uso, di_solito: &str) -> Vec<Sorgente> {
         futures::future::join_all(caselle.iter().map(|c| async move {
-            let cartella = match self.speciale(utente, c, Uso::Sent).await { Ok(p) => p?, Err(_) => "Sent".into() };
+            let cartella = match self.speciale(utente, c, uso).await { Ok(p) => p?, Err(_) => di_solito.into() };
             Some(Sorgente { casella: c.clone(), cartella })
         })).await.into_iter().flatten().collect()
     }
@@ -642,7 +658,7 @@ impl Posta {
         if arrivi {
             if caselle.len() > 1 { l.push((arrivo(caselle), true, true)) }
             for c in caselle { for non_letti in [true, false] { l.push((arrivo(std::slice::from_ref(c)), non_letti, true)) } }
-        } else if caselle.len() > 1 { l.push((self.inviati(utente, caselle).await, false, false)) }
+        } else if caselle.len() > 1 { l.push((self.inviati(utente, caselle).await, false, false)); l.push((self.spam(utente, caselle).await, false, false)) }
         for c in caselle.iter().filter(|_| !arrivi) {
             let Ok(v) = self.voci(utente, c, false).await else { continue };
             let mut v: Vec<(bool, &str)> = v.iter().filter(|x| apribile(x) && x.path != "INBOX").filter_map(|x| { let u = uso_di(&v, x); (!matches!(u, Some(Uso::All | Uso::Flagged))).then_some((u.is_none(), x.path.as_str())) }).collect();

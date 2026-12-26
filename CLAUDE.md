@@ -71,17 +71,20 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 ## Che cosa abbiamo cambiato rispetto alla madre
 
 - Tema scelto fra molti, menu a sinistra, niente barra in basso, elenco piatto, loghi dei servizi a un colore.
-- Inviati di tutte le caselle insieme (`folder=\Sent` senza casella).
+- Inviati e spam di tutte le caselle insieme (`folder=\Sent` e `folder=\Junk` senza casella).
+- Voce di menu "Pixel di lettura" (`/api/tracked`, `OpeningsDialog.tsx`): le mail inviate con il pixel e se sono state aperte. Oggetto e destinatari stanno cifrati in `tracked.detail`; quelle vecchie si ritrovano negli Inviati.
+- Larghezza di menu ed elenco da trascinare, diversa per ogni dispositivo (`paneWidths.ts`, `PaneDivider.tsx`).
 - Il pixel di lettura si chiede a ogni invio: no, nascosto, con avviso. Mai di serie.
 - Pixel in arrivo: icona con i dettagli e permesso per indirizzo o dominio (`pixel_allowed`).
 - Elenchi preparati prima del clic (`scalda` in `mailbox.rs`) e pagina dopo letta in anticipo mentre si scorre (`anticipa`).
-- In Iscrizioni compare solo chi ha scritto negli ultimi 12 mesi, secondo la data del messaggio (`FERMA` in `subscriptions.rs`).
-- In "Tutte le caselle" ogni riga ha il logo del servizio nel colore della casella, al posto della barretta.
+- In Iscrizioni compare solo chi ha scritto negli ultimi 12 mesi, secondo la data del messaggio (`FERMA` in `subscriptions.rs`). Le caselle si leggono in anticipo ogni 30 minuti (`liste_pronte`), non all'apertura della pagina.
+- In "Tutte le caselle" ogni riga ha il logo del servizio nel colore della casella, sotto l'orario, al posto della barretta.
 - Dimensione del testo in Impostazioni, Aspetto, diversa per ogni dispositivo (`textSize.ts`): il foglio di stile resta in pixel e li moltiplica la build (`webui/web/scaleFonts.ts`).
 - `verifica` e `ripristina` funzionano anche con caselle collegate da Google o Microsoft (`casella_in_chiaro` in `db.rs`).
-- Google e Microsoft si accendono al primo avvio o da Impostazioni, Accessi: può farlo solo il primo utente (`server_oauth`, segreto cifrato). La configurazione del server, se c'è, vince.
+- Google e Microsoft si accendono al primo avvio o da Impostazioni, Accessi: può farlo solo il primo utente (`server_oauth`, segreto cifrato). La configurazione del server, se c'è, vince. Finché il calendario di Google non è collegato, Accessi mostra i passi che mancano (`AvvisoCalendari`); prima di andare da Google si spiega l'avviso "app non sicura" (`AvvisoGoogle`).
 - **Difesa dal login a forza bruta, fatta il 26/12/2026** (`Limiti` in `auth.rs`): blocchi sempre più lunghi per chi insiste (15 minuti, 1 ora, 6 ore, 24 ore), al massimo un'ora per quelli legati al solo account, limite per nome da 100 a 50, avviso al proprietario ed evento `login-blocked` in "Attività recente". Nella madre il blocco dura sempre 15 minuti e non avvisa. Numeri e motivi in `server/README.md`; i conteggi stanno in memoria.
 - La posta di servizio (`help@`, `support@`, `account@`, domini `acct.` e `account.`) non è una newsletter solo perché ha `List-Unsubscribe`, e non propone di disiscriversi (`di_servizio` in `message.rs`).
+- Calendario di Yahoo via CalDAV e indirizzi Yahoo di tutti i paesi (`YAHOO` in `accountForm.ts`). Niente pulsante "Continua con Yahoo": Yahoo dà quell'accesso solo a chi firma un accordo commerciale.
 - Password da 8 caratteri, nessun promemoria sulla verifica in due passaggi, finestre nostre al posto di quelle del browser (`dialogs.tsx`).
 
 ## Regole

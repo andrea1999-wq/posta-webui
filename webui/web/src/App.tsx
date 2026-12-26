@@ -12,6 +12,8 @@ import { CollegaApp } from './components/ConnectApp';
 import { Composer, type ComposerInit } from './components/Composer';
 import { Login } from './components/Login';
 import { MessageList } from './components/MessageList';
+import { OpeningsDialog } from './components/OpeningsDialog';
+import { Separatore } from './components/PaneDivider';
 import { OutboxDialog } from './components/OutboxDialog';
 import { quotableDetail, Reader, replyTarget, type ReplyKind } from './components/Reader';
 import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDialog';
@@ -23,7 +25,7 @@ import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
-import { CALENDAR, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
+import { CALENDAR, HOME, INVIATI, listRoute, SPAM, usoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './devices';
@@ -105,13 +107,14 @@ export function App() {
   const overlay = loc.state?.overlay;
   const sel: MailboxSel = useMemo(() => ({ accountId: route.accountId, folder: route.folder }), [route.accountId, route.folder]);
   const query = route.q;
-  const inviatiDi = useCallback((accountId: string) => folders.data?.find((f) => f.accountId === accountId)?.folders.find((f) => f.specialUse === 'sent')?.path, [folders.data]);
-  const openFolder = openMessageFolder(route, inviatiDi);
+  /** What a mailbox calls its own sent or spam folder. */
+  const suaCartella = useCallback((accountId: string, uso: 'sent' | 'junk') => folders.data?.find((f) => f.accountId === accountId)?.folders.find((f) => f.specialUse === uso)?.path, [folders.data]);
+  const openFolder = openMessageFolder(route, suaCartella);
   const open: MessageRef | null = useMemo(
     () => (route.open && openFolder ? { accountId: route.open.accountId, folder: openFolder, uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
     [route, openFolder],
   );
-  const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' ? overlay : null;
+  const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' || overlay === 'openings' ? overlay : null;
   const view = overlay === 'nav' ? 'nav' : route.calendar ? 'calendar' : open ? 'reader' : 'list';
 
   useEffect(() => {
@@ -131,10 +134,11 @@ export function App() {
   const effectiveSel = useMemo<MailboxSel>(
     () => {
       if (sel.accountId !== null || accounts.length !== 1) return sel;
-      const folder = sel.folder === INVIATI ? inviatiDi(accounts[0]!.id) : 'INBOX';
+      const uso = usoUnica(sel.folder);
+      const folder = uso ? suaCartella(accounts[0]!.id, uso) : 'INBOX';
       return folder ? { accountId: accounts[0]!.id, folder } : sel;
     },
-    [sel, accounts, inviatiDi],
+    [sel, accounts, suaCartella],
   );
   const messagesQ = useMessages(effectiveSel, query, route.unread, loggedIn && accounts.length > 0);
   const serverMessages = useMemo(() => mergePages(messagesQ.data?.pages ?? []), [messagesQ.data]);
@@ -159,6 +163,7 @@ export function App() {
   const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
   const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
   const tuttiInviati = effectiveSel.accountId === null && effectiveSel.folder === INVIATI;
+  const tuttoSpam = effectiveSel.accountId === null && effectiveSel.folder === SPAM;
   const isSentLike = tuttiInviati || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
   const inSnoozed = folderInfo?.specialUse === 'snoozed';
   const inDrafts = folderInfo?.specialUse === 'drafts';
@@ -320,10 +325,10 @@ export function App() {
 
   const folderTitle = effectiveSel.accountId
     ? ((folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder))
-    : tuttiInviati ? tr`Inviati` : tr`Posta in arrivo`;
+    : tuttiInviati ? tr`Inviati` : tuttoSpam ? tr`Spam` : tr`Posta in arrivo`;
   const title = effectiveSel.accountId
     ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
-    : tuttiInviati ? tr`Inviati` : tr`Tutte le caselle`;
+    : tuttiInviati ? tr`Inviati` : tuttoSpam ? tr`Spam` : tr`Tutte le caselle`;
 
   /** Opening a message pushes an entry; switching to another one while open replaces it. */
   const openMessage = (m: MessageSummary) => {
@@ -718,6 +723,7 @@ export function App() {
           else if (!route.calendar) go(CALENDAR);
         }}
         onSubscriptions={() => openOverlay('subscriptions')}
+        onOpenings={() => openOverlay('openings')}
         onReadAll={(s) => void readAll(s)}
         onCompose={compose}
         onAccounts={() => openOverlay('accounts')}
@@ -729,6 +735,7 @@ export function App() {
         onLogout={() => void logout()}
         userLabel={me.data!.name || me.data!.email}
       />
+      <Separatore quale="menu" />
       <div className="velo" aria-hidden="true" onClick={() => closeOverlay('nav')} />
       {route.calendar ? (
         <CalendarView onMenu={() => openOverlay('nav')} onManage={() => openOverlay('calendars')} onToast={push} />
@@ -742,7 +749,7 @@ export function App() {
             onCalendar={() => go(CALENDAR)}
             smartOn={me.data!.preferences.smartInbox}
             onSmart={(smartInbox) => salvaPreferenze({ smartInbox })}
-            unread={isSentLike ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
+            unread={isSentLike || tuttoSpam ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
             unified={effectiveSel.accountId === null}
             isSentLike={isSentLike}
             accounts={accountMap}
@@ -809,6 +816,7 @@ export function App() {
             confirmSwipe={async (m, d) => swipeFor(d) !== 'delete' || askDelete([m])}
             onSwipe={(m, d) => void onSwipe(m, d)}
           />
+          <Separatore quale="lista" />
           <Reader
             openRef={open}
             conversation={open ? rowOf(rows, open) : undefined}
@@ -859,6 +867,13 @@ export function App() {
           onTrash={trashSender}
           onToast={push}
           onClose={() => closeOverlay('subscriptions')}
+        />
+      )}
+      {dialog === 'openings' && (
+        <OpeningsDialog
+          accounts={accountMap}
+          onShow={(m) => go({ ...HOME, accountId: m.accountId, folder: suaCartella(m.accountId, 'sent') ?? 'Sent', q: m.subject ?? '' })}
+          onClose={() => closeOverlay('openings')}
         />
       )}
       {dialog === 'outbox' && (

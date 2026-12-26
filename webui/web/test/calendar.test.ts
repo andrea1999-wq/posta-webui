@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '../../shared/types';
+import { FORNITORI } from '../src/accountForm';
 import { conInizio, daModulo, eventiDelGiorno, giorniEvento, giorniMese, giorniSettimana, lunedi, moduloDi, moduloNuovo, piuGiorni, piuMesi, posti, SERVIZI } from '../src/calendar';
 
 const ev = (title: string, start: string, end: string): CalendarEvent => ({
@@ -64,5 +65,8 @@ describe('calendario', () => {
   it('gli indirizzi pronti sono tutti cifrati', () => {
     for (const s of SERVIZI) if (s.url) expect(s.url).toMatch(/^https:\/\//);
     expect(new Set(SERVIZI.map((s) => s.id)).size).toBe(SERVIZI.length);
+    // With a Yahoo mailbox the calendar offers the same address.
+    const y = SERVIZI.find((s) => s.id === 'yahoo');
+    expect([y?.kind, y?.url, y?.domini]).toEqual(['caldav', 'https://caldav.calendar.yahoo.com/', FORNITORI.find((f) => f.id === 'yahoo')!.domini]);
   });
 });

@@ -22,7 +22,7 @@ type Voce = Record<string, unknown> & { id: string };
 const voce = (id: string, summary: string, accessRole: string, altro = {}): Voce => ({ id, summary, accessRole, backgroundColor: '#16A765', selected: true, ...altro });
 let elenco: Voce[] = [];
 /** What Google answers when something goes wrong. */
-let guasto: { codice: number; corpo: string } | null = null;
+let guasto: { codice: number; corpo: string; dove?: string } | null = null;
 let [buono, revocato, chi, ambito] = ['gettone-1', false, GINA, PERMESSI];
 const chieste: { metodo: string; dove: string; q: Record<string, string>; auth: string | undefined; condizione: string | undefined }[] = [];
 const eventi = new Map<string, { etag: string; testo: string }>();
@@ -89,7 +89,7 @@ beforeAll(async () => {
         return json(200, { access_token: buono, refresh_token: `rinnovo-${chieste.length}`, scope: ambito, id_token: `x.${id}.y` });
       }
       if (req.headers.authorization !== `Bearer ${buono}`) return res.writeHead(401).end();
-      if (guasto) return res.writeHead(guasto.codice).end(guasto.corpo);
+      if (guasto && u.pathname.startsWith(guasto.dove ?? '/')) return res.writeHead(guasto.codice).end(guasto.corpo);
       if (u.pathname === '/calendar/v3/users/me/calendarList') {
         // Two per page: the list must be read in full.
         const da = Number(q.pageToken ?? 0);
@@ -175,15 +175,17 @@ describe('calendari di Google', () => {
   });
   it('un guasto di Google non cancella calendari, e dice che cosa fare', async () => {
     const [f] = await fonti();
-    const prova = async (codice: number, corpo: string, testo: string) => {
-      guasto = { codice, corpo };
+    const prova = async (codice: number, corpo: string, testo: string, negliEventi = testo, dove?: string) => {
+      guasto = { codice, corpo, dove };
       const r = await api('POST', `/api/calendar-sources/${f!.id}/refresh`);
       expect(r.status).toBeGreaterThanOrEqual(400);
       expect(r.json.error).toContain(testo);
-      expect((await leggi()).errors[0]!.error).toContain(testo);
+      // Events come from the other API.
+      expect((await leggi()).errors[0]!.error).toContain(negliEventi);
       guasto = null;
     };
-    await prova(403, '{"error":{"errors":[{"reason":"accessNotConfigured"}],"message":"Google Calendar API has not been used in project 1"}}', 'avvisa chi lo gestisce (accessNotConfigured)');
+    await prova(403, '{"error":{"errors":[{"reason":"accessNotConfigured"}],"message":"Google Calendar API has not been used in project 1"}}', 'Su Google è spenta Google Calendar API.', 'Su Google è spenta CalDAV API.');
+    await prova(403, 'CalDAV API has not been used in project 1', 'Su Google è spenta CalDAV API.', undefined, '/caldav/');
     await prova(403, '{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}', 'non risponde');
     await prova(503, '', 'non risponde');
     expect((await fonti())[0]!.calendars).toHaveLength(3);

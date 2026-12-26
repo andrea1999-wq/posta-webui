@@ -3,6 +3,7 @@
  *
  *   /                                     unified inbox (all accounts' INBOX)
  *   /sent                                 sent mail of all accounts
+ *   /spam                                 spam of all accounts
  *   /mail/<accountId>/<folder>            a folder of one account (folder is URI-encoded)
  *   /calendar                             the calendar
  *   ...?q=<text>                          server-side search in that view
@@ -33,7 +34,7 @@ export interface Route {
   calendar?: true;
 }
 
-export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars' | 'subscriptions';
+export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars' | 'subscriptions' | 'openings';
 
 export interface HistoryState {
   /** Set on entries the app pushed itself; Back from them stays inside the app. */
@@ -43,6 +44,11 @@ export interface HistoryState {
 
 /** The folder meaning "every mailbox's sent mail", when none is chosen. The server understands it. */
 export const INVIATI = '\\Sent';
+/** The same for spam. */
+export const SPAM = '\\Junk';
+/** Folders of all mailboxes together: their address and what each mailbox's own is for. */
+const UNICHE: Record<string, { url: string; uso: 'sent' | 'junk' }> = { [INVIATI]: { url: '/sent', uso: 'sent' }, [SPAM]: { url: '/spam', uso: 'junk' } };
+export const usoUnica = (folder: string): 'sent' | 'junk' | undefined => UNICHE[folder]?.uso;
 
 export const HOME: Route = { accountId: null, folder: 'INBOX', q: '', unread: false, open: null };
 export const CALENDAR: Route = { ...HOME, calendar: true };
@@ -65,7 +71,8 @@ export function parseLocation(pathname: string, search: string): Route {
   const open = parseOpen(params.get('open'));
   const parts = pathname.split('/').filter(Boolean);
   if (parts[0] === 'calendar' && parts.length === 1) return { ...CALENDAR };
-  if (parts[0] === 'sent' && parts.length === 1) return { accountId: null, folder: INVIATI, q, unread, open };
+  const unica = parts.length === 1 && Object.keys(UNICHE).find((f) => UNICHE[f]!.url === `/${parts[0]}`);
+  if (unica) return { accountId: null, folder: unica, q, unread, open };
   if (parts[0] === 'mail' && parts.length >= 3) {
     const accountId = parts[1]!;
     let folder: string;
@@ -90,7 +97,7 @@ export const versoUscita = (search: string): boolean => new URLSearchParams(sear
 
 export function buildUrl(route: Route): string {
   if (route.calendar) return '/calendar';
-  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : route.folder === INVIATI ? '/sent' : '/';
+  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : (UNICHE[route.folder]?.url ?? '/');
   const params = new URLSearchParams();
   if (route.q) params.set('q', route.q);
   if (route.unread) params.set('unread', '1');
@@ -103,10 +110,11 @@ export function sameRoute(a: Route, b: Route): boolean {
   return buildUrl(a) === buildUrl(b);
 }
 
-/** The folder an open message lives in, given the route it was opened from. `sent`: what an account calls its sent folder; null until known. */
-export function openMessageFolder(route: Route, sent: (accountId: string) => string | undefined = () => undefined): string | null {
+/** The folder an open message lives in, given the route it was opened from. `sua`: what an account calls its own sent or spam folder; null until known. */
+export function openMessageFolder(route: Route, sua: (accountId: string, uso: 'sent' | 'junk') => string | undefined = () => undefined): string | null {
   if (route.accountId) return route.folder;
-  return route.folder === INVIATI ? ((route.open && sent(route.open.accountId)) ?? null) : 'INBOX';
+  const uso = usoUnica(route.folder);
+  return uso ? ((route.open && sua(route.open.accountId, uso)) ?? null) : 'INBOX';
 }
 
 /** The list a message view belongs to (used for "back" and for stale-message fallback). */
@@ -117,7 +125,7 @@ export function listRoute(route: Route): Route {
 export function readHistoryState(state: unknown): HistoryState | null {
   if (!state || typeof state !== 'object' || (state as HistoryState).app !== true) return null;
   const overlay = (state as HistoryState).overlay;
-  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'outbox', 'nav', 'calendars', 'subscriptions'];
+  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'outbox', 'nav', 'calendars', 'subscriptions', 'openings'];
   return { app: true, ...(overlay && valid.includes(overlay) ? { overlay } : {}) };
 }
 

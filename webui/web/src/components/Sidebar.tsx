@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
   File,
   Folder,
   Inbox,
@@ -26,7 +27,7 @@ import { useEffect, useState, type MouseEvent as ReactMouse, type ReactNode } fr
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../language';
-import { INVIATI } from '../routing';
+import { INVIATI, SPAM, usoUnica } from '../routing';
 import { useStretto } from '../hooks';
 import { SceltaColore, Segno } from './AccentColor';
 import { LogoMono } from './Logo';
@@ -82,6 +83,8 @@ interface Props {
   calendar: boolean;
   onCalendar: () => void;
   onSubscriptions: () => void;
+  /** Messages sent with the reading pixel. */
+  onOpenings: () => void;
   onReadAll: (sel: MailboxSel) => void;
   onCompose: () => void;
   onAccounts: () => void;
@@ -95,7 +98,7 @@ interface Props {
   userLabel: string;
 }
 
-export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onSubscriptions, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
+export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [tinte, setTinte] = useState(false);
   const stretto = useStretto();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -117,6 +120,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
     for (const k of kinds) window.addEventListener(k, close, true);
     return () => kinds.forEach((k) => window.removeEventListener(k, close, true));
   }, [menu]);
+  const spamUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'junk')?.unread ?? 0), 0);
   const totalUnread = (folders ?? []).reduce((sum, a) => sum + (a.folders.find((f) => f.specialUse === 'inbox')?.unread ?? 0), 0);
 
   return (
@@ -136,7 +140,7 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         <div className="nav-gruppo">
         {accounts.length > 1 && (
           <button
-            className={`nav-item ${!calendar && sel.accountId === null && sel.folder !== INVIATI ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
+            className={`nav-item ${!calendar && sel.accountId === null && !usoUnica(sel.folder) ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
             onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
             onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
             title={tr`Tutte le caselle`}
@@ -152,6 +156,18 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
             <span className="name">{tr`Tutti gli inviati`}</span>
           </button>
         )}
+        {accounts.length > 1 && (
+          <button
+            className={`nav-item ${!calendar && sel.accountId === null && sel.folder === SPAM ? 'active' : ''} ${spamUnread ? 'unread' : ''}`}
+            onClick={() => onSelect({ accountId: null, folder: SPAM })}
+            onContextMenu={(e) => openMenu(e, { accountId: null, folder: SPAM })}
+            title={tr`Tutto lo spam`}
+          >
+            <ShieldAlert size={16} />
+            <span className="name">{tr`Tutto lo spam`}</span>
+            {spamUnread > 0 && <span className="count">{spamUnread}</span>}
+          </button>
+        )}
         <button className={`nav-item ${calendar ? 'active' : ''}`} onClick={onCalendar} title={tr`Calendario`}>
           <CalendarDays size={16} />
           <span className="name">{tr`Calendario`}</span>
@@ -159,6 +175,10 @@ export function Sidebar({ accounts, folders, sel, onSelect, calendar, onCalendar
         <button className="nav-item" onClick={onSubscriptions} disabled={accounts.length === 0} title={tr`Iscrizioni a newsletter e liste`}>
           <MailX size={16} />
           <span className="name">{tr`Iscrizioni`}</span>
+        </button>
+        <button className="nav-item" onClick={onOpenings} disabled={accounts.length === 0} title={tr`Le mail inviate con il pixel di lettura, e se sono state aperte`}>
+          <Eye size={16} />
+          <span className="name">{tr`Pixel di lettura`}</span>
         </button>
         {outbox.count > 0 && (
           <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title={tr`Posta in uscita`}>

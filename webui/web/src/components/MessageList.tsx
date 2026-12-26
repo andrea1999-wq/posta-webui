@@ -167,13 +167,7 @@ export function MessageList(p: Props) {
         <div className="row-main">
           <div className="row-top">
             <span className="row-from">
-              {acc && (p.unified ? (
-                <span className="acct-logo" style={{ color: acc.color }} title={acc.name} role="img" aria-label={acc.name}>
-                  <LogoMono account={acc} />
-                </span>
-              ) : (
-                <i className="acct-barra" style={{ background: acc.color }} title={acc.name} />
-              ))}
+              {acc && !p.unified && <i className="acct-barra" style={{ background: acc.color }} title={acc.name} />}
               {m.draft && <span style={{ color: 'var(--danger)', fontWeight: 600 }}>{tr`Bozza`} </span>}
               {who}
               {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}
@@ -197,6 +191,11 @@ export function MessageList(p: Props) {
           <div className="row-subject">
             {m.spam && <b className="row-spam" title={m.spam.join(' ')}>{tr`Sembra spam`}</b>}
             <span>{m.subject || tr`(senza oggetto)`}</span>
+            {acc && p.unified && (
+              <span className="acct-logo" style={{ color: acc.color }} title={acc.name} role="img" aria-label={acc.name}>
+                <LogoMono account={acc} />
+              </span>
+            )}
           </div>
           {m.snippet && <div className="row-snippet">{m.snippet}</div>}
         </div>

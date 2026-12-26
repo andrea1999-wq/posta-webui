@@ -16,6 +16,7 @@ import { currentEnvironment, currentSubscription, disablePush, enablePush, pushA
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
 import { TEMI, type Tema } from '../themes';
 import { SceltaColore } from './AccentColor';
+import { scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
 import { DIMENSIONI, type Dimensione, NOMI_DIMENSIONI, scegliDimensione, useDimensione } from '../textSize';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
@@ -95,6 +96,18 @@ export function DimensioneTesto() {
         ))}
       </div>
       <div className="hint">{tr`Vale per tutte le schermate e i messaggi, solo su questo dispositivo.`}</div>
+    </div>
+  );
+}
+
+/** Panes are resized by dragging: here one finds out, and puts them back. */
+function LarghezzaRiquadri() {
+  const scelte = Object.keys(useLarghezze()) as Riquadro[];
+  return (
+    <div className="solo-largo">
+      <label className="label">{tr`Larghezza dei riquadri`}</label>
+      <div className="hint">{tr`Trascina il bordo fra menu, elenco e messaggio. Vale solo su questo dispositivo.`}</div>
+      {scelte.length > 0 && <button type="button" className="btn" onClick={() => scelte.forEach((r) => scegliLarghezza(r, null))}>{tr`Rimetti le larghezze di serie`}</button>}
     </div>
   );
 }
@@ -221,6 +234,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 <SceltaColore value={v.accent} onChange={(accent) => void save({ ...v, accent })} />
               </div>
               <DimensioneTesto />
+              <LarghezzaRiquadri />
               <div>
                 <label className="label" htmlFor="lingua">{tr`Lingua`}</label>
                 <select id="lingua" className="select" value={v.language ?? ''} onChange={(e) => void save({ ...v, language: (e.target.value || null) as Lingua | null })}>

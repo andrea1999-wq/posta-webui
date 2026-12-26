@@ -89,6 +89,18 @@ export interface Reads {
   auto: boolean;
 }
 
+/** A message sent asking to know whether it gets opened. */
+export interface TrackedMessage {
+  accountId: string;
+  messageId: string;
+  /** null: no longer in Sent, so nothing else is known. */
+  subject: string | null;
+  to: Address[];
+  /** In the future if it still has to leave. */
+  sentAt: string;
+  reads: Reads;
+}
+
 export interface MessageSummary {
   accountId: string;
   folder: string;

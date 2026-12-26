@@ -234,11 +234,23 @@ a.btn { text-decoration: none; }
 /* ---- layout -------------------------------------------------------------- */
 .app {
   display: grid;
-  grid-template-columns: 264px minmax(350px, 430px) 1fr;
+  position: relative;
+  /* Chosen by dragging, if at all; the message always keeps room for itself. */
+  --col-lista: minmax(min(350px, 35vw, var(--larghezza-lista, 350px)), var(--larghezza-lista, 430px));
+  grid-template-columns: min(var(--larghezza-menu, 264px), 30vw) var(--col-lista) minmax(300px, 1fr);
   height: 100dvh;
   overflow: hidden;
 }
 .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* Out of the flow, inside the area of its own column. */
+.separatore { position: absolute; top: 0; bottom: 0; right: -5px; width: 10px; z-index: 5; cursor: col-resize; touch-action: none; }
+.separatore.dopo-menu { grid-column: 1 / 2; }
+.separatore.dopo-lista { grid-column: 2 / 3; }
+.separatore::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: var(--accent); opacity: 0; transition: opacity 0.15s; }
+.separatore:hover::after, .separatore:active::after, .separatore:focus-visible::after { opacity: 1; }
+.separatore:focus-visible { outline: none; }
+.app:has(.sidebar.rail) .separatore.dopo-menu { display: none; }
 
 /* ---- sidebar ------------------------------------------------------------- */
 .sidebar { margin: 10px 0 10px 10px; background: var(--surface); border-radius: 28px; box-shadow: var(--shadow); overflow: hidden; }
@@ -628,6 +640,12 @@ legend + * { clear: both; }
 .iscrizioni .dialog-body { gap: 8px; }
 .iscrizioni .dialog-body > * { flex: none; }
 .iscrizioni .hint { font-size: 13px; }
+.iscrizione-chi:disabled { cursor: default; }
+.apertura { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.apertura.si { color: var(--success); }
+.apertura-esito { flex: none; padding-right: 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.apertura-esito.si { color: var(--success); }
+.iscrizione-chi .grow > .apertura-quando { white-space: normal; }
 .iscrizioni-stato { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .iscrizione { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 6px; background: var(--fill); border-radius: 20px; }
 .iscrizione-chi { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 8px; border: 0; border-radius: 16px; background: none; color: inherit; text-align: left; cursor: pointer; }
@@ -655,8 +673,8 @@ legend + * { clear: both; }
 
 /* ---- responsive ------------------------------------------------------------ */
 @media (max-width: 1100px) {
-  .app { grid-template-columns: 232px minmax(290px, 350px) 1fr; }
-  .app:has(.sidebar.rail) { grid-template-columns: 74px minmax(290px, 350px) 1fr; }
+  .app { --col-lista: minmax(min(290px, var(--larghezza-lista, 290px)), var(--larghezza-lista, 350px)); grid-template-columns: min(var(--larghezza-menu, 232px), 30vw) var(--col-lista) minmax(300px, 1fr); }
+  .app:has(.sidebar.rail) { grid-template-columns: 74px var(--col-lista) minmax(300px, 1fr); }
 }
 @media (min-width: 861px) and (max-width: 1100px) {
   .list-title { flex-wrap: wrap; }
@@ -664,10 +682,11 @@ legend + * { clear: both; }
   .list-title .gruppo { margin-left: auto; }
 }
 @media (min-width: 1101px) {
-  .app:has(.sidebar.rail) { grid-template-columns: 74px minmax(350px, 430px) 1fr; }
+  .app:has(.sidebar.rail) { grid-template-columns: 74px var(--col-lista) minmax(300px, 1fr); }
 }
 @media (max-width: 860px) {
-  .app { grid-template-columns: 1fr; position: relative; }
+  .app { grid-template-columns: 1fr; }
+  .separatore, .solo-largo { display: none; }
   .app:has(.sidebar.rail) { grid-template-columns: 1fr; }
   .mobile-only { display: inline-grid !important; }
   .desktop-only { display: none !important; }
@@ -750,6 +769,7 @@ legend + * { clear: both; }
   /* Buttons below: beside there's no room for the name. */
   .iscrizione { flex-wrap: wrap; gap: 0; padding-bottom: 8px; }
   .iscrizione-chi { flex-basis: 100%; }
+  .apertura-esito { padding-left: 62px; }
   .iscrizione-azioni { width: 100%; padding-left: 62px; justify-content: space-between; }
   .iscrizione-azioni > .muted, .iscrizione-fatto { padding: 0; }
   .dialog-head { position: relative; padding: 26px 16px 10px 24px; }
@@ -904,8 +924,8 @@ legend + * { clear: both; }
 .list .card + .card { border-top: 1px solid var(--border); }
 .list .search .input, .list .chip:not(.on), .list .list-title .gruppo { background: var(--fill); box-shadow: none; }
 /* All mailboxes together: whose service it is, in the colour of the mailbox. */
-.acct-logo { margin-right: 6px; }
-.acct-logo .logo-mono { width: 0.9em; height: 0.9em; vertical-align: -0.1em; }
+.row-subject .acct-logo { flex: none; display: inline-flex; overflow: visible; }
+.acct-logo .logo-mono { width: 1em; height: 1em; }
 .acct-barra { display: inline-block; width: 4px; height: 1em; margin-right: 7px; border-radius: 2px; vertical-align: -0.13em; }
 .nav-heading { cursor: default; padding: 0; gap: 0; }
 .nav-account { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--text); font-weight: 650; text-align: left; cursor: pointer; }
@@ -1013,9 +1033,12 @@ legend + * { clear: both; }
 .campi > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
 .campi dt { font-size: 12px; }
 .campi dd { margin: 2px 0 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.avviso-google { margin-top: 10px; }
+.avviso-google .passi { margin-top: 6px; gap: 4px; font-size: inherit; }
 .avviso-calendari { align-items: flex-start; margin: 0; }
 .avviso-calendari > svg { color: var(--notification); flex: none; margin-top: 2px; }
-.avviso-calendari a { color: var(--link, var(--accent)); }
+.avviso-calendari a:not(.btn) { color: var(--link, var(--accent)); }
+.avviso-calendari .grow { min-width: 0; display: grid; gap: 10px; }
 .accesso-server summary { cursor: pointer; }
 .accesso-server summary + .passi { margin-top: 8px; }
 .da-copiare { display: flex; align-items: center; gap: 4px; min-width: 0; }

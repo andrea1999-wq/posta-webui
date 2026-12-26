@@ -6,7 +6,7 @@ import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists,
 import { FUSO } from './calendar';
 import { closeNotifications } from './push';
 import { TEMI } from './themes';
-import { INVIATI } from './routing';
+import { usoUnica } from './routing';
 import { applyThemeColor } from './themeColor';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
@@ -23,7 +23,7 @@ export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], 
 
 export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled: boolean) {
   const qc = useQueryClient();
-  const queryKey = ['messages', sel.accountId, sel.accountId || sel.folder === INVIATI ? sel.folder : '', q, unread];
+  const queryKey = ['messages', sel.accountId, sel.accountId || usoUnica(sel.folder) ? sel.folder : '', q, unread];
   const list = useInfiniteQuery({
     queryKey,
     // Nothing on screen yet: take what the server remembers, the real list follows right after.
@@ -136,6 +136,7 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
           const suo = (m: { accountId: string; messageId: string | null }) => m.accountId === ev.accountId && m.messageId === ev.messageId;
           updateMessageLists(qc, (m) => (suo(m) ? { ...m, reads: ev.reads } : m));
           qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) => (d && suo(d) ? { ...d, reads: ev.reads } : d));
+          void qc.invalidateQueries({ queryKey: ['tracked'] });
         }
         else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
         else if (ev.type === 'outbox') {

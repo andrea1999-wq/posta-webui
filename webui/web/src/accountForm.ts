@@ -32,6 +32,14 @@ const tls = (host: string, port: number): Server => ({ host, port, tls: 'tls' })
 const starttls = (host: string, port: number): Server => ({ host, port, tls: 'starttls' });
 const attiva = tr`Prima va acceso l’accesso IMAP nelle impostazioni della casella, sul sito.`;
 
+/** Yahoo's addresses around the world, the same for mail and calendar. Not yahoo.co.jp: it's another company, with its own servers. */
+export const YAHOO = [
+  'yahoo.com', 'yahoo.it', 'yahoo.de', 'yahoo.fr', 'yahoo.es', 'yahoo.co.uk', 'ymail.com', 'rocketmail.com', 'myyahoo.com',
+  ...['at', 'be', 'ca', 'cz', 'dk', 'fi', 'gr', 'hu', 'ie', 'in', 'nl', 'no', 'pl', 'pt', 'ro', 'se'].map((p) => `yahoo.${p}`),
+  ...['id', 'in', 'nz', 'th', 'za'].map((p) => `yahoo.co.${p}`),
+  ...['ar', 'au', 'br', 'hk', 'mx', 'ph', 'sg', 'tr', 'tw', 'vn'].map((p) => `yahoo.com.${p}`),
+];
+
 /** The services with their servers ready. Those without `domini` host other people's domains. */
 export const FORNITORI: Fornitore[] = [
   {
@@ -48,7 +56,7 @@ export const FORNITORI: Fornitore[] = [
     nota: tr`Serve una password specifica per le app.`, link: 'https://account.apple.com',
   },
   {
-    id: 'yahoo', nome: 'Yahoo', principale: true, domini: ['yahoo.com', 'yahoo.it', 'yahoo.de', 'yahoo.fr', 'yahoo.es', 'yahoo.co.uk', 'ymail.com', 'rocketmail.com'],
+    id: 'yahoo', nome: 'Yahoo', principale: true, domini: YAHOO,
     imap: tls('imap.mail.yahoo.com', 993), smtp: tls('smtp.mail.yahoo.com', 465), appendSent: true, perApp: true,
     nota: tr`Serve una password per le app.`, link: 'https://login.yahoo.com/account/security',
   },

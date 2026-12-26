@@ -17,17 +17,18 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | the Android app · [download](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
-- One view for all mailboxes, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
+- One view for all mailboxes, for sent mail and spam too, menu and list as wide as you drag them, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
 - **Undo send**: messages wait before leaving, up to 10 minutes as you choose (10 seconds by default, or not at all), with a countdown to stop them. **Scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
 - **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page lists who sends them to any of
-  your mailboxes and how many, and moves everything a sender sent to the bin. Senders silent for a year aren't listed.
+  your mailboxes and how many, and moves everything a sender sent to the bin. Senders silent for a year aren't listed. The
+  list is prepared in the background every half hour, so it's ready when you open it.
 - Encrypted push notifications; by default they don't say who wrote or what, optionally they show sender, subject and the first lines.
 - **Continue with Google** and **Continue with Microsoft**: you sign in on their site, with no app passwords.
 - Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
   Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
-- **Calendars**: Google with the same button, CalDAV (iCloud, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
+- **Calendars**: Google with the same button, CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
   (Outlook and others) read-only.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
 - **Check**: a button on every message looks for viruses (ClamAV, on your own server) and signs of fraud.
@@ -243,7 +244,7 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 | `redirect_uri_mismatch`, `AADSTS50011` | the redirect URI is missing or isn't identical |
 | `AADSTS7000218` | the redirect URI is under "Web" instead of "Mobile and desktop applications" |
 | `invalid_client`, `AADSTS700016` | wrong ID or secret, or the app doesn't accept every kind of account |
-| `accessNotConfigured` | the two calendar APIs are off; once turned on, they can take a few minutes |
+| `accessNotConfigured` | one of the two calendar APIs is off, and the message says which: Settings, Sign-in has the steps and opens the right project; once turned on, they can take a few minutes |
 
 ### Settings
 
@@ -268,11 +269,11 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 ## Knowing whether a message was opened
 
 Posta asks at every send: no, yes but hidden, or yes with a line at the end of the message that tells the recipient. In Sent, an
-open eye means that the message was opened and a crossed-out one that no opening is known; inside the message you find when and how many times.
+open eye means that the message was opened and a crossed-out one that no opening is known; inside the message you find when and how many times. **Read pixels**, in the menu, lists all the messages sent this way.
 
 **How it works.** The message carries an invisible 1×1 image (a "tracking pixel") with a random address of its own on your server,
 `https://posta.example.com/i/….gif`. When the recipient's program shows the images it asks your server for it, and Posta notes the time.
-It keeps only when and how many times, for a year at most: no network address and no program. Your proxy may still write them in its own log.
+It keeps only when and how many times, for a year at most, next to the subject and recipients of your message, encrypted: no network address and no program. Your proxy may still write them in its own log.
 
 **Ask first.** In the European Union you normally need the recipient's consent *before* sending them such an image; telling them is not
 enough. The [European guidelines](https://www.edpb.europa.eu/system/files/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf)
@@ -362,17 +363,18 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | l'app per Android · [scarica](https://github.com/andrea1999-wq/posta-android/releases/latest) |
 
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
-- Vista unica di tutte le caselle, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
+- Vista unica di tutte le caselle, anche per inviati e spam, larghezza di menu ed elenco da trascinare, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
 - **Annulla invio**: i messaggi aspettano prima di partire, fino a 10 minuti a scelta (di serie 10 secondi, oppure niente attesa), con un conto alla rovescia per fermarli. **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
   impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto. La pagina **Iscrizioni** elenca chi ne manda in tutte le
   caselle, quante e da quando, e sposta nel cestino tutto ciò che ha mandato un mittente. Chi non scrive da un anno non compare.
+  L'elenco si prepara da solo ogni mezz'ora, così è già pronto quando lo apri.
 - Notifiche push cifrate; di serie non dicono chi ha scritto né che cosa, a scelta mostrano mittente, oggetto e inizio del messaggio.
 - **Continua con Google** e **Continua con Microsoft**: si entra dal loro sito, senza password per le app.
 - Aggiungere una casella è facile: basta l'indirizzo. I servizi più usati sono già pronti (Gmail, Outlook, Microsoft 365,
   iCloud, Yahoo, Libero, Aruba, GMX…), per gli altri domini trova da sola i server; si possono anche scrivere a mano.
-- **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
+- **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
   iCal (Outlook e altri) in sola lettura.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
 - **Controlla**: un pulsante su ogni messaggio cerca virus (ClamAV, sul proprio server) e segni di truffa.
@@ -592,7 +594,7 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 | `redirect_uri_mismatch`, `AADSTS50011` | l'URI di reindirizzamento manca o non è identico |
 | `AADSTS7000218` | l'URI è sotto "Web" invece che sotto "Applicazioni per dispositivi mobili e desktop" |
 | `invalid_client`, `AADSTS700016` | ID o segreto sbagliato, o l'app non accetta ogni tipo di account |
-| `accessNotConfigured` | le due API dei calendari sono spente; appena accese possono volerci alcuni minuti |
+| `accessNotConfigured` | una delle due API dei calendari è spenta, e il messaggio dice quale: i passi sono in Impostazioni, Accessi, che apre il progetto giusto; appena accese possono volerci alcuni minuti |
 
 ### Impostazioni
 
@@ -616,11 +618,11 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 
 ## Sapere se un messaggio è stato aperto
 
-Posta lo chiede a ogni invio: no, sì ma nascosto, oppure sì con una riga in fondo al messaggio che lo dice a chi riceve. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte.
+Posta lo chiede a ogni invio: no, sì ma nascosto, oppure sì con una riga in fondo al messaggio che lo dice a chi riceve. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte. **Pixel di lettura**, nel menu, elenca tutti i messaggi mandati così.
 
 **Come funziona.** Il messaggio porta un'immagine invisibile di 1×1 (un "tracking pixel") con un indirizzo casuale tutto suo sul proprio
 server, `https://posta.example.com/i/….gif`. Quando il programma del destinatario mostra le immagini la chiede al server, e Posta segna l'ora.
-Conserva solo quando e quante volte, per un anno al massimo: niente indirizzo di rete e niente programma. Il proxy può comunque scriverli nel suo registro.
+Conserva solo quando e quante volte, per un anno al massimo, accanto a oggetto e destinatari del tuo messaggio, cifrati: niente indirizzo di rete e niente programma. Il proxy può comunque scriverli nel suo registro.
 
 **Chiedere prima.** Nell'Unione Europea di regola serve il consenso del destinatario *prima* di mandargli un'immagine del genere; avvisarlo
 non basta. Le [linee guida europee](https://www.edpb.europa.eu/system/files/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf)

@@ -32,7 +32,9 @@ describe('iscrizioni', () => {
   });
   it('dice a che punto è la lettura', () => {
     expect(avanzamento([casella()])).toBeNull();
-    expect(avanzamento([casella({ scanning: true, scanned: 3 }), casella({ accountId: 'a2' })])).toBe('Leggo la posta in arrivo: 3 di 10…');
+    expect(avanzamento([casella({ scanning: true, complete: false, scanned: 3 }), casella({ accountId: 'a2' })])).toBe('Leggo la posta in arrivo: 3 di 10…');
+    // Already known, only being brought up to date: nothing to wait for.
+    expect(avanzamento([casella({ scanning: true })])).toBeNull();
   });
   it('un pulsante diverso per ogni modo di disiscriversi, e il cestino solo a lettura finita', () => {
     const html = disegna({

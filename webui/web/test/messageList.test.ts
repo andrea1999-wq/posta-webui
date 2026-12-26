@@ -24,6 +24,8 @@ describe('elenco dei messaggi', () => {
     expect(righe).toHaveLength(3);
     expect(righe[0]).toContain(LOGHI_MONO.gmail![1]);
     expect(righe[1]).toContain(LOGHI_MONO.outlook![1]);
+    // Under the time, not before the sender.
+    expect(mostra(true)).toMatch(/class="row-date">[^<]*<\/span><\/div><div class="row-subject"><span>Ciao<\/span><span class="acct-logo"/);
     // An unknown service gets the envelope.
     expect(righe[2]).toContain('lucide-mail');
     for (const [n, id] of ['g', 'o', 'x'].entries()) expect(righe[n]).toMatch(new RegExp(`^ style="color:#3b82f6" title="Casella ${id}" role="img" aria-label="Casella ${id}"`));

@@ -159,6 +159,7 @@ function Collega({ accounts, accessi, onAnnulla, onFatto }: { accounts: AccountV
               </>
             )}
             {!sito && s.nota && <div className="hint">{s.nota}</div>}
+            {s.oauth && !accessi.includes(s.oauth) && <div className="hint">{tr`Così vedi soltanto gli appuntamenti. Per modificarli serve l’accesso con Google: lo accende chi gestisce questo server, da Impostazioni, Accessi.`}</div>}
             {!sito && !s.url && (
               <div>
                 <label className="label">{s.kind === 'ics' ? tr`Indirizzo del calendario` : tr`Indirizzo del server`}</label>

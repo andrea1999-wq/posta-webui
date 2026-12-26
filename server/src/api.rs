@@ -1,5 +1,5 @@
 //! HTTP and WebSocket routes.
-use crate::{auth::{self, Io, Limiti}, hub::{Busta, Centro, Spinta, ora_futura}, crypto, config::Registrazione, error::{Errore, Esito}, imap::Imap, openings, language::{self, Lingua}, message as msg, oauth::{self, Chi, Scopo}, mailbox::{Filtro, INVIATI, Sorgente}, sanitize::uscita_a_parte, push, compose::{self, File}, types::*};
+use crate::{auth::{self, Io, Limiti}, hub::{Busta, Centro, Spinta, ora_futura}, crypto, config::Registrazione, error::{Errore, Esito}, imap::Imap, openings, language::{self, Lingua}, message as msg, oauth::{self, Chi, Scopo}, mailbox::{Filtro, INVIATI, SPAM, Sorgente}, sanitize::uscita_a_parte, push, compose::{self, File}, types::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -36,7 +36,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
         .merge(crate::pages::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
-        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
+        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/spam", get(spam_quanti).delete(spam_dimentica)).route("/api/spam/learn", post(spam_dalla_posta)).route("/api/not-spam", post(non_spam))
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
@@ -438,10 +438,11 @@ async fn cartelle(State(a): State<App>, io: Io) -> Risposta {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Elenco { account_id: Option<String>, folder: Option<String>, cursor: Option<String>, q: Option<String>, unread: Option<String>, limit: Option<usize>, quick: Option<String>, fast: Option<String> }
-/// Unified views: the inbox of all mailboxes, or their sent mail.
+/// Unified views: the inbox of all mailboxes, their sent mail or their spam.
 async fn tutte(a: &App, u: &str, cartella: Option<&str>) -> Esito<Vec<Sorgente>> {
     let c: Vec<String> = a.c.db.caselle(u)?.into_iter().map(|c| c.id).collect();
     if cartella == Some(INVIATI) { return Ok(a.c.posta.inviati(u, &c).await) }
+    if cartella == Some(SPAM) { return Ok(a.c.posta.spam(u, &c).await) }
     Ok(c.into_iter().map(|casella| Sorgente { casella, cartella: "INBOX".into() }).collect())
 }
 async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Risposta {
@@ -468,6 +469,27 @@ fn con_letture(a: &App, u: &str, mut v: Value) -> Risposta {
         }
     }
     Ok(Json(v))
+}
+/// How long to look in Sent for messages followed before subject and recipients were kept: the rest next time.
+const CERCA_INVIATI: Duration = Duration::from_secs(8);
+/// Messages sent asking to know whether they get opened, newest first.
+async fn tracciati(State(a): State<App>, io: Io) -> Risposta {
+    let u = &io.u.id;
+    let mut l = a.c.db.tracciati(u)?;
+    let mut mancano: std::collections::HashMap<String, Vec<String>> = Default::default();
+    for (c, m, _, d, _) in &l { if d.is_none() { mancano.entry(c.clone()).or_default().push(m.clone()) } }
+    if !mancano.is_empty() {
+        let posta = &a.c.posta;
+        futures::future::join_all(mancano.iter().map(|(c, ids)| async move {
+            match tokio::time::timeout(CERCA_INVIATI, posta.ritrova_inviati(u, c, ids)).await { Ok(Err(e)) => tracing::info!(casella = c, errore = %e, "inviati seguiti non ritrovati"), _ => {} }
+        })).await;
+        l = a.c.db.tracciati(u)?;
+    }
+    let messaggi: Vec<Value> = l.into_iter().map(|(c, m, scritto, d, letture)| {
+        let d = d.unwrap_or_else(|| json!({"subject": "", "to": []}));
+        json!({"accountId": c, "messageId": m, "subject": d["subject"], "to": d["to"], "sentAt": d["sentAt"].as_str().map_or_else(|| iso(scritto), String::from), "reads": letture})
+    }).collect();
+    Ok(Json(json!({"messages": messaggi})))
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -720,16 +742,24 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     if let Some(s) = &segno { html += &openings::immagine(&openings::prefisso(&a.c.cfg.base), s) }
     let (p, dest) = compose::componi(&casella, &b, (html, testo), &file)?;
     if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }
-    if let Some(s) = &segno { a.c.db.traccia(u, &casella.id, s, &p.id)? }
     let attesa = b.undo_seconds.min(MAX_ATTESA);
+    let parte = quando.unwrap_or(adesso() + attesa as i64 * 1000);
+    if let Some(s) = &segno {
+        a.c.db.traccia(u, &casella.id, s, &p.id)?;
+        a.c.db.descrivi_traccia(u, &casella.id, &p.id, &json!({"subject": b.subject, "to": dest.iter().take(20).collect::<Vec<_>>(), "sentAt": iso(parte)}))?;
+    }
     let mut out = json!({"messageId": p.id, "savedToSent": false, "warning": null});
     if quando.is_some() || attesa > 0 {
-        let t = quando.unwrap_or(adesso() + attesa as i64 * 1000);
+        let t = parte;
         let id = a.c.accoda(u, &casella.id, t, quando.is_some(), &Busta { crudo: crypto::b64(&p.crudo), answering: b.answering.clone(), assistente: None })?;
         out["queued"] = json!({"id": id, "sendAt": iso(t), "scheduled": quando.is_some()});
     } else {
         let busta = Busta { crudo: crypto::b64(&p.crudo), answering: b.answering.clone(), assistente: None };
-        let (salvato, avviso) = a.c.spedisci_ora(u, casella, busta, p.crudo).await?;
+        let c = casella.id.clone();
+        let (salvato, avviso) = match a.c.spedisci_ora(u, casella, busta, p.crudo).await {
+            Ok(x) => x,
+            Err(e) => { if segno.is_some() { a.c.db.ritira_traccia(u, &c, &p.id)? } return Err(e) }
+        };
         out["savedToSent"] = salvato.into();
         out["warning"] = avviso.into();
     }
@@ -784,13 +814,18 @@ async fn uscita(State(a): State<App>, io: Io) -> Risposta {
 fn mio(a: &App, u: &str, id: &str) -> Esito<crate::db::InUscita> { a.c.db.una_uscita(id)?.filter(|x| x.user_id == u).ok_or_else(|| Errore::Codice(410, tr!("Il messaggio è già partito"))) }
 fn via_avviso(a: &App, u: &str, id: &str) { let (c, u, id) = (a.c.clone(), u.to_string(), id.to_string()); tokio::spawn(async move { c.togli_avviso_uscita(&u, &id).await }); }
 /// Stops the send and puts the message back in Drafts.
+/// Cancelled or thrown away: if it was to be followed, there will be no openings.
+fn mai_partito(a: &App, u: &str, x: &crate::db::InUscita) -> Esito<()> {
+    let Some(id) = a.c.busta(x).ok().and_then(|(crudo, _)| msg::riepilogo(&crudo, None, 0, None).filo.message_id) else { return Ok(()) };
+    a.c.db.ritira_traccia(u, &x.account_id, &id)
+}
 async fn annulla_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
     let x = mio(&a, &io.u.id, &id)?;
     if ["sent", "saving"].contains(&x.state.as_str()) { return Err(Errore::Codice(410, tr!("Il messaggio è già partito: manca solo la copia in Inviati"))) }
     if x.state == "sending" || !a.c.db.stato_uscita(&id, &x.state, "sending", None, None)? { return Err(Errore::Codice(410, tr!("Il messaggio sta già partendo"))) }
     let esito = async { let (crudo, _) = a.c.busta(&x)?; in_bozze(&a, &io.u.id, &x.account_id, &crudo).await }.await;
     match esito {
-        Ok(v) => { a.c.db.togli_uscita(&id)?; a.c.evento(&io.u.id, json!({"type": "outbox"})); via_avviso(&a, &io.u.id, &id); Ok(Json(v)) }
+        Ok(v) => { mai_partito(&a, &io.u.id, &x)?; a.c.db.togli_uscita(&id)?; a.c.evento(&io.u.id, json!({"type": "outbox"})); via_avviso(&a, &io.u.id, &id); Ok(Json(v)) }
         // It neither leaves nor gets lost: it waits for a decision.
         Err(e) => { a.c.db.stato_uscita(&id, "sending", "failed", None, Some(&tr!("Invio annullato, ma non è stato possibile salvarlo in Bozze")))?; Err(e) }
     }
@@ -807,6 +842,7 @@ async fn scarta_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) -> 
     let x = mio(&a, &io.u.id, &id)?;
     let intanto = if x.state == "sent" { "saving" } else { "sending" };
     if ["sending", "saving"].contains(&x.state.as_str()) || !a.c.db.stato_uscita(&id, &x.state, intanto, None, None)? { return Err(Errore::Codice(410, tr!("Il messaggio sta già partendo"))) }
+    if x.state != "sent" { mai_partito(&a, &io.u.id, &x)? }
     a.c.db.togli_uscita(&id)?;
     a.c.evento(&io.u.id, json!({"type": "outbox"}));
     via_avviso(&a, &io.u.id, &id);

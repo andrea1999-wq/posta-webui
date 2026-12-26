@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUrl, CALENDAR, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, viewKey, type Route } from '../src/routing';
+import { buildUrl, CALENDAR, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, SPAM, viewKey, type Route } from '../src/routing';
 
 const ACC = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const parse = (url: string) => {
@@ -19,6 +19,8 @@ describe('routing', () => {
     HOME,
     CALENDAR,
     { ...HOME, folder: INVIATI },
+    { ...HOME, folder: SPAM },
+    { ...HOME, folder: SPAM, unread: true, open: { accountId: ACC, uidValidity: '7', uid: 3 } },
     { ...HOME, folder: INVIATI, q: 'x', open: { accountId: ACC, uidValidity: '7', uid: 3 } },
     { accountId: ACC, folder: 'INBOX', q: '', unread: false, open: null },
     { accountId: ACC, folder: 'INBOX', q: 'invoice', unread: true, open: null },
@@ -72,6 +74,7 @@ describe('routing', () => {
     const sent = parse(`/sent?open=${ACC}.5.9`);
     expect(openMessageFolder(sent, (id) => (id === ACC ? 'INBOX.Sent' : undefined))).toBe('INBOX.Sent');
     expect(openMessageFolder(sent)).toBeNull();
+    expect(openMessageFolder(parse(`/spam?open=${ACC}.5.9`), (_, uso) => ({ sent: 'Sent', junk: 'Posta indesiderata' })[uso])).toBe('Posta indesiderata');
     expect(listRoute(r)).toEqual({ ...r, open: null });
     expect(sameRoute(listRoute(r), parse(`/mail/${ACC}/Archive?q=x`))).toBe(true);
   });

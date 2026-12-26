@@ -20,9 +20,9 @@ export function scegliMittenti(l: SubscriptionSender[], testo: string, recenti: 
   return recenti ? [...scelti].sort((a, b) => Date.parse(b.last) - Date.parse(a.last)) : scelti;
 }
 
-/** How far the reading of the mailboxes has got, or null if finished. */
+/** How far the first reading of the mailboxes has got, or null if finished. Later ones happen without showing. */
 export function avanzamento(m: SubscriptionsResponse['mailboxes']): string | null {
-  const l = m.filter((x) => x.scanning);
+  const l = m.filter((x) => x.scanning && !x.complete);
   if (!l.length) return null;
   const [letti, totale] = [l.reduce((n, x) => n + x.scanned, 0), l.reduce((n, x) => n + x.total, 0)];
   return totale ? tr`Leggo la posta in arrivo: ${num(letti)} di ${num(totale)}…` : tr`Leggo la posta in arrivo…`;

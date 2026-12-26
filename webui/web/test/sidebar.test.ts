@@ -11,10 +11,10 @@ beforeAll(() => {
 const account = { id: 'a1', name: 'Work', color: '#3b82f6' } as AccountView;
 const noop = () => {};
 
-function render(folders: Parameters<typeof Sidebar>[0]['folders']) {
+function render(folders: Parameters<typeof Sidebar>[0]['folders'], accounts = [account]) {
   return renderToStaticMarkup(
     createElement(Sidebar, {
-      accounts: [account],
+      accounts,
       folders,
       sel: { accountId: 'a1', folder: 'INBOX' },
       onSelect: noop,
@@ -37,6 +37,14 @@ describe('Sidebar', () => {
     expect(html).toContain('class="nav-loading"');
     expect(html).toContain('class="spinner"');
     expect(html).not.toContain('>Carico');
+  });
+
+  it('con più caselle ha lo spam di tutte insieme, con quanti sono da leggere', () => {
+    const junk = (accountId: string, unread: number) => ({ accountId, folders: [{ path: 'Junk', name: 'Junk', specialUse: 'junk', selectable: true, unread, delimiter: '/', parentPath: '' }] });
+    const cartelle = [junk('a1', 2), junk('a2', 3)] as never;
+    expect(render(cartelle, [account, { ...account, id: 'a2' }])).toMatch(/title="Tutto lo spam">.*?<span class="count">5<\/span>/);
+    expect(render(cartelle)).not.toContain('Tutto lo spam');
+    expect(render(cartelle)).toContain('Pixel di lettura');
   });
 
   it('hides the spinner once the folders have arrived', () => {

@@ -36,6 +36,7 @@ async function leggi(): Promise<SubscriptionsResponse> {
   for (let i = 0; i < 40; i++) {
     const r = (await api<SubscriptionsResponse>('GET', '/api/subscriptions')).json;
     if (!r.mailboxes.some((m) => m.scanning)) return r;
+    await new Promise((f) => setTimeout(f, 50));
   }
   throw new Error('la lettura non finisce');
 }
@@ -145,4 +146,16 @@ describe('iscrizioni', () => {
     expect(r.status).toBe(400);
     expect(r.json.error).toContain('ancora leggendo');
   });
+  it('le caselle si leggono da sole, senza aprire la pagina, che poi risponde subito', async () => {
+    // Throwing away doesn't start a reading: it only works once the background one has finished.
+    const pronta = async (e: string) => (await api('POST', '/api/subscriptions/trash', { accountId: id[e], address: 'nessuno@example.com' })).status === 200;
+    const fino = Date.now() + 40_000;
+    while (!((await pronta(UNA)) && (await pronta(DUE)))) {
+      if (Date.now() > fino) throw new Error('nessuno ha letto le caselle');
+      await new Promise((f) => setTimeout(f, 500));
+    }
+    const r = (await api<SubscriptionsResponse>('GET', '/api/subscriptions')).json;
+    expect(r.mailboxes.map((m) => [m.complete, m.scanning])).toEqual([[true, false], [true, false]]);
+    expect(trova(r, 'news@negozio.example')).toMatchObject({ count: 2 });
+  }, 60_000);
 });

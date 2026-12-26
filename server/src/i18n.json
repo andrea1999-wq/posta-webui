@@ -1331,9 +1331,9 @@
     "You didn’t give Posta permission to see and change your calendars: try again and leave every box ticked",
     "Du hast Posta nicht erlaubt, deine Kalender zu sehen und zu ändern: Versuch es noch einmal und lass alle Häkchen gesetzt"
   ],
-  "Su questo server i calendari di Google non sono impostati bene: avvisa chi lo gestisce ({0})": [
-    "Google calendars aren’t set up properly on this server: tell whoever runs it ({0})",
-    "Die Google-Kalender sind auf diesem Server nicht richtig eingerichtet: Sag der Person Bescheid, die ihn betreibt ({0})"
+  "Su Google è spenta {0}. Per i calendari servono Google Calendar API e CalDAV API: chi gestisce questo server le accende seguendo i passi in Impostazioni, Accessi. Poi aspetta qualche minuto e riprova ({1})": [
+    "{0} is off at Google. Calendars need Google Calendar API and CalDAV API: whoever runs this server turns them on by following the steps in Settings, Sign-in. Then wait a few minutes and try again ({1})",
+    "{0} ist bei Google ausgeschaltet. Kalender brauchen Google Calendar API und CalDAV API: Wer diesen Server betreibt, schaltet sie mit den Schritten unter Einstellungen, Anmeldung ein. Warte dann ein paar Minuten und versuche es erneut ({1})"
   ],
   "Stai per dare i tuoi calendari {0} alla Posta di {1}, che potrà leggerli e cambiarli al posto tuo. Continua solo se sei tu.": [
     "You are about to give your {0} calendars to the Posta of {1}, who will be able to read and change them in your place. Continue only if that is you.",

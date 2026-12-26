@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { MessageDetail, MessageSummary, Reads } from '../../../webui/shared/types.js';
+import type { MessageDetail, MessageSummary, Reads, TrackedMessage } from '../../../webui/shared/types.js';
 import { Motore } from './engine.js';
 
 /** Knowing whether a sent message was opened: only if asked, and without counting the writer. */
@@ -141,5 +141,39 @@ describe('aperture dei messaggi spediti', () => {
     const { queued } = await invia('Ripensato', { track: true, undoSeconds: 30 });
     const { draft } = await api<{ draft: { accountId: string; folder: string; uid: number; uidValidity: string } }>('POST', `/api/outbox/${queued!.id}/cancel`, {});
     expect((await apri({ ...draft, accountId: ida, folder: 'Drafts' })).reads).toMatchObject({ opens: 0 });
+  });
+
+  it('elenca le mail seguite, a chi e se sono state aperte, ma non quelle mai partite', async () => {
+    const elenco = async (c = cookie) => (await api<{ messages: TrackedMessage[] }>('GET', '/api/tracked', undefined, c)).messages;
+    const l = await elenco();
+    expect(l.map((m) => m.subject)).toEqual(['Annunciato', 'Riletto', 'Seguito']);
+    expect(l[2]).toMatchObject({ accountId: ida, to: [{ address: TEO }], reads: { opens: 1, auto: true } });
+    expect(Math.abs(Date.now() - Date.parse(l[2]!.sentAt))).toBeLessThan(120_000);
+    // Subject and recipients aren't readable in the database.
+    expect(ctx.righe('SELECT detail FROM tracked').map((r) => Buffer.from(Object.values(r as object)[0] as Uint8Array).toString('latin1')).join()).not.toMatch(/Seguito|teo@/);
+    expect(await elenco(await ctx.entra('estranea'))).toEqual([]);
+  });
+
+  it('le mail seguite prima di questo elenco si ritrovano negli inviati', async () => {
+    ctx.scrivi('UPDATE tracked SET detail = NULL');
+    const l = (await api<{ messages: TrackedMessage[] }>('GET', '/api/tracked')).messages;
+    expect(l.map((m) => m.subject)).toEqual(['Annunciato', 'Riletto', 'Seguito']);
+    expect(l[2]!.to).toMatchObject([{ address: TEO }]);
+  });
+
+  it('lo spam di tutte le caselle sta in un elenco solo', async () => {
+    for (const [u, o] of [[IDA, 'Truffa a Ida'], [TEO, 'Truffa a Teo']] as const) {
+      const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: u, pass: 'x' }, logger: false });
+      await c.connect();
+      await c.mailboxCreate('Junk').catch(() => undefined);
+      await c.append('Junk', Buffer.from(`From: x@example.org\r\nTo: ${u}\r\nSubject: ${o}\r\nMessage-ID: <${o.replaceAll(' ', '-')}@x>\r\nDate: ${new Date().toUTCString()}\r\n\r\nciao`));
+      await c.logout();
+    }
+    // The server remembers the folders of a mailbox for a while: a fresh start sees the new ones.
+    await ctx.ferma();
+    await ctx.avvia();
+    const r = await api<{ messages: MessageSummary[]; errors: unknown[] }>('GET', '/api/messages?folder=%5CJunk');
+    expect(r.errors).toEqual([]);
+    expect(r.messages.map((m) => [m.folder, m.subject]).sort()).toEqual([['Junk', 'Truffa a Ida'], ['Junk', 'Truffa a Teo']]);
   });
 });

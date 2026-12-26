@@ -39,10 +39,11 @@ import type {
   PushSubscriptionInput,
   SendResult,
   SubscriptionsResponse,
+  TrackedMessage,
   UndoInfo,
 } from '../../shared/types';
 import { LINGUA_ORA, tr } from './language';
-import { INVIATI } from './routing';
+import { usoUnica } from './routing';
 
 export class ApiError extends Error {
   constructor(
@@ -184,7 +185,7 @@ export const api = {
     if (sel.accountId) {
       p.set('accountId', sel.accountId);
       p.set('folder', sel.folder);
-    } else if (sel.folder === INVIATI) p.set('folder', INVIATI);
+    } else if (usoUnica(sel.folder)) p.set('folder', sel.folder);
     if (cursor) p.set('cursor', cursor);
     if (q) p.set('q', q);
     if (unread) p.set('unread', '1');
@@ -204,6 +205,8 @@ export const api = {
   /** By part for messages that were opened without downloading them whole, else by index. */
   attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>) =>
     `/api/attachment?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}`,
+  /** Messages sent with the reading pixel. */
+  tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
   /** A bit at a time: called again until `remaining` is zero. */
   trashSubscription: (accountId: string, address: string) => request<{ undo: UndoInfo[]; moved: number; remaining: number }>('POST', '/api/subscriptions/trash', { accountId, address }, { timeoutMs: 120_000 }),

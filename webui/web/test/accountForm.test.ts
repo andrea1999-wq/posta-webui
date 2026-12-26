@@ -12,8 +12,8 @@ describe('nuova casella', () => {
   });
 
   it('riconosce il servizio dal dominio esatto, non da uno che gli somiglia', () => {
-    for (const [e, id] of [['Anna@GMAIL.com', 'gmail'], ['anna@icloud.com', 'icloud'], ['anna@hotmail.it', 'outlook'], ['anna@ik.me', 'infomaniak'], ['anna@web.de', 'webde']]) expect(fornitoreDi(e!)?.id).toBe(id);
-    for (const e of ['anna@gmail.com.example.org', 'anna@notgmail.com', 'anna', 'anna@', '']) expect(fornitoreDi(e)).toBeNull();
+    for (const [e, id] of [['Anna@GMAIL.com', 'gmail'], ['anna@icloud.com', 'icloud'], ['anna@hotmail.it', 'outlook'], ['anna@ik.me', 'infomaniak'], ['anna@web.de', 'webde'], ['anna@yahoo.it', 'yahoo'], ['anna@yahoo.com.br', 'yahoo'], ['anna@yahoo.co.in', 'yahoo']]) expect(fornitoreDi(e!)?.id).toBe(id);
+    for (const e of ['anna@gmail.com.example.org', 'anna@notgmail.com', 'anna@yahoo.co.jp', 'anna', 'anna@', '']) expect(fornitoreDi(e)).toBeNull();
   });
 
   it('ogni servizio è scritto bene: un solo id e dominio, sempre cifrato, o un modo per entrare o il motivo per cui non si può', () => {

@@ -142,6 +142,7 @@ impl Centro {
         tokio::spawn(async move { loop { c.giro_uscita().await } });
         let c = self.clone();
         tokio::spawn(async move { loop { c.giro_posticipi().await } });
+        tokio::spawn(self.posta.clone().liste_pronte());
         let c = self.clone();
         tokio::spawn(async move { loop { sleep(Duration::from_secs(60)).await; c.posta.chiudi_ferme(Duration::from_secs(20 * 60)).await } });
         Ok(())

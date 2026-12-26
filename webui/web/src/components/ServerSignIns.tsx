@@ -7,7 +7,7 @@ import { api } from '../api';
 import { conferma } from '../dialogs';
 import { useCalendars } from '../hooks';
 import { tr, trn } from '../language';
-import { Marchio } from './SiteSignIn';
+import { AccessoSito, Marchio } from './SiteSignIn';
 
 const fuori = (href: string, testo: string) => (
   <a href={href} target="_blank" rel="noopener noreferrer">
@@ -75,27 +75,45 @@ export function passi(a: ServerOauth): ReactNode[] {
     tr`In «Pubblico» premi «Pubblica app»: finché resta in prova, Google scollega le caselle ogni 7 giorni.`,
     trn`In «Client» crea un client di tipo «Applicazione web» con questo URI di reindirizzamento: ${<DaCopiare testo={a.redirect} />}`,
     tr`Scarica subito il file JSON, perché Google mostra il segreto una volta sola, e caricalo qui sotto. Poi cancellalo dal dispositivo.`,
-    trn`Per i calendari attiva anche ${<Api quale="calendar-json" nome="Google Calendar API" />} e ${<Api quale="caldav" nome="CalDAV API" />}.`,
+    trn`Per avere anche i calendari apri ${<Api quale="calendar-json" nome="Google Calendar API" />} e ${<Api quale="caldav" nome="CalDAV API" />} e premi «Abilita» in tutte e due: senza, funziona solo la posta.`,
   ];
 }
 
-const Api = ({ quale, nome }: { quale: string; nome: string }) => fuori(`https://console.cloud.google.com/apis/library/${quale}.googleapis.com`, nome);
+const Api = ({ quale, nome, progetto }: { quale: string; nome: string; progetto?: string }) => fuori(`https://console.cloud.google.com/apis/library/${quale}.googleapis.com${progetto ? `?project=${progetto}` : ''}`, nome);
 
-/** Google sign-in alone is enough for mail, not for calendars: it stays in sight until one is connected. */
-export function AvvisoCalendari({ calendari }: { calendari: Pick<CalendarSource, 'kind'>[] | undefined }) {
-  if (!calendari || calendari.some((c) => c.kind === 'google')) return null;
+const senzaCalendario = (l: Pick<CalendarSource, 'kind'>[] | undefined) => !!l && !l.some((c) => c.kind === 'google');
+
+/** Google sign-in alone is enough for mail, not for calendars: it stays in sight, with what to do, until one is connected. */
+export function AvvisoCalendari({ calendari, clientId, azione }: { calendari: Pick<CalendarSource, 'kind'>[] | undefined; clientId?: string | null; /** The button that connects them. */ azione?: ReactNode }) {
+  if (!senzaCalendario(calendari)) return null;
+  // Google's client IDs start with the project number: the links open the right project, not the last one used.
+  const progetto = /^(\d+)-/.exec(clientId ?? '')?.[1];
   return (
     <div className="notice avviso-calendari">
       <TriangleAlert size={16} />
-      <span className="grow">
-        <b>{tr`Calendari di Google non ancora collegati.`}</b>{' '}
-        {trn`Nello stesso progetto attiva ${<Api quale="calendar-json" nome="Google Calendar API" />} e ${<Api quale="caldav" nome="CalDAV API" />}, poi collegali da Calendario con «Continua con Google».`}
-      </span>
+      <div className="grow">
+        <b>{tr`Manca il calendario di Google.`}</b> {tr`L’accesso per la posta è a posto, ma per vedere e modificare gli appuntamenti servono altri tre passi:`}
+        <ol className="passi">
+          <li>{trn`Apri ${<Api quale="calendar-json" nome="Google Calendar API" progetto={progetto} />} e premi «Abilita».`}</li>
+          <li>{trn`Apri ${<Api quale="caldav" nome="CalDAV API" progetto={progetto} />} e premi «Abilita».`}</li>
+          <li>{tr`Aspetta un paio di minuti, poi premi qui sotto, scegli il tuo account e lascia tutte le spunte.`}</li>
+        </ol>
+        {azione}
+        <details>
+          <summary>{tr`Non funziona?`}</summary>
+          <ul className="passi">
+            <li>{tr`Vedi «Gestisci» invece di «Abilita»: quell’API è già attiva, passa al passo dopo.`}</li>
+            <li>{progetto ? tr`Google dice che non hai accesso al progetto: in alto a destra scegli l’account con cui hai preparato l’accesso.` : tr`In alto controlla che sia scelto lo stesso progetto in cui hai preparato l’accesso.`}</li>
+            <li>{tr`Posta dice che un’API è spenta: controlla i primi due passi, aspetta qualche minuto e riprova.`}</li>
+          </ul>
+        </details>
+      </div>
     </div>
   );
 }
 
 function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[]) => Promise<void> }) {
+  const qc = useQueryClient();
   const [aperto, setAperto] = useState(false);
   const [id, setId] = useState('');
   const [segreto, setSegreto] = useState('');
@@ -104,6 +122,11 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
   const nome = NOMI[a.provider];
   const google = a.provider === 'google';
   const calendari = useCalendars(google && !!a.clientId);
+  const manca = google && !!a.clientId && senzaCalendario(calendari.data);
+  const collegati = () => {
+    void qc.invalidateQueries({ queryKey: ['calendars'] });
+    void qc.invalidateQueries({ queryKey: ['events'] });
+  };
   const pronto = google ? !!id.trim() && !!segreto.trim() : idMicrosoft(id);
 
   const manda = async (run: () => Promise<ServerOauth[]>) => {
@@ -137,7 +160,11 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
       <div className="accesso-server-testa">
         <Marchio chi={a.provider} />
         <b className="grow">{google ? tr`Google (Gmail e calendari)` : tr`Microsoft (Outlook, Hotmail, 365)`}</b>
-        {a.clientId ? (
+        {manca ? (
+          <span className="stato manca">
+            <TriangleAlert size={15} /> {tr`Acceso, manca il calendario`}
+          </span>
+        ) : a.clientId ? (
           <span className="stato ok">
             <Check size={15} /> {tr`Acceso`}
           </span>
@@ -147,7 +174,7 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
           </span>
         )}
       </div>
-      {google && a.clientId && <AvvisoCalendari calendari={calendari.data} />}
+      {manca && <AvvisoCalendari calendari={calendari.data} clientId={a.clientId} azione={<AccessoSito chi="google" email="" displayName="" color="" calendari onDone={collegati} />} />}
       {a.clientId ? (
         <div className="hint">
           {a.fixed ? tr`Deciso dalla configurazione del server.` : <button type="button" className="link-btn" disabled={busy} onClick={() => void spegni()}>{tr`Spegni`}</button>}

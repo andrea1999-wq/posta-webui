@@ -51,7 +51,10 @@ fn xml(s: &str) -> Esito<roxmltree::Document<'_>> { roxmltree::Document::parse(s
 /// Google said no: if it depends on the server or the moment we explain it, otherwise `None`. Its text is never repeated.
 fn rifiuto_google(r: &Risposta) -> Option<Errore> {
     let c = |l: &[&str]| l.iter().any(|x| r.testo.contains(x));
-    if c(&["accessNotConfigured", "SERVICE_DISABLED", "has not been used in project"]) { return Some(Errore::Server(tr!("Su questo server i calendari di Google non sono impostati bene: avvisa chi lo gestisce ({0})", "accessNotConfigured"))) }
+    if c(&["accessNotConfigured", "SERVICE_DISABLED", "has not been used in project"]) { 
+        let api = if r.url.path().starts_with("/caldav/") { "CalDAV API" } else { "Google Calendar API" };
+        return Some(Errore::Server(tr!("Su Google è spenta {0}. Per i calendari servono Google Calendar API e CalDAV API: chi gestisce questo server le accende seguendo i passi in Impostazioni, Accessi. Poi aspetta qualche minuto e riprova ({1})", api, "accessNotConfigured")));
+    }
     if r.stato == 429 || r.stato.is_server_error() || c(&["ateLimitExceeded", "quotaExceeded"]) { return Some(Errore::Rete(tr!("{0} in questo momento non risponde", "Google"))) }
     None
 }
