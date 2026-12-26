@@ -32,7 +32,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   (Outlook and others) read-only.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
 - **Check**: every message is checked by itself, once, when you open it: viruses (ClamAV, on your own server) and signs of fraud.
-  You only see a warning if it is dangerous; the shield button shows the details.
+  You only see a warning if it is dangerous; the shield button is green, yellow or red like the outcome, and shows the details.
 - **Fingerprint or face**: passkeys in the browser, app lock on Android, Windows Hello on Windows.
 - Windows, Linux and Android apps, with notifications taken directly from your own server.
 - The same settings everywhere: they live on the server. Your mail stays in its original mailbox.
@@ -381,7 +381,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   iCal (Outlook e altri) in sola lettura.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
 - **Controlla**: ogni messaggio si controlla da solo, una volta, quando lo apri: virus (ClamAV, sul proprio server) e segni di truffa.
-  L'avviso compare solo se è pericoloso; il pulsante con lo scudo mostra i dettagli.
+  L'avviso compare solo se è pericoloso; lo scudo è verde, giallo o rosso come l'esito, e mostra i dettagli.
 - **Impronta o volto**: passkey nel browser, blocco dell'app su Android, Windows Hello su Windows.
 - App per Windows, Linux e Android, con avvisi presi direttamente dal proprio server.
 - Le stesse impostazioni ovunque: stanno sul server. La posta resta nella casella di origine.

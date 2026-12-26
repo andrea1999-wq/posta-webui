@@ -34,7 +34,7 @@ import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
 import { CategoryMenu } from './CategoryMenu';
-import { CheckResult, daMostrare } from './MessageCheck';
+import { CheckButton, CheckResult, daMostrare } from './MessageCheck';
 import { MessageFrame } from './MessageFrame';
 import { MoveMenu } from './MoveMenu';
 import { Pixel } from './Pixel';
@@ -644,17 +644,15 @@ function MessageCard({
               <span className="desktop-only">{formatFullDate(d.date)}</span>
               <span className="mobile-only">{formatListDate(d.date)}</span>
             </div>
-            <button
-              className={`icon-btn check-btn ${mostra ? 'active' : ''}`}
-              title={tr`Controlla se ci sono virus o truffe`}
+            <CheckButton
+              check={check.data}
+              open={mostra}
               onClick={(e) => {
                 e.stopPropagation();
                 if (mostra) chiudiControllo();
                 else setChecking(true);
               }}
-            >
-              <ShieldCheck size={17} />
-            </button>
+            />
             <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
           </div>
 
