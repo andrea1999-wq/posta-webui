@@ -1005,6 +1005,12 @@ legend + * { clear: both; }
 .accesso-server-azioni { display: flex; justify-content: flex-end; gap: 8px; }
 .passi { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13.5px; color: var(--text-2); }
 .passi a { color: var(--link, var(--accent)); }
+.campi { margin: 8px 0 0; display: grid; gap: 8px; }
+.campi > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.campi dt { font-size: 12px; }
+.campi dd { margin: 2px 0 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.accesso-server summary { cursor: pointer; }
+.accesso-server summary + .passi { margin-top: 8px; }
 .da-copiare { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .da-copiare code { overflow-wrap: anywhere; font-size: 12.5px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2); color: var(--text); user-select: all; }
 .carica-file { justify-self: start; position: relative; overflow: hidden; }

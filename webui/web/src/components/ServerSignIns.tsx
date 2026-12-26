@@ -37,15 +37,36 @@ function DaCopiare({ testo }: { testo: string }) {
   );
 }
 
-function passi(a: ServerOauth): ReactNode[] {
+/** The fields of a form on the other site, each with what to put in it. */
+const Campi = ({ righe }: { righe: [string, ReactNode][] }) => (
+  <dl className="campi">
+    {righe.map(([campo, valore]) => (
+      <div key={campo}>
+        <dt>{campo}</dt>
+        <dd>{valore}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+/** The steps on Google's or Microsoft's site, with the names one reads there. */
+export function passi(a: ServerOauth): ReactNode[] {
   const base = new URL(a.redirect).origin;
   if (a.provider === 'microsoft')
     return [
-      trn`Apri ${fuori('https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade', tr`Entra, Registrazioni app`)} e premi «Nuova registrazione». Serve un account di lavoro che possa farlo, o uno personale con Azure attivo.`,
-      tr`Nome: Posta. Tipi di account: qualsiasi directory dell'organizzazione e account Microsoft personali. Registra.`,
-      trn`In «Autenticazione» aggiungi la piattaforma «Applicazioni per dispositivi mobili e desktop» (non «Web») con questo indirizzo: ${<DaCopiare testo={a.redirect} />}`,
-      trn`In «Autorizzazioni API», Microsoft Graph, «Delegate», aggiungi ${<b>IMAP.AccessAsUser.All</b>}, ${<b>SMTP.Send</b>}, ${<b>offline_access</b>}.`,
-      tr`Dalla panoramica copia l'ID applicazione (client) e incollalo qui sotto. Non c'è nessun segreto.`,
+      trn`Apri ${fuori('https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade', tr`Entra, Registrazioni app`)} e premi «Nuova registrazione».`,
+      <>
+        {tr`Compila il modulo così, poi premi «Registra»:`}
+        <Campi
+          righe={[
+            [tr`Nome`, 'Posta'],
+            [tr`Tipi di account supportati`, tr`Qualsiasi tenant Entra ID + account Microsoft personali`],
+            [tr`URI di reindirizzamento, la tendina`, tr`Client pubblico/nativo (per dispositivi mobili e desktop)`],
+            [tr`URI di reindirizzamento, l'indirizzo`, <DaCopiare testo={a.redirect} />],
+          ]}
+        />
+      </>,
+      tr`Nella pagina che si apre copia «ID applicazione (client)» e incollalo qui sotto. Non servono né un segreto né le «Autorizzazioni API»: Posta le chiede quando colleghi la casella.`,
     ];
   return [
     trn`Apri ${fuori('https://console.cloud.google.com/auth/overview', 'Google Auth Platform')}, crea un progetto e premi «Inizia». Nome: Posta. Email: la tua. Pubblico: Esterno.`,
@@ -137,6 +158,15 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
                   <li key={i}>{p}</li>
                 ))}
               </ol>
+              {!google && (
+                <details className="hint">
+                  <summary>{tr`Qualcosa non torna?`}</summary>
+                  <ul className="passi">
+                    <li>{tr`Hai già registrato l'app senza indirizzo: aprila, poi «Gestisci», «Autenticazione», «Aggiungi URI di reindirizzamento», «Applicazioni per dispositivi mobili e desktop». Non «Web».`}</li>
+                    <li>{tr`Entra non ti lascia registrare app: serve un account di lavoro che possa farlo, o uno personale con Azure attivo.`}</li>
+                  </ul>
+                </details>
+              )}
               {google && (
                 <label className="btn carica-file">
                   {tr`Carica il file JSON`}

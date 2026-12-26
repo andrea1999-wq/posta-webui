@@ -178,11 +178,20 @@ Whoever runs the server does this once, with their own Google or Microsoft accou
 
 1. Open [Entra, App registrations](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) and press
    "New registration". You need a work account that may do this, or a personal one with Azure turned on.
-2. Supported accounts: **any organizational directory and personal Microsoft accounts**. Register.
-3. **Authentication**: add the platform **Mobile and desktop applications** (not "Web") with
-   `https://posta.example.com/auth/microsoft/ritorno`.
-4. **API permissions**: from Microsoft Graph, "delegated", add `IMAP.AccessAsUser.All`, `SMTP.Send` and `offline_access`.
-5. Copy the application (client) ID from the overview. There is no secret.
+2. Fill in the form like this and press "Register":
+
+   | Field | What to put |
+   |---|---|
+   | Name | `Posta` |
+   | Supported account types | **Any Entra ID Tenant + Personal Microsoft accounts** |
+   | Redirect URI, the drop-down | **Public client/native (mobile & desktop)**, not "Web" |
+   | Redirect URI, the address | `https://posta.example.com/auth/microsoft/ritorno` |
+
+3. On the page that opens copy the application (client) ID. There is no secret.
+
+Already registered without the address? Open the app, then "Manage", "Authentication", "Add Redirect URI",
+"Mobile and desktop applications". Posta asks for its permissions at sign-in. If an organization wants them listed beforehand:
+"API permissions", tab "Microsoft APIs", Microsoft Graph, "Delegated permissions", `IMAP.AccessAsUser.All`, `SMTP.Send` and `offline_access`.
 
 **Turn them on, with Docker**
 
@@ -518,11 +527,20 @@ pulsanti "Continua con Google" e "Continua con Microsoft". Nei passi, al posto d
 
 1. Si apre [Entra, Registrazioni app](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) e si preme
    "Nuova registrazione". Serve un account di lavoro che possa farlo, o uno personale con Azure attivo.
-2. Tipi di account: **qualsiasi directory dell'organizzazione e account Microsoft personali**. Si registra.
-3. **Autenticazione**: si aggiunge la piattaforma **Applicazioni per dispositivi mobili e desktop** (non "Web") con
-   `https://posta.example.com/auth/microsoft/ritorno`.
-4. **Autorizzazioni API**: da Microsoft Graph, "delegate", si aggiungono `IMAP.AccessAsUser.All`, `SMTP.Send` e `offline_access`.
-5. Dalla panoramica si copia l'ID applicazione (client). Non c'è nessun segreto.
+2. Si compila il modulo così e si preme "Registra":
+
+   | Campo | Che cosa mettere |
+   |---|---|
+   | Nome | `Posta` |
+   | Tipi di account supportati | **Qualsiasi tenant Entra ID + account Microsoft personali** |
+   | URI di reindirizzamento, la tendina | **Client pubblico/nativo (per dispositivi mobili e desktop)**, non "Web" |
+   | URI di reindirizzamento, l'indirizzo | `https://posta.example.com/auth/microsoft/ritorno` |
+
+3. Nella pagina che si apre si copia l'ID applicazione (client). Non c'è nessun segreto.
+
+App già registrata senza l'indirizzo? La si apre, poi "Gestisci", "Autenticazione", "Aggiungi URI di reindirizzamento",
+"Applicazioni per dispositivi mobili e desktop". I permessi Posta li chiede all'accesso. Se un'organizzazione li vuole già in elenco:
+"Autorizzazioni API", scheda "API Microsoft", Microsoft Graph, "Autorizzazioni delegate", `IMAP.AccessAsUser.All`, `SMTP.Send` e `offline_access`.
 
 **Accenderli, con Docker**
 
