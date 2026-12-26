@@ -267,8 +267,9 @@ impl Centro {
             self.arrivo_cambiato(utente, casella);
         }
         *validita = Some(ap.validita);
-        *attesa = 5;
         self.posta_nuova(utente, &a, &mut i).await?;
+        // Only now: a server refusing what we ask must be tried less and less often, since every attempt makes the open pages reload.
+        *attesa = 5;
         let mut visti = ap.esistono;
         loop {
             // What arrived while running other commands no longer comes through IDLE.
@@ -290,7 +291,7 @@ impl Centro {
         let ap = i.aperta.clone().ok_or_else(|| Errore::Interno("nessuna cartella aperta".into()))?;
         let segno = self.db.segno_arrivi(&a.id)?.filter(|s| s.0 == ap.validita);
         let Some((_, ultimo)) = segno else {
-            let u = if ap.esistono > 0 { i.prendi("*", "UID", false).await?.iter().map(|m| m.uid).max().unwrap_or(0) } else { ap.prossimo.saturating_sub(1) };
+            let u = if ap.esistono > 0 { i.ultimo_uid().await? } else { ap.prossimo.saturating_sub(1) };
             return self.db.imposta_segno(&a.id, &ap.validita, u);
         };
         if ap.esistono == 0 { return Ok(()) }

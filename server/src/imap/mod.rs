@@ -343,6 +343,12 @@ impl Imap {
         Ok(path)
     }
 
+    /// UID of the newest message in the open folder, 0 if it's empty. By number and not with `*`: Outlook refuses `FETCH *`.
+    pub async fn ultimo_uid(&mut self) -> Esito<u32> {
+        let n = self.aperta.as_ref().map_or(0, |a| a.esistono);
+        if n == 0 { return Ok(0) }
+        Ok(self.prendi(&n.to_string(), "UID", false).await?.iter().map(|m| m.uid).max().unwrap_or(0))
+    }
     /// `per_uid` chooses whether `quali` are UIDs or sequence numbers.
     pub async fn prendi(&mut self, quali: &str, cosa: &str, per_uid: bool) -> Esito<Vec<Preso>> {
         let (r, _) = self.comando(&[P::C(if per_uid { "UID FETCH " } else { "FETCH " }), P::C(quali), P::C(" ("), P::C(cosa), P::C(")")]).await?;

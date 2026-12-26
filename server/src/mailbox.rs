@@ -430,7 +430,7 @@ impl Posta {
     async fn per_termini(&self, i: &mut Imap, s: &Sorgente, t: &[Termine]) -> Esito<(Vec<Riepilogo>, bool)> {
         let a = i.riapri(&s.cartella).await?;
         if a.esistono == 0 { return Ok((vec![], false)) }
-        let prossimo = i.prendi("*", "UID", false).await?.iter().map(|m| m.uid).max().unwrap_or(0) + 1;
+        let prossimo = i.ultimo_uid().await? + 1;
         let k = (s.casella.clone(), s.cartella.clone());
         let mut per_inizio = HashMap::<u32, Vec<&Termine>>::new();
         {
