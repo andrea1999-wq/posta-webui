@@ -44,8 +44,8 @@ iCloud, Yahoo, your own domain. Your mail stays where it is; Posta reads it, sor
 
 This is a modified version of [posta-api](https://github.com/andrea1999-wq/posta-api) and [posta-webui](https://github.com/andrea1999-wq/posta-webui) by
 andrea1999-wq, in turn derived from [Ratatoskr](https://github.com/magnuspihl/Ratatoskr) by Magnus Pihl. Server and web page are together here, and the look, search,
-categories, small cache and much else have changed. The original apps, for [Windows and Linux](https://github.com/andrea1999-wq/posta-windows) and
-[Android](https://github.com/andrea1999-wq/posta-android), are in their own repositories.
+categories, small cache and much else have changed. The apps that go with it are [posta-windows](https://github.com/vinciraia99/posta-windows), for Windows and Linux,
+and [posta-android](https://github.com/vinciraia99/posta-android).
 
 It speaks English, German and Italian and follows the language of the device. Code comments are in English; log messages and command line are in Italian only.
 
@@ -367,9 +367,9 @@ on that path only. From Claude Code:
 They keep a connection open for notifications: no Google or Microsoft in between. The Windows and Linux app shows the server's pages, which can
 only ask it to look for updates and to start, or not, with the PC. The Android app is native, in Kotlin: it has its own screens and only gets the data from the server. A self-made certificate is accepted only after comparing its fingerprint.
 
-- **Linux**: [download the AppImage](https://github.com/andrea1999-wq/posta-windows/releases/latest), make it executable and open it (Ubuntu 22.04, Debian 12 or newer).
-- **Windows**: [download the installer](https://github.com/andrea1999-wq/posta-windows/releases/latest). The signature is self-made, so SmartScreen warns on first start.
-- **Android**: [download the APK](https://github.com/andrea1999-wq/posta-android/releases/latest) and allow your browser to install apps.
+- **Linux**: [download the AppImage](https://github.com/vinciraia99/posta-windows/releases/latest), make it executable and open it (Ubuntu 22.04, Debian 12 or newer).
+- **Windows**: [download the installer](https://github.com/vinciraia99/posta-windows/releases/latest). It isn't signed with a paid certificate, so SmartScreen warns on first start.
+- **Android**: [download the APK](https://github.com/vinciraia99/posta-android/releases/latest) and allow your browser to install apps.
 
 On first start they ask for the address of your server: they contain no address, no account and no key. They then update themselves from
 those pages, and only install what is signed with this project's key.
@@ -428,8 +428,8 @@ Outlook, iCloud, Yahoo, il tuo dominio. Le mail restano dove sono; Posta le legg
 
 È una versione modificata di [posta-api](https://github.com/andrea1999-wq/posta-api) e [posta-webui](https://github.com/andrea1999-wq/posta-webui) di
 andrea1999-wq, a loro volta derivate da [Ratatoskr](https://github.com/magnuspihl/Ratatoskr) di Magnus Pihl. Qui server e pagina web stanno insieme, e sono cambiati
-aspetto, ricerca, categorie, cache e molto altro. Le app originali, per [Windows e Linux](https://github.com/andrea1999-wq/posta-windows) e
-[Android](https://github.com/andrea1999-wq/posta-android), stanno nelle loro repo.
+aspetto, ricerca, categorie, cache e molto altro. Le app che la accompagnano sono [posta-windows](https://github.com/vinciraia99/posta-windows), per Windows e Linux,
+e [posta-android](https://github.com/vinciraia99/posta-android).
 
 Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti del codice sono in inglese; registro e riga di comando solo in italiano.
 
@@ -754,9 +754,9 @@ solo su quel percorso. Da Claude Code:
 Tengono un collegamento aperto per gli avvisi: niente Google o Microsoft in mezzo. Quella per Windows e Linux mostra le pagine del server, che possono
 solo chiederle di cercare aggiornamenti e di partire, o no, con il PC. Quella per Android è nativa, in Kotlin: ha schermate sue e prende dal server solo i dati. Un certificato fatto in casa si accetta solo dopo averne confrontato l'impronta.
 
-- **Linux**: [si scarica l'AppImage](https://github.com/andrea1999-wq/posta-windows/releases/latest), si rende eseguibile e si apre (Ubuntu 22.04, Debian 12 o più recenti).
-- **Windows**: [si scarica l'installer](https://github.com/andrea1999-wq/posta-windows/releases/latest). La firma è fatta in casa, quindi SmartScreen avvisa alla prima apertura.
-- **Android**: [si scarica l'APK](https://github.com/andrea1999-wq/posta-android/releases/latest) e si permette al browser di installare app.
+- **Linux**: [si scarica l'AppImage](https://github.com/vinciraia99/posta-windows/releases/latest), si rende eseguibile e si apre (Ubuntu 22.04, Debian 12 o più recenti).
+- **Windows**: [si scarica l'installer](https://github.com/vinciraia99/posta-windows/releases/latest). Non è firmato con un certificato a pagamento, quindi SmartScreen avvisa alla prima apertura.
+- **Android**: [si scarica l'APK](https://github.com/vinciraia99/posta-android/releases/latest) e si permette al browser di installare app.
 
 All'avvio chiedono l'indirizzo del proprio server: dentro non hanno indirizzi, account né chiavi. Poi si aggiornano da sole da quelle
 pagine, e installano solo ciò che è firmato con la chiave di questo progetto.
