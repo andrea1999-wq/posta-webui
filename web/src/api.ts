@@ -17,6 +17,7 @@ import type {
   EventTarget,
   OauthProvider,
   ServerOauth,
+  ServerUsers,
   OauthState,
   ReadAllResult,
   DiscoveredServers,
@@ -176,6 +177,13 @@ export const api = {
   /** `single`: only that occurrence, the others stay. */
   deleteEvent: (target: EventTarget, single: boolean, tz: string) => request<unknown>('POST', '/api/events/delete', { target, single, tz }),
 
+  users: () => request<ServerUsers>('GET', '/api/users'),
+  inviteUser: (note: string) => request<{ url: string; expiresAt: string }>('POST', '/api/users/invites', { note }),
+  deleteInvite: (id: string) => request<ServerUsers>('DELETE', `/api/users/invites/${encodeURIComponent(id)}`),
+  resetUser: (id: string, password: string) => request<{ url: string; expiresAt: string }>('POST', `/api/users/${encodeURIComponent(id)}/reset`, { password }),
+  deleteUser: (id: string, password: string) => request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/delete`, { password }),
+  invitation: (code: string) => request<{ username: string | null; expiresAt: string }>('POST', '/auth/invite', { code }),
+  acceptInvitation: (code: string, username: string, password: string) => request<{ ok: true }>('POST', '/auth/invite/accept', { code, username, password }),
   assistants: () => request<{ url: string; tokens: AssistantView[] }>('GET', '/api/assistants'),
   createAssistant: (a: { name: string; scopes: AssistantScope[]; accounts: string[] | null; days: number | null; password: string }) => request<{ token: string }>('POST', '/api/assistants', a),
   assistantActivity: () => request<AssistantEvent[]>('GET', '/api/assistants/activity'),

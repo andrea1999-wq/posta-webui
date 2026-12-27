@@ -656,6 +656,24 @@ export interface EventTarget {
 
 export type AssistantScope = 'mail:read' | 'mail:organize' | 'mail:draft' | 'mail:send' | 'calendar:read' | 'calendar:write';
 
+/** Someone on this server, as its manager sees them (GET /api/users). */
+export interface ServerUser {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** Null: no device signed in. */
+  lastSeen: string | null;
+  accounts: number;
+  twoFactor: boolean;
+  manager: boolean;
+  me: boolean;
+}
+export interface ServerUsers {
+  users: ServerUser[];
+  /** Not used yet. The link itself is only seen when created. */
+  invites: { id: string; note: string; createdAt: string; expiresAt: string }[];
+}
+
 /** An assistant that can use Posta (MCP). The token is only seen when created. */
 export interface AssistantView {
   id: string;

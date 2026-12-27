@@ -338,6 +338,11 @@ const EVENTI: Record<string, string> = {
   'passkey-removed': tr`Passkey tolta`,
   'assistant-added': tr`Assistente collegato`,
   'assistant-removed': tr`Assistente scollegato`,
+  'user-invited': tr`Invito creato`,
+  'user-joined': tr`Un invitato si è iscritto`,
+  'user-deleted': tr`Utente eliminato`,
+  'access-link-made': tr`Collegamento di rientro creato`,
+  'access-link': tr`Chi gestisce il server ha creato un collegamento per farti rientrare`,
   reset: tr`Accesso reimpostato dal server`,
 };
 const POCHI = 6;

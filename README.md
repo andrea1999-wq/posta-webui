@@ -33,6 +33,7 @@
 | **posta-webui** | the interface, already included in the server (this one) |
 | [posta-windows](https://github.com/andrea1999-wq/posta-windows) | the app for Windows and Linux · [download](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | the app for Android · [download](https://github.com/andrea1999-wq/posta-android/releases/latest) |
+| [posta-ios](https://github.com/andrea1999-wq/posta-ios) | the version for iPhone and iPad: from Safari to the Home Screen · [how to install it](https://github.com/andrea1999-wq/posta-ios#install) |
 
 - **For every screen**: three columns on a PC, side by side on an iPad, one hand on a phone. On iPhone and iPad it goes on the Home Screen from Safari, notifications included.
 - **Yours**: nine themes, light and dark, size of the text and of the whole interface, position of the menu, gestures.
@@ -91,6 +92,7 @@ Found a security problem? [Report it privately](https://github.com/andrea1999-wq
 | **posta-webui** | l’interfaccia, già compresa nel server (questo) |
 | [posta-windows](https://github.com/andrea1999-wq/posta-windows) | l’app per Windows e Linux · [scarica](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
 | [posta-android](https://github.com/andrea1999-wq/posta-android) | l’app per Android · [scarica](https://github.com/andrea1999-wq/posta-android/releases/latest) |
+| [posta-ios](https://github.com/andrea1999-wq/posta-ios) | la versione per iPhone e iPad: da Safari alla schermata Home · [come si installa](https://github.com/andrea1999-wq/posta-ios#installazione) |
 
 - **Per ogni schermo**: tre colonne sul PC, affiancata su iPad, con una mano sul telefono. Su iPhone e iPad si mette nella schermata Home da Safari, notifiche comprese.
 - **Come piace a te**: nove temi, chiari e scuri, dimensione del testo e di tutta l'interfaccia, posto del menu, gesti.

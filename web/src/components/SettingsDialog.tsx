@@ -1,7 +1,7 @@
 import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../devices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Bot, CalendarDays, KeyRound, Layers, Mail, Palette, ShieldCheck, Star, TriangleAlert, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Bell, Bot, CalendarDays, KeyRound, Layers, Mail, Palette, ShieldCheck, Star, TriangleAlert, Users, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
 import { ATTESE, nomeAttesa } from '../sendDelay';
@@ -11,6 +11,7 @@ import { handlerTemplate } from '../mailto';
 import { NOMI } from '../accountForm';
 import { AccessiServer } from './ServerSignIns';
 import { AssistantSettings } from './AssistantSettings';
+import { UserSettings } from './UserSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { SpamSettings } from './SpamSettings';
 import { StarRules } from './StarRules';
@@ -33,13 +34,14 @@ const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['snooze', tr`Posticipa a domani`],
 ];
 
-export type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti' | 'accessi';
+export type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti' | 'utenti' | 'accessi';
 const TABS: [Tab, string, ReactNode][] = [
   ['aspetto', tr`Aspetto`, <Palette size={17} />],
   ['posta', tr`Posta`, <Mail size={17} />],
   ['notifiche', tr`Notifiche`, <Bell size={17} />],
   ['sicurezza', tr`Sicurezza`, <ShieldCheck size={17} />],
   ['assistenti', tr`Assistenti`, <Bot size={17} />],
+  ['utenti', tr`Utenti`, <Users size={17} />],
   ['accessi', tr`Accessi`, <KeyRound size={17} />],
 ];
 
@@ -247,6 +249,9 @@ function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => 
 export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; /** Manages the server: can turn on Google's and Microsoft's sign-ins. */ gestore: boolean; mancano: OauthProvider[]; initialTab?: Tab; onClose: () => void }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
+  // On a phone they may not all fit: the chosen one goes in the middle, so its neighbours show.
+  const linguette = useRef<HTMLDivElement>(null);
+  useEffect(() => void linguette.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [tab]);
   const [v, setV] = useState(prefs);
   const [error, setError] = useState<string | null>(null);
 
@@ -272,8 +277,8 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
             <X size={17} />
           </button>
         </div>
-        <div className="tabs" role="tablist">
-          {TABS.filter(([t]) => t === 'accessi' ? gestore : (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
+        <div className="tabs" role="tablist" ref={linguette}>
+          {TABS.filter(([t]) => t === 'accessi' || t === 'utenti' ? gestore : (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
               {icona}
               <span>{label}</span>
@@ -289,6 +294,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               <button type="button" className="btn" onClick={() => setTab('accessi')}>{tr`Configura`}</button>
             </div>
           )}
+          {tab === 'utenti' && <UserSettings />}
           {tab === 'accessi' && <AccessiServer />}
           {tab === 'aspetto' && (
             <>

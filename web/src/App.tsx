@@ -9,6 +9,7 @@ import { AccountsDialog } from './components/AccountsDialog';
 import { CalendarsDialog } from './components/CalendarsDialog';
 import { CalendarView } from './components/CalendarView';
 import { CollegaApp } from './components/ConnectApp';
+import { Invito } from './components/Invitation';
 import { Composer, type ComposerInit, type Traccia } from './components/Composer';
 import { Login } from './components/Login';
 import { MessageList } from './components/MessageList';
@@ -32,6 +33,7 @@ import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './devices';
 import { appInAttesa } from './connectApp';
+import { invitoInAttesa } from './invitation';
 import { mancanti } from './accountForm';
 import { conferma } from './dialogs';
 import { esito } from './outcome';
@@ -62,6 +64,7 @@ export function App() {
     return () => window.removeEventListener(SCADUTA, on);
   }, [qc, loggedIn]);
 
+  const [invito, setInvito] = useState(invitoInAttesa);
   const [daCollegare, setDaCollegare] = useState(() => appInAttesa() !== null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [composer, setComposer] = useState<ComposerInit | null>(null);
@@ -698,10 +701,11 @@ export function App() {
     );
   }
   if (me.error) {
-    if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
+    if (me.error instanceof ApiError && me.error.status === 401) return invito ? <Invito codice={invito} chiudi={() => setInvito(null)} /> : <Login />;
     return <div className="center error-text">{tr`Server non raggiungibile: ${(me.error as Error).message}`}</div>;
   }
 
+  if (invito) return <Invito codice={invito} dentro={me.data!.name} chiudi={() => setInvito(null)} />;
   if (daCollegare) return <CollegaApp nome={me.data!.name} chiudi={() => setDaCollegare(false)} />;
 
   const logout = async () => {

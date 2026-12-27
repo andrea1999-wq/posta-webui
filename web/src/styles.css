@@ -459,6 +459,8 @@ a.btn { text-decoration: none; }
 .msg-collapsed-snippet { flex: 1; min-width: 0; color: var(--muted); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar.small { width: 32px; height: 32px; font-size: 12.5px; }
 .msg-meta { flex: 1; min-width: 0; }
+/* In a narrow column (an iPad on its side) date and buttons go below, instead of squeezing sender and address. */
+@media (min-width: 861px) { .msg-head { flex-wrap: wrap; } .msg-meta { flex-basis: 240px; } .msg-date { margin-left: auto; } }
 .msg-from { font-weight: 650; font-size: 15px; }
 .msg-from .addr { font-weight: 400; color: var(--muted); }
 .msg-from-toggle { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: text; user-select: text; }
@@ -570,7 +572,7 @@ a.btn { text-decoration: none; }
 .menu .menu-label { padding: 8px 13px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .overlay { position: fixed; inset: 0; z-index: 40; background: rgba(10, 12, 20, 0.42); display: grid; place-items: center; padding: 16px; animation: sfuma 0.2s ease-out; }
 .dialog { width: min(640px, 100%); max-height: calc((100dvh / var(--scala-vista, 1)) - 32px); display: flex; flex-direction: column; background: var(--surface); border-radius: 30px; box-shadow: var(--shadow-lg); overflow: hidden; animation: apre 0.28s var(--posa); }
-.dialog.settings { width: min(680px, 100%); height: min(720px, calc((100dvh / var(--scala-vista, 1)) - 32px)); }
+.dialog.settings { width: min(820px, 100%); height: min(720px, calc((100dvh / var(--scala-vista, 1)) - 32px)); }
 .dialog-head { display: flex; align-items: center; gap: 8px; padding: 18px 16px 10px 24px; }
 .dialog-head h2 { flex: 1; margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
 .dialog-head .icon-btn { background: var(--fill); }
@@ -669,6 +671,8 @@ legend + * { clear: both; }
 .tabs { display: flex; gap: 6px; padding: 4px 20px 12px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .tabs button { height: 36px; padding: 0 15px; border: 0; border-radius: 999px; background: var(--surface); color: var(--text-2); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tabs button.on { background: var(--accent-fill); color: var(--accent-text); }
+/* The manager has more of them, and some languages longer names: on a second row rather than out of sight. */
+.settings > .tabs { flex-wrap: wrap; }
 .settings > .tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 0 auto; padding: 0 12px; }
 [data-tema='amoled'] .dialog.settings { background: #000000; }
 /* Settings are boxes on a grey background, one per topic. */
@@ -1036,8 +1040,9 @@ legend + * { clear: both; }
   .nav-apri { width: 48px; height: 48px; }
   .nav-section { margin-top: 6px; }
   .nav-item svg, .logo-mono { width: 20px; height: 20px; }
-  .settings > .tabs { gap: 4px; padding: 4px 12px 12px; }
-  .settings > .tabs button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 3px; height: 54px; padding: 0 2px; border-radius: 18px; font-size: 11px; }
+  /* Names stay whole: if they don't fit, the row scrolls. */
+  .settings > .tabs { gap: 4px; padding: 4px 12px 12px; flex-wrap: nowrap; }
+  .settings > .tabs button { flex: 1 0 auto; min-width: 48px; flex-direction: column; gap: 3px; height: 54px; padding: 0 5px; border-radius: 18px; font-size: 11px; }
   .sidebar .sidebar-footer { border-top: 1px solid var(--border); }
   .list-header { padding: 6px 8px; gap: 6px; }
   .list-header .search { margin: 0 6px 4px; }
