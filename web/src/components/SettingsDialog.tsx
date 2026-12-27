@@ -462,8 +462,10 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               <AvvioConIlPc />
               <VersioneApp server={version} />
               <div className="hint">
-                {trn`Posta è software libero (AGPL-3.0), derivato da ${<a href="https://github.com/magnuspihl/Ratatoskr" target="_blank" rel="noopener noreferrer">
-                  Ratatoskr
+                {tr`Versione del server: ${version}`}
+                <br />
+                {trn`Posta è software libero, con licenza ${<a href="https://github.com/andrea1999-wq/posta-api" target="_blank" rel="noopener noreferrer">
+                  AGPL-3.0
                 </a>}.`}
               </div>
             </>
