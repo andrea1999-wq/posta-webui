@@ -1,4 +1,5 @@
 import { ApiError } from './api';
+import { IOS_HOME, salvaConFoglio } from './ios';
 import { tr } from './language';
 
 /** How far along an attachment download is: shown on its chip while it runs. */
@@ -38,6 +39,10 @@ export function downloadLabel(s: DownloadState): string | null {
 export type SaveFile = (blob: Blob, filename: string) => void;
 
 export const saveWithLink: SaveFile = (blob, filename) => {
+  if (IOS_HOME) void salvaConFoglio(blob, filename, () => conCollegamento(blob, filename));
+  else conCollegamento(blob, filename);
+};
+const conCollegamento: SaveFile = (blob, filename) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

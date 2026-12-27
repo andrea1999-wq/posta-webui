@@ -2,6 +2,7 @@ import { AlarmClock, Archive, Star, Mail, MailOpen, Trash2 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react';
 import type { SwipeAction } from '../../../shared/types';
 import { dragOffset, isArmed, lockAxis, releaseOutcome, type Axis, type Direction } from '../swipe';
+import { dalBordo } from '../ios';
 import { tr } from '../language';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -116,6 +117,7 @@ export function SwipeRow({ left, right, seen, flagged, removes, confirm, onSwipe
       onPointerDown={(e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (!enabled.left && !enabled.right) return;
+        if (dalBordo(e.clientX, window.innerWidth)) return;
         g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: 'pending', width: outer.current?.offsetWidth ?? 0, samples: [], dx: 0 };
         suppressClick.current = false;
       }}

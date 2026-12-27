@@ -24,6 +24,8 @@ import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMe
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
+import { IOS_DA_INSTALLARE } from './ios';
+import { InstallHint } from './components/InstallHint';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
 import { CALENDAR, daAprire, HOME, listRoute, usoUnica, type UsoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route, STELLE } from './routing';
 import { updateSticky, withSticky } from './sticky';
@@ -915,6 +917,7 @@ export function App() {
           }}
         />
       )}
+      {IOS_DA_INSTALLARE && view === 'list' && !dialog && !composer && <InstallHint />}
       <div className="toast-stack" role="status" aria-live="polite">
         {aMeta && !composer && (
           <div className="toast">

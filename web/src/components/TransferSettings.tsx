@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import type { Transfer } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { useAccounts, useFolders } from '../hooks';
+import { IOS, IOS_HOME } from '../ios';
 import { num, tr } from '../language';
 import { discardUpload, importFile, startExport, stopUpload, unlockUpload, useUpload } from '../transfer';
 import { folderName } from './Sidebar';
@@ -123,6 +124,7 @@ export function TransferSettings() {
         {chiave
           ? tr`Senza la password non si apre, e se la perdi nessuno può recuperarla. Fuori da Posta serve un programma come 7-Zip: Windows da solo non ci riesce. I nomi delle cartelle restano leggibili.`
           : tr`Il file non è cifrato: tienilo in un posto sicuro.`}
+        {IOS_HOME && ` ${tr`Se lo scaricamento non parte, apri Posta da Safari.`}`}
       </div>
       <div className="riga">
         <select className="select" aria-label={tr`Dove importare`} value={verso} onChange={(e) => setVerso(e.target.value)}>
@@ -135,7 +137,8 @@ export function TransferSettings() {
         <input
           ref={file}
           type="file"
-          accept=".zip,.mbox,.mbx,.eml"
+          // iOS greys out the kinds it has no app for, MBOX among them.
+          accept={IOS ? undefined : '.zip,.mbox,.mbx,.eml'}
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0];

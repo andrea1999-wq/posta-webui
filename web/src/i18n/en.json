@@ -957,5 +957,8 @@
   "Caricamento": "Upload",
   "Carico {0}: {1}%. Tieni aperta Posta finché non è caricato.": "Uploading {0}: {1}%. Keep Posta open until it’s uploaded.",
   "Va bene uno ZIP, un MBOX o un EML, anche da Thunderbird o Google Takeout. Le cartelle che mancano vengono create e i messaggi che ci sono già non si ripetono. Una volta caricato il file, puoi chiudere Posta.": "A ZIP, MBOX or EML file will do, also from Thunderbird or Google Takeout. Missing folders are created and messages already there aren’t repeated. Once the file is uploaded, you can close Posta.",
-  "Caricamento non riuscito: controlla la rete e riprova.": "Upload failed: check your connection and try again."
+  "Caricamento non riuscito: controlla la rete e riprova.": "Upload failed: check your connection and try again.",
+  "Posta come app": "Posta as an app",
+  "Tocca Condividi e “Aggiungi alla schermata Home”: si apre a tutto schermo e arrivano le notifiche.": "Tap Share and “Add to Home Screen”: it opens full screen and notifications arrive.",
+  "Se lo scaricamento non parte, apri Posta da Safari.": "If the download doesn’t start, open Posta in Safari."
 }

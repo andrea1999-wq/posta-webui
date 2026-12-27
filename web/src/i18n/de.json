@@ -957,5 +957,8 @@
   "Caricamento": "Hochladen",
   "Carico {0}: {1}%. Tieni aperta Posta finché non è caricato.": "{0} wird hochgeladen: {1} %. Lass Posta offen, bis es fertig ist.",
   "Va bene uno ZIP, un MBOX o un EML, anche da Thunderbird o Google Takeout. Le cartelle che mancano vengono create e i messaggi che ci sono già non si ripetono. Una volta caricato il file, puoi chiudere Posta.": "ZIP-, MBOX- oder EML-Dateien gehen, auch aus Thunderbird oder Google Takeout. Fehlende Ordner werden angelegt und schon vorhandene Nachrichten nicht wiederholt. Ist die Datei hochgeladen, kannst du Posta schließen.",
-  "Caricamento non riuscito: controlla la rete e riprova.": "Hochladen fehlgeschlagen: Prüfe die Verbindung und versuch es noch einmal."
+  "Caricamento non riuscito: controlla la rete e riprova.": "Hochladen fehlgeschlagen: Prüfe die Verbindung und versuch es noch einmal.",
+  "Posta come app": "Posta als App",
+  "Tocca Condividi e “Aggiungi alla schermata Home”: si apre a tutto schermo e arrivano le notifiche.": "Tippe auf Teilen und „Zum Home-Bildschirm“: Posta öffnet sich im Vollbild und Benachrichtigungen kommen an.",
+  "Se lo scaricamento non parte, apri Posta da Safari.": "Wenn der Download nicht startet, öffne Posta in Safari."
 }

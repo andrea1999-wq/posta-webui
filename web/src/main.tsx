@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { seguiTastiera } from './ios';
 import { preparaLingua } from './language';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
 import { prendiApp } from './connectApp';
@@ -12,6 +13,7 @@ import './styles.css';
 document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 applicaDimensione();
 applicaLarghezze();
+seguiTastiera();
 
 // Opened for a mailto: link (?mailto=…): keep the link for this tab, so it survives a sign-in
 // round trip, and drop it from the URL so a reload doesn't open the composer again.
