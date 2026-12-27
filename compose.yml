@@ -2,7 +2,7 @@
 services:
   posta:
     build: . # with --build, from this code; otherwise the image loaded with `docker load`
-    image: posta-webui:1.8 # ours: same number as in package.json
+    image: posta-webui:1.12 # ours: same number as in package.json
     pull_policy: never # never look for it in a public registry
     restart: unless-stopped
     stop_grace_period: 30s # finishes the sends in progress before stopping
@@ -10,7 +10,7 @@ services:
       POSTA_INDIRIZZO: ${POSTA_INDIRIZZO:?manca in .env, per esempio https://posta.example.com}
       POSTA_REGISTRAZIONE: ${POSTA_REGISTRAZIONE:-primo} # closes by itself after the first user
       POSTA_HOST_INTERNI: ${POSTA_HOST_INTERNI:-}
-      POSTA_ARCHIVIO_MB: ${POSTA_ARCHIVIO_MB:-2048} # room for the mail kept on disk, in MB; 0 turns it off
+      POSTA_ARCHIVIO_MB: ${POSTA_ARCHIVIO_MB:-0} # room for mail kept on disk, in MB, needed by the categories; 0 is off
       POSTA_PROXY: "1" # there is a single proxy in front, which writes X-Forwarded-For
     ports: ["127.0.0.1:${POSTA_PORTA:-8090}:8080"] # only for the proxy on the same machine
     volumes: ["./dati:/dati", "./segreti/chiave:/run/secrets/posta_chiave:ro"]

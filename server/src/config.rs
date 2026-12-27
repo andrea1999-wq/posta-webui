@@ -96,7 +96,7 @@ impl Config {
             registrazione,
             host_interni: si("POSTA_HOST_INTERNI"),
             max_messaggio: mb("POSTA_MAX_MESSAGGIO_MB", 50)?,
-            archivio_mb: mb("POSTA_ARCHIVIO_MB", 2048)? / 1024 / 1024,
+            archivio_mb: mb("POSTA_ARCHIVIO_MB", 0)? / 1024 / 1024,
             archivio_dopo: v("POSTA_PROVA_ARCHIVIO").filter(|_| sviluppo).and_then(|s| s.parse().ok()).unwrap_or(90),
             max_allegati: mb("POSTA_MAX_ALLEGATI_MB", 25)?,
             vapid_contatto: v("POSTA_PUSH_CONTATTO").unwrap_or(if base.scheme() == "https" { base.origin().ascii_serialization() } else { format!("mailto:postmaster@{host}") }),

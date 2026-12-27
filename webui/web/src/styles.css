@@ -83,6 +83,8 @@
   --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.7);
   --message-bg: #1a1b1f;
+  /* Menus and dialogs, a step above the page. Mixed from the theme's own colours, so every dark theme gets its own. */
+  --rialzo: color-mix(in srgb, var(--text) 5%, var(--surface));
   --link: #7db3ff;
   --swipe-delete: #c62832;
   --swipe-archive: #15803d;
@@ -154,6 +156,8 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* The size of the whole interface (see uiSize.ts). The page itself never zooms with the fingers: only the message does. */
+html { zoom: var(--scala, 1); touch-action: pan-x pan-y; }
 body {
   font-family: var(--font);
   font-size: 14.5px;
@@ -230,6 +234,7 @@ a.btn { text-decoration: none; }
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+.sta-cercando { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px; color: var(--muted); font-size: 13.5px; }
 .fermo { max-width: 380px; display: grid; justify-items: center; gap: 10px; color: var(--text-2); }
 .fermo h2 { margin: 6px 0 0; font-size: 21px; color: var(--text); }
 .fermo p { margin: 0 0 10px; line-height: 1.5; }
@@ -265,7 +270,7 @@ a.btn { text-decoration: none; }
 .nav { flex: 1; overflow-y: auto; padding: 0 10px 12px; }
 .nav-section { margin-top: 16px; }
 .nav-section:first-child { margin-top: 0; }
-.nav-section + .generali { margin-top: 16px; }
+.nav-section + .generali, .nav-gruppo.generali + .nav-gruppo.generali { margin-top: 16px; }
 .posto-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .posto-menu > button { display: grid; gap: 8px; padding: 8px; border: 0; border-radius: 16px; background: none; color: var(--text); font-size: 13px; cursor: pointer; }
 .posto-menu > button:hover { background: var(--hover); }
@@ -577,7 +582,7 @@ button.dest { cursor: pointer; color: var(--accent); font-weight: 600; }
   transform-origin: top right; animation: apre 0.22s var(--posa);
 }
 [data-theme='dark'] .toast:not(.error) { background: #33353c; color: var(--text); }
-[data-theme='dark'] .menu, [data-theme='dark'] .dialog, [data-theme='dark'] .composer { background: #222328; }
+[data-theme='dark'] .menu, [data-theme='dark'] .dialog, [data-theme='dark'] .composer { background: var(--rialzo); }
 .menu.up { transform-origin: bottom left; top: auto; bottom: calc(100% + 6px); right: auto; left: 0; }
 .menu .grow { flex: 1; }
 .menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 13px; border: 0; background: none; text-align: left; border-radius: 15px; cursor: pointer; }

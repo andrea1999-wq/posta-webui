@@ -17,6 +17,7 @@ mod css;
 mod db;
 mod error;
 mod imap;
+mod icons;
 mod images;
 mod trackers;
 mod subscriptions;
@@ -121,7 +122,7 @@ async fn servi() -> Result<(), String> {
 }
 fn main() -> ExitCode {
     // The log goes to stderr: in the sanitizing process stdout carries only the result, and one extra line breaks it.
-    tracing_subscriber::fmt().with_writer(std::io::stderr).with_target(false).with_max_level(if std::env::var("POSTA_DIARIO").is_ok_and(|v| v == "debug") { tracing::Level::DEBUG } else { tracing::Level::INFO }).init();
+    tracing_subscriber::fmt().with_writer(std::io::stderr).with_target(false).with_ansi(false).with_max_level(if std::env::var("POSTA_DIARIO").is_ok_and(|v| v == "debug") { tracing::Level::DEBUG } else { tracing::Level::INFO }).init();
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r = match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => tokio::runtime::Builder::new_multi_thread().worker_threads(CORSIE).enable_all().build().map_err(|e| e.to_string()).and_then(|r| r.block_on(servi())),

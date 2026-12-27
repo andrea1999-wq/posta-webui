@@ -416,12 +416,13 @@ export function MessageList(p: Props) {
             <div className="spinner" /> {tr`In arrivo: ${p.pending.map((id) => p.accounts.get(id)?.name ?? tr`Casella`).join(', ')}`}
           </div>
         )}
-        {p.loading && (
+        {p.query && !p.listError && (p.loading || p.pending.length > 0) && <div className="sta-cercando" role="status">{!p.pending.length && <div className="spinner" />} {tr`Sto cercando…`}</div>}
+        {p.loading && !p.query && (
           <div className="center" style={{ height: 120 }}>
             <div className="spinner" />
           </div>
         )}
-        {!p.loading && p.messages.length === 0 && !p.listError && (
+        {!p.loading && p.messages.length === 0 && !p.listError && !(p.query && p.pending.length > 0) && (
           <div className="center muted" style={{ height: 200 }}>
             <div>
               <MailCheck size={30} style={{ opacity: 0.5 }} />

@@ -1,3 +1,4 @@
+import { daSchermo } from '../uiSize';
 import { usePosto } from '../menuPlace';
 import {
   FileText,
@@ -133,7 +134,7 @@ export function Sidebar({ accounts, folders, starredUnread, topics, onTopics, se
   const openMenu = (e: ReactMouse, sel: MailboxSel) => {
     e.preventDefault();
     e.stopPropagation();
-    setMenu({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 60), sel });
+    setMenu({ x: Math.min(daSchermo(e.clientX), daSchermo(window.innerWidth) - 230), y: Math.min(daSchermo(e.clientY), daSchermo(window.innerHeight) - 60), sel });
   };
   useEffect(() => {
     if (!menu) return;

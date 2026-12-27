@@ -4,11 +4,14 @@ name: Build
 on:
   push: { branches: [main], paths-ignore: ["**.md"] }
   workflow_dispatch:
+    inputs:
+      tests: { type: boolean, default: true, description: "Run the tests too" }
 permissions: { contents: read, actions: read }
 # A newer push makes the run in progress pointless.
 concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   rust-tests:
+    if: github.event_name != 'workflow_dispatch' || inputs.tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -24,6 +27,7 @@ jobs:
           restore-keys: rust-tests-
       - run: cargo test --locked --manifest-path server/Cargo.toml
   web-tests:
+    if: github.event_name != 'workflow_dispatch' || inputs.tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -75,6 +79,7 @@ jobs:
   # The program from the image, the one that goes to the server, against a fake mail server (GreenMail), in parallel groups.
   e2e-tests:
     needs: image
+    if: github.event_name != 'workflow_dispatch' || inputs.tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4] } }

@@ -7,12 +7,16 @@ import { prendiApp } from './connectApp';
 import { applicaLarghezze } from './paneWidths';
 import { applicaRighe } from './previewLines';
 import { avviaFogli } from './sheets';
+import { fermaZoomPagina } from './pinch';
 import { applicaDimensione } from './textSize';
+import { applicaScala } from './uiSize';
 import './styles.css';
 
 // Apply the system theme before the first render to avoid a flash.
 document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 applicaDimensione();
+applicaScala();
+fermaZoomPagina();
 applicaRighe();
 applicaLarghezze();
 avviaFogli();

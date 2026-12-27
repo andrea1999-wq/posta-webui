@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import type { SwipeAction } from '../../../shared/types';
 import { dragOffset, isArmed, lockAxis, releaseOutcome, type Axis, type Direction } from '../swipe';
 import { tr } from '../language';
+import { daSchermo } from '../uiSize';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -125,8 +126,8 @@ export function SwipeRow({ riga, left, right, seen, flagged, removes, confirm, o
       onPointerMove={(e) => {
         const s = g.current;
         if (!s || s.id !== e.pointerId) return;
-        const dx = e.clientX - s.x;
-        const dy = e.clientY - s.y;
+        const dx = daSchermo(e.clientX - s.x);
+        const dy = daSchermo(e.clientY - s.y);
         const axis = lockAxis(s.axis, dx, dy);
         if (axis === 'vertical') {
           g.current = null; // a scroll: leave it to the browser

@@ -97,6 +97,10 @@ fn una_per_una(a: &Account, l: &[Novita], completa: bool, ritorno: bool) -> Vec<
     if !completa || ritorno || l.len() < 2 || l.len() > MAX_SINGOLE || l.iter().any(|n| n.uid.is_none()) { return vec![] }
     l.iter().map(|n| notifica(a, std::slice::from_ref(n), true, false)).collect()
 }
+/// Memory in use, as the system counts it.
+fn memoria_mb() -> u64 {
+    std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("VmRSS:")?.split_whitespace().next()?.parse::<u64>().ok())).unwrap_or(0) / 1024
+}
 /// Future time in ISO format, no more than five years ahead.
 pub fn ora_futura(s: &str) -> Esito<i64> {
     let t = da_iso(s).ok_or_else(|| Errore::Dati(tr!("Data e ora non valide")))?;
@@ -114,7 +118,7 @@ impl Centro {
         // Without it everything works as before, asking the mail servers.
         let deposito = if cfg.archivio_mb == 0 { crate::store::Deposito::cancella(&cfg.dati.join("mail.db")); None } else { crate::store::Deposito::apri(&cfg.dati.join("mail.db"), &chiavi, cfg.archivio_mb).map_err(|e| tracing::warn!(errore = %e, "archivio delle mail spento")).ok() };
         let c = Arc::new(Centro {
-            posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, openings::prefisso(&cfg.base), deposito)), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
+            posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, openings::prefisso(&cfg.base), deposito)), immagini: Immagini::nuove(cfg.immagini_finte.clone(), crate::icons::Icone::apri(&cfg.dati.join("icone.db"), &chiavi).map_err(|e| tracing::warn!(errore = %e, "icone non salvate su disco")).ok()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
             presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
             prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
@@ -189,6 +193,14 @@ impl Centro {
                 sleep(GIRO).await;
             }
         });
+        // How it is doing, every five minutes: without this a slow hour leaves no trace of why.
+        let c = self.clone();
+        tokio::spawn(async move { loop {
+            sleep(Duration::from_secs(300)).await;
+            let ((aperti, in_uso), memoria_mb) = (c.posta.collegamenti(), memoria_mb());
+            let (pagine, app) = b(&c.presenti).values().flat_map(|l| l.values()).fold((0, 0), |(p, a), x| if x.dispositivo { (p, a + 1) } else { (p + 1, a) });
+            tracing::info!(memoria_mb, collegamenti = aperti, in_uso, pagine, app, "stato");
+        } });
         let c = self.clone();
         tokio::spawn(async move { loop { sleep(Duration::from_secs(60)).await; c.posta.chiudi_ferme(Duration::from_secs(20 * 60)).await } });
         Ok(())
@@ -286,6 +298,7 @@ impl Centro {
             letture().await;
             c.posta.scalda(&u, &ids, io.preferenze.page_size as usize, true).await;
             letture().await;
+            if io.preferenze.contact_photos { c.immagini.prepara_foto(&u, c.posta.mittenti(&u)).await }
             // The other lists even with the page open, which only watches its own. One running and at most one waiting.
             static FILA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
             if !b(&c.da_scaldare).insert(u.clone()) { return }

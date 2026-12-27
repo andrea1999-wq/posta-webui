@@ -8,7 +8,7 @@ import { Motore } from './engine.js';
 
 /** The mail kept on disk: it fills by itself, survives a restart, follows what happens to the mailbox and goes away with it. */
 const gm = inject('greenmail');
-const ctx = new Motore({ POSTA_PROVA_ARCHIVIO: '1' });
+const ctx = new Motore({ POSTA_PROVA_ARCHIVIO: '1', POSTA_ARCHIVIO_MB: '2048' });
 const H = { 'x-posta': '1', 'content-type': 'application/json' };
 const email = 'archivio@example.com';
 let cookie = '';

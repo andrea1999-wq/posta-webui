@@ -966,5 +966,9 @@
   "Categorie": "Kategorien",
   "Aggiungi o cambia le categorie": "Kategorien hinzufügen oder ändern",
   "Spostata nella categoria “{0}”.": "In die Kategorie „{0}“ verschoben.",
-  "Tolta dalle categorie.": "Aus den Kategorien entfernt."
+  "Tolta dalle categorie.": "Aus den Kategorien entfernt.",
+  "Dimensione dell’interfaccia": "Größe der Oberfläche",
+  "Torna alla dimensione normale": "Zurück zur normalen Größe",
+  "Rimpicciolisce o ingrandisce tutto insieme: icone, spazi e testo. Solo su questo dispositivo.": "Verkleinert oder vergrößert alles zusammen: Symbole, Abstände und Text. Nur auf diesem Gerät.",
+  "Sto cercando…": "Suche läuft…"
 }

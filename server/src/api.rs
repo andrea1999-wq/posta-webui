@@ -61,9 +61,21 @@ pub fn rotte(a: App) -> Router {
         r.fallback_service(ServeDir::new(&web).append_index_html_on_directories(true).fallback(tower_fallback(indice)))
     } else { r.fallback(|| async { Errore::Assente(tr!("Non trovato")) }) };
     let https = a.c.cfg.base.scheme() == "https";
-    r.layer(middleware::from_fn_with_state(a.clone(), pronto)).layer(middleware::from_fn(move |r, n| intestazioni(r, n, https))).layer(middleware::from_fn(language::richiesta)).layer(CompressionLayer::new()).with_state(a)
+    r.layer(middleware::from_fn_with_state(a.clone(), pronto)).layer(middleware::from_fn(diario)).layer(middleware::from_fn(move |r, n| intestazioni(r, n, https))).layer(middleware::from_fn(language::richiesta)).layer(CompressionLayer::new()).with_state(a)
 }
 /// While an update is on trial it only answers health checks, and serves the pages.
+/// One line per request in the log: what, how it went, how long. Never what comes after the first two pieces of the
+/// address, nor the search: there are names in there. Pictures only when slow, there are dozens per page.
+async fn diario(r: Request, avanti: Next) -> Response {
+    let (metodo, p, ora) = (r.method().clone(), r.uri().path().to_string(), std::time::Instant::now());
+    let x = avanti.run(r).await;
+    let ms = ora.elapsed().as_millis() as u64;
+    if (p.starts_with("/api/") || p.starts_with("/auth/")) && (p != "/api/avatar" || ms > 1000) {
+        let dove = p.split('/').take(3).collect::<Vec<_>>().join("/");
+        if x.status().is_server_error() || ms > 3000 { tracing::warn!(%metodo, dove, http = x.status().as_u16(), ms, "richiesta") } else { tracing::info!(%metodo, dove, http = x.status().as_u16(), ms, "richiesta") }
+    }
+    x
+}
 async fn pronto(State(a): State<App>, r: Request, avanti: Next) -> Response {
     let p = r.uri().path();
     if a.c.in_prova() && (p.starts_with("/api/") || p.starts_with("/auth/") || p == "/mcp") { return Errore::Codice(503, tr!("Posta si sta aggiornando: riprova fra qualche secondo")).into_response() }
@@ -525,6 +537,10 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
 fn con_letture(a: &App, u: &str, mut v: Value) -> Risposta {
     for k in ["messages", "related"] {
         for m in v[k].as_array_mut().into_iter().flatten() {
+            // The picture goes with the message: the page asks only for those that exist, and once.
+            for chi in ["from", "to"] {
+                if let Some(x) = m[chi].get_mut(0) && let Some(f) = x["address"].as_str().and_then(|i| a.c.immagini.versione(u, i)) { x["photo"] = f.into() }
+            }
             if let (Some(c), Some(id)) = (m["accountId"].as_str(), m["messageId"].as_str()) && let Some(l) = a.c.db.lettura(u, c, id)? { m["reads"] = l }
         }
     }
@@ -662,12 +678,12 @@ async fn allegato_messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Qu
     Ok(Json(tokio::time::timeout(Duration::from_secs(60), v).await.map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))?))
 }
 #[derive(Deserialize)]
-struct Indirizzo1 { email: String }
+struct Indirizzo1 { email: String, /** The version written in the list: with it the picture can be kept for long. */ v: Option<String> }
 async fn foto(State(a): State<App>, io: Io, Domanda(q): Domanda<Indirizzo1>) -> Esito<Response> {
     if !compose::indirizzo_valido(q.email.trim()) || q.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo non valido"))) }
     if !io.u.preferenze.contact_photos { return Err(Errore::Assente(tr!("Le foto dei contatti sono disattivate"))) }
     let mut r = match a.c.immagini.foto(&io.u.id, &q.email).await {
-        Some(i) => ([(header::CONTENT_TYPE, i.tipo), (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".into()), (header::CACHE_CONTROL, "private, max-age=86400".into())], i.dati).into_response(),
+        Some(i) => ([(header::CONTENT_TYPE, i.tipo), (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".into()), (header::CACHE_CONTROL, if q.v.is_some() { "private, max-age=2592000, immutable" } else { "private, max-age=86400" }.into())], i.dati).into_response(),
         None => Errore::Assente(tr!("Nessuna foto")).into_response(),
     };
     // The browser remembers "there isn't one" too, so it doesn't ask for every row.

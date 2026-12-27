@@ -11,7 +11,7 @@ const missing = new Set<string>();
  */
 export function Avatar({ address, small, photos }: { address: Address | undefined; small?: boolean; photos: boolean }) {
   const email = address?.address ?? '';
-  const url = photos ? avatarUrl(email) : null;
+  const url = photos ? avatarUrl(email, address?.photo) : null;
   const [loaded, setLoaded] = useState<string | null>(null);
   const [, setFailed] = useState(0);
   const tryPhoto = url !== null && !missing.has(url);

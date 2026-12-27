@@ -78,6 +78,8 @@ export interface AccountFolders {
 export interface Address {
   name: string;
   address: string;
+  /** Version of the sender's picture, empty if there is none; missing if the server hasn't looked yet. */
+  photo?: string;
 }
 
 /** Openings of a message sent asking to know about them. */

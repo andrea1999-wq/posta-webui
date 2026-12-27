@@ -4,8 +4,12 @@ import type { Plugin } from 'vite';
 export const scala = (css: string): string =>
   css.replace(/(?<![\w-])(font(?:-size)?\s*:)([^;{}]+)/g, (_, nome: string, valore: string) => nome + valore.replace(/(\d+(?:\.\d+)?)px/g, 'calc($1px * var(--testo, 1))'));
 
+/** With the whole interface enlarged (`zoom` on the page, see uiSize.ts) `100dvh` would no longer be one screen: sizes in viewport units are divided by the same amount. Not in media queries, which look at the real screen. */
+export const scalaSchermo = (css: string): string =>
+  css.replace(/(^|[{;])([^{};@]*:)([^{};]*)/g, (_, inizio: string, nome: string, valore: string) => inizio + nome + valore.replace(/(?<![\w.-])(\d+(?:\.\d+)?(?:[dsl]?v[hw]|vmax|vmin))\b/g, 'calc($1 / var(--scala, 1))'));
+
 export const scalaCaratteri = (): Plugin => ({
   name: 'posta-text-size',
   enforce: 'pre',
-  transform: (codice, id) => (/\/src\/styles\.css(\?|$)/.test(id) ? { code: scala(codice), map: null } : undefined),
+  transform: (codice, id) => (/\/src\/styles\.css(\?|$)/.test(id) ? { code: scalaSchermo(scala(codice)), map: null } : undefined),
 });

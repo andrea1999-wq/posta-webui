@@ -1,6 +1,6 @@
 //! Remote images in messages and sender photos. The server downloads them and puts them in the message:
 //! the sender doesn't see the reader's address (but can tell it was opened), and the browser contacts nobody.
-use crate::{crypto, message::norma_dominio, sanitize::immagine_remota, network};
+use crate::{crypto, icons::Icone, message::norma_dominio, types::adesso, sanitize::immagine_remota, network};
 use futures::{StreamExt, stream};
 use hickory_resolver::{TokioResolver, proto::rr::RData};
 use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant}};
@@ -14,7 +14,7 @@ const MAX_MEMORIA: usize = 64 * 1024 * 1024;
 pub struct Immagine { pub tipo: String, pub dati: Vec<u8> }
 type Voce = (Option<Immagine>, Instant, Instant);
 
-pub struct Immagini { http: reqwest::Client, finte: Option<Url>, memoria: Mutex<HashMap<(String, String), Voce>> }
+pub struct Immagini { http: reqwest::Client, finte: Option<Url>, /** What was already found, even before a restart. */ disco: Option<Icone>, memoria: Mutex<HashMap<(String, String), Voce>> }
 
 const MAX_LOGO: usize = 256 * 1024;
 
@@ -56,7 +56,22 @@ fn tipo(b: &[u8]) -> Option<&'static str> {
 }
 
 impl Immagini {
-    pub fn nuove(finte: Option<Url>) -> Self { Immagini { http: network::client_http(), finte, memoria: Default::default() } }
+    pub fn nuove(finte: Option<Url>, disco: Option<Icone>) -> Self { Immagini { http: network::client_http(), finte, disco, memoria: Default::default() } }
+    /// What the lists say of a sender's picture: its version, empty if there isn't one, nothing if nobody has looked yet.
+    pub fn versione(&self, utente: &str, indirizzo: &str) -> Option<String> { self.disco.as_ref()?.versione(utente, &indirizzo.trim().to_lowercase(), adesso()) }
+    /// Looks up the pictures of these senders before anyone asks, a few at a time.
+    pub async fn prepara_foto(&self, utente: &str, chi: Vec<String>) {
+        if self.finte.is_some() || self.disco.is_none() { return }
+        let mancano: Vec<String> = chi.into_iter().filter(|x| self.versione(utente, x).is_none()).take(200).collect();
+        if mancano.is_empty() { return }
+        let (ora, quanti) = (Instant::now(), mancano.len());
+        let trovate = stream::iter(mancano).map(|x| async move { self.foto(utente, &x).await.is_some() }).buffer_unordered(3).filter(|x| std::future::ready(*x)).count().await;
+        tracing::info!(quanti, trovate, ms = ora.elapsed().as_millis() as u64, "icone dei mittenti cercate");
+    }
+    fn dal_disco(&self, utente: &str, chi: &str) -> Option<Option<Immagine>> { self.disco.as_ref()?.prendi(utente, chi, adesso()) }
+    fn sul_disco(&self, utente: &str, chi: &str, i: Option<&Immagine>) {
+        if let Some(d) = &self.disco && let Err(e) = d.metti(utente, chi, i, adesso()) { tracing::warn!(errore = %e, "icona non salvata") }
+    }
 
     async fn chiedi(&self, u: Url) -> Option<Immagine> {
         let dati = self.scarica(u, MAX).await?;
@@ -138,6 +153,7 @@ impl Immagini {
         let email = indirizzo.trim().to_lowercase();
         let k = (utente.to_string(), format!("foto:{email}"));
         if let Some(i) = self.ricordata(&k) { return i }
+        if let Some(i) = self.dal_disco(utente, &email) { self.ricorda(k, i.clone(), Duration::from_secs(86400)); return i }
         let dominio = norma_dominio(&email)?;
         let h = crypto::sha256_hex(email.as_bytes());
         let u = [format!("https://gravatar.com/avatar/{h}?s=96&d=404"), format!("https://seccdn.libravatar.org/avatar/{h}?s=96&d=404")];
@@ -152,13 +168,19 @@ impl Immagini {
             // Never the full name: with "customer123.shop.com" the sender would know who saw the message.
             let n = if p.len() > 2 && p[p.len() - 1].len() == 2 && ["co", "com", "org", "net", "gov", "edu", "ac", "gob", "or", "ne"].contains(&p[p.len() - 2]) { 3 } else { 2 };
             let sito = p[p.len().saturating_sub(n)..].join(".");
-            i = self.logo(&sito).await;
-            // Some sites only answer with "www.".
-            for u in [format!("https://{sito}/favicon.ico"), format!("https://www.{sito}/favicon.ico")] {
-                if i.is_some() { break }
-                i = self.icona(&u).await;
+            // One per site: who writes from another address of the same one has the same logo.
+            let del_sito = format!("@{sito}");
+            if let Some(x) = self.dal_disco(utente, &del_sito) { i = x } else {
+                i = self.logo(&sito).await;
+                // Some sites only answer with "www.".
+                for u in [format!("https://{sito}/favicon.ico"), format!("https://www.{sito}/favicon.ico")] {
+                    if i.is_some() { break }
+                    i = self.icona(&u).await;
+                }
+                self.sul_disco(utente, &del_sito, i.as_ref());
             }
         }
+        self.sul_disco(utente, &email, i.as_ref());
         self.ricorda(k, i.clone(), Duration::from_secs(if i.is_some() { 86400 } else { 3600 }));
         i
     }
@@ -168,7 +190,7 @@ mod prove {
     use super::*;
     #[tokio::test]
     async fn niente_indirizzi_interni() {
-        let i = Immagini::nuove(None);
+        let i = Immagini::nuove(None, None);
         for u in ["http://127.0.0.1/x.png", "http://[::1]/x.png", "http://169.254.169.254/latest", "http://localhost/x.png"] { assert!(i.chiedi(Url::parse(u).unwrap()).await.is_none(), "{u}") }
         assert!(tipo(b"<svg xmlns=").is_none() && tipo(b"GIF89a") == Some("image/gif"));
     }
@@ -189,7 +211,7 @@ mod prove {
     #[tokio::test]
     #[ignore]
     async fn loghi_veri() {
-        let i = Immagini::nuove(None);
+        let i = Immagini::nuove(None, None);
         for d in std::env::var("DOMINI").unwrap_or("paypal.de".into()).split(',') { println!("{d}: {:?}", i.foto("u", &format!("servizio@{d}")).await.map(|i| (i.tipo, i.dati.len()))) }
     }
 }

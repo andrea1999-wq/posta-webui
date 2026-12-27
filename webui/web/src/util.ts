@@ -55,10 +55,11 @@ export function avatarColor(seed: string): string {
 }
 
 /** Where the server serves a sender's picture, or null for something that isn't an address. */
-export function avatarUrl(email: string): string | null {
+export function avatarUrl(email: string, version?: string): string | null {
+  if (version === '') return null;
   const e = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return null;
-  return `/api/avatar?email=${encodeURIComponent(e)}`;
+  return `/api/avatar?email=${encodeURIComponent(e)}${version ? `&v=${encodeURIComponent(version)}` : ''}`;
 }
 
 export function escapeHtml(s: string): string {

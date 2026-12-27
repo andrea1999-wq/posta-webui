@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { tr } from '../language';
 import { entro, LIMITI, provaLarghezza, scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
+import { daSchermo } from '../uiSize';
 
 const PASSO = 16;
 
@@ -8,7 +9,7 @@ const PASSO = 16;
 export function Separatore({ quale }: { quale: Riquadro }) {
   const larga = useLarghezze()[quale];
   const giro = useRef<{ x: number; da: number; px: number } | null>(null);
-  const adesso = () => document.querySelector(quale === 'menu' ? '.app > .sidebar' : '.app > .list')?.getBoundingClientRect().width ?? LIMITI[quale].min;
+  const adesso = () => document.querySelector<HTMLElement>(quale === 'menu' ? '.app > .sidebar' : '.app > .list')?.offsetWidth ?? LIMITI[quale].min;
   const giu = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button) return;
     e.preventDefault();
@@ -20,7 +21,7 @@ export function Separatore({ quale }: { quale: Riquadro }) {
   const muove = (e: PointerEvent) => {
     const g = giro.current;
     if (!g) return;
-    g.px = g.da + e.clientX - g.x;
+    g.px = g.da + daSchermo(e.clientX - g.x);
     if (g.px !== g.da) provaLarghezza(quale, g.px);
   };
   const lascia = () => {

@@ -1,0 +1,46 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { scalaSchermo } from '../scaleFonts';
+import { scalaValida } from '../src/uiSize';
+import { sabbiera } from '../src/components/MessageFrame';
+import { entroZoom, nuovoScorrimento } from '../src/pinch';
+
+const leggi = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '..', f), 'utf8');
+const css = leggi('src/styles.css');
+
+describe('dimensione dell\'interfaccia', () => {
+  it('accetta solo i valori della barra', () => {
+    expect([null, '', '79', '131', '99.5', 'x', '80', '130'].map(scalaValida)).toEqual([100, 100, 100, 100, 100, 100, 80, 130]);
+  });
+  it('le misure dello schermo restano quelle dello schermo', () => {
+    expect(scalaSchermo('.a { height: 100dvh; width: min(330px, 86vw); }')).toBe('.a { height: calc(100dvh / var(--scala, 1)); width: min(330px, calc(86vw / var(--scala, 1))); }');
+    expect(scalaSchermo('.a { max-height: calc(100dvh - 32px) }')).toBe('.a { max-height: calc(calc(100dvh / var(--scala, 1)) - 32px) }');
+    expect(scalaSchermo('@media (max-width: 90vw) { .a { color: red; } }')).toBe('@media (max-width: 90vw) { .a { color: red; } }');
+    expect(scalaSchermo(css).replace(/calc\([\d.]+[a-z]+ \/ var\(--scala, 1\)\)/g, '').match(/:[^;{}]*[\d.]+(dvh|svh|lvh|vh|vw|vmax)\b[^;{}]*;/g)).toBeNull();
+  });
+});
+
+describe('zoom con le dita', () => {
+  it('la pagina sta ferma', () => {
+    expect(leggi('index.html')).toContain('user-scalable=no');
+    expect(css).toMatch(/html \{[^}]*touch-action: pan-x pan-y/);
+  });
+  it('il messaggio si ingrandisce fra 1 e 4, tenendo fermo ciò che è sotto le dita', () => {
+    expect([0.2, 1, 2.5, 9].map(entroZoom)).toEqual([1, 1, 2.5, 4]);
+    expect(nuovoScorrimento(100, 50, 1, 2)).toBe(250);
+    expect(nuovoScorrimento(nuovoScorrimento(100, 50, 1, 2), 50, 2, 1)).toBe(100);
+  });
+  it('nel riquadro del messaggio i programmi restano vietati', () => {
+    for (const t of [true, false]) expect(sabbiera(t)).not.toContain('allow-scripts');
+    expect(sabbiera(false)).not.toContain('allow-same-origin');
+  });
+});
+
+describe('menu e finestre', () => {
+  it('nei temi scuri prendono il colore dal tema, non uno fisso', () => {
+    expect(css).toMatch(/\[data-theme='dark'\] \.menu,[^{]*\{ background: var\(--rialzo\); \}/);
+    expect(css).toContain('--rialzo: color-mix(in srgb, var(--text) 5%, var(--surface))');
+  });
+  it('le categorie sono staccate dalle voci sopra', () => expect(css).toMatch(/\.nav-gruppo\.generali \+ \.nav-gruppo\.generali \{ margin-top/));
+});

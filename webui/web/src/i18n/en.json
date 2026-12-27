@@ -966,5 +966,9 @@
   "Categorie": "Categories",
   "Aggiungi o cambia le categorie": "Add or change categories",
   "Spostata nella categoria “{0}”.": "Moved to the category “{0}”.",
-  "Tolta dalle categorie.": "Removed from the categories."
+  "Tolta dalle categorie.": "Removed from the categories.",
+  "Dimensione dell’interfaccia": "Interface size",
+  "Torna alla dimensione normale": "Back to normal size",
+  "Rimpicciolisce o ingrandisce tutto insieme: icone, spazi e testo. Solo su questo dispositivo.": "Makes everything smaller or larger together: icons, spacing and text. Only on this device.",
+  "Sto cercando…": "Searching…"
 }
