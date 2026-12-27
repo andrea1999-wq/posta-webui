@@ -101,7 +101,8 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
       stale = !!j.stale;
       totp = !!j.totpRequired;
     } catch {
-      /* not JSON */
+      // Not from our server: the proxy in front of it, while it restarts.
+      if (res.status >= 502 && res.status <= 504) msg = tr`Il server non risponde. Riprova fra poco.`;
     }
     // Session expired or closed from another device: back to sign-in.
     if (res.status === 401 && url.startsWith('/api/') && url !== '/api/me') window.dispatchEvent(new Event(SCADUTA));
@@ -252,6 +253,7 @@ export const api = {
   addTopic: (name: string, rules: Omit<StarRule, 'id'>[]) => request<TopicsResponse>('POST', '/api/topics', { name, rules }, { timeoutMs: 95_000 }),
   changeTopic: (id: string, name: string, rules: Omit<StarRule, 'id'>[]) => request<TopicsResponse>('PUT', `/api/topics/${encodeURIComponent(id)}`, { name, rules }, { timeoutMs: 95_000 }),
   deleteTopic: (id: string) => request<TopicsResponse>('DELETE', `/api/topics/${encodeURIComponent(id)}`),
+  topicInMenu: (id: string, on: boolean) => request<TopicsResponse>('PUT', `/api/topics/${encodeURIComponent(id)}/menu`, { on }),
   topicsOn: (on: boolean) => request<TopicsResponse>('PUT', '/api/topics/settings', { on }),
   topicDefaults: () => request<TopicsResponse>('POST', '/api/topics/defaults'),
   /** The user puts messages in a category (null: none); `sender`: the sender's other ones too. */

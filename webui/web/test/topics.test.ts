@@ -13,6 +13,7 @@ describe('categorie', () => {
   it('nel menu solo quelle con della posta e quelle aggiunte a mano', () => {
     const l = [tema('bills', true, 3), tema('travel', true, 0), tema('mia', false, 0)];
     expect(visibili(risposta(l)).map((t) => t.id)).toEqual(['bills', 'mia']);
+    expect(visibili(risposta([{ ...l[0]!, hidden: true }, l[2]!])).map((t) => t.id)).toEqual(['mia']);
     expect(visibili(risposta(l, false))).toEqual([]);
     expect(visibili(undefined)).toEqual([]);
   });

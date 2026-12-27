@@ -18,6 +18,7 @@ import { Separatore } from './components/PaneDivider';
 import { OutboxDialog } from './components/OutboxDialog';
 import { quotableDetail, Reader, replyTarget, type ReplyKind } from './components/Reader';
 import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDialog';
+import { ServerFermo } from './components/ServerDown';
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { ToastView } from './components/ToastView';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
@@ -718,10 +719,9 @@ export function App() {
       </div>
     );
   }
-  if (me.error) {
-    if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
-    return <div className="center error-text">{tr`Server non raggiungibile: ${(me.error as Error).message}`}</div>;
-  }
+  if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
+  // Once open, a passing error doesn't take the page away: something may be half written.
+  if (!me.data) return <ServerFermo riprova={() => void me.refetch()} />;
 
   if (daCollegare) return <CollegaApp nome={me.data!.name} chiudi={() => setDaCollegare(false)} />;
 

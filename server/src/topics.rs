@@ -67,7 +67,7 @@ fn nome_di(id: &str) -> Option<String> {
 
 /// `name` empty: a built-in category with its own name, in the reader's language.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Argomento { pub id: String, #[serde(default)] pub name: String, #[serde(default)] pub rules: Vec<Regola> }
+pub struct Argomento { pub id: String, #[serde(default)] pub name: String, #[serde(default)] pub rules: Vec<Regola>, /** Kept, but out of the menu. */ #[serde(default)] pub hidden: bool }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Scelte {
     pub on: bool,
@@ -77,7 +77,7 @@ pub struct Scelte {
     pub said: Vec<(String, String)>,
 }
 impl Default for Scelte {
-    fn default() -> Self { Scelte { on: true, topics: SERIE.iter().map(|s| Argomento { id: s.id.into(), name: String::new(), rules: vec![] }).collect(), said: vec![] } }
+    fn default() -> Self { Scelte { on: true, topics: SERIE.iter().map(|s| Argomento { id: s.id.into(), name: String::new(), rules: vec![], hidden: false }).collect(), said: vec![] } }
 }
 impl Scelte {
     /// Built-in categories that were deleted come back, where they were at first; the others stay.
@@ -291,8 +291,9 @@ impl Argomenti {
 /// Brings the state up to date with the mail on disk and with the user's choices.
 fn prepara(s: &mut Option<Stato>, db: &Archivio, d: &Deposito, u: &str) -> Esito<Vec<(i64, bool)>> {
     let caselle = db.caselle(u)?;
-    let indice = d.indice(&caselle.iter().map(|c| c.id.clone()).collect::<Vec<_>>())?;
     let scelte = db.argomenti(u)?.unwrap_or_default();
+    // Turned off, they cost nothing.
+    let indice = if scelte.on { d.indice(&caselle.iter().map(|c| c.id.clone()).collect::<Vec<_>>())? } else { vec![] };
     let miei: HashSet<String> = caselle.iter().map(|c| c.email.to_lowercase()).collect();
     if s.as_ref().is_some_and(|s| s.miei != miei) { *s = None }
     let nuovo = s.is_none();
@@ -300,7 +301,7 @@ fn prepara(s: &mut Option<Stato>, db: &Archivio, d: &Deposito, u: &str) -> Esito
     if !scelte.on { (s.scelte, s.voci) = (scelte, HashMap::new()); return Ok(vec![]) }
     let cambiate = s.scelte != scelte;
     if cambiate {
-        let guarda = |s: &Scelte| s.topics.iter().filter(|t| t.guarda()).cloned().collect::<Vec<_>>();
+        let guarda = |s: &Scelte| s.topics.iter().filter(|t| t.guarda()).map(|t| Argomento { hidden: false, ..t.clone() }).collect::<Vec<_>>();
         let rileggi = guarda(&scelte) != guarda(&s.scelte);
         (s.detti, s.scelte) = (Stato::detti(&scelte), scelte);
         // Only the rules need the text again.
@@ -322,6 +323,8 @@ fn prepara(s: &mut Option<Stato>, db: &Archivio, d: &Deposito, u: &str) -> Esito
             if !rifare { v.argomento = s.scegli(&v) }
             s.voci.insert(n, v);
         }
+        // The first time it is all of them: whoever is reading mail comes first.
+        if mancano.len() > 2000 { std::thread::sleep(crate::store::PAUSA) }
     }
     if rifare { s.ripensa() }
     Ok(indice.into_iter().map(|x| (x.0, x.3)).collect())
@@ -369,7 +372,7 @@ impl Posta {
         let Some((s, n, p)) = v else { return Ok(json!({"on": false, "available": false, "topics": [], "suggestions": [], "removed": 0})) };
         let topics: Vec<Value> = s.topics.iter().map(|t| {
             let (tutti, nuovi) = n.get(&t.id).copied().unwrap_or_default();
-            json!({"id": t.id, "name": if t.name.is_empty() { nome_di(&t.id).unwrap_or_default() } else { t.name.clone() }, "builtin": nome_di(&t.id).is_some(), "rules": t.rules, "total": tutti, "unread": nuovi})
+            json!({"id": t.id, "name": if t.name.is_empty() { nome_di(&t.id).unwrap_or_default() } else { t.name.clone() }, "builtin": nome_di(&t.id).is_some(), "hidden": t.hidden, "rules": t.rules, "total": tutti, "unread": nuovi})
         }).collect();
         let tolte = SERIE.iter().filter(|x| !s.topics.iter().any(|t| t.id == x.id)).count();
         Ok(json!({"on": s.on, "available": true, "topics": topics, "suggestions": p, "removed": tolte, "preparing": preparing}))
@@ -420,7 +423,7 @@ impl Posta {
     pub async fn argomento_nuovo(&self, u: &str, nome: String, regole: Vec<Regola>) -> Esito<Value> {
         self.cambia_argomenti(u, |s| {
             if s.topics.len() >= MASSIMO { return Err(Errore::Dati(tr!("Al massimo 40 categorie"))) }
-            s.topics.push(Argomento { id: crate::crypto::nuovo_id(), name: nome_pulito(&nome)?, rules: regole_pulite(regole)? });
+            s.topics.push(Argomento { id: crate::crypto::nuovo_id(), name: nome_pulito(&nome)?, rules: regole_pulite(regole)?, hidden: false });
             Ok(())
         }).await
     }
@@ -433,6 +436,10 @@ impl Posta {
             t.rules = regole_pulite(regole)?;
             Ok(())
         }).await
+    }
+    /// In the menu or not: the mail goes on being sorted there.
+    pub async fn argomento_nel_menu(&self, u: &str, id: &str, si: bool) -> Esito<Value> {
+        self.cambia_argomenti(u, |s| { s.topics.iter_mut().find(|t| t.id == id).ok_or_else(|| Errore::Dati(tr!("Questa categoria non c'è più")))?.hidden = !si; Ok(()) }).await
     }
     pub async fn argomento_via(&self, u: &str, id: &str) -> Esito<Value> {
         self.cambia_argomenti(u, |s| { s.topics.retain(|t| t.id != id); s.said.retain(|x| x.1 != id); Ok(()) }).await
@@ -508,7 +515,7 @@ mod prove {
         let k = db.chiavi();
         let r = riga(1, "luce@energia.example", "La tua bolletta di marzo", "");
         let mut s = Scelte::default();
-        s.topics.push(Argomento { id: "casa".into(), name: "Casa".into(), rules: vec![Regola { id: String::new(), all: true, conditions: vec![Condizione { dove: Dove::From, words: "@energia.example".into() }] }] });
+        s.topics.push(Argomento { id: "casa".into(), name: "Casa".into(), rules: vec![Regola { id: String::new(), all: true, conditions: vec![Condizione { dove: Dove::From, words: "@energia.example".into() }], hidden: false }] });
         // A rule wins over the clues, what was said about the message over the rule.
         assert_eq!(stato(s.clone()).classifica(&db, &u, &r).as_deref(), Some("casa"));
         s.dice(esa(&spam::quale(k, &u, &r)), "");
@@ -523,7 +530,7 @@ mod prove {
         // Deleting a built-in one doesn't push its messages elsewhere; it can come back.
         s.topics.retain(|t| t.id != "bills");
         assert_eq!(stato(s.clone()).classifica(&db, &u, &r), None);
-        s.topics.push(Argomento { id: "mia".into(), name: "Palestra".into(), rules: vec![] });
+        s.topics.push(Argomento { id: "mia".into(), name: "Palestra".into(), rules: vec![], hidden: false });
         s.rimetti();
         assert_eq!((s.topics.len(), s.topics.last().unwrap().id.as_str()), (SERIE.len() + 1, "mia"));
         assert_eq!(stato(s).classifica(&db, &u, &riga(4, "a@b.example", "Palestra: nuovi orari", "")).as_deref(), Some("mia"));

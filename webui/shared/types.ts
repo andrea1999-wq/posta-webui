@@ -517,6 +517,8 @@ export interface Topic {
   id: string;
   name: string;
   builtin: boolean;
+  /** Kept, but out of the menu. */
+  hidden?: boolean;
   /** What always goes here. */
   rules: StarRule[];
   total: number;

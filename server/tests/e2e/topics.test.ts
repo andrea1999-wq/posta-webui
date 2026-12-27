@@ -104,6 +104,13 @@ describe('categorie', () => {
     expect((await lista('bills')).messages).toEqual([]);
     expect(quanti(await argomenti('PUT', '/settings', { on: true }), 'bills')).toBe(2);
   });
+  it('una categoria si nasconde dal menu senza eliminarla', async () => {
+    const via = await argomenti('PUT', '/bills/menu', { on: false });
+    expect(via.topics.find((x) => x.id === 'bills')).toMatchObject({ hidden: true, total: 2 });
+    expect((await lista('bills')).messages).toHaveLength(2);
+    expect((await argomenti('PUT', '/bills/menu', { on: true })).topics.find((x) => x.id === 'bills')).toMatchObject({ hidden: false });
+    expect((await chiedi('PUT', '/api/topics/nessuna/menu', { on: false })).statusCode).toBe(400);
+  });
   it('un altro utente non vede né tocca niente', async () => {
     expect((await ctx.inject({ method: 'GET', url: '/api/topics', headers: H })).statusCode).toBe(401);
   });

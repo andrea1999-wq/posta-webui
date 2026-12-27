@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { BadgeEuro, BellRing, BriefcaseBusiness, CalendarClock, Check, FileText, Gamepad2, Landmark, Megaphone, Package, Pencil, Plane, Plus, ReceiptText, ShieldCheck, Store, Tag, Users, X, type LucideIcon } from 'lucide-react';
+import { BadgeEuro, BellRing, BriefcaseBusiness, CalendarClock, Check, Eye, EyeOff, FileText, Gamepad2, Landmark, Megaphone, Package, Pencil, Plane, Plus, ReceiptText, ShieldCheck, Store, Tag, Users, X, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { StarCondition, StarRule, Topic, TopicsResponse } from '../../../shared/types';
 import { api } from '../api';
@@ -17,8 +17,8 @@ export function IconaCategoria({ id, size = 16 }: { id: string; size?: number })
   return <I size={size} />;
 }
 
-/** In the menu: those with some mail, and those added by hand even when empty. */
-export const visibili = (t: TopicsResponse | undefined): Topic[] => (t?.on ? t.topics.filter((x) => x.total > 0 || !x.builtin) : []);
+/** In the menu: those with some mail, and those added by hand even when empty; never those hidden. */
+export const visibili = (t: TopicsResponse | undefined): Topic[] => (t?.on ? t.topics.filter((x) => !x.hidden && (x.total > 0 || !x.builtin)) : []);
 
 /** Name and rules of a category, new or already there. */
 function Scheda({ t, busy, onSalva, onAnnulla }: { t?: Topic; busy: boolean; onSalva: (nome: string, regole: Omit<StarRule, 'id'>[]) => void; onAnnulla: () => void }) {
@@ -108,8 +108,11 @@ export function Categorie() {
                 ) : (
                   <>
                     <IconaCategoria id={x.id} />
-                    <span className="grow">{x.name}</span>
+                    <span className={`grow ${x.hidden ? 'muted' : ''}`}>{x.name}</span>
                     <small className="muted">{x.total}</small>
+                    <button className="icon-btn" disabled={busy} title={x.hidden ? tr`Mostra nel menu` : tr`Nascondi dal menu`} aria-label={`${x.hidden ? tr`Mostra nel menu` : tr`Nascondi dal menu`}: ${x.name}`} onClick={() => void fai(() => api.topicInMenu(x.id, !!x.hidden))}>
+                      {x.hidden ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
                     <button className="icon-btn" disabled={busy} title={tr`Modifica`} aria-label={`${tr`Modifica`}: ${x.name}`} onClick={() => setApre(x.id)}>
                       <Pencil size={15} />
                     </button>

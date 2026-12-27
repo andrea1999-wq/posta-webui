@@ -6,7 +6,7 @@ use crate::{crypto::{self, Chiavi}, error::{Errore, Esito}, mailbox::Sorgente, m
 use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use hmac::{Hmac, KeyInit, Mac};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::{collections::{HashMap, HashSet}, io::{Read, Write}, path::Path, sync::{Mutex, MutexGuard}};
+use std::{collections::{HashMap, HashSet}, io::{Read, Write}, path::Path, sync::{Mutex, MutexGuard, atomic::{AtomicBool, Ordering}}};
 
 /// Raised when the tables change: the file is simply redone.
 const VERSIONE: i64 = 1;
@@ -27,9 +27,20 @@ CREATE TABLE words (word BLOB NOT NULL, n INTEGER NOT NULL REFERENCES messages(n
 CREATE INDEX words_n ON words(n);
 ";
 
+// "IS NOT NULL" stays out of the WHERE: there SQLite goes back to the rows, index or not.
+/// What is asked over and over about every row, without reading the rows: they take hundreds of MB, and on a small server
+/// they never stay in memory. Files made before get it the first time it is needed.
+const INDICE: &str = "CREATE INDEX IF NOT EXISTS messages_state ON messages(account, folder, validity, uid, arrived, seen, (summary IS NOT NULL), (body IS NOT NULL))";
+const Q_INDICE: &str = "SELECT n, arrived, uid, seen, (summary IS NOT NULL) FROM messages INDEXED BY messages_state WHERE account = ?";
+const Q_PRESENTI: &str = "SELECT uid, (body IS NOT NULL) AND (summary IS NOT NULL) FROM messages INDEXED BY messages_state WHERE account = ? AND folder = ? AND validity = ?";
+/// Left to the others between one piece of a long job and the next.
+pub const PAUSA: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 0 } else { 150 });
+/// In `application_id`: the previews saved by older versions have been made again.
+const ANTEPRIME: i64 = 2;
+
 /// Mailbox, folder, UIDVALIDITY, UID.
 pub type Quale = crate::habits::Quale;
-pub struct Deposito { db: Mutex<Connection>, chiave: [u8; 32], massimo: i64 }
+pub struct Deposito { db: Mutex<Connection>, chiave: [u8; 32], massimo: i64, indicizzato: AtomicBool }
 
 fn contesto(cosa: &str, k: &Quale) -> String { format!("{cosa}:{}\0{}\0{}\0{}", k.0, k.1, k.2, k.3) }
 fn parole(s: &str) -> impl Iterator<Item = String> + '_ {
@@ -80,11 +91,17 @@ impl Deposito {
                 prova()?.ok_or_else(|| Errore::Interno("archivio delle mail non creato".into()))?
             }
         };
-        Ok(Deposito { db: Mutex::new(db), chiave, massimo: massimo_mb as i64 * 1024 * 1024 })
+        Ok(Deposito { db: Mutex::new(db), chiave, massimo: massimo_mb as i64 * 1024 * 1024, indicizzato: AtomicBool::new(false) })
     }
     /// Turned off, or not readable: nothing stays on disk.
     pub fn cancella(file: &Path) { for coda in ["", "-wal", "-shm"] { let mut f = file.as_os_str().to_owned(); f.push(coda); let _ = std::fs::remove_file(f); } }
     fn db(&self) -> MutexGuard<'_, Connection> { self.db.lock().unwrap_or_else(|e| e.into_inner()) }
+    /// The connection, once the index of the rows is there.
+    fn con_indice(&self) -> Esito<MutexGuard<'_, Connection>> {
+        let db = self.db();
+        if !self.indicizzato.load(Ordering::Relaxed) { db.execute_batch(INDICE)?; self.indicizzato.store(true, Ordering::Relaxed) }
+        Ok(db)
+    }
     fn chiudi(&self, cosa: &str, k: &Quale, b: &[u8]) -> Esito<Vec<u8>> {
         let mut z = DeflateEncoder::new(vec![], Compression::fast());
         let z = z.write_all(b).and_then(|()| z.finish()).map_err(|e| Errore::Interno(e.to_string()))?;
@@ -135,10 +152,10 @@ impl Deposito {
     }
     /// Everything there is a row for in these mailboxes: number, arrival, UID and whether it was read.
     pub fn indice(&self, caselle: &[String]) -> Esito<Vec<(i64, i64, u32, bool)>> {
-        let db = self.db();
-        let mut q = db.prepare_cached("SELECT n, arrived, uid, seen FROM messages WHERE account = ? AND summary IS NOT NULL")?;
+        let db = self.con_indice()?;
+        let mut q = db.prepare_cached(Q_INDICE)?;
         let mut o = vec![];
-        for c in caselle { for x in q.query_map([c], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))? { o.push(x?) } }
+        for c in caselle { for x in q.query_map([c], |r| Ok((r.get::<_, bool>(4)?, (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))))? { let (riga, x) = x?; if riga { o.push(x) } } }
         Ok(o)
     }
     pub fn righe_n(&self, l: &[i64]) -> Esito<Vec<(i64, Riepilogo)>> {
@@ -151,7 +168,9 @@ impl Deposito {
         Ok(o.into_iter().filter_map(|(n, (k, b, s, f))| Some((n, self.riga_da(&k, &b, s, f)?))).collect())
     }
     /// Previews that came out empty or full of written-out fillers, made again from the whole message. Tells how many.
+    /// Once per file, and slowly: it reads everything there is, and whoever opens the mail comes first.
     pub fn rifai_anteprime(&self) -> Esito<usize> {
+        if self.db().query_row("PRAGMA application_id", [], |r| r.get::<_, i64>(0))? >= ANTEPRIME { return Ok(0) }
         let tutti: Vec<i64> = self.db().prepare("SELECT n FROM messages WHERE summary IS NOT NULL")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
         let mut quante = 0;
         for pezzo in tutti.chunks(100) {
@@ -164,7 +183,9 @@ impl Deposito {
             }
             quante += nuove.len();
             if !nuove.is_empty() { self.metti_righe(&nuove)? }
+            std::thread::sleep(PAUSA);
         }
+        self.db().execute_batch(&format!("PRAGMA application_id = {ANTEPRIME}"))?;
         Ok(quante)
     }
     pub fn metti_corpo(&self, k: &Quale, arrivo: Option<i64>, crudo: &[u8]) -> Esito<()> {
@@ -188,9 +209,9 @@ impl Deposito {
     }
     /// UIDs of a folder and whether the whole message is there. Those of another UIDVALIDITY are worth nothing any more: they go.
     pub fn presenti(&self, casella: &str, cartella: &str, validita: &str) -> Esito<HashMap<u32, bool>> {
-        let db = self.db();
+        let db = self.con_indice()?;
         db.execute("DELETE FROM messages WHERE account = ? AND folder = ? AND validity <> ?", [casella, cartella, validita])?;
-        let mut q = db.prepare_cached("SELECT uid, body IS NOT NULL AND summary IS NOT NULL FROM messages WHERE account = ? AND folder = ? AND validity = ?")?;
+        let mut q = db.prepare_cached(Q_PRESENTI)?;
         Ok(q.query_map([casella, cartella, validita], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
     }
     pub fn segna(&self, casella: &str, cartella: &str, l: &[(u32, bool, bool)]) -> Esito<()> {
@@ -293,6 +314,24 @@ mod prove {
         (r.account_id, r.folder, r.uid, r.uid_validity) = (c.into(), "INBOX".into(), uid, "1".into());
         d.metti_righe(&[r]).unwrap();
         d.metti_corpo(&k(c, uid), Some(uid as i64 * 1000), &b).unwrap();
+    }
+    #[test]
+    fn l_indice_non_legge_le_righe() {
+        let f = cartella();
+        let d = Deposito::apri(&f, &chiavi("k"), 10).unwrap();
+        // A file made before the index existed gets it by itself.
+        d.db().execute_batch("DROP INDEX IF EXISTS messages_state").unwrap();
+        riempi(&d, "a", 1, "Uno", "testo");
+        d.metti_corpo(&k("a", 2), None, &mail("Due", "solo il corpo")).unwrap();
+        assert_eq!(d.indice(&["a".into(), "b".into()]).unwrap().iter().map(|x| (x.1, x.2, x.3)).collect::<Vec<_>>(), [(1000, 1, false)]);
+        assert_eq!(d.presenti("a", "INBOX", "1").unwrap(), [(1, true), (2, false)].into());
+        let db = d.db();
+        for (q, n) in [(Q_INDICE, 1), (Q_PRESENTI, 3)] {
+            let come: String = db.prepare(&format!("EXPLAIN QUERY PLAN {q}")).unwrap().query_row(rusqlite::params_from_iter(vec!["x"; n]), |r| r.get(3)).unwrap();
+            assert!(come.contains("USING COVERING INDEX messages_state"), "{come}");
+        }
+        drop(db);
+        Deposito::cancella(&f);
     }
     fn trova(d: &Deposito, c: &str, q: &str) -> Vec<u32> { d.cerca(&[Sorgente::nuova(c, "INBOX")], q, false, 50).unwrap().iter().map(|r| r.uid).collect() }
 

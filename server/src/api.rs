@@ -33,7 +33,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/categories", post(categoria))
         .route("/api/star-rules", get(regole).post(aggiungi_regola)).route("/api/star-rules/{id}", delete(togli_regola)).route("/api/starred/unread", get(stelle_da_leggere))
         .route("/api/topics", get(argomenti).post(argomento_nuovo)).route("/api/topics/settings", put(argomenti_accesi)).route("/api/topics/defaults", post(argomenti_di_serie))
-        .route("/api/topics/said", post(argomento_detto)).route("/api/topics/{id}", put(argomento_cambiato).delete(argomento_via))
+        .route("/api/topics/said", post(argomento_detto)).route("/api/topics/{id}", put(argomento_cambiato).delete(argomento_via)).route("/api/topics/{id}/menu", put(argomento_nel_menu))
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
         .route("/api/server/oauth", get(accessi_server)).route("/api/server/oauth/{chi}", put(accendi_accesso).delete(spegni_accesso))
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
@@ -180,6 +180,8 @@ async fn argomento_cambiato(State(a): State<App>, io: Io, Path(id): Path<String>
 async fn argomento_via(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta { Ok(Json(a.c.posta.argomento_via(&io.u.id, &id).await?)) }
 #[derive(Deserialize)]
 struct Accesi { on: bool }
+/// `on`: whether the category shows in the menu.
+async fn argomento_nel_menu(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(x): Corpo<Accesi>) -> Risposta { Ok(Json(a.c.posta.argomento_nel_menu(&io.u.id, &id, x.on).await?)) }
 async fn argomenti_accesi(State(a): State<App>, io: Io, Corpo(x): Corpo<Accesi>) -> Risposta { Ok(Json(a.c.posta.argomenti_accesi(&io.u.id, x.on).await?)) }
 async fn argomenti_di_serie(State(a): State<App>, io: Io) -> Risposta { Ok(Json(a.c.posta.argomenti_di_serie(&io.u.id).await?)) }
 #[derive(Deserialize)]
