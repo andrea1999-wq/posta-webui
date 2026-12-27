@@ -144,7 +144,7 @@ impl Archivio {
     pub fn da_riguardare(&self, utente: &str, quanti: usize) -> Esito<Vec<Legame>> {
         let db = self.db();
         let mut q = db.prepare_cached("SELECT l.place, p.account_id, p.folder, p.validity, l.uid, l.arrived FROM topic_links l JOIN topic_places p ON p.place = l.place JOIN accounts a ON a.id = p.account_id
-            WHERE a.user_id = ?1 AND l.again = 1 ORDER BY l.arrived DESC LIMIT ?2")?;
+            WHERE a.user_id = ?1 AND l.again = 1 ORDER BY l.arrived DESC, l.uid DESC LIMIT ?2")?;
         Ok(q.query_map(params![utente, quanti as i64], legame)?.collect::<Result<_, _>>()?)
     }
     pub fn padrone(&self, casella: &str) -> Esito<Option<String>> { Ok(self.db().query_row("SELECT user_id FROM accounts WHERE id = ?", [casella], |r| r.get(0)).optional()?) }
