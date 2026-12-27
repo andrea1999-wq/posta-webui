@@ -1,4 +1,4 @@
-# Private copy: tests the code and builds the image for the server, without publishing it anywhere.
+# Tests the code and builds the image for the server; no registry gets it.
 # The image stays as a build artifact; release.yml (the author's) only starts on v* tags, which are not used here.
 name: Build
 on:

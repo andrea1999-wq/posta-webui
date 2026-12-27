@@ -1,20 +1,55 @@
+<div align="center">
+
+<img src="webui/web/public/icons/icon-192.png" width="96" alt="">
+
 # Posta WebUI
+
+**All your mailboxes in one fast, private webmail that runs on your own server.**
+
+[![Build](https://github.com/vinciraia99/posta-webui/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/vinciraia99/posta-webui/actions/workflows/build.yml)
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+![Rust](https://img.shields.io/badge/server-Rust-orange.svg)
+![React](https://img.shields.io/badge/web-React-61dafb.svg)
+![Languages](https://img.shields.io/badge/languages-EN%20%C2%B7%20IT%20%C2%B7%20DE-green.svg)
 
 **English** · [Italiano](#posta-webui-in-italiano)
 
-Personal email for desktop and phone, with the comforts of Spark but on your own server.
-Use it in the browser or install it as an app; it works with any IMAP/SMTP mailbox.
+<img src="docs/desktop.png" width="840" alt="All mailboxes, categories and an open message">
 
-> In English, German and Italian: pages, error messages, notifications and apps follow the language of the device, and you can
-> choose another one in the settings. Code comments are in English; log messages and command line are in Italian only.
+<img src="docs/dark.png" width="600" alt="The dark look"> <img src="docs/phone.png" width="173" alt="On a phone">
 
-[Installation](#installation) · [Security](#security) · [Apps](#windows-linux-and-android-apps) · [Development](#development)
+<sub>The mail in the pictures is invented.</sub>
 
-| Repository | What it is |
+</div>
+
+Personal email for desktop and phone, in the browser or installed as an app. It works with any IMAP/SMTP mailbox: Gmail, Outlook,
+iCloud, Yahoo, your own domain. Your mail stays where it is; Posta reads it, sorts it and shows it.
+
+| | |
 |---|---|
-| **posta-webui** (this one) | server and web interface together, with the installation guide. Private copy derived from [posta-api](https://github.com/andrea1999-wq/posta-api) and [posta-webui](https://github.com/andrea1999-wq/posta-webui) |
-| [posta-windows](https://github.com/andrea1999-wq/posta-windows) | the Windows and Linux app · [download](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
-| [posta-android](https://github.com/andrea1999-wq/posta-android) | the Android app · [download](https://github.com/andrea1999-wq/posta-android/releases/latest) |
+| 📥 **One place for everything** | all mailboxes, sent mail, drafts and stars together, with conversations |
+| 🗂️ **Sorted by itself** | orders, bank, bills, travel… it learns from you, and nothing leaves the server |
+| 🔎 **Search that answers at once** | filters by button or typed, and latest searches on every device |
+| 🛡️ **Private** | tracking pixels stay out, remote images are up to you, fraud and viruses are checked |
+| 📅 **Calendars** | Google, iCloud, Nextcloud and others, to read and edit |
+| 🪶 **Light** | a single Rust program: 384 MB of memory are enough |
+
+**Try it**, with Docker ([full guide](#installation)):
+
+    git clone https://github.com/vinciraia99/posta-webui posta && cd posta
+
+[Installation](#installation) · [Security](#security) · [Apps](#windows-linux-and-android-apps) · [Development](#development) · [License](#license)
+
+## Where it comes from
+
+This is a modified version of [posta-api](https://github.com/andrea1999-wq/posta-api) and [posta-webui](https://github.com/andrea1999-wq/posta-webui) by
+andrea1999-wq, in turn derived from [Ratatoskr](https://github.com/magnuspihl/Ratatoskr) by Magnus Pihl. Server and web page are together here, and the look, search,
+categories, small cache and much else have changed. The original apps, for [Windows and Linux](https://github.com/andrea1999-wq/posta-windows) and
+[Android](https://github.com/andrea1999-wq/posta-android), are in their own repositories.
+
+It speaks English, German and Italian and follows the language of the device. Code comments are in English; log messages and command line are in Italian only.
+
+## Everything it does
 
 - **One-time codes** in a message can be copied with one tap.
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
@@ -109,7 +144,7 @@ HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends 
 
 ### With Docker
 
-    git clone https://github.com/vinciraia99/posta-webui posta && cd posta   # private: it asks for a GitHub login
+    git clone https://github.com/vinciraia99/posta-webui posta && cd posta
     cp .env.example .env   # then write your own address in POSTA_INDIRIZZO
     mkdir -p dati segreti
     head -c 48 /dev/urandom | base64 > segreti/chiave
@@ -369,19 +404,36 @@ Derived from [Ratatoskr](https://github.com/magnuspihl/Ratatoskr): the interface
 
 [English](#posta-webui) · **Italiano**
 
-Posta elettronica personale per PC e telefono, con le comodità di Spark ma sul proprio server.
-Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/SMTP.
+**Tutte le tue caselle in una webmail veloce e privata, che gira sul tuo server.**
 
-> In italiano, inglese e tedesco: pagine, errori, avvisi e app seguono la lingua del dispositivo, e nelle impostazioni se ne può
-> scegliere un'altra. I commenti del codice sono in inglese; registro e riga di comando solo in italiano.
+Posta elettronica personale per PC e telefono, nel browser o installata come app. Funziona con qualsiasi casella IMAP/SMTP: Gmail,
+Outlook, iCloud, Yahoo, il tuo dominio. Le mail restano dove sono; Posta le legge, le ordina e le mostra.
 
-[Installazione](#installazione) · [Sicurezza](#sicurezza) · [App](#app-per-windows-linux-e-android) · [Sviluppo](#sviluppo)
-
-| Repo | Che cos'è |
+| | |
 |---|---|
-| **posta-webui** (questo) | server e pagina web insieme, con la guida all'installazione. Copia privata derivata da [posta-api](https://github.com/andrea1999-wq/posta-api) e [posta-webui](https://github.com/andrea1999-wq/posta-webui) |
-| [posta-windows](https://github.com/andrea1999-wq/posta-windows) | l'app per Windows e Linux · [scarica](https://github.com/andrea1999-wq/posta-windows/releases/latest) |
-| [posta-android](https://github.com/andrea1999-wq/posta-android) | l'app per Android · [scarica](https://github.com/andrea1999-wq/posta-android/releases/latest) |
+| 📥 **Tutto in un posto** | tutte le caselle, inviati, bozze e contrassegnate insieme, con le conversazioni |
+| 🗂️ **Si ordina da sola** | acquisti, banca, bollette, viaggi… impara da te, e niente esce dal server |
+| 🔎 **Ricerca immediata** | filtri con i pulsanti o scritti, e le ultime ricerche su ogni dispositivo |
+| 🛡️ **Privata** | i pixel di tracciamento restano fuori, le immagini esterne le decidi tu, truffe e virus si controllano |
+| 📅 **Calendari** | Google, iCloud, Nextcloud e altri, da leggere e modificare |
+| 🪶 **Leggera** | un solo programma in Rust: bastano 384 MB di memoria |
+
+**Per provarla**, con Docker ([guida completa](#installazione)):
+
+    git clone https://github.com/vinciraia99/posta-webui posta && cd posta
+
+[Installazione](#installazione) · [Sicurezza](#sicurezza) · [App](#app-per-windows-linux-e-android) · [Sviluppo](#sviluppo) · [Licenza](#licenza)
+
+## Da dove viene
+
+È una versione modificata di [posta-api](https://github.com/andrea1999-wq/posta-api) e [posta-webui](https://github.com/andrea1999-wq/posta-webui) di
+andrea1999-wq, a loro volta derivate da [Ratatoskr](https://github.com/magnuspihl/Ratatoskr) di Magnus Pihl. Qui server e pagina web stanno insieme, e sono cambiati
+aspetto, ricerca, categorie, cache e molto altro. Le app originali, per [Windows e Linux](https://github.com/andrea1999-wq/posta-windows) e
+[Android](https://github.com/andrea1999-wq/posta-android), stanno nelle loro repo.
+
+Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti del codice sono in inglese; registro e riga di comando solo in italiano.
+
+## Tutto quello che fa
 
 - **Codici monouso**: quelli scritti in un messaggio si copiano con un tocco.
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
@@ -477,7 +529,7 @@ HTTPS. La casella resta dov'è: Posta la legge via IMAP e spedisce via SMTP, non
 
 ### Con Docker
 
-    git clone https://github.com/vinciraia99/posta-webui posta && cd posta   # privata: chiede l'accesso a GitHub
+    git clone https://github.com/vinciraia99/posta-webui posta && cd posta
     cp .env.example .env   # e si scrive il proprio indirizzo in POSTA_INDIRIZZO
     mkdir -p dati segreti
     head -c 48 /dev/urandom | base64 > segreti/chiave

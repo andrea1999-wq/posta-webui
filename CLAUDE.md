@@ -1,10 +1,10 @@
-# Posta WebUI: server e pagina web insieme (repo privata)
+# Posta WebUI: server e pagina web insieme (repo pubblica dal 27/12/2026)
 
-Webmail personale. Il progetto si chiama **posta-webui**, perché server e pagina web stanno qui insieme. La repo su GitHub è `vinciraia99/posta-webui`: fino al 26/12/2026 si chiamava `vinciraia99/posta-api`, e il vecchio indirizzo rimanda qui finché non si crea un'altra repo con quel nome. Contiene il server Rust e l'interfaccia web, e produce l'immagine Docker che gira sul server di casa.
+Webmail personale. Il progetto si chiama **posta-webui**, perché server e pagina web stanno qui insieme. La repo su GitHub è `vinciraia99/posta-webui`: fino al 26/12/2026 si chiamava `vinciraia99/posta-api`, e il vecchio indirizzo rimanda qui finché non si crea un'altra repo con quel nome. Contiene il server Rust e l'interfaccia web, e produce l'immagine Docker.
 
 ## Le repo e come sono legate
 
-| Nostra (privata) | Repo madre (pubblica) | Che cos'è |
+| Nostra | Repo madre (pubblica) | Che cos'è |
 |---|---|---|
 | `vinciraia99/posta-webui`, questa | `andrea1999-wq/posta-api` | Server Rust in `server/`, immagine Docker |
 | cartella `webui/` di questa | `andrea1999-wq/posta-webui` | Pagina web React. Nella madre è un sottomodulo, qui è un `git subtree` |
@@ -81,7 +81,7 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - Regole che contrassegnano da sole le mail in arrivo per parole in oggetto, testo o mittente (`rules.rs`, `StarRules.tsx`, `/api/star-rules`): cifrate in `star_rules`, con un segno per casella (`star_state`) così ogni messaggio si guarda una volta. Le contrassegnate non lette (`/api/starred/unread`) hanno un numero in evidenza nel menu e, sul telefono, una stella in alto.
 - Categorie (`topics.rs`, `links.rs`, `Topics.tsx`, `Categorie.kt`, `/api/topics`; nel codice "topics", perché `/api/categories` sono i gruppi della posta smart): 14 di serie, che si possono eliminare e rimettere, più quelle aggiunte a mano con regole. Decide nell'ordine: ciò che l'utente ha detto del messaggio, le regole, ciò che ha detto del mittente, gli indizi di `SERIE`, poi un modello bayesiano che impara dai casi sicuri. Ogni mail si legge una volta sola e resta un collegamento in `posta.db` (`topic_links`: dove sta, arrivo, letta, impronte di categoria e mittente, il motivo `how`; circa 100 byte). Il modello sta cifrato in `topic_learned`, con un limite di parole. Un elenco si chiede con `folder=\Topic:<id>`: le righe si chiedono ai server di posta, e anche la ricerca dentro una categoria. Una categoria si può togliere solo dal menu (`hidden`, `/api/topics/{id}/menu`).
 - Riempimento delle categorie (`aggiorna_argomenti` in `mailbox.rs`): ogni 10 minuti, solo se nessuno usa la posta da un minuto (`usata` in `auth.rs`: le richieste che le pagine fanno da sole non contano) e il carico della macchina è basso (`carico_alto`). Dopo un cambio di regole le mail si segnano `again`: le ultime 1000 si riguardano subito se le righe sono già a portata, le altre con calma. Dopo le prime 2000 si riguardano una volta quelle rimaste senza categoria (`matura`).
-- Il server vero ha meno di 1 GB di memoria e un disco lento: ciò che si chiede spesso su tutte le righe passa da un indice (`topic_links_topic`), il database si tiene occupato per poco e chi aspetta cede il posto (`occupa` in `cache.rs`, `CORSIE` in `main.rs`).
+- Deve girare anche con meno di 1 GB di memoria e un disco lento: ciò che si chiede spesso su tutte le righe passa da un indice (`topic_links_topic`), il database si tiene occupato per poco e chi aspetta cede il posto (`occupa` in `cache.rs`, `CORSIE` in `main.rs`).
 - La ricerca chiede solo ai server di posta e mostra i risultati man mano: `fast=1` aspetta 400 ms (`PAZIENZA_CERCA`), chi è in ritardo finisce in `pending` e la pagina dopo si unisce alla stessa ricerca (`cercate` in `mailbox.rs`) invece di rifarla.
 - Ricerca con filtri (`query.rs`: `da: a: cc: oggetto: testo: ha:allegato è:nonletto dopo: prima:`), capiti in italiano, inglese e tedesco insieme; le stesse parole stanno in `filters.ts` e in `Filtri.kt` dell'app. Le ultime 50 ricerche stanno cifrate in `searches` (`/api/searches`), uguali su tutti i dispositivi; si salvano con Invio o scegliendo una voce (`SearchBox.tsx`).
 - Ogni casella ha più collegamenti (`linea_*` in `mailbox.rs`), così chi legge non fa la coda dietro ai lavori lunghi; "segna tutto letto" ha il suo. Nel registro: una riga per richiesta (`diario` in `api.rs`, mai ricerche, indirizzi o identificativi), chi tiene occupato un collegamento e chi lo aspetta (`chi`, `davanti`), aperture, ricerche, e lo stato ogni 5 minuti.
@@ -141,6 +141,7 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - Commenti nel codice in inglese; un README bilingue (inglese e italiano) per ogni componente, da aggiornare insieme al codice.
 - I testi sono in italiano nel codice, dentro `tr`; inglese e tedesco in `webui/web/src/i18n` e `server/src/i18n.json`. Una prova fallisce se ne manca o ne avanza uno.
 - Non compilare sul Raspberry né sul server: Rust e immagine li fa GitHub Actions. Per la pagina web basta un contenitore `node:22-slim`.
+- **La repo è pubblica**: commit, rami, registri e artefatti delle pipeline li vede chiunque.
 - Niente segreti, indirizzi veri o dati personali nel codice, nelle prove e nei commit; come esempio `posta.example.com`.
 - Nei commit nessun riferimento a strumenti di scrittura automatica.
 
