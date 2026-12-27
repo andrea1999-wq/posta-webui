@@ -93,7 +93,7 @@ img[src^="data:image/png"], img[src^="data:image/gif"], img[src^="data:image/web
 
 /** On a light sheet the message must not notice that the device is dark: it would write in white on white. */
 export function senzaBuio(css: string): string {
-  return css.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, c: string) => (c.toLowerCase() === 'dark' ? '(max-width: 0px)' : '(min-width: 0px)'));
+  return css.replace(/(?<![\w-])color-scheme\s*:[^;}]*;?/gi, '').replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, c: string) => (c.toLowerCase() === 'dark' ? '(max-width: 0px)' : '(min-width: 0px)'));
 }
 
 export function buildSrcdoc(input: SrcdocInput): string {

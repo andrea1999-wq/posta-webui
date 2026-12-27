@@ -213,7 +213,8 @@ impl Archivio {
             }
             Connection::open(file)?
         };
-        db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;")?;
+        // Temporary files in memory: in the container only the data folder can be written.
+        db.execute_batch("PRAGMA temp_store = MEMORY; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;")?;
         let versione: usize = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
         for (i, m) in MIGRAZIONI.iter().enumerate().skip(versione) {
             db.execute_batch(&format!("BEGIN; {m} PRAGMA user_version = {}; COMMIT;", i + 1))?;

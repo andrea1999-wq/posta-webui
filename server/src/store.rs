@@ -64,7 +64,8 @@ impl Deposito {
                 Connection::open(file)?
             };
             // Before the tables, or it has no effect: room given back when messages go.
-            c.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON; PRAGMA cache_size = -4000;")?;
+            // Temporary files in memory: in the container only the data folder can be written, and SQLite would look elsewhere.
+            c.execute_batch("PRAGMA temp_store = MEMORY; PRAGMA auto_vacuum = INCREMENTAL; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON; PRAGMA cache_size = -4000;")?;
             match c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
                 0 => { c.execute_batch(&format!("BEGIN; {TABELLE} CREATE TABLE key_check (mark TEXT NOT NULL); INSERT INTO key_check VALUES ('{segno}'); PRAGMA user_version = {VERSIONE}; COMMIT;"))?; Ok(Some(c)) }
                 VERSIONE => Ok(c.query_row("SELECT mark FROM key_check", [], |r| r.get::<_, String>(0)).is_ok_and(|s| s == segno).then_some(c)),
@@ -247,6 +248,8 @@ impl Deposito {
 #[cfg(test)]
 mod prove {
     use super::*;
+    /// Elsewhere with POSTA_PROVA_DATI: to try it as on the real server, where only the data folder can be written.
+    fn cartella() -> std::path::PathBuf { std::env::var_os("POSTA_PROVA_DATI").map_or_else(std::env::temp_dir, Into::into).join(format!("posta-deposito-{}", crypto::nuovo_id())) }
     fn chiavi(c: &str) -> Chiavi { Chiavi::nuove(&c.repeat(40)) }
     fn k(c: &str, uid: u32) -> Quale { (c.into(), "INBOX".into(), "1".into(), uid) }
     fn mail(oggetto: &str, corpo: &str) -> Vec<u8> { format!("From: Ida Neri <ida@example.com>\r\nTo: io@example.org\r\nSubject: {oggetto}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{corpo}\r\n").into_bytes() }
@@ -261,7 +264,7 @@ mod prove {
 
     #[test]
     fn si_rilegge_uguale_e_su_disco_non_si_legge_niente() {
-        let dir = std::env::temp_dir().join(format!("posta-deposito-{}", crypto::nuovo_id()));
+        let dir = cartella();
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mail.db");
         let d = Deposito::apri(&f, &chiavi("k"), 100).unwrap();
@@ -285,7 +288,7 @@ mod prove {
     }
     #[test]
     fn abbassando_il_limite_lo_spazio_torna() {
-        let dir = std::env::temp_dir().join(format!("posta-deposito-{}", crypto::nuovo_id()));
+        let dir = cartella();
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mail.db");
         let d = Deposito::apri(&f, &chiavi("k"), 100).unwrap();
@@ -299,6 +302,22 @@ mod prove {
         assert!(prima > 2 * 1024 * 1024 && dopo <= 1024 * 1024 + 65536, "{prima} {dopo}");
         Deposito::cancella(&f);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    /// On the server nothing can be written outside the data folder: SQLite must not look for a place for its temporary files.
+    #[test]
+    fn grandi_senza_file_temporanei() {
+        let dir = cartella();
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = Deposito::apri(&dir.join("mail.db"), &chiavi("k"), 100).unwrap();
+        for giro in 0..2 {
+            for u in 1..=60 { let b: String = (0..8000).map(|_| crypto::nuovo_id() + " ").collect(); d.metti_corpo(&k("a", u), Some(u as i64 + giro), format!("Subject: x\r\n\r\n{b}").as_bytes()).unwrap() }
+        }
+        d.togli("a", "INBOX", &(1..=20).collect::<Vec<_>>()).unwrap();
+        d.solo_cartelle("a", &HashSet::new()).unwrap();
+        d.sfoltisci().unwrap();
+        assert_eq!(d.db().query_row("PRAGMA temp_store", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+        drop(d);
         std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
