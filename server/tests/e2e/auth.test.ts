@@ -306,7 +306,7 @@ describe('attività e avvisi', () => {
     expect(l.map((e) => [e.kind, e.failed, e.ip]).sort()).toEqual([['login', false, '203.0.113.7'], ['registered', false, '192.0.2.10'], ['wrong-password', true, '203.0.113.7']]);
     expect(JSON.stringify(ctx.righe('SELECT * FROM security_events'))).not.toContain('sbagliata');
     await finche(() => ctx.spinte.length === 1);
-    expect(titoli()[0]).toMatch(/Chrome su Windows · 203\.0\.113\.7.*Nuovo accesso a Posta/);
+    expect(ctx.spinte[0]!.payload).toMatchObject({ title: 'Nuovo accesso a Posta', body: expect.stringContaining('Chrome su Windows · 203.0.113.7') });
     expect((await eventi(altro)).map((e) => e.kind)).toEqual(['registered']);
     expect((await api('GET', '/api/security-events')).status).toBe(401);
   });

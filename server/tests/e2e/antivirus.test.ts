@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ImapFlow } from 'imapflow';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import type { ListResponse, MessageCheck } from '../../../webui/shared/types.js';
 import { Motore } from './engine.js';
 
@@ -42,7 +42,7 @@ describe('antivirus integrato', () => {
     await metti('Contagiata', [['nota.txt', 'ciao'], ['fattura.doc', 'x FINTO-VIRUS y']]);
     await metti('Dubbia', [['dati.bin', 'x FORSE-STRANO y'], ['modulo.pdf', '%PDF-1.7 <</OpenAction 1 0 R>> <</S/JavaScript/JS(x)>>']]);
     expect((await api('POST', '/api/accounts', { name: 'Ivo', displayName: 'Ivo', email: IVO, color: '#3b82f6', imap: server(gm.imapPort), smtp: server(gm.smtpPort), appendSent: true })).status).toBe(200);
-    await expect.poll(() => fs.readdirSync(path.join(ctx.dati, 'antivirus')).some((x) => x.endsWith('.bin')), { timeout: 20_000 }).toBe(true);
+    await vi.waitFor(() => expect(fs.readdirSync(path.join(ctx.dati, 'antivirus')).some((x) => x.endsWith('.bin'))).toBe(true), { timeout: 20_000, interval: 100 });
   });
   afterAll(async () => {
     await ctx.close();
