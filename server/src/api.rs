@@ -536,6 +536,7 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
         if let Some(v) = v { return con_letture(&a, u, v) }
     }
     let v = a.c.posta.elenca(u, &s, cursore, limite, &f, true, q.fast.as_deref() == Some("1")).await?;
+    if !f.testo.is_empty() { a.c.posta.tieni_ricerca(u, &s, &f, cursore.is_none(), &v) }
     // Not when searching, which costs the mail server a lot, nor with late mailboxes: there the next page is asked for right away.
     if f.testo.is_empty() && v["pending"].as_array().is_none_or(Vec::is_empty) && let Some(c) = v["cursor"].as_str() { a.c.posta.anticipa(u, &s, c, limite, f.non_letti) }
     con_letture(&a, u, v)

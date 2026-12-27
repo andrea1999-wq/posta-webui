@@ -1,0 +1,216 @@
+//! Messages opened or just arrived, and the pictures inside the opened ones, kept on disk (`cache.db`, next to the main store) so
+//! that they open at once even after a restart. Small on purpose: a fixed amount of room, one write per message and no index of
+//! words; when it's full, what hasn't been opened for longest goes. Encrypted. It's only a copy: it stays out of the backups, and
+//! if it can't be read it's thrown away and filled again.
+use crate::{crypto::{self, Chiavi}, error::{Errore, Esito}, habits::Quale, images::Immagine, store::{aspetta, occupa}};
+use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
+use hmac::{Hmac, KeyInit, Mac};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::{collections::HashMap, io::{Read, Write}, path::Path, sync::Mutex};
+
+const VERSIONE: i64 = 1;
+const GIORNO: i64 = 86_400_000;
+/// A picture is asked for again after a month.
+const VALE_IMMAGINE: i64 = 30 * GIORNO;
+/// Results of a search are shown again for this long, while it is done anew.
+const VALE_RICERCA: i64 = 14 * GIORNO;
+/// Where they are, instead of a folder: no folder is called this.
+const RICERCHE: &str = "\0searches";
+/// Larger pictures stay in memory only.
+const PESO_IMMAGINE: usize = 1024 * 1024;
+/// A message can't unpack to more than this, whatever is written in the file.
+const MAX_APERTO: u64 = 16 * 1024 * 1024;
+type Impronta = [u8; 16];
+
+pub struct Cache { db: Mutex<Connection>, chiave: [u8; 32], massimo: i64, /** What there is: last used and size. */ note: Mutex<HashMap<Impronta, (i64, i64)>> }
+fn contesto(i: &Impronta) -> String { format!("cache:{}", crypto::b64u(i)) }
+
+impl Cache {
+    /// Turned off: nothing stays on disk.
+    pub fn cancella(file: &Path) { for coda in ["", "-wal", "-shm"] { let mut f = file.as_os_str().to_owned(); f.push(coda); let _ = std::fs::remove_file(f); } }
+    pub fn apri(file: &Path, chiavi: &Chiavi, massimo_mb: usize) -> Esito<Self> {
+        let chiave = chiavi.archivio;
+        let segno = crypto::sha256_hex(&[b"cache".as_slice(), &chiave].concat());
+        let prova = || -> Esito<Option<Connection>> {
+            let c = if file == Path::new(":memory:") { Connection::open_in_memory()? } else {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+                    std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(file).and_then(|f| f.set_permissions(std::fs::Permissions::from_mode(0o600)))
+                        .map_err(|e| Errore::Interno(format!("{}: {e}", file.display())))?;
+                }
+                Connection::open(file)?
+            };
+            c.execute_batch("PRAGMA temp_store = MEMORY; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA cache_size = -1000; PRAGMA journal_size_limit = 4194304;")?;
+            match c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
+                0 => {
+                    c.execute_batch(&format!("BEGIN; CREATE TABLE items (who BLOB PRIMARY KEY, account TEXT NOT NULL, folder TEXT NOT NULL, uid INTEGER NOT NULL, used INTEGER NOT NULL, size INTEGER NOT NULL, time INTEGER NOT NULL, data BLOB NOT NULL);
+                        CREATE INDEX items_place ON items(account, folder, uid); CREATE INDEX items_note ON items(who, used, size);
+                        CREATE TABLE key_check (mark TEXT NOT NULL); INSERT INTO key_check VALUES ('{segno}'); PRAGMA user_version = {VERSIONE}; COMMIT;"))?;
+                    Ok(Some(c))
+                }
+                VERSIONE => Ok(c.query_row("SELECT mark FROM key_check", [], |r| r.get::<_, String>(0)).is_ok_and(|s| s == segno).then_some(c)),
+                _ => Ok(None),
+            }
+        };
+        let db = match prova() {
+            Ok(Some(c)) => c,
+            altro => {
+                if let Err(e) = altro { tracing::warn!(errore = %e, "cache delle mail non leggibile, la rifaccio") }
+                Self::cancella(file);
+                prova()?.ok_or_else(|| Errore::Interno("cache delle mail non creata".into()))?
+            }
+        };
+        let note = db.prepare("SELECT who, used, size FROM items INDEXED BY items_note")?.query_map([], |r| Ok((r.get::<_, Impronta>(0)?, (r.get(1)?, r.get(2)?))))?.collect::<Result<HashMap<_, _>, _>>()?;
+        Ok(Cache { db: Mutex::new(db), chiave, massimo: massimo_mb as i64 * 1024 * 1024, note: Mutex::new(note) })
+    }
+    fn impronta(&self, pezzi: &[&str]) -> Impronta {
+        let mut m = Hmac::<sha2::Sha256>::new_from_slice(&self.chiave).expect("una chiave di 32 byte va bene");
+        for x in pezzi { m.update(x.as_bytes()); m.update(&[0]) }
+        let mut o = [0; 16];
+        o.copy_from_slice(&m.finalize().into_bytes()[..16]);
+        o
+    }
+    fn di_mail(&self, k: &Quale) -> Impronta { self.impronta(&["mail", &k.0, &k.1, &k.2, &k.3.to_string()]) }
+    /// Without touching the disk.
+    pub fn ha(&self, k: &Quale) -> bool { occupa(&self.note).contains_key(&self.di_mail(k)) }
+    /// What is there and its time. Being used is written down at most once a day: reading must not cost a write.
+    fn leggi(&self, i: Impronta, ora: i64) -> Option<(Vec<u8>, i64)> {
+        let usato = occupa(&self.note).get(&i)?.0;
+        aspetta(|| {
+            let db = occupa(&self.db);
+            let (b, t) = db.query_row("SELECT data, time FROM items WHERE who = ?", [i], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)?))).optional()
+                .unwrap_or_else(|e| { tracing::warn!(errore = %e, "cache delle mail non letta"); None })?;
+            if ora - usato > GIORNO && db.execute("UPDATE items SET used = ?2 WHERE who = ?1", params![i, ora]).is_ok() && let Some(n) = occupa(&self.note).get_mut(&i) { n.0 = ora }
+            drop(db);
+            Some((crypto::decifra(&self.chiave, &b, &contesto(&i)).ok()?, t))
+        })
+    }
+    fn scrivi(&self, i: Impronta, dove: (&str, &str, u32), tempo: i64, chiaro: &[u8], ora: i64) -> Esito<()> { aspetta(|| {
+        let b = crypto::cifra(&self.chiave, chiaro, &contesto(&i));
+        let peso = b.len() as i64;
+        let mut db = occupa(&self.db);
+        let t = db.transaction()?;
+        t.execute("INSERT OR REPLACE INTO items VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![i, dove.0, dove.1, dove.2, ora, peso, tempo, b])?;
+        // Too much: what hasn't been used for longest goes, a tenth at a time. The file doesn't shrink: the room is used again.
+        let mut via = vec![];
+        {
+            let mut n = occupa(&self.note);
+            n.insert(i, (ora, peso));
+            let mut totale: i64 = n.values().map(|x| x.1).sum();
+            if totale > self.massimo {
+                let mut l: Vec<(i64, i64, Impronta)> = n.iter().map(|(k, x)| (x.0, x.1, *k)).collect();
+                l.sort_unstable();
+                for (_, p, k) in l { if totale <= self.massimo / 10 * 9 { break } totale -= p; n.remove(&k); via.push(k) }
+            }
+        }
+        for k in via { t.execute("DELETE FROM items WHERE who = ?", [k])?; }
+        Ok(t.commit()?)
+    }) }
+
+    fn piccolo(b: &[u8]) -> Esito<Vec<u8>> {
+        let mut z = DeflateEncoder::new(vec![], Compression::fast());
+        z.write_all(b).and_then(|()| z.finish()).map_err(|e| Errore::Interno(e.to_string()))
+    }
+    fn intero(z: &[u8]) -> Option<Vec<u8>> {
+        let mut o = vec![];
+        DeflateDecoder::new(z).take(MAX_APERTO).read_to_end(&mut o).ok()?;
+        Some(o)
+    }
+
+    /// The whole message as the server gave it, and when it arrived.
+    pub fn mail(&self, k: &Quale, ora: i64) -> Option<(Vec<u8>, Option<i64>)> {
+        let (z, t) = self.leggi(self.di_mail(k), ora)?;
+        Some((Self::intero(&z)?, (t > 0).then_some(t)))
+    }
+    /// It never changes: if it's already there, nothing is written.
+    pub fn metti_mail(&self, k: &Quale, arrivo: Option<i64>, crudo: &[u8], ora: i64) -> Esito<()> {
+        if crudo.is_empty() || self.ha(k) { return Ok(()) }
+        self.scrivi(self.di_mail(k), (&k.0, &k.1, k.3), arrivo.unwrap_or(0), &Self::piccolo(crudo)?, ora)
+    }
+    /// What a search found last time. `chiave`: whose, where and what.
+    pub fn ricerca(&self, chiave: &str, ora: i64) -> Option<Vec<u8>> {
+        let (z, t) = self.leggi(self.impronta(&["ricerca", chiave]), ora)?;
+        if ora - t > VALE_RICERCA { return None }
+        Self::intero(&z)
+    }
+    pub fn metti_ricerca(&self, utente: &str, chiave: &str, b: &[u8], ora: i64) -> Esito<()> { self.scrivi(self.impronta(&["ricerca", chiave]), (utente, RICERCHE, 0), ora, &Self::piccolo(b)?, ora) }
+    /// A picture of an opened message. Each user has their own.
+    pub fn immagine(&self, utente: &str, url: &str, ora: i64) -> Option<Immagine> {
+        let (b, t) = self.leggi(self.impronta(&["immagine", utente, url]), ora)?;
+        if ora - t > VALE_IMMAGINE { return None }
+        let fine = b.iter().position(|x| *x == 0)?;
+        Some(Immagine { tipo: std::str::from_utf8(&b[..fine]).ok()?.into(), dati: b[fine + 1..].to_vec() })
+    }
+    pub fn metti_immagine(&self, utente: &str, url: &str, x: &Immagine, ora: i64) -> Esito<()> {
+        if x.dati.len() > PESO_IMMAGINE { return Ok(()) }
+        self.scrivi(self.impronta(&["immagine", utente, url]), (utente, "", 0), ora, &[x.tipo.as_bytes(), &[0], x.dati.as_slice()].concat(), ora)
+    }
+    /// Deleted or moved.
+    pub fn togli(&self, casella: &str, cartella: &str, uids: &[u32]) -> Esito<()> { aspetta(|| {
+        let db = occupa(&self.db);
+        let mut q = db.prepare_cached("DELETE FROM items WHERE account = ? AND folder = ? AND uid = ? RETURNING who")?;
+        for u in uids { for k in q.query_map(params![casella, cartella, u], |r| r.get::<_, Impronta>(0))? { occupa(&self.note).remove(&k?); } }
+        Ok(())
+    }) }
+    /// The searches go too: they may have found its mail.
+    pub fn togli_casella(&self, casella: &str) -> Esito<()> { aspetta(|| {
+        let db = occupa(&self.db);
+        let mut q = db.prepare("DELETE FROM items WHERE account = ? OR folder = ? RETURNING who")?;
+        for k in q.query_map([casella, RICERCHE], |r| r.get::<_, Impronta>(0))? { occupa(&self.note).remove(&k?); }
+        Ok(())
+    }) }
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+    fn chiavi(c: &str) -> Chiavi { Chiavi::nuove(&c.repeat(40)) }
+    fn k(c: &str, n: u32) -> Quale { (c.into(), "INBOX".into(), "1".into(), n) }
+    /// It can't be compressed, or the size would mean nothing.
+    fn caso(n: usize) -> Vec<u8> { let mut o = vec![]; while o.len() < n { o.extend(crypto::nuovo_id().into_bytes()) } o }
+
+    #[test]
+    fn resta_dopo_un_riavvio_e_non_si_legge() {
+        let f = std::env::temp_dir().join(format!("posta-cache-{}", crypto::nuovo_id()));
+        let d = Cache::apri(&f, &chiavi("k"), 10).unwrap();
+        assert!(!d.ha(&k("a", 1)) && d.mail(&k("a", 1), 0).is_none());
+        d.metti_mail(&k("a", 1), Some(5), b"Subject: segreto\r\n\r\nciao", 0).unwrap();
+        d.metti_immagine("io", "https://x.example/a.png", &Immagine { tipo: "image/png".into(), dati: vec![1, 0, 2] }, 0).unwrap();
+        drop(d);
+        assert!(!std::fs::read(&f).unwrap().windows(7).any(|w| w == b"segreto" || w == b"example"));
+        let d = Cache::apri(&f, &chiavi("k"), 10).unwrap();
+        assert_eq!(d.mail(&k("a", 1), 1).unwrap(), (b"Subject: segreto\r\n\r\nciao".to_vec(), Some(5)));
+        assert_eq!(d.immagine("io", "https://x.example/a.png", 1).unwrap().dati, [1, 0, 2]);
+        // Another user has nothing, and after a month it's asked for again.
+        assert!(d.immagine("altro", "https://x.example/a.png", 1).is_none() && d.immagine("io", "https://x.example/a.png", VALE_IMMAGINE + 1).is_none());
+        drop(d);
+        assert!(!Cache::apri(&f, &chiavi("z"), 10).unwrap().ha(&k("a", 1)));
+        Cache::cancella(&f);
+        assert!(!f.exists());
+    }
+    #[test]
+    fn piena_escono_le_meno_usate() {
+        let d = Cache::apri(Path::new(":memory:"), &chiavi("k"), 1).unwrap();
+        for n in 0..4 { d.metti_mail(&k("a", n), None, &caso(300_000), n as i64).unwrap() }
+        // Opened again days later: it counts as the newest.
+        assert!(d.mail(&k("a", 0), 3 * GIORNO).is_some());
+        for n in 4..9 { d.metti_mail(&k("a", n), None, &caso(300_000), 3 * GIORNO + 1).unwrap() }
+        assert!(!d.ha(&k("a", 1)) && d.ha(&k("a", 8)));
+        assert!(d.note.lock().unwrap().values().map(|x| x.1).sum::<i64>() <= d.massimo);
+        assert_eq!(d.db.lock().unwrap().query_row("SELECT COUNT(*) FROM items", [], |r| r.get::<_, i64>(0)).unwrap() as usize, d.note.lock().unwrap().len());
+    }
+    #[test]
+    fn cancellate_non_restano() {
+        let d = Cache::apri(Path::new(":memory:"), &chiavi("k"), 10).unwrap();
+        for (c, n) in [("a", 1), ("a", 2), ("b", 1)] { d.metti_mail(&k(c, n), None, b"x", 0).unwrap() }
+        d.togli("a", "INBOX", &[1]).unwrap();
+        assert!(!d.ha(&k("a", 1)) && d.ha(&k("a", 2)) && d.ha(&k("b", 1)));
+        d.metti_ricerca("io", "io ciao", b"[1]", 0).unwrap();
+        assert_eq!(d.ricerca("io ciao", 1).unwrap(), b"[1]");
+        assert!(d.ricerca("altro ciao", 1).is_none() && d.ricerca("io ciao", VALE_RICERCA + 1).is_none());
+        d.togli_casella("a").unwrap();
+        assert!(d.ricerca("io ciao", 1).is_none());
+        assert!(!d.ha(&k("a", 2)) && d.mail(&k("b", 1), 0).is_some());
+    }
+}

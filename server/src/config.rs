@@ -21,6 +21,7 @@ pub struct Config {
     pub max_messaggio: usize,
     /// Room for the mail kept on disk, in MB (0 = none), and how long after starting it begins to fill.
     pub archivio_mb: usize,
+    pub cache_mb: usize,
     pub archivio_dopo: u64,
     pub max_allegati: usize,
     pub vapid_contatto: String,
@@ -97,6 +98,7 @@ impl Config {
             host_interni: si("POSTA_HOST_INTERNI"),
             max_messaggio: mb("POSTA_MAX_MESSAGGIO_MB", 50)?,
             archivio_mb: mb("POSTA_ARCHIVIO_MB", 0)? / 1024 / 1024,
+            cache_mb: mb("POSTA_CACHE_MB", 150)? / 1024 / 1024,
             archivio_dopo: v("POSTA_PROVA_ARCHIVIO").filter(|_| sviluppo).and_then(|s| s.parse().ok()).unwrap_or(90),
             max_allegati: mb("POSTA_MAX_ALLEGATI_MB", 25)?,
             vapid_contatto: v("POSTA_PUSH_CONTATTO").unwrap_or(if base.scheme() == "https" { base.origin().ascii_serialization() } else { format!("mailto:postmaster@{host}") }),

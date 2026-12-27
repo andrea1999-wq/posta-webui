@@ -66,6 +66,16 @@ const LENTA: Duration = Duration::from_millis(1500);
 const TENUTA: Duration = Duration::from_secs(4);
 /// Searching: how long the first results wait for the other mailboxes, and how long what a mailbox found stays good.
 const PAZIENZA_CERCA: Duration = Duration::from_millis(400);
+/// How long a message seen on a list counts as still there, and how many are remembered.
+/// Mail kept as soon as it arrives: how old at most, and how much of it at a time.
+const RECENTE: i64 = 86_400_000;
+const MAX_RECENTI: usize = 40;
+const VISTA: Duration = Duration::from_secs(15 * 60);
+const MAX_VISTE: usize = 4000;
+/// Rows kept of a search, and how long one waits for its slower mailboxes.
+const RICERCA_TENUTA: usize = 60;
+const RICERCA_A_META: Duration = Duration::from_secs(180);
+const MAX_ANDATI: usize = 5000;
 const RIGHE_CERCA: usize = 40;
 const CERCATA: Duration = Duration::from_secs(30);
 const MAX_NOTI: usize = 4000;
@@ -127,6 +137,14 @@ pub struct Posta {
     salvati: Mutex<HashMap<String, String>>,
     /// The mail kept on disk, unless turned off, and when each folder was last gone through from top to bottom.
     pub(crate) deposito: Option<Arc<Deposito>>,
+    /// Opened or just arrived, on disk.
+    pub(crate) cache: Option<Arc<crate::cache::Cache>>,
+    /// Seen on a list a moment ago: when, read, starred and arrival. Enough to open it without asking whether it still exists.
+    /// Searches still going, with what they found so far.
+    a_meta: Mutex<HashMap<String, (Instant, Vec<Value>)>>,
+    /// Mailbox, folder and UID of what was deleted or moved from here: searches kept on disk don't know.
+    andati: Mutex<HashSet<(String, String, u32)>>,
+    viste: Mutex<HashMap<crate::habits::Quale, (Instant, bool, bool, i64)>>,
     /// The old previews on disk were already looked at, since the server started.
     ripulite: std::sync::atomic::AtomicBool,
     /// The last time someone asked for something.
@@ -288,7 +306,7 @@ async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
 
 impl Posta {
     pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String, deposito: Option<Deposito>) -> Self {
-        Posta { ripulite: Default::default(), usata: Default::default(), argomenti: Default::default(), deposito: deposito.map(Arc::new), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), cercate: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
+        Posta { ripulite: Default::default(), usata: Default::default(), argomenti: Default::default(), deposito: deposito.map(Arc::new), cache: None, viste: Default::default(), a_meta: Default::default(), andati: Default::default(), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), cercate: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
     }
     fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
 
@@ -327,11 +345,13 @@ impl Posta {
         self.scorda_pronti(casella);
         blocca(&self.scorta).togli(|k| k.0 == casella);
         blocca(&self.ricordi).voci.retain(|k, _| k.0 != casella);
+        blocca(&self.viste).retain(|k, _| k.0 != casella);
         blocca(&self.indice).retain(|k, _| k.0 != casella);
     }
     /// Deleted, or it became another one: its mail doesn't stay here.
     pub fn svuota_deposito(&self, casella: &str) {
         blocca(&self.ripassate).retain(|k, _| k.0 != casella);
+        if let Some(d) = &self.cache && let Err(e) = d.togli_casella(casella) { tracing::warn!(errore = %e, "mail della casella non tolte dalla cache") }
         if let Some(d) = &self.deposito && let Err(e) = d.solo_cartelle(casella, &HashSet::new()) { tracing::warn!(errore = %e, "mail della casella non cancellate dal disco") }
     }
     /// Rows wanted and not in memory: back from the disk, if they are there.
@@ -345,7 +365,18 @@ impl Posta {
             Err(e) => tracing::warn!(errore = %e, "righe non lette dal disco"),
         }
     }
-    fn corpo_dal_disco(&self, r: &Rif) -> Option<(Vec<u8>, Option<i64>)> { self.deposito.as_ref()?.corpo(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) }
+    fn corpo_dal_disco(&self, r: &Rif) -> Option<(Vec<u8>, Option<i64>)> {
+        let k = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid);
+        let x = self.cache.as_ref().and_then(|c| c.mail(&k, adesso())).or_else(|| self.deposito.as_ref()?.corpo(&k))?;
+        // The check for fraud asks for it right after.
+        blocca(&self.scorta).metti(k, x.0.clone(), x.1);
+        Some(x)
+    }
+    /// To the small cache, without anybody waiting for the disk.
+    fn in_cache(&self, l: Vec<(crate::habits::Quale, Option<i64>, Vec<u8>)>) {
+        let Some(c) = self.cache.clone().filter(|_| !l.is_empty()) else { return };
+        tokio::task::spawn_blocking(move || for (k, arrivo, b) in l { if let Err(e) = c.metti_mail(&k, arrivo, &b, adesso()) { tracing::warn!(errore = %e, "messaggio non tenuto in cache") } });
+    }
     /// The whole message, if it was already downloaded: it never changes. Whoever asks has just seen that it still exists.
     fn gia_letto(&self, r: &Rif) -> Option<Vec<u8>> {
         let k = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid);
@@ -356,6 +387,7 @@ impl Posta {
     fn tieni_corpo(&self, r: &Rif, arrivo: Option<i64>, b: &[u8]) {
         if b.len() as u64 > msg::LEGGERO { return }
         blocca(&self.scorta).metti((r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid), b.to_vec(), arrivo);
+        self.in_cache(vec![((r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid), arrivo, b.to_vec())]);
         let Some(d) = self.deposito.clone() else { return };
         let (k, b) = ((r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid), b.to_vec());
         // Whoever opened it doesn't wait for the disk.
@@ -363,6 +395,7 @@ impl Posta {
     }
     /// What a search finds on disk, at once: whoever shows it asks the mail servers right after (`stale`). Nothing if there is nothing.
     pub async fn trovate_su_disco(&self, utente: &str, sorgenti: &[Sorgente], limite: usize, f: &Filtro) -> Esito<Option<Value>> {
+        if let Some(m) = self.ricerca_tenuta(utente, sorgenti, f)? { return Ok(Some(json!({"messages": m, "related": [], "cursor": null, "errors": [], "reset": false, "stale": true}))) }
         let Some(d) = self.deposito.clone() else { return Ok(None) };
         // There words are looked up, not who wrote or when.
         if !crate::query::leggi(&f.testo).filtri.is_empty() { return Ok(None) }
@@ -376,6 +409,42 @@ impl Posta {
         if m.is_empty() { return Ok(None) }
         self.rifinisci(utente, &mut m)?;
         Ok(Some(json!({"messages": m, "related": [], "cursor": null, "errors": [], "reset": false, "stale": true})))
+    }
+    /// The same search as last time, if any: without what has left since, and with today's marks.
+    fn ricerca_tenuta(&self, utente: &str, sorgenti: &[Sorgente], f: &Filtro) -> Esito<Option<Vec<Value>>> {
+        let Some(c) = &self.cache else { return Ok(None) };
+        for s in sorgenti { self.db.possiede(utente, &s.casella)? }
+        let Some(mut m) = c.ricerca(&chiave_ricerca(utente, sorgenti, f), adesso()).and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()) else { return Ok(None) };
+        let (andati, viste) = (blocca(&self.andati), blocca(&self.viste));
+        m.retain_mut(|r| {
+            let t = |k: &str| r[k].as_str().unwrap_or("").to_string();
+            let (casella, cartella, validita, uid) = (t("accountId"), t("folder"), t("uidValidity"), r["uid"].as_u64().unwrap_or(0) as u32);
+            if andati.contains(&(casella.clone(), cartella.clone(), uid)) { return false }
+            if let Some(v) = viste.get(&(casella, cartella, validita, uid)) { (r["seen"], r["flagged"]) = (v.1.into(), v.2.into()) }
+            !(f.non_letti && r["seen"] == true)
+        });
+        Ok((!m.is_empty()).then_some(m))
+    }
+    /// The answer to a search (`prima`: its first page), to show it at once the next time. Pages come in as the slower
+    /// mailboxes answer: it's written once, when they all have.
+    pub fn tieni_ricerca(&self, utente: &str, sorgenti: &[Sorgente], f: &Filtro, prima: bool, v: &Value) {
+        let Some(c) = self.cache.clone() else { return };
+        let k = chiave_ricerca(utente, sorgenti, f);
+        let mut l = {
+            let mut a = blocca(&self.a_meta);
+            a.retain(|_, x| x.0.elapsed() < RICERCA_A_META);
+            let nuove = v["messages"].as_array().cloned().unwrap_or_default();
+            if prima { a.insert(k.clone(), (Instant::now(), nuove)); } else if let Some(x) = a.get_mut(&k) { x.1.extend(nuove) } else { return }
+            // A mailbox didn't answer: better what was known before.
+            if v["errors"].as_array().is_some_and(|e| !e.is_empty()) { a.remove(&k); return }
+            if v["pending"].as_array().is_some_and(|p| !p.is_empty()) { return }
+            let Some(x) = a.remove(&k) else { return };
+            x.1
+        };
+        l.sort_by(|a, b| b["date"].as_str().cmp(&a["date"].as_str()));
+        l.truncate(RICERCA_TENUTA);
+        let u = utente.to_string();
+        tokio::task::spawn_blocking(move || if let Err(e) = c.metti_ricerca(&u, &k, Value::Array(l).to_string().as_bytes(), adesso()) { tracing::warn!(errore = %e, "ricerca non tenuta") });
     }
     pub fn usata(&self) { *blocca(&self.usata) = Some(Instant::now()) }
     /// Work that can wait stands aside while someone is using the mail.
@@ -499,6 +568,7 @@ impl Posta {
     /// One of our actions applies right away to what is remembered too.
     fn corregge(&self, casella: &str, cartella: &str, uids: &[u32], c: Cambio) {
         if let Some(d) = &self.deposito && let Err(e) = match c { Cambio::Letto(v) => d.cambia(casella, cartella, uids, false, v), Cambio::Stella(v) => d.cambia(casella, cartella, uids, true, v), Cambio::Via => d.togli(casella, cartella, uids) } { tracing::warn!(errore = %e, "mail su disco non aggiornate") }
+        if matches!(c, Cambio::Via) && let Some(d) = &self.cache && let Err(e) = d.togli(casella, cartella, uids) { tracing::warn!(errore = %e, "mail in cache non tolte") }
         blocca(&self.cercate).retain(|_, x| x.1 != casella);
         let u: HashSet<u32> = uids.iter().copied().collect();
         // False if the message must be removed.
@@ -507,6 +577,16 @@ impl Posta {
             match c { Cambio::Letto(v) => m.seen = v, Cambio::Stella(v) => m.flagged = v, Cambio::Via => return false }
             true
         };
+        blocca(&self.viste).retain(|k, v| {
+            if k.0 != casella || k.1 != cartella || !u.contains(&k.3) { return true }
+            match c { Cambio::Letto(x) => v.1 = x, Cambio::Stella(x) => v.2 = x, Cambio::Via => return false }
+            true
+        });
+        if matches!(c, Cambio::Via) {
+            let mut a = blocca(&self.andati);
+            if a.len() > MAX_ANDATI { a.clear() }
+            a.extend(uids.iter().map(|&x| (casella.to_string(), cartella.to_string(), x)));
+        }
         // Just starred: straight into the starred list, without waiting for the mail server.
         let mut stellati: Vec<Riepilogo> = if !matches!(c, Cambio::Stella(true)) { vec![] } else {
             blocca(&self.ricordi).voci.iter().filter(|(k, _)| k.0 == casella && k.1 == cartella && u.contains(&k.3)).map(|(_, v)| v.1.clone()).collect()
@@ -862,6 +942,12 @@ impl Posta {
         let uid: Vec<u32> = voci.iter().map(|v| v.uid).collect();
         let mut righe = riprova!(self.righe_di(utente, s, validita, &uid, anticipo).await)?;
         for v in voci { if let Some(r) = righe.get_mut(&v.uid) { con_flag(r, &v.flag) } }
+        {
+            let (mut n, ora) = (blocca(&self.viste), Instant::now());
+            if n.len() + righe.len() > MAX_VISTE { n.retain(|_, v| ora.duration_since(v.0) < VISTA) }
+            if n.len() + righe.len() > MAX_VISTE { n.clear() }
+            for r in righe.values() { n.insert((s.casella.clone(), s.cartella.clone(), validita.to_string(), r.uid), (ora, r.seen, r.flagged, r.arrivo)); }
+        }
         if !fili || s.stella || s.cartella != "INBOX" && self.speciale(utente, &s.casella, Uso::Drafts).await.ok().flatten().as_deref() == Some(&s.cartella) { return Ok((righe, vec![])) }
         let t = righe.values().flat_map(|r| termini(&r.filo)).collect();
         let altri = self.collegati(utente, s, righe.keys().copied().collect(), t, anticipo).await;
@@ -1168,11 +1254,21 @@ impl Posta {
     /// Nor is it trusted if the latest complete list, which should have it, doesn't: it was moved or deleted elsewhere.
     pub fn riga_nota(&self, utente: &str, r: &Rif) -> Option<Riepilogo> {
         let m = self.in_arrivo(utente).into_iter().find(|m| m.account_id == r.account_id && m.folder == r.folder && m.uid == r.uid && m.uid_validity == r.uid_validity)?;
+        (self.nell_ultimo(utente, r, m.arrivo) == Some(true)).then_some(m)
+    }
+    /// Whether the latest complete list of its folder has it, or is too short to tell. Nothing if there is no such list.
+    fn nell_ultimo(&self, utente: &str, r: &Rif, arrivo: i64) -> Option<bool> {
         let (inizio, p) = (format!("{utente}\0"), blocca(&self.pronti));
         let ultimo = p.iter().filter(|(k, p)| k.starts_with(&inizio) && !p.non_letti && p.sorgenti.iter().any(|s| !s.stella && s.casella == r.account_id && s.cartella == r.folder)).map(|x| x.1).max_by_key(|p| p.quando)?;
         let suo = |x: &&Riepilogo| x.account_id == r.account_id && x.folder == r.folder;
-        let manca = !ultimo.messaggi.iter().any(|x| suo(&x) && x.uid == r.uid) && (ultimo.cursore.is_none() || ultimo.messaggi.iter().any(|x| x.arrivo <= m.arrivo));
-        (!manca).then_some(m)
+        let manca = !ultimo.messaggi.iter().any(|x| suo(&x) && x.uid == r.uid) && (ultimo.cursore.is_none() || ultimo.messaggi.iter().any(|x| x.arrivo <= arrivo));
+        Some(!manca)
+    }
+    /// Read and starred, if it was on a list a moment ago and the latest one doesn't say it left.
+    fn stato_noto(&self, utente: &str, r: &Rif) -> Option<(bool, bool)> {
+        if let Some(m) = self.riga_nota(utente, r) { return Some((m.seen, m.flagged)) }
+        let v = blocca(&self.viste).get(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)).copied().filter(|v| v.0.elapsed() < VISTA)?;
+        (self.nell_ultimo(utente, r, v.3) != Some(false)).then_some((v.1, v.2))
     }
     /// Downloads the messages the user is most likely to open. Nothing is marked as read and no image is requested.
     pub async fn prepara_letture(&self, utente: &str) -> Esito<()> {
@@ -1180,16 +1276,22 @@ impl Posta {
         crate::habits::impara_ignorati(&self.db, utente, &righe, ora)?;
         if let Err(e) = self.rifinisci(utente, &mut righe) { tracing::info!(errore = %e, "righe non rifinite") }
         let mut per_casella: HashMap<(String, String), Vec<u32>> = HashMap::new();
+        // Whatever arrived in the last day goes to the disk, likely to be opened or not.
+        if let Some(c) = &self.cache {
+            for r in righe.iter().filter(|r| !r.draft && r.size <= crate::habits::MASSIMO && ora - r.arrivo < RECENTE).take(MAX_RECENTI) {
+                if !c.ha(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) { per_casella.entry((r.account_id.clone(), r.uid_validity.clone())).or_default().push(r.uid) }
+            }
+        }
         {
             let s = blocca(&self.scorta);
             for r in crate::habits::scegli(&self.db, utente, &righe, ora)? {
-                if !s.ha(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) { per_casella.entry((r.account_id.clone(), r.uid_validity.clone())).or_default().push(r.uid) }
+                if !s.ha(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) { { let l = per_casella.entry((r.account_id.clone(), r.uid_validity.clone())).or_default(); if !l.contains(&r.uid) { l.push(r.uid) } } }
             }
         }
         // Already on disk: no need for the network.
         for ((casella, validita), uids) in &mut per_casella {
             uids.retain(|&uid| match self.corpo_dal_disco(&Rif { account_id: casella.clone(), folder: "INBOX".into(), uid, uid_validity: validita.clone() }) {
-                Some((b, a)) => { blocca(&self.scorta).metti((casella.clone(), "INBOX".into(), validita.clone(), uid), b, a); false }
+                Some(_) => false,
                 None => true,
             });
         }
@@ -1202,8 +1304,16 @@ impl Posta {
                     apri_valida(&mut i, "INBOX", &validita).await?;
                     let presi = i.prendi(&compatta(uids), "UID INTERNALDATE BODY.PEEK[]", true).await?;
                     drop(i);
-                    let mut s = blocca(&self.scorta);
-                    for m in presi { if let Some(b) = m.sezioni.into_iter().next().filter(|b| b.len() as u64 <= msg::LEGGERO) { s.metti((casella.clone(), "INBOX".into(), validita.clone(), m.uid), b, m.arrivo) } }
+                    let mut su_disco = vec![];
+                    {
+                        let mut s = blocca(&self.scorta);
+                        for m in presi { if let Some(b) = m.sezioni.into_iter().next().filter(|b| b.len() as u64 <= msg::LEGGERO) {
+                            let k = (casella.clone(), "INBOX".to_string(), validita.clone(), m.uid);
+                            if self.cache.is_some() { su_disco.push((k.clone(), m.arrivo, b.clone())) }
+                            s.metti(k, b, m.arrivo)
+                        } }
+                    }
+                    self.in_cache(su_disco);
                 }
                 Ok::<_, Errore>(())
             };
@@ -1218,11 +1328,11 @@ impl Posta {
     /// Already downloaded, if it's still on a list: the flags are those of the list, which is always up to date.
     fn dalla_scorta(&self, utente: &str, r: &Rif) -> Esito<Option<(Letto, HashSet<String>, Option<i64>)>> {
         self.db.possiede(utente, &r.account_id)?;
-        let Some(m) = self.riga_nota(utente, r) else { return Ok(None) };
+        let Some((letta, stella)) = self.stato_noto(utente, r) else { return Ok(None) };
         let k = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid);
         let pronto = blocca(&self.scorta).prendi(&k);
         Ok(pronto.or_else(|| self.corpo_dal_disco(r)).map(|(b, arrivo)| {
-            let flag = [(m.seen, "\\seen"), (m.flagged, "\\flagged")].into_iter().filter(|x| x.0).map(|x| x.1.to_string()).collect();
+            let flag = [(letta, "\\seen"), (stella, "\\flagged")].into_iter().filter(|x| x.0).map(|x| x.1.to_string()).collect();
             (msg::leggi(&b), flag, arrivo)
         }))
     }
@@ -1511,6 +1621,7 @@ fn dove(l: &Location<'_>) -> String { format!("{}:{}", l.file().rsplit('/').next
 fn linea_per(casella: &str, fondo: bool) -> String { if fondo { linea_fondo(casella) } else { linea_elenco(casella) } }
 /// Jobs that can wait: rest of the conversations and folder counts.
 fn linea_fili(casella: &str) -> String { format!("{casella}\0fili") }
+fn chiave_ricerca(utente: &str, s: &[Sorgente], f: &Filtro) -> String { format!("{utente}\0{}\0{}\0{}", f.non_letti, f.testo.trim().to_lowercase(), s.iter().map(Sorgente::chiave).collect::<Vec<_>>().join("\0")) }
 fn chiave_pronto(utente: &str, s: &[Sorgente], limite: usize, non_letti: bool) -> String { format!("{utente}\0{limite}\0{non_letti}\0{}", s.iter().map(Sorgente::chiave).collect::<Vec<_>>().join("\0")) }
 fn uguali(a: &[Riepilogo], b: &[Riepilogo]) -> bool {
     let k = |r: &Riepilogo| (r.folder.clone(), r.uid, r.seen, r.flagged, r.answered);

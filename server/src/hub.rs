@@ -117,8 +117,14 @@ impl Centro {
         let db = Arc::new(db);
         // Without it everything works as before, asking the mail servers.
         let deposito = if cfg.archivio_mb == 0 { crate::store::Deposito::cancella(&cfg.dati.join("mail.db")); None } else { crate::store::Deposito::apri(&cfg.dati.join("mail.db"), &chiavi, cfg.archivio_mb).map_err(|e| tracing::warn!(errore = %e, "archivio delle mail spento")).ok() };
+        let file = cfg.dati.join("cache.db");
+        let cache = if cfg.cache_mb == 0 { crate::cache::Cache::cancella(&file); None } else { crate::cache::Cache::apri(&file, &chiavi, cfg.cache_mb).map_err(|e| tracing::warn!(errore = %e, "cache delle mail spenta")).ok().map(Arc::new) };
+        let mut posta = Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, openings::prefisso(&cfg.base), deposito);
+        posta.cache = cache.clone();
+        let mut immagini = Immagini::nuove(cfg.immagini_finte.clone(), crate::icons::Icone::apri(&cfg.dati.join("icone.db"), &chiavi).map_err(|e| tracing::warn!(errore = %e, "icone non salvate su disco")).ok());
+        immagini.cache = cache;
         let c = Arc::new(Centro {
-            posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, openings::prefisso(&cfg.base), deposito)), immagini: Immagini::nuove(cfg.immagini_finte.clone(), crate::icons::Icone::apri(&cfg.dati.join("icone.db"), &chiavi).map_err(|e| tracing::warn!(errore = %e, "icone non salvate su disco")).ok()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
+            posta: Arc::new(posta), immagini, calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
             presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
             prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),

@@ -14,7 +14,7 @@ const MAX_MEMORIA: usize = 64 * 1024 * 1024;
 pub struct Immagine { pub tipo: String, pub dati: Vec<u8> }
 type Voce = (Option<Immagine>, Instant, Instant);
 
-pub struct Immagini { http: reqwest::Client, finte: Option<Url>, /** What was already found, even before a restart. */ disco: Option<Icone>, memoria: Mutex<HashMap<(String, String), Voce>> }
+pub struct Immagini { http: reqwest::Client, finte: Option<Url>, /** What was already found, even before a restart. */ disco: Option<Icone>, /** Pictures of opened messages. */ pub cache: Option<std::sync::Arc<crate::cache::Cache>>, memoria: Mutex<HashMap<(String, String), Voce>> }
 
 const MAX_LOGO: usize = 256 * 1024;
 
@@ -56,12 +56,15 @@ fn tipo(b: &[u8]) -> Option<&'static str> {
 }
 
 impl Immagini {
-    pub fn nuove(finte: Option<Url>, disco: Option<Icone>) -> Self { Immagini { http: network::client_http(), finte, disco, memoria: Default::default() } }
+    pub fn nuove(finte: Option<Url>, disco: Option<Icone>) -> Self { Immagini { http: network::client_http(), finte, disco, cache: None, memoria: Default::default() } }
     /// What the lists say of a sender's picture: its version, empty if there isn't one, nothing if nobody has looked yet.
     pub fn versione(&self, utente: &str, indirizzo: &str) -> Option<String> { self.disco.as_ref()?.versione(utente, &indirizzo.trim().to_lowercase(), adesso()) }
     /// Looks up the pictures of these senders before anyone asks, a few at a time.
     pub async fn prepara_foto(&self, utente: &str, chi: Vec<String>) {
         if self.finte.is_some() || self.disco.is_none() { return }
+        // Two lists prepared together would look up the same ones twice.
+        static UNO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _uno = UNO.lock().await;
         let mancano: Vec<String> = chi.into_iter().filter(|x| self.versione(utente, x).is_none()).take(200).collect();
         if mancano.is_empty() { return }
         let (ora, quanti) = (Instant::now(), mancano.len());
@@ -133,11 +136,15 @@ impl Immagini {
         let v: Vec<(String, Option<Immagine>)> = stream::iter(urls.into_iter().take(100)).map(|u| async move {
             let k = (utente.to_string(), u.clone());
             if let Some(i) = self.ricordata(&k) { return (u, i) }
-            let Some(x) = immagine_remota(&u).filter(|_| Instant::now() < entro) else { return (u, None) };
+            let Some(x) = immagine_remota(&u) else { return (u, None) };
+            let cache = self.cache.as_ref().filter(|_| self.finte.is_none());
+            if let Some(i) = cache.and_then(|c| c.immagine(utente, &u, adesso())) { self.ricorda(k, Some(i.clone()), Duration::from_secs(600)); return (u, Some(i)) }
+            if Instant::now() >= entro { return (u, None) }
             let host = x.host_str().unwrap_or("").to_string();
             let i = self.chiedi(x).await;
             // Only the server's name: the whole address can say who the reader is.
             if i.is_none() { tracing::info!(host, "immagine remota non caricata") }
+            if let (Some(c), Some(i)) = (cache, &i) && let Err(e) = c.metti_immagine(utente, &u, i, adesso()) { tracing::warn!(errore = %e, "immagine non tenuta su disco") }
             self.ricorda(k, i.clone(), Duration::from_secs(if i.is_some() { 600 } else { 60 }));
             (u, i)
         }).buffered(6).collect().await;

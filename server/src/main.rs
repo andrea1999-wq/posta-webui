@@ -4,7 +4,7 @@
 mod language;
 mod auth;
 mod api;
-mod caldav;
+mod cache; mod caldav;
 mod calendar;
 mod habits;
 mod hub;
