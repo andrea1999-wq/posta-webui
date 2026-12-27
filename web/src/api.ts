@@ -184,7 +184,9 @@ export const api = {
   transfers: () => request<Transfer[]>('GET', '/api/transfers'),
   transferRemove: (id: string) => request<{ ok: boolean }>('DELETE', `/api/transfers/${id}`),
   importStart: (name: string, size: number) => request<{ id: string; chunk: number }>('POST', '/api/import', { name, size }),
-  importRun: (id: string, accountId: string, folder: string | null) => request<Transfer>('POST', `/api/import/${id}`, { accountId, folder }),
+  /** `password`: of the file, if it is protected (otherwise the server answers 423). */
+  importRun: (id: string, accountId: string, folder: string | null, password?: string) => request<Transfer>('POST', `/api/import/${id}`, { accountId, folder, password }),
+  exportLock: (id: string, password: string) => request<{ ok: boolean }>('POST', '/api/export', { id, password }),
   importDiscard: (id: string) => request<{ ok: boolean }>('DELETE', `/api/import/${id}`),
   folders: () => request<AccountFolders[]>('GET', '/api/folders'),
 

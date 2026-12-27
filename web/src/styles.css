@@ -1151,7 +1151,8 @@ legend + * { clear: both; }
 .trasferimenti .hint { margin: -2px 0 8px; }
 .trasferimenti .hint:last-child { margin-bottom: 0; }
 .trasferimenti .riga { display: flex; gap: 8px; }
-.trasferimenti .riga .select { flex: 1; min-width: 0; }
+.trasferimenti .riga .select, .trasferimenti .riga .input { flex: 1; min-width: 0; }
+.trasferimento .riga { flex-basis: 100%; }
 .trasferimento { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; }
 .trasferimento span { flex: 1; min-width: 180px; overflow-wrap: anywhere; }
 .trasferimento progress { flex-basis: 100%; height: 6px; accent-color: var(--accent); }

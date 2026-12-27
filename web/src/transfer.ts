@@ -2,8 +2,11 @@ import { useSyncExternalStore } from 'react';
 import { api, ApiError } from './api';
 import { LINGUA_ORA, tr } from './language';
 
+/** On the server, waiting for its password. */
+type Arrivato = { id: string; accountId: string; folder: string | null };
+
 /** The file being sent to the server. Here and not in the settings, which can be closed meanwhile. */
-export type Upload = { status: 'idle' } | { status: 'sending'; name: string; sent: number; size: number } | { status: 'error'; message: string };
+export type Upload = { status: 'idle' } | ({ status: 'locked'; name: string; wrong: boolean } & Arrivato) | { status: 'sending'; name: string; sent: number; size: number } | { status: 'error'; message: string };
 
 let ora: Upload = { status: 'idle' };
 let stop: AbortController | null = null;
@@ -52,6 +55,35 @@ export async function sendPieces(id: string, file: Blob, taglio: number, signal:
   }
 }
 
+/** Starts the import of an uploaded file. If it needs a password the file stays there, and it is asked for. */
+async function avvia(f: Arrivato, name: string, password?: string): Promise<boolean> {
+  try {
+    await api.importRun(f.id, f.accountId, f.folder, password);
+    metti({ status: 'idle' });
+    return true;
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 423)) throw e;
+    metti({ status: 'locked', name, wrong: password !== undefined, ...f });
+    return false;
+  }
+}
+export async function unlockUpload(password: string): Promise<boolean> {
+  if (ora.status !== 'locked') return false;
+  const { id, name, accountId, folder } = ora;
+  try {
+    return await avvia({ id, accountId, folder }, name, password);
+  } catch (e) {
+    void api.importDiscard(id).catch(() => undefined);
+    metti({ status: 'error', message: e instanceof ApiError ? e.message : tr`Caricamento non riuscito: controlla la rete e riprova.` });
+    return false;
+  }
+}
+export function discardUpload() {
+  if (ora.status !== 'locked') return;
+  void api.importDiscard(ora.id).catch(() => undefined);
+  metti({ status: 'idle' });
+}
+
 /** Uploads and starts. True when the server is working on it. */
 export async function importFile(file: File, accountId: string, folder: string | null): Promise<boolean> {
   if (ora.status === 'sending') return false;
@@ -64,9 +96,7 @@ export async function importFile(file: File, accountId: string, folder: string |
     const c = await api.importStart(file.name, file.size);
     id = c.id;
     await sendPieces(id, file, c.chunk, s.signal, di);
-    await api.importRun(id, accountId, folder);
-    metti({ status: 'idle' });
-    return true;
+    return await avvia({ id, accountId, folder }, file.name);
   } catch (e) {
     if (id) void api.importDiscard(id).catch(() => undefined);
     metti(s.signal.aborted ? { status: 'idle' } : { status: 'error', message: e instanceof ApiError ? e.message : tr`Caricamento non riuscito: controlla la rete e riprova.` });
@@ -75,10 +105,12 @@ export async function importFile(file: File, accountId: string, folder: string |
 }
 
 /** The browser downloads it by itself: it can be larger than the memory. */
-export function startExport(accountId: string, folder: string | null): string {
+export async function startExport(accountId: string, folder: string | null, password?: string): Promise<string> {
   const id = crypto.randomUUID();
+  // Not in the address, which stays in the history. `locked`: without it the server refuses, rather than leave the file open.
+  if (password) await api.exportLock(id, password);
   const a = document.createElement('a');
-  a.href = `/api/export?id=${id}&accountId=${encodeURIComponent(accountId)}${folder ? `&folder=${encodeURIComponent(folder)}` : ''}`;
+  a.href = `/api/export?id=${id}&accountId=${encodeURIComponent(accountId)}${folder ? `&folder=${encodeURIComponent(folder)}` : ''}${password ? '&locked=1' : ''}`;
   a.download = '';
   document.body.append(a);
   a.click();
