@@ -23,6 +23,9 @@ const GIRO: Duration = Duration::from_secs(60);
 /// Only the mail of the last three months (in ms) is looked at: whoever hasn't written since has already stopped.
 const FERMA: i64 = 92 * 24 * 3600 * 1000;
 
+/// Asked to stop, and silent since: out of the list until they write again.
+fn ha_smesso(chiesto: Option<i64>, ultima: i64) -> bool { chiesto.is_some_and(|t| ultima <= t) }
+
 struct Voce { da: Indirizzo, arrivo: i64, disdetta: Option<Disdetta>, categoria: Categoria }
 impl Voce {
     /// Recent list mail. What the user said about the sender counts more than the headers.
@@ -167,12 +170,14 @@ impl Posta {
             for (indirizzo, mut v) in per {
                 v.sort_unstable_by_key(|(u, x)| std::cmp::Reverse((x.arrivo, *u)));
                 let ultima = v[0].1;
+                let chiesto = disdette.get(&(c.clone(), indirizzo.clone())).copied();
+                if ha_smesso(chiesto, ultima.arrivo) { continue }
                 // The newest message that tells how wins: its link is the most likely to still work.
                 let come = v.iter().find_map(|(u, x)| Some((*u, x.disdetta.as_ref()?)));
                 mittenti.push((v.len(), ultima.arrivo, json!({
                     "accountId": c, "address": indirizzo, "name": v.iter().map(|x| x.1.da.name.as_str()).find(|n| !n.is_empty()).unwrap_or(""), "count": v.len(), "last": iso(ultima.arrivo),
                     "message": come.map(|(uid, _)| Rif { account_id: c.clone(), folder: "INBOX".into(), uid, uid_validity: r.validita.clone() }), "unsubscribe": come.map(|x| x.1),
-                    "unsubscribedAt": disdette.get(&(c.clone(), indirizzo.clone())).map(|t| iso(*t)),
+                    "unsubscribedAt": chiesto.map(iso),
                 })));
             }
         }
@@ -201,6 +206,11 @@ mod prove {
         assert!(v(5, Categoria::Newsletter).conta(&niente) && !v(120, Categoria::Newsletter).conta(&niente) && !v(5, Categoria::Notification).conta(&niente));
         assert!(!v(5, Categoria::Newsletter).conta(&detto(Categoria::Notification)) && v(5, Categoria::Notification).conta(&detto(Categoria::Newsletter)));
         assert_eq!(giorno_imap(1_772_668_800_000), "05-Mar-2026");
+    }
+    #[test]
+    fn chi_ha_smesso() {
+        assert!(ha_smesso(Some(10), 9) && ha_smesso(Some(10), 10));
+        assert!(!ha_smesso(Some(10), 11) && !ha_smesso(None, 9));
     }
     #[test]
     fn solo_posta_di_liste() {

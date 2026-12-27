@@ -1,5 +1,5 @@
 import { ImapFlow } from 'imapflow';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import type { AccountView, ListResponse, MessageDetail, SubscriptionSender, SubscriptionsResponse, UndoInfo } from '../../../webui/shared/types.js';
 import { Motore } from './engine.js';
 
@@ -20,14 +20,14 @@ let n = 0;
 /** Days of two months ago: senders silent for a year aren't listed. */
 const oggi = new Date();
 const quel = (giorno: number, anniFa = 0) => new Date(Date.UTC(oggi.getUTCFullYear() - anniFa, oggi.getUTCMonth() - 2, giorno, 9));
-async function metti(casella: string, l: { da: string; h?: string; giorno: number; /** Years ago it was written. */ anni?: number; /** Years ago it reached this mailbox, if different. */ copiata?: number }[]) {
+async function metti(casella: string, l: { da: string; h?: string; giorno: number; /** Years ago it was written. */ anni?: number; /** Years ago it reached this mailbox, if different. */ copiata?: number; /** Written this moment. */ ora?: boolean }[]) {
   const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: casella, pass: 'x' }, logger: false });
   c.on('error', () => {});
   await c.connect();
-  await c.mailboxCreate('Trash');
+  await c.mailboxCreate('Trash').catch(() => {});
   for (const m of l) {
-    const quando = quel(m.giorno, m.anni);
-    await c.append('INBOX', Buffer.from(`${m.h ?? ''}From: ${m.da}\r\nTo: ${casella}\r\nSubject: Prova ${++n}\r\nDate: ${quando.toUTCString()}\r\nMessage-ID: <iscrizioni-${n}@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nciao\r\n`), [], quel(m.giorno, m.copiata ?? m.anni));
+    const quando = m.ora ? new Date() : quel(m.giorno, m.anni);
+    await c.append('INBOX', Buffer.from(`${m.h ?? ''}From: ${m.da}\r\nTo: ${casella}\r\nSubject: Prova ${++n}\r\nDate: ${quando.toUTCString()}\r\nMessage-ID: <iscrizioni-${n}@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nciao\r\n`), [], m.ora ? quando : quel(m.giorno, m.copiata ?? m.anni));
   }
   await c.logout();
 }
@@ -124,14 +124,22 @@ describe('iscrizioni', () => {
     await metti('updates@m.domini.example', null);
     expect(trova(await leggi(), 'giornale@stampa.example')).toMatchObject({ count: 1 });
   });
-  it('disiscrive con il messaggio più recente e se lo ricorda, solo per quella casella', async () => {
+  it('disiscrive con il messaggio più recente e lo toglie dall\'elenco, solo per quella casella', async () => {
     const s = trova(await leggi(), 'news@negozio.example')!;
     expect((await api('POST', '/api/message/unsubscribe', s.message)).status).toBe(200);
     expect(ctx.disdette.map((d) => d.url)).toEqual(['https://negozio.example/nuovo']);
     const r = await leggi();
-    expect(Date.now() - Date.parse(trova(r, 'news@negozio.example')!.unsubscribedAt!)).toBeLessThan(60_000);
+    expect(trova(r, 'news@negozio.example')).toBeUndefined();
     expect(trova(r, 'news@negozio.example', DUE)!.unsubscribedAt).toBeNull();
   });
+  it('se scrive ancora torna nell\'elenco, con la data della richiesta', async () => {
+    // Mail dates have no milliseconds: the next second is surely after the request.
+    await new Promise((f) => setTimeout(f, 1500));
+    await metti(UNA, [{ da: 'Negozio <news@negozio.example>', giorno: 0, ora: true, h: `List-Unsubscribe: <https://negozio.example/ancora>\r\n${UN_CLIC}` }]);
+    const s = await vi.waitFor(async () => { const x = trova(await leggi(), 'news@negozio.example'); expect(x).toBeDefined(); return x!; }, { timeout: 45_000, interval: 1000 });
+    expect(s).toMatchObject({ count: 3, unsubscribe: { kind: 'clic' } });
+    expect(Date.now() - Date.parse(s.unsubscribedAt!)).toBeLessThan(120_000);
+  }, 60_000);
   it('sposta nel cestino solo la posta di lista di quel mittente, e si annulla', async () => {
     const prima = (await inArrivo(UNA)).length;
     const r = await api<{ undo: UndoInfo[]; moved: number; remaining: number }>('POST', '/api/subscriptions/trash', { accountId: id[UNA], address: 'giornale@stampa.example' });
@@ -172,6 +180,6 @@ describe('iscrizioni', () => {
     }
     const r = (await api<SubscriptionsResponse>('GET', '/api/subscriptions')).json;
     expect(r.mailboxes.map((m) => [m.complete, m.scanning])).toEqual([[true, false], [true, false]]);
-    expect(trova(r, 'news@negozio.example')).toMatchObject({ count: 2 });
+    expect(trova(r, 'news@negozio.example')).toMatchObject({ count: 3 });
   }, 60_000);
 });
