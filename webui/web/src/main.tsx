@@ -6,6 +6,7 @@ import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
 import { prendiApp } from './connectApp';
 import { applicaLarghezze } from './paneWidths';
 import { applicaRighe } from './previewLines';
+import { avviaFogli } from './sheets';
 import { applicaDimensione } from './textSize';
 import './styles.css';
 
@@ -14,6 +15,7 @@ document.documentElement.dataset.theme = window.matchMedia('(prefers-color-schem
 applicaDimensione();
 applicaRighe();
 applicaLarghezze();
+avviaFogli();
 
 // Opened for a mailto: link (?mailto=…): keep the link for this tab, so it survives a sign-in
 // round trip, and drop it from the URL so a reload doesn't open the composer again.

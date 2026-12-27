@@ -32,7 +32,7 @@ describe('destinatari', () => {
   });
   it('in scrittura ogni indirizzo è un riquadro con la sua ×, e quello sbagliato si nota', () => {
     const h = renderToStaticMarkup(createElement(AddressInput, { label: 'A', value: '"Rossi, Anna" <anna@example.com>, bruno', onChange: () => {} }));
-    expect([...h.matchAll(/class="dest-testo">(.*?)</g)].map((m) => m[1])).toEqual(['Rossi, Anna', 'bruno']);
+    expect([...h.matchAll(/class="dest-testo"[^>]*>(.*?)</g)].map((m) => m[1])).toEqual(['Rossi, Anna', 'bruno']);
     expect(h.match(/class="dest-via"/g)).toHaveLength(2);
     expect(h.match(/sbagliato/g)).toHaveLength(1);
   });
@@ -43,7 +43,7 @@ describe('destinatari', () => {
 });
 it('un riquadro mostra il nome oppure, toccato, l’indirizzo che nasconde', () => {
   const testo = (a: { name: string; address: string }, aperto: boolean) => renderToStaticMarkup(createElement(TestoDestinatario, { a, aperto, onApri: () => {}, onCorreggi: () => {} }));
-  expect(testo(p('Anna', 'anna@example.com'), false)).toMatch(/class="dest-testo">Anna</);
-  expect(testo(p('Anna', 'anna@example.com'), true)).toMatch(/class="dest-testo">anna@example.com</);
+  expect(testo(p('Anna', 'anna@example.com'), false)).toMatch(/class="dest-testo"[^>]*>Anna</);
+  expect(testo(p('Anna', 'anna@example.com'), true)).toMatch(/class="dest-testo"[^>]*>anna@example.com</);
   expect(testo(p('', 'bruno@example.com'), true)).toContain('>bruno@example.com<');
 });

@@ -883,7 +883,7 @@ legend + * { clear: both; }
   .msg-head.open { flex-wrap: wrap; }
   .msg-head.open .msg-date { order: 9; flex-basis: 100%; }
   .overlay { padding: 0; place-items: end center; }
-  .dialog, .dialog.settings { width: 100%; max-height: 94dvh; border-radius: 32px 32px 0 0; animation: sale 0.36s var(--posa); }
+  .dialog, .dialog.settings { width: 100%; max-height: 94dvh; border-radius: 32px 32px 0 0; animation: foglio-su 0.36s var(--posa); }
   .dialog.settings, .dialog.iscrizioni { height: 94dvh; }
   /* Buttons below: beside there's no room for the name. */
   .iscrizione { flex-wrap: wrap; gap: 0; padding-bottom: 8px; }
@@ -900,6 +900,7 @@ legend + * { clear: both; }
 }
 
 @keyframes entra { from { transform: translateX(22%); opacity: 0; } }
+@keyframes foglio-su { from { transform: translateY(100%); } }
 @keyframes sale { from { transform: translateY(28px); opacity: 0; } }
 @keyframes apre { from { transform: scale(0.94); opacity: 0; } }
 @keyframes sfuma { from { opacity: 0; } }

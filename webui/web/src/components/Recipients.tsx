@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { Address } from '../../../shared/types';
 import { api } from '../api';
@@ -46,12 +46,29 @@ export function Destinatari({ to, cc, bcc = [], interi, prima }: { to: Address[]
     });
 }
 
-/** The name in a box: pressed, it shows the address it was hiding, and back. An address alone, or pressed twice in a row, goes back to being text to correct. */
+/** The name in a box: pressed, it shows the address it was hiding, and back. An address alone, or any box kept pressed or pressed twice in a row, goes back to being text to correct. */
 export function TestoDestinatario({ a, aperto, onApri, onCorreggi }: { a: Address; aperto: boolean; onApri: (si: boolean) => void; onCorreggi: () => void }) {
   const nome = displayName(a);
   const nasconde = nome !== a.address && sembraValido(a.address);
+  const tenuto = useRef(0);
+  const lascia = () => window.clearTimeout(tenuto.current);
+  useEffect(() => lascia, []);
   return (
-    <button type="button" className="dest-testo" onClick={() => (nasconde ? onApri(!aperto) : onCorreggi())} onDoubleClick={nasconde ? onCorreggi : undefined}>
+    <button
+      type="button"
+      className="dest-testo"
+      title={tr`Tieni premuto per modificare`}
+      onPointerDown={() => {
+        lascia();
+        tenuto.current = window.setTimeout(onCorreggi, 500);
+      }}
+      onPointerUp={lascia}
+      onPointerLeave={lascia}
+      onPointerCancel={lascia}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => (nasconde ? onApri(!aperto) : onCorreggi())}
+      onDoubleClick={nasconde ? onCorreggi : undefined}
+    >
       {nasconde && aperto ? a.address : nome}
     </button>
   );
@@ -83,6 +100,7 @@ export function AddressInput({ label, value, onChange, extra }: { label: string;
     const resto = pezzi.pop()!;
     metti([...fatti, ...pezzi.map((x) => x.trim()).filter(Boolean)], resto.trimStart());
   };
+  const campo = useRef<HTMLInputElement>(null);
   const chiudi = () => token && metti([...fatti, token], '');
 
   useEffect(() => {
@@ -120,7 +138,10 @@ export function AddressInput({ label, value, onChange, extra }: { label: string;
                 a={a}
                 aperto={aperti.has(x)}
                 onApri={(si) => setAperti((l) => new Set(si ? [...l, x] : [...l].filter((y) => y !== x)))}
-                onCorreggi={() => metti(token ? [...via, token] : via, x)}
+                onCorreggi={() => {
+                  metti(token ? [...via, token] : via, x);
+                  campo.current?.focus();
+                }}
               />
               <button type="button" className="dest-via" title={tr`Togli`} aria-label={tr`Togli ${a.address}`} onClick={() => metti(via, testo)}>
                 <X size={12} />
@@ -129,6 +150,7 @@ export function AddressInput({ label, value, onChange, extra }: { label: string;
           );
         })}
         <input
+          ref={campo}
           value={testo}
           aria-label={label}
           inputMode="email"

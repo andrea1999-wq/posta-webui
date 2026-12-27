@@ -61,6 +61,7 @@
   "Il server non risponde": "Der Server antwortet nicht",
   "Il server non risponde. Riprova fra poco.": "Der Server antwortet nicht. Versuche es gleich noch einmal.",
   "Forse si sta riavviando, oppure manca la rete o la VPN. Riprovo da sola ogni pochi secondi.": "Vielleicht startet er gerade neu, oder Netz oder VPN fehlen. Ich versuche es alle paar Sekunden von selbst.",
+  "Tieni premuto per modificare": "Zum Bearbeiten gedrückt halten",
   "Mostra nel menu": "Im Menü zeigen",
   "Nascondi dal menu": "Im Menü ausblenden",
   "Server non raggiungibile: {0}": "Server nicht erreichbar: {0}",

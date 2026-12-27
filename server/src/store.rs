@@ -38,6 +38,8 @@ pub const PAUSA: std::time::Duration = std::time::Duration::from_millis(if cfg!(
 /// In `application_id`: the previews saved by older versions have been made again.
 const ANTEPRIME: i64 = 2;
 
+/// Rows read without letting anyone else in: each may be a wait for the disk.
+const INSIEME: usize = 20;
 /// Mailbox, folder, UIDVALIDITY, UID.
 pub type Quale = crate::habits::Quale;
 pub struct Deposito { db: Mutex<Connection>, chiave: [u8; 32], massimo: i64, indicizzato: AtomicBool }
@@ -95,7 +97,15 @@ impl Deposito {
     }
     /// Turned off, or not readable: nothing stays on disk.
     pub fn cancella(file: &Path) { for coda in ["", "-wal", "-shm"] { let mut f = file.as_os_str().to_owned(); f.push(coda); let _ = std::fs::remove_file(f); } }
-    fn db(&self) -> MutexGuard<'_, Connection> { self.db.lock().unwrap_or_else(|e| e.into_inner()) }
+    fn db(&self) -> MutexGuard<'_, Connection> {
+        if let Ok(d) = self.db.try_lock() { return d }
+        let aspetta = || self.db.lock().unwrap_or_else(|e| e.into_inner());
+        // Whoever waits here gives its thread to the other requests: with a slow disk everything would stop.
+        match tokio::runtime::Handle::try_current() {
+            Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(aspetta),
+            _ => aspetta(),
+        }
+    }
     /// The connection, once the index of the rows is there.
     fn con_indice(&self) -> Esito<MutexGuard<'_, Connection>> {
         let db = self.db();
@@ -143,10 +153,10 @@ impl Deposito {
     /// The rows there are, among these. Read and starred are as last known.
     pub fn righe(&self, casella: &str, cartella: &str, validita: &str, uids: &[u32]) -> Esito<HashMap<u32, Riepilogo>> {
         let mut l = vec![];
-        {
+        for pezzo in uids.chunks(INSIEME) {
             let db = self.db();
             let mut q = db.prepare_cached("SELECT summary, seen, flagged FROM messages WHERE account = ? AND folder = ? AND validity = ? AND uid = ? AND summary IS NOT NULL")?;
-            for &u in uids { if let Some(x) = q.query_row(params![casella, cartella, validita, u], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get(2)?))).optional()? { l.push((u, x)) } }
+            for &u in pezzo { if let Some(x) = q.query_row(params![casella, cartella, validita, u], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get(2)?))).optional()? { l.push((u, x)) } }
         }
         Ok(l.into_iter().filter_map(|(u, (b, s, f))| Some((u, self.riga_da(&(casella.into(), cartella.into(), validita.into(), u), &b, s, f)?))).collect())
     }
@@ -160,10 +170,10 @@ impl Deposito {
     }
     pub fn righe_n(&self, l: &[i64]) -> Esito<Vec<(i64, Riepilogo)>> {
         let mut o = vec![];
-        {
+        for pezzo in l.chunks(INSIEME) {
             let db = self.db();
             let mut q = db.prepare_cached("SELECT account, folder, validity, uid, summary, seen, flagged FROM messages WHERE n = ? AND summary IS NOT NULL")?;
-            for &n in l { if let Some(x) = q.query_row([n], |r| Ok(((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?), r.get::<_, Vec<u8>>(4)?, r.get(5)?, r.get(6)?))).optional()? { o.push((n, x)) } }
+            for &n in pezzo { if let Some(x) = q.query_row([n], |r| Ok(((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?), r.get::<_, Vec<u8>>(4)?, r.get(5)?, r.get(6)?))).optional()? { o.push((n, x)) } }
         }
         Ok(o.into_iter().filter_map(|(n, (k, b, s, f))| Some((n, self.riga_da(&k, &b, s, f)?))).collect())
     }
@@ -314,6 +324,22 @@ mod prove {
         (r.account_id, r.folder, r.uid, r.uid_validity) = (c.into(), "INBOX".into(), uid, "1".into());
         d.metti_righe(&[r]).unwrap();
         d.metti_corpo(&k(c, uid), Some(uid as i64 * 1000), &b).unwrap();
+    }
+    /// One thread only, as on a small server: whoever waits for the store must not stop the others.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn chi_aspetta_l_archivio_non_ferma_gli_altri() {
+        let d = std::sync::Arc::new(Deposito::apri(Path::new(":memory:"), &chiavi("k"), 10).unwrap());
+        let (e, (tx, rx)) = (d.clone(), std::sync::mpsc::channel());
+        let occupa = std::thread::spawn(move || { let _g = e.db(); tx.send(()).unwrap(); std::thread::sleep(std::time::Duration::from_millis(1500)) });
+        rx.recv().unwrap();
+        let e = d.clone();
+        let lento = tokio::spawn(async move { e.righe("a", "INBOX", "1", &[1]).unwrap().len() });
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let prima = std::time::Instant::now();
+        tokio::spawn(async {}).await.unwrap();
+        assert!(prima.elapsed() < std::time::Duration::from_millis(700), "{:?}", prima.elapsed());
+        assert_eq!(lento.await.unwrap(), 0);
+        occupa.join().unwrap();
     }
     #[test]
     fn l_indice_non_legge_le_righe() {

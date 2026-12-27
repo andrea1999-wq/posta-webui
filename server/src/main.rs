@@ -43,6 +43,9 @@ use std::{net::SocketAddr, process::ExitCode};
 
 fn prepara() -> Result<config::Config, String> { config::Config::da_ambiente(|n| std::env::var(n).ok()) }
 
+/// More than the processors: on a small server a slow disk would otherwise stop two threads and, with them, every answer.
+const CORSIE: usize = 8;
+
 /// `posta copia <file>`: full copy of the database, even with the server running.
 fn copia(dove: &str) -> Result<(), String> {
     let dati = std::path::PathBuf::from(std::env::var("POSTA_DATI").unwrap_or("./dati".into()));
@@ -121,7 +124,7 @@ fn main() -> ExitCode {
     tracing_subscriber::fmt().with_writer(std::io::stderr).with_target(false).with_max_level(if std::env::var("POSTA_DIARIO").is_ok_and(|v| v == "debug") { tracing::Level::DEBUG } else { tracing::Level::INFO }).init();
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r = match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] => tokio::runtime::Runtime::new().map_err(|e| e.to_string()).and_then(|r| r.block_on(servi())),
+        [] => tokio::runtime::Builder::new_multi_thread().worker_threads(CORSIE).enable_all().build().map_err(|e| e.to_string()).and_then(|r| r.block_on(servi())),
         // Internal use: see sanitize.rs.
         ["pulisci"] => sanitize::figlio(),
         ["reimposta", nome] => reimposta(nome),

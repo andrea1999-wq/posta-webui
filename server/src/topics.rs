@@ -515,7 +515,7 @@ mod prove {
         let k = db.chiavi();
         let r = riga(1, "luce@energia.example", "La tua bolletta di marzo", "");
         let mut s = Scelte::default();
-        s.topics.push(Argomento { id: "casa".into(), name: "Casa".into(), rules: vec![Regola { id: String::new(), all: true, conditions: vec![Condizione { dove: Dove::From, words: "@energia.example".into() }], hidden: false }] });
+        s.topics.push(Argomento { id: "casa".into(), name: "Casa".into(), rules: vec![Regola { id: String::new(), all: true, conditions: vec![Condizione { dove: Dove::From, words: "@energia.example".into() }] }], hidden: false });
         // A rule wins over the clues, what was said about the message over the rule.
         assert_eq!(stato(s.clone()).classifica(&db, &u, &r).as_deref(), Some("casa"));
         s.dice(esa(&spam::quale(k, &u, &r)), "");
