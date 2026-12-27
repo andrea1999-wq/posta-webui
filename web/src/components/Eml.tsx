@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, FileDown, ImageOff, Mail, MailWarning, Printer, ReceiptText, ShieldQuestion } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronUp, FileDown, ImageOff, Mail, MailWarning, Printer, ReceiptText, ShieldQuestion } from 'lucide-react';
 import { useState } from 'react';
 import type { AttachmentView, EmlDetail, MessageRef, Pec } from '../../../shared/types';
 import { api, type AttachmentPlace } from '../api';
@@ -9,6 +9,7 @@ import { exportPdf, print, printDocument, printTitle } from '../print';
 import { displayName, formatFullDate, refKey } from '../util';
 import { Invites } from './Invite';
 import { MessageFrame } from './MessageFrame';
+import { isPdf, PdfReader } from './PdfReader';
 import { AttachmentChip, TextBody } from './Reader';
 
 /** As on the server (message.rs). */
@@ -153,6 +154,7 @@ function Attached(p: Omit<ViewProps, 'eml' | 'stampa'>) {
 /** The attachments of a message, also of one attached to it. Those that are messages can be read here. */
 export function Attachments({ msgRef, list, at, theme, paper, onMailto }: { msgRef: MessageRef; list: AttachmentView[]; at: (a: AttachmentView) => Omit<EmlPlace, 'msgRef'>; theme: ResolvedTheme; paper: boolean; onMailto: (mailto: string) => void }) {
   const [aperti, setAperti] = useState<ReadonlySet<number>>(new Set());
+  const [pdf, setPdf] = useState<{ url: string; nome: string } | null>(null);
   if (!list.length) return null;
   const gira = (i: number) =>
     setAperti((s) => {
@@ -173,10 +175,16 @@ export function Attachments({ msgRef, list, at, theme, paper, onMailto }: { msgR
                   {x.invoice ? <ReceiptText size={14} /> : <Mail size={14} />} {aperti.has(x.index) ? tr`Chiudi` : x.invoice ? tr`Leggi fattura` : tr`Leggi`} {aperti.has(x.index) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
               )}
+              {isPdf(x) && (
+                <button className="btn" onClick={() => setPdf({ url: api.attachmentUrl(msgRef, a, inside), nome: x.filename })}>
+                  <BookOpen size={14} /> {tr`Leggi`}
+                </button>
+              )}
             </span>
           );
         })}
       </div>
+      {pdf && <PdfReader {...pdf} onMailto={(m) => { setPdf(null); onMailto(m); }} onClose={() => setPdf(null)} />}
       <Invites msgRef={msgRef} list={list} at={at} />
       {list.filter((x) => aperti.has(x.index)).map((x) => <Attached key={x.index} msgRef={msgRef} {...at(x)} theme={theme} paper={paper} onMailto={onMailto} />)}
     </>

@@ -922,5 +922,13 @@
   "Per salvarli in Posta collega prima un calendario in cui si può scrivere.": "To save them in Posta, first connect a calendar that can be written to.",
   "Questo browser non mi lascia creare il PDF da solo. Si apre la finestra di stampa: come stampante scegli “Salva come PDF”.": "This browser doesn't let me create the PDF by itself. The print window opens: choose “Save as PDF” as the printer.",
   "Il mittente potrebbe essere falso. Se non lo conosci, la richiesta conferma solo che il tuo indirizzo è in uso.": "The sender may be forged. If you don’t know them, asking only confirms that your address is in use.",
-  "È una newsletter, ma il mittente potrebbe essere falso. Disiscriviti solo se lo conosci.": "This is a newsletter, but the sender may be forged. Unsubscribe only if you know them."
+  "È una newsletter, ma il mittente potrebbe essere falso. Disiscriviti solo se lo conosci.": "This is a newsletter, but the sender may be forged. Unsubscribe only if you know them.",
+  "Pagina {0} di {1}": "Page {0} of {1}",
+  "Rimpicciolisci": "Zoom out",
+  "Torna alla larghezza della finestra": "Back to window width",
+  "Questo PDF non si può mostrare: il file è rovinato o non è un PDF. Puoi comunque scaricarlo.": "This PDF can’t be shown: the file is damaged or isn’t a PDF. You can still download it.",
+  "Password sbagliata. Riprova.": "Wrong password. Try again.",
+  "Questo PDF è protetto da password.": "This PDF is password protected.",
+  "Apro il PDF…": "Opening the PDF…",
+  "Scarica": "Download"
 }

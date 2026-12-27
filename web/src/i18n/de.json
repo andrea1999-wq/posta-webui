@@ -922,5 +922,13 @@
   "Per salvarli in Posta collega prima un calendario in cui si può scrivere.": "Um sie in Posta zu speichern, verbinde zuerst einen Kalender, in den geschrieben werden darf.",
   "Questo browser non mi lascia creare il PDF da solo. Si apre la finestra di stampa: come stampante scegli “Salva come PDF”.": "Dieser Browser lässt mich das PDF nicht selbst erstellen. Das Druckfenster öffnet sich: Wähle „Als PDF speichern“ als Drucker.",
   "Il mittente potrebbe essere falso. Se non lo conosci, la richiesta conferma solo che il tuo indirizzo è in uso.": "Der Absender könnte gefälscht sein. Wenn du ihn nicht kennst, bestätigt die Anfrage nur, dass deine Adresse benutzt wird.",
-  "È una newsletter, ma il mittente potrebbe essere falso. Disiscriviti solo se lo conosci.": "Das ist ein Newsletter, aber der Absender könnte gefälscht sein. Melde dich nur ab, wenn du ihn kennst."
+  "È una newsletter, ma il mittente potrebbe essere falso. Disiscriviti solo se lo conosci.": "Das ist ein Newsletter, aber der Absender könnte gefälscht sein. Melde dich nur ab, wenn du ihn kennst.",
+  "Pagina {0} di {1}": "Seite {0} von {1}",
+  "Rimpicciolisci": "Verkleinern",
+  "Torna alla larghezza della finestra": "Zurück zur Fensterbreite",
+  "Questo PDF non si può mostrare: il file è rovinato o non è un PDF. Puoi comunque scaricarlo.": "Dieses PDF lässt sich nicht anzeigen: Die Datei ist beschädigt oder kein PDF. Du kannst sie trotzdem herunterladen.",
+  "Password sbagliata. Riprova.": "Falsches Passwort. Versuch es noch einmal.",
+  "Questo PDF è protetto da password.": "Dieses PDF ist mit einem Passwort geschützt.",
+  "Apro il PDF…": "PDF wird geöffnet…",
+  "Scarica": "Herunterladen"
 }
