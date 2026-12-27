@@ -508,7 +508,7 @@ pub fn vista(l: &[Fattura]) -> Value {
         let altro = [riga(tr!("Ordine o riferimento"), f.ordine.clone())].into_iter().flatten().chain(f.note.iter().map(|n| json!({ "label": tr!("Nota"), "value": n }))).collect();
         json!({
             "title": insieme(&[tipo, f.numero.clone()], " "), "date": data(&f.data), "format": f.formato, "signed": f.firmata, "total": s(if f.totale.is_empty() { &f.da_pagare } else { &f.totale }),
-            "sections": [sezione(tr!("Chi vende"), parte(&f.venditore), false), sezione(tr!("Chi compra"), parte(&f.cliente), false), sezione(tr!("Voci"), righe, true), sezione(tr!("Imposte"), aliquote, true), sezione(tr!("Totali"), totali, false), sezione(tr!("Pagamento"), pagamento, !una), sezione(tr!("Altro"), altro, false)].into_iter().flatten().collect::<Vec<_>>(),
+            "sections": ([sezione(tr!("Chi vende"), parte(&f.venditore), false), sezione(tr!("Chi compra"), parte(&f.cliente), false), sezione(tr!("Voci"), righe, true), sezione(tr!("Imposte"), aliquote, true), sezione(tr!("Totali"), totali, false), sezione(tr!("Pagamento"), pagamento, !una), sezione(tr!("Altro"), altro, false)].into_iter().flatten().collect::<Vec<_>>()),
         })
     }).collect();
     json!({ "invoices": fatture, "warning": tr!("Posta mostra che cosa c'è scritto nel file: non controlla la firma né se la fattura è vera.") })
