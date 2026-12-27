@@ -1652,6 +1652,8 @@ impl Posta {
     /// Marks as answered: if it fails it doesn't matter.
     pub async fn risposto(&self, utente: &str, r: &Rif) {
         if let Ok(mut i) = self.presa(utente, &r.account_id).await && apri_valida(&mut i, &r.folder, &r.uid_validity).await.is_ok() { let _ = i.segna(&[r.uid], true, "\\Answered").await; }
+        // A search just made would still show it as before.
+        blocca(&self.cercate).retain(|_, x| x.1 != r.account_id);
     }
     pub async fn aggiungi(&self, utente: &str, casella: &str, cartella: &str, crudo: &[u8], flag: &str) -> Esito<Option<(String, u32)>> {
         self.presa(utente, casella).await?.aggiungi(cartella, flag, None, crudo).await

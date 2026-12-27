@@ -263,7 +263,10 @@ describe('elenco svelto', () => {
     expect([oggetti(q.messages), oggetti(q.related)]).toEqual([['Altro', 'Domanda'], ['Re: Domanda']]);
     expect(comandi).toEqual([]);
     expect(collegati).toBe(prima);
-    // A search answers from what is on disk, without asking the mail server.
+    // The first time a search asks the mail server; made again, what it found last time comes at once.
+    expect((await elenco(a, '&quick=1&q=Domanda')).stale).toBeUndefined();
+    await new Promise((r) => setTimeout(r, 300));
+    comandi = [];
     const c = await elenco(a, '&quick=1&q=Domanda');
     expect([c.stale, oggetti(c.messages), comandi]).toEqual([true, ['Domanda'], []]);
     // Without `quick`, or with another page size, memory has no part.

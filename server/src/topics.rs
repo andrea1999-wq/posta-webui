@@ -283,6 +283,8 @@ impl Stato {
     fn lezione(&self, v: &Voce) -> Option<(String, f32)> {
         if v.mio { return None }
         match (self.deciso(v), v.indizio) {
+            // A rule already says it all, and what it taught would outlive it.
+            (Some((_, links::REGOLA | links::NOME)), _) => None,
             (Some((t, _)), _) => Some((t.into(), DI_MANO)),
             (None, Some((s, n, stacco))) if n >= INSEGNA && stacco >= 1.0 => Some((SERIE[s as usize].id.into(), 1.0)),
             // Hardly any clue: probably none of these. It counts less, it may just be a category not recognised yet.
@@ -317,7 +319,8 @@ impl Stato {
         match noto {
             None => { self.impara(&v, 1.0); self.appreso.lezioni = self.appreso.lezioni.saturating_add(1); if come == links::NIENTE { self.solo(&v.dominio, true) } }
             Some(n) => {
-                if come >= links::NOME && n.come < links::NOME { self.impara(&v, 1.0) }
+                // The rule that decided is gone: only now it has something to teach.
+                if matches!(n.come, links::NOME | links::REGOLA) { self.impara(&v, 1.0) }
                 if n.come == links::NIENTE && come != links::NIENTE { self.solo(&v.dominio, false) }
             }
         }
@@ -651,6 +654,18 @@ mod prove {
         // A deleted built-in category keeps its messages to itself, and nobody sees them.
         s.scelte.topics.retain(|t| t.id != "bills");
         assert_eq!((s.lega(&db, &u, &r, None).unwrap().topic, s.classifica(&db, &u, &r)), (x.topic, None));
+    }
+    #[test]
+    fn una_regola_tolta_non_lascia_traccia() {
+        let (db, u) = archivio();
+        let mut s = stato(Scelte::default());
+        let r = riga(1, "Marta <marta@circolo.example>", "Cena di sabato", "Alle otto da me");
+        s.scelte.topics.push(Argomento { id: "mia".into(), name: "Amici".into(), rules: vec![Regola { id: String::new(), all: true, conditions: vec![Condizione { dove: Dove::From, words: "marta@".into() }] }], hidden: false });
+        let x = s.lega(&db, &u, &r, None).unwrap();
+        assert_eq!((x.topic, x.come), (numero(db.chiavi(), &u, "mia"), links::REGOLA));
+        s.scelte.topics.last_mut().unwrap().rules.clear();
+        let y = s.lega(&db, &u, &r, Some(Noto { topic: x.topic, come: x.come, letto: false, ancora: true })).unwrap();
+        assert_eq!((y.topic, y.come), (0, links::NIENTE));
     }
     #[test]
     fn la_memoria_ha_un_limite_e_si_rilegge_uguale() {
