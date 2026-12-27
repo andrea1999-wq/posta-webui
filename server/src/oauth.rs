@@ -15,6 +15,10 @@ const MS_SMTP: &str = "https://outlook.office.com/SMTP.Send";
 const GOOGLE: &str = "https://mail.google.com/";
 /// The only one that works for CalDAV.
 const GOOGLE_CALENDARI: &str = "https://www.googleapis.com/auth/calendar";
+/// Only the files Posta itself creates.
+const GOOGLE_FILE: &str = "https://www.googleapis.com/auth/drive.file";
+/// Microsoft has nothing narrower that also creates links.
+const MS_FILE: &str = "https://graph.microsoft.com/Files.ReadWrite";
 const DURATA: Duration = Duration::from_secs(15 * 60);
 /// The organisation Microsoft puts personal accounts under.
 const PERSONALI: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -27,6 +31,8 @@ impl Chi {
     /// How it's written in addresses and in the database.
     pub fn sigla(self) -> &'static str { match self { Chi::Google => "google", Chi::Microsoft => "microsoft" } }
     pub fn nome(self) -> &'static str { match self { Chi::Google => "Google", Chi::Microsoft => "Microsoft" } }
+    /// Where the files go.
+    pub fn disco(self) -> &'static str { match self { Chi::Google => "Google Drive", Chi::Microsoft => "OneDrive" } }
     /// Do the registered app's data have the right shape? Whether they really work only the first sign-in tells.
     pub fn valida(self, id: &str, segreto: &str) -> bool {
         match self {
@@ -37,7 +43,7 @@ impl Chi {
 }
 /// Each permission is requested on its own: connecting mail doesn't also grant calendars.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Scopo { Posta, Calendario }
+pub enum Scopo { Posta, Calendario, /** Drive or OneDrive, for files too big for a message. */ File }
 
 /// Saves the new refresh token in place of the old one: Microsoft changes it at every use.
 pub type Salva = Arc<dyn Fn(&str, &str) + Send + Sync>;
@@ -52,6 +58,8 @@ impl Cliente {
         match (self.chi, self.uso) {
             (Chi::Google, Scopo::Posta) => format!("openid email {GOOGLE}"),
             (Chi::Google, Scopo::Calendario) => format!("openid email {GOOGLE_CALENDARI}"),
+            (Chi::Google, Scopo::File) => format!("openid email {GOOGLE_FILE}"),
+            (Chi::Microsoft, Scopo::File) => format!("openid email profile offline_access {MS_FILE}"),
             (Chi::Microsoft, _) => format!("openid email profile offline_access {MS_IMAP} {MS_SMTP}"),
         }
     }
@@ -59,7 +67,7 @@ impl Cliente {
     fn bastano(&self, dati: &str) -> bool {
         let dati = dati.to_lowercase();
         let ha = |a: &str| dati.split(' ').any(|s| match self.chi { Chi::Google => s == a, Chi::Microsoft => s.rsplit('/').next() == a.to_lowercase().rsplit('/').next() });
-        match (self.chi, self.uso) { (Chi::Google, Scopo::Posta) => ha(GOOGLE), (Chi::Google, Scopo::Calendario) => ha(GOOGLE_CALENDARI), (Chi::Microsoft, _) => ha(MS_IMAP) && ha(MS_SMTP) }
+        match (self.chi, self.uso) { (Chi::Google, Scopo::Posta) => ha(GOOGLE), (Chi::Google, Scopo::Calendario) => ha(GOOGLE_CALENDARI), (Chi::Google, Scopo::File) => ha(GOOGLE_FILE), (Chi::Microsoft, Scopo::File) => ha(MS_FILE), (Chi::Microsoft, _) => ha(MS_IMAP) && ha(MS_SMTP) }
     }
 }
 
@@ -160,6 +168,7 @@ pub fn spiega(chi: Chi, uso: Scopo, errore: &str, descrizione: &str) -> String {
         (Chi::Google, "admin_policy_enforced", _) => tr!("L'amministratore dell'organizzazione non permette a Posta di entrare"),
         (_, "access_denied", "") => tr!("Hai annullato l'accesso con {0}", n),
         (_, "invalid_grant" | "interaction_required" | "consent_required", _) if uso == Scopo::Calendario => tr!("{0} ha chiuso l'accesso ai calendari: ricollegali da Calendari con \"Continua con {0}\"", n),
+        (_, "invalid_grant" | "interaction_required" | "consent_required", _) if uso == Scopo::File => tr!("{0} ha chiuso l'accesso: scollegalo e ricollegalo da Impostazioni, Posta", chi.disco()),
         (_, "invalid_grant" | "interaction_required" | "consent_required", _) => tr!("{0} ha chiuso l'accesso a questa casella: ricollegala da Caselle con \"Continua con {0}\"{1}", n, if c.is_empty() { String::new() } else { format!(" ({c})") }),
         (_, e, _) => tr!("{0} ha rifiutato la richiesta ({1})", n, if c.is_empty() { e.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect() } else { c }),
     }
@@ -194,7 +203,7 @@ pub async fn scambia(c: &Cliente, codice: &str, verifica: &str, ritorno: &str) -
     let n = c.chi.nome();
     let v = chiedi(c, &[("grant_type", "authorization_code"), ("code", codice), ("code_verifier", verifica), ("redirect_uri", ritorno)]).await?;
     if !c.bastano(v["scope"].as_str().unwrap_or_default()) {
-        return Err(Errore::Dati(match c.uso { Scopo::Posta => tr!("Non hai dato a Posta il permesso di leggere e inviare la posta: riprova e lascia tutte le spunte"), Scopo::Calendario => tr!("Non hai dato a Posta il permesso di vedere e cambiare i calendari: riprova e lascia tutte le spunte") }))
+        return Err(Errore::Dati(match c.uso { Scopo::Posta => tr!("Non hai dato a Posta il permesso di leggere e inviare la posta: riprova e lascia tutte le spunte"), Scopo::Calendario => tr!("Non hai dato a Posta il permesso di vedere e cambiare i calendari: riprova e lascia tutte le spunte"), Scopo::File => tr!("Non hai dato a Posta il permesso di caricare file: riprova e lascia tutte le spunte") }))
     }
     // It comes straight from Google or Microsoft over TLS: the token's signature adds nothing.
     let id: Value = v["id_token"].as_str().and_then(|t| t.split('.').nth(1)).and_then(da_b64u).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -296,6 +305,10 @@ mod prove {
         // Mail and calendars are two permissions: one can't do the other's work.
         let c = cliente(Chi::Google).per(Scopo::Calendario);
         assert!(!c.ambiti().contains(GOOGLE) && !g.ambiti().contains(GOOGLE_CALENDARI) && !c.bastano(&g.ambiti()) && !g.bastano(&c.ambiti()) && c.bastano(&c.ambiti()));
+        for chi in [Chi::Google, Chi::Microsoft] {
+            let (f, p) = (cliente(chi).per(Scopo::File), cliente(chi));
+            assert!(f.bastano(&f.ambiti()) && !f.bastano(&p.ambiti()) && !p.bastano(&f.ambiti()) && chiave(&f, "a@example.com") != chiave(&p, "a@example.com"));
+        }
         assert!(!c.bastano("openid email https://www.googleapis.com/auth/calendar.readonly") && chiave(&c, "a@example.com") != chiave(&g, "a@example.com"));
     }
     #[test]

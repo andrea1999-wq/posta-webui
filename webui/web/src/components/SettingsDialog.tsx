@@ -4,6 +4,7 @@ import { Bell, Bot, CalendarDays, KeyRound, Layers, Mail, Palette, ShieldCheck, 
 import { useEffect, useState, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
+import { Dischi } from './BigFiles';
 import { ATTESE, nomeAttesa } from '../sendDelay';
 import { useAccounts } from '../hooks';
 import { handlerTemplate } from '../mailto';
@@ -364,6 +365,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                   {tr`Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.`}
                 </div>
               </div>
+              <Dischi gestore={gestore} />
               {v.blockTrackers && <PixelPermessi />}
               <StarRules />
               <SpamSettings prefs={v} save={save} />

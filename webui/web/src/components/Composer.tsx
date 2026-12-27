@@ -21,11 +21,13 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
+import { DISCHI, mettiLink, togliLink, type FileInLink } from '../bigFiles';
 import { conAllegati, entrano, troppo } from '../attachmentLimit';
 import { Autosalva, type StatoSalvataggio } from '../autosave';
 import { conferma, scegli, scrivi, type Scelta } from '../dialogs';
 import { cambiaFirma } from '../replies';
 import { formatAddress, formatSize, LINGUA } from '../util';
+import { FileGrandi } from './BigFiles';
 import { AddressInput } from './Recipients';
 import { SnoozeMenu } from './SnoozeMenu';
 import { ORA, tr } from '../language';
@@ -102,6 +104,11 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [subject, setSubject] = useState(init.subject);
   const [files, setFiles] = useState<File[]>([]);
   /** Bytes the attachments can weigh in all; null: not known (yet), and the server has the last word. */
+  const [grandi, setGrandi] = useState<{ files: File[]; motivo: string } | null>(null);
+  /** Files gone to Drive or OneDrive: the message carries their link. */
+  const [link, setLink] = useState<FileInLink[]>([]);
+  /** Files whose link is in no draft and no message sent. */
+  const orfani = useRef<string[]>([]);
   const [limite, setLimite] = useState<number | null>(null);
   const [fwd, setFwd] = useState<AttachmentView[]>(init.forwardAttachments);
   const [fwdSource, setFwdSource] = useState<MessageRef | null>(init.forwardFrom);
@@ -176,7 +183,11 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     };
   }, [auto]);
   /** The user no longer wants it. */
-  const scarta = () => void auto.ferma().then(() => api.deleteAutosave(autoId)).catch(() => {});
+  const scarta = () => {
+    void auto.ferma().then(() => api.deleteAutosave(autoId)).catch(() => {});
+    // Nobody will get these links: the files must not stay there for nothing.
+    for (const f of orfani.current) void api.cancelUpload(f).catch(() => {});
+  };
   if (discardRef) discardRef.current = scarta;
 
   const payload = (): ComposePayload => ({
@@ -256,6 +267,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
       setDirty(ancora);
       setSalvataggio({ tipo: 'fermo' });
       setBaseline(JSON.stringify([to, cc, bcc, subject, accountId, remainingFiles]));
+      orfani.current = [];
       onToast(tr`Bozza salvata`);
       onChanged();
     } catch (err) {
@@ -384,7 +396,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
             cambiato();
           }} />
       </div>
-      {(files.length > 0 || fwd.length > 0) && (
+      {(files.length > 0 || fwd.length > 0 || link.length > 0) && (
         <div className="composer-attachments">
           {fwd.map((a) => (
             <span className="attachment" key={`f${a.index}`}>
@@ -406,8 +418,44 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
               </button>
             </span>
           ))}
-          {limite !== null && <span className={`peso ${peso > limite ? 'error-text' : 'muted'}`}>{tr`${formatSize(peso)} su ${formatSize(limite)}`}</span>}
+          {link.map((f) => (
+            <span className="attachment" key={f.id}>
+              <Link size={13} />
+              <span className="fname">{f.name}</span>
+              <span className="fsize">{DISCHI[f.kind]}</span>
+              <button
+                className="remove"
+                title={tr`Togli il link ed elimina il file da ${DISCHI[f.kind]}`}
+                onClick={() => {
+                  if (editor.current) togliLink(editor.current, f.url);
+                  setLink((l) => l.filter((x) => x !== f));
+                  cambiato();
+                  orfani.current = orfani.current.filter((x) => x !== f.id);
+                  void api.cancelUpload(f.id).catch((err: Error) => setError(err.message));
+                }}
+              >
+                <X size={13} />
+              </button>
+            </span>
+          ))}
+          {limite !== null && peso > 0 && <span className={`peso ${peso > limite ? 'error-text' : 'muted'}`}>{tr`${formatSize(peso)} su ${formatSize(limite)}`}</span>}
         </div>
+      )}
+      {grandi && (
+        <FileGrandi
+          files={grandi.files}
+          motivo={grandi.motivo}
+          email={accounts.find((a) => a.id === accountId)?.email ?? ''}
+          onClose={() => setGrandi(null)}
+          onFatto={(l) => {
+            if (editor.current) mettiLink(editor.current, l);
+            orfani.current.push(...l.map((x) => x.id));
+            setLink((x) => [...x, ...l]);
+            setGrandi(null);
+            setDirty(true);
+            cambiato();
+          }}
+        />
       )}
       <div className="composer-foot">
         <div className="send-group">
@@ -436,9 +484,10 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
           hidden
           onChange={(e) => {
             const picked = Array.from(e.target.files ?? []);
-            const { dentro, errore } = entrano(picked, peso, limite);
+            const { dentro, fuori, errore } = entrano(picked, peso, limite);
             setFiles((f) => [...f, ...dentro]);
-            setError(errore);
+            setError(null);
+            if (errore) setGrandi({ files: fuori, motivo: errore });
             e.target.value = '';
           }}
         />

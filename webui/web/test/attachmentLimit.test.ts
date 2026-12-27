@@ -13,8 +13,9 @@ describe('peso degli allegati', () => {
   it('conta il totale, anche di quelli già allegati', () => {
     const r = entrano([f('a.zip', 6), f('b.zip', 6), f('c.txt', 1)], 12 * MB, 20 * MB);
     expect(r.dentro.map((x) => x.name)).toEqual(['a.zip', 'c.txt']);
+    expect(r.fuori.map((x) => x.name)).toEqual(['b.zip']);
     expect(r.errore).toContain('Non c’è più posto per “b.zip”');
-    expect(entrano([f('a.zip', 8)], 12 * MB, 20 * MB)).toEqual({ dentro: [f('a.zip', 8)], errore: null });
+    expect(entrano([f('a.zip', 8)], 12 * MB, 20 * MB)).toEqual({ dentro: [f('a.zip', 8)], fuori: [], errore: null });
   });
   it('dice che il messaggio parte con i file', () => {
     expect([conAllegati(0, 0), conAllegati(1, MB), conAllegati(2, 4.2 * MB)]).toEqual(['', 'con 1 allegato (1.0 MB)', 'con 2 allegati (4.2 MB)']);

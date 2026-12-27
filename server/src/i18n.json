@@ -1414,5 +1414,61 @@
   "Al massimo 100 regole": [
     "At most 100 rules",
     "Höchstens 100 Regeln"
+  ],
+  "{0} ha dato una risposta che non capisco": [
+    "{0} gave an answer I don't understand",
+    "{0} hat eine Antwort gegeben, die ich nicht verstehe"
+  ],
+  "Nel progetto di Google manca l'API di Drive: chi gestisce il server deve aprire \"Google Drive API\" e premere \"Abilita\"": [
+    "The Drive API is missing from the Google project: whoever manages the server must open \"Google Drive API\" and press \"Enable\"",
+    "Im Google-Projekt fehlt die Drive-API: Wer den Server verwaltet, muss \"Google Drive API\" öffnen und \"Aktivieren\" drücken"
+  ],
+  "Su {0} non c'è più spazio": [
+    "There is no space left on {0}",
+    "Auf {0} ist kein Platz mehr"
+  ],
+  "{0} non ha accettato la richiesta: scollegalo e ricollegalo da Impostazioni, Posta ({1})": [
+    "{0} did not accept the request: disconnect it and connect it again from Settings, Mail ({1})",
+    "{0} hat die Anfrage nicht angenommen: trenne es und verbinde es neu unter Einstellungen, E-Mail ({1})"
+  ],
+  "Il caricamento su {0} è scaduto: ricomincia": [
+    "The upload to {0} has expired: start again",
+    "Das Hochladen auf {0} ist abgelaufen: fang neu an"
+  ],
+  "Caricamento non trovato: ricomincia": [
+    "Upload not found: start again",
+    "Hochladen nicht gefunden: fang neu an"
+  ],
+  "Questo file non si può caricare": [
+    "This file can't be uploaded",
+    "Diese Datei kann nicht hochgeladen werden"
+  ],
+  "{0} non permette di creare link pubblici: con un account di lavoro lo decide l'amministratore": [
+    "{0} does not allow public links: with a work account the administrator decides",
+    "{0} erlaubt keine öffentlichen Links: bei einem Arbeitskonto entscheidet der Administrator"
+  ],
+  "{0} ha chiuso l'accesso: scollegalo e ricollegalo da Impostazioni, Posta": [
+    "{0} closed the access: disconnect it and connect it again from Settings, Mail",
+    "{0} hat den Zugriff geschlossen: trenne es und verbinde es neu unter Einstellungen, E-Mail"
+  ],
+  "Non hai dato a Posta il permesso di caricare file: riprova e lascia tutte le spunte": [
+    "You did not give Posta permission to upload files: try again and leave everything ticked",
+    "Du hast Posta nicht erlaubt, Dateien hochzuladen: versuche es erneut und lass alle Häkchen gesetzt"
+  ],
+  "Spazio per i file non trovato": [
+    "File storage not found",
+    "Dateispeicher nicht gefunden"
+  ],
+  "Stai per collegare il tuo {0} alla Posta di {1}, che potrà caricarci file al posto tuo. Continua solo se sei tu.": [
+    "You are about to connect your {0} to {1}'s Posta, which will be able to upload files there for you. Continue only if that is you.",
+    "Du bist dabei, dein {0} mit der Posta von {1} zu verbinden, die dort Dateien für dich hochladen kann. Mach nur weiter, wenn du das bist."
+  ],
+  "{0} di {1} è collegato a Posta. Puoi chiudere questa pagina.": [
+    "{0} of {1} is connected to Posta. You can close this page.",
+    "{0} von {1} ist mit Posta verbunden. Du kannst diese Seite schließen."
+  ],
+  "Spazio collegato": [
+    "Storage connected",
+    "Speicher verbunden"
   ]
 }

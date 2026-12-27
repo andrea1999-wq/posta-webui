@@ -411,6 +411,12 @@ export interface Preferences {
   signatures: Record<string, string>;
 }
 
+/** Google Drive and OneDrive, for files too big for a message. `available`: services that can be connected here. */
+export interface Drives {
+  drives: { id: string; kind: OauthProvider; email: string }[];
+  available: OauthProvider[];
+}
+
 /** A browser's Web Push subscription, as produced by PushSubscription.toJSON(). */
 export interface PushSubscriptionInput {
   endpoint: string;

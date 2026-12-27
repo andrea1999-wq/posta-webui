@@ -180,12 +180,23 @@ describe('assistenti', () => {
     const [x] = (await api('GET', '/api/outbox')).json;
     expect(x).toMatchObject({ subject: 'Prova', state: 'waiting' });
     expect(x.assistant).toBe('Claude');
-    // The minute is only useful if the user knows: the alert comes right away, without saying to whom, and disappears if stopped.
+    // The minute is only useful if the user knows: the alert comes right away and disappears if stopped. It says to whom, unless the user wants private alerts.
     const avvisi = () => avvisati.filter((p) => p.tag === `uscita:${x.id}` || (p.tags as string[] | undefined)?.includes(`uscita:${x.id}`));
     await expect.poll(avvisi).toMatchObject([{ title: '“Claude” sta per spedire un messaggio', url: '/?outbox=1' }]);
-    expect(JSON.stringify(avvisi())).not.toMatch(/b@example\.com|Prova/);
+    expect(avvisi()[0]!.body).toContain('A b@example.com: Prova');
     expect((await api('POST', `/api/outbox/${x.id}/cancel`)).status).toBe(200);
     await expect.poll(avvisi).toMatchObject([{}, { type: 'clear' }]);
+    await api('PUT', '/api/preferences', { notificationContent: 'minimal' });
+    try {
+      await usa(s, 'send_message', { mailbox_id: id, to: 'b@example.com', subject: 'Prova', body: 'ciao' });
+      const [y] = (await api('GET', '/api/outbox')).json;
+      const riservati = () => avvisati.filter((p) => p.tag === `uscita:${y.id}`);
+      await expect.poll(riservati).toMatchObject([{ title: '“Claude” sta per spedire un messaggio' }]);
+      expect(JSON.stringify(riservati())).not.toMatch(/b@example\.com|Prova/);
+      expect((await api('POST', `/api/outbox/${y.id}/cancel`)).status).toBe(200);
+    } finally {
+      await api('PUT', '/api/preferences', { notificationContent: 'preview' });
+    }
   });
   it('chi non c\'era sa che cosa è partito', async () => {
     const s = await nuovo(['mail:send']);

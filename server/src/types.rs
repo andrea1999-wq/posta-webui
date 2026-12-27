@@ -202,6 +202,9 @@ pub struct AMeta {
     pub track: bool,
 }
 
+/// A Drive or OneDrive connected for big files.
+pub struct Deposito { pub email: String, pub rinnovo: String }
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Scorri { None, Delete, Archive, ToggleRead, ToggleFlag, Snooze }

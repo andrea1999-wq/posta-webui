@@ -32,6 +32,7 @@ mod push;
 mod rules;
 mod network;
 mod discover;
+mod drives;
 mod compose;
 mod spam;
 mod types;

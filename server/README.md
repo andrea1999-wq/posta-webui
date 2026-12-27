@@ -29,6 +29,7 @@ Names in the code are Italian, as in the original project; comments are English.
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | openings of sent messages, newsletters, spam hints, antivirus and fraud check |
 | `codes.rs` | one-time codes in messages, to copy with one tap |
 | `rules.rs` | rules that star arriving messages |
+| `drives.rs` | files too big for a message: upload in pieces to the user's Google Drive or OneDrive, then a read-only link (`/api/drives`, `/api/uploads`) |
 | `contacts.rs` | addresses suggested while writing, read in the background from the mail |
 | `calendar.rs`, `caldav.rs` | iCalendar format; online calendars |
 | `mcp.rs` | access for assistants |
@@ -82,6 +83,7 @@ I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | aperture dei messaggi spediti, newsletter, sospetto spam, antivirus e truffe |
 | `codes.rs` | codici monouso nei messaggi, da copiare con un tocco |
 | `rules.rs` | regole che contrassegnano le mail in arrivo |
+| `drives.rs` | file troppo grandi per una mail: caricati a pezzi nel Google Drive o OneDrive dell'utente, poi un link di sola lettura (`/api/drives`, `/api/uploads`) |
 | `contacts.rs` | indirizzi suggeriti mentre si scrive, letti in background dalla posta |
 | `calendar.rs`, `caldav.rs` | formato iCalendar; calendari in rete |
 | `mcp.rs` | accesso per gli assistenti |

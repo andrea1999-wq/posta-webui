@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, net::SocketAddr, sync::{Arc, LazyLock}, time::Duration};
 use tower_http::{compression::CompressionLayer, services::{ServeDir, ServeFile}};
 
-pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, oauth: oauth::Richieste, pub passkey: crate::passkey::Usate }
+pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, oauth: oauth::Richieste, pub passkey: crate::passkey::Usate, pub carichi: crate::drives::Carichi }
 pub type App = Arc<Stato>;
 type Risposta = Esito<Json<Value>>;
 
@@ -18,7 +18,7 @@ pub fn stato(c: Arc<Centro>) -> Esito<App> {
     let codice_avvio = (c.cfg.registrazione == Registrazione::Primo && c.db.quanti_utenti()? == 0 && !c.cfg.sviluppo).then(|| crypto::b64u(&crypto::casuali::<9>()));
     if let Some(x) = &codice_avvio { tracing::warn!("codice di avvio per creare il primo utente: {x}") }
     if c.cfg.sviluppo { tracing::warn!("POSTA_SVILUPPO attivo: chiunque può entrare senza password. Mai su un server vero.") }
-    Ok(Arc::new(Stato { c, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), oauth: Default::default(), passkey: Default::default() }))
+    Ok(Arc::new(Stato { c, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), oauth: Default::default(), passkey: Default::default(), carichi: Default::default() }))
 }
 pub fn rotte(a: App) -> Router {
     let grandi = DefaultBodyLimit::max(a.c.cfg.max_allegati + 12 * 1024 * 1024);
@@ -37,7 +37,9 @@ pub fn rotte(a: App) -> Router {
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
         .merge(crate::pages::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
-        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/send-limit", get(limite_invio)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/attachment/message", get(allegato_messaggio)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
+        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/send-limit", get(limite_invio))
+        .route("/api/drives", get(depositi)).route("/api/drives/{id}", delete(scollega_deposito)).route("/api/uploads", post(comincia_carico))
+        .route("/api/uploads/{id}", put(manda_pezzo).layer(DefaultBodyLimit::max(crate::drives::PEZZO + 1024)).delete(annulla_carico)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/attachment/message", get(allegato_messaggio)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/spam", get(spam_quanti).delete(spam_dimentica)).route("/api/spam/learn", post(spam_dalla_posta)).route("/api/not-spam", post(non_spam))
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
@@ -340,15 +342,15 @@ async fn spegni_accesso(State(a): State<App>, io: Io, Path(chi): Path<String>) -
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct InizioOauth { #[serde(default)] email: String, #[serde(default)] display_name: String, #[serde(default)] color: String, /** The calendars instead of the mail. */ #[serde(default)] calendar: bool }
+struct InizioOauth { #[serde(default)] email: String, #[serde(default)] display_name: String, #[serde(default)] color: String, /** The calendars instead of the mail. */ #[serde(default)] calendar: bool, /** Drive or OneDrive. */ #[serde(default)] files: bool }
 async fn accesso_oauth(State(a): State<App>, io: Io, Path(chi): Path<String>, Corpo(d): Corpo<InizioOauth>) -> Risposta {
     let chi = servizio(&chi)?;
-    let uso = if d.calendar { Scopo::Calendario } else { Scopo::Posta };
+    let uso = if d.files { Scopo::File } else if d.calendar { Scopo::Calendario } else { Scopo::Posta };
     if d.calendar && chi != Chi::Google { return Err(Errore::Dati(tr!("Tipo di calendario non valido"))) }
     let c = a.c.db.cliente(chi)?.per(uso);
     if d.email.len() > 320 { return Err(Errore::Dati(tr!("Indirizzo email non valido"))) }
-    if !d.calendar && (d.display_name.len() > 400 || !COLORE.is_match(&d.color)) { return Err(Errore::Dati(tr!("Nome o colore non validi"))) }
-    let (id, verifica) = if d.calendar { a.oauth.nuova(chi, uso, &io.u.id, "", "") } else { a.oauth.nuova(chi, uso, &io.u.id, &d.color, d.display_name.trim()) };
+    if uso == Scopo::Posta && (d.display_name.len() > 400 || !COLORE.is_match(&d.color)) { return Err(Errore::Dati(tr!("Nome o colore non validi"))) }
+    let (id, verifica) = if uso != Scopo::Posta { a.oauth.nuova(chi, uso, &io.u.id, "", "") } else { a.oauth.nuova(chi, uso, &io.u.id, &d.color, d.display_name.trim()) };
     Ok(Json(json!({"id": id, "url": oauth::indirizzo_accesso(&c, &indirizzo_ritorno(&a, chi), &id, &verifica, d.email.trim())})))
 }
 async fn stato_oauth(State(a): State<App>, io: Io, Path((chi, id)): Path<(String, String)>) -> Risposta {
@@ -379,7 +381,7 @@ async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, co
         if let Some(nome) = nome {
             let s = crate::sanitize::scappa;
             let di = format!("<b>{}</b>", s(&nome));
-            let domanda = match uso { Scopo::Posta => tr!("Stai per dare la tua casella {0} alla Posta di {1}, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.", chi.nome(), di), Scopo::Calendario => tr!("Stai per dare i tuoi calendari {0} alla Posta di {1}, che potrà leggerli e cambiarli al posto tuo. Continua solo se sei tu.", chi.nome(), di) };
+            let domanda = match uso { Scopo::Posta => tr!("Stai per dare la tua casella {0} alla Posta di {1}, che potrà leggere e inviare al posto tuo. Continua solo se sei tu.", chi.nome(), di), Scopo::Calendario => tr!("Stai per dare i tuoi calendari {0} alla Posta di {1}, che potrà leggerli e cambiarli al posto tuo. Continua solo se sei tu.", chi.nome(), di), Scopo::File => tr!("Stai per collegare il tuo {0} alla Posta di {1}, che potrà caricarci file al posto tuo. Continua solo se sei tu.", chi.disco(), di) };
             return paginetta(&tr!("Di chi è questa Posta?"), &format!("<p>{}</p><form method=\"post\" action=\"/auth/{}/ritorno\"><input type=\"hidden\" name=\"state\" value=\"{}\"><input type=\"hidden\" name=\"code\" value=\"{}\"><button style=\"font:inherit;padding:.6em 1.2em\">{}</button></form><p>{}</p>", domanda, chi.sigla(), s(&d.state), s(&d.code), tr!("Sono io, collega"), tr!("Se non sei tu, chiudi questa pagina.")), StatusCode::OK)
         }
     }
@@ -387,13 +389,14 @@ async fn ritorno(a: App, chi: Chi, ip: String, h: HeaderMap, d: RitornoOauth, co
     let esito = async {
         if qui.is_some_and(|q| q != r.utente) { return Err(Errore::Dati(tr!("In questo browser è entrato un altro utente di Posta"))) }
         if !d.error.is_empty() || d.code.is_empty() || d.code.len() > 8192 { return Err(Errore::Dati(oauth::spiega(chi, uso, if d.error.is_empty() { "access_denied" } else { &d.error }, &d.error_description))) }
-        match r.uso { Scopo::Posta => collega_oauth(&a, chi, &r, &d.code).await, Scopo::Calendario => collega_calendari(&a, chi, &r, &d.code).await }
+        match r.uso { Scopo::Posta => collega_oauth(&a, chi, &r, &d.code).await, Scopo::Calendario => collega_calendari(&a, chi, &r, &d.code).await,
+            Scopo::File => crate::drives::collega(&a.c.db, &r.utente, chi, &d.code, &r.verifica, &indirizzo_ritorno(&a, chi)).await.map(|email| (String::new(), email, None)) }
     }.await;
     match esito {
         Ok((id, email, avviso)) => {
-            let t = match &avviso { _ if uso == Scopo::Calendario => tr!("I calendari di {0} sono in Posta. Puoi chiudere questa pagina.", email), None => tr!("{0} è in Posta. Puoi chiudere questa pagina.", email), Some(x) => tr!("{0} è in Posta. Puoi chiudere questa pagina. Attenzione: {1}.", email, x) };
+            let t = match &avviso { _ if uso == Scopo::File => tr!("{0} di {1} è collegato a Posta. Puoi chiudere questa pagina.", chi.disco(), email), _ if uso == Scopo::Calendario => tr!("I calendari di {0} sono in Posta. Puoi chiudere questa pagina.", email), None => tr!("{0} è in Posta. Puoi chiudere questa pagina.", email), Some(x) => tr!("{0} è in Posta. Puoi chiudere questa pagina. Attenzione: {1}.", email, x) };
             a.oauth.esito(&d.state, oauth::Stato::Fatto(id, avviso));
-            paginetta(&if uso == Scopo::Calendario { tr!("Calendari collegati") } else { tr!("Casella collegata") }, &testo(&t), StatusCode::OK)
+            paginetta(&if uso == Scopo::File { tr!("Spazio collegato") } else if uso == Scopo::Calendario { tr!("Calendari collegati") } else { tr!("Casella collegata") }, &testo(&t), StatusCode::OK)
         }
         Err(e) => {
             let m = if let Errore::Interno(m) = &e { tracing::error!(errore = %m, "accesso con {}", chi.nome()); tr!("Errore interno") } else { e.to_string() };
@@ -835,6 +838,36 @@ async fn limite_invio(State(a): State<App>, io: Io, Domanda(q): Domanda<DiCasell
     let c = a.c.db.casella(&io.u.id, &q.account_id)?;
     Ok(Json(json!({"files": compose::limite_allegati(&c.smtp, a.c.cfg.max_allegati, a.c.posta.interni).await})))
 }
+// ---- files too big for a message (see drives.rs) ----------------------------------------------------------------
+async fn depositi(State(a): State<App>, io: Io) -> Risposta {
+    let l: Vec<Value> = a.c.db.depositi(&io.u.id)?.into_iter().map(|(id, kind, email)| json!({"id": id, "kind": kind, "email": email})).collect();
+    let accesi: Vec<&str> = [Chi::Google, Chi::Microsoft].into_iter().filter(|c| a.c.db.cliente(*c).is_ok()).map(Chi::sigla).collect();
+    Ok(Json(json!({"drives": l, "available": accesi})))
+}
+async fn scollega_deposito(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
+    let v = a.c.db.deposito(&io.u.id, &id);
+    if !a.c.db.elimina_deposito(&io.u.id, &id)? { return Err(Errore::Assente(tr!("Spazio per i file non trovato"))) }
+    // As with mailboxes: the permission doesn't survive, unless something else still needs it.
+    if let Ok((d, c)) = v {
+        oauth::dimentica(&c, &d.email);
+        if !a.c.db.stesso_accesso(&id, c.chi, &d.email)? && let Err(e) = oauth::revoca(&c, &d.rinnovo).await { tracing::warn!(errore = %e, "accesso ai file non revocato") }
+    }
+    depositi(State(a), io).await
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NuovoCarico { drive_id: String, name: String, #[serde(default, rename = "type")] tipo: String, size: u64 }
+async fn comincia_carico(State(a): State<App>, io: Io, Corpo(d): Corpo<NuovoCarico>) -> Risposta {
+    Ok(Json(a.carichi.comincia(&a.c.db, &io.u.id, &d.drive_id, &d.name, &d.tipo, d.size).await?))
+}
+#[derive(Deserialize)]
+struct Da { from: u64 }
+async fn manda_pezzo(State(a): State<App>, io: Io, Path(id): Path<String>, Domanda(q): Domanda<Da>, dati: axum::body::Bytes) -> Risposta {
+    // Goes on even if whoever sent it drops: sent again, the piece isn't uploaded twice.
+    let lavoro = crate::language::avvia(async move { a.carichi.pezzo(&a.c.db, &io.u.id, &id, q.from, dati.to_vec()).await });
+    Ok(Json(lavoro.await.map_err(|e| Errore::Interno(e.to_string()))??))
+}
+async fn annulla_carico(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta { a.carichi.annulla(&a.c.db, &io.u.id, &id).await?; Ok(Json(json!({"ok": true}))) }
 /// Below this every mail server is fine with it: no need to ask.
 const LEGGERI: usize = 5 * 1024 * 1024;
 async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {

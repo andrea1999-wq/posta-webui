@@ -24,6 +24,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   otherwise they catch up, on the latest 500 messages of each mailbox, the next time you open Posta.
 - **Undo send**: messages wait before leaving, up to 10 minutes as you choose (10 seconds by default, or not at all), with a countdown to stop them. **Scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
 - **Attachment size checked** as you add files, against the limit of the mailbox you send from
+- **Files too big for a message** go to your own Google Drive or OneDrive, and the message carries a read-only link. Posta says so and asks before uploading
 - **Suggested addresses** while you write, learnt from the mail you receive and send
 - **Attachments to read here**: attached messages (`.eml`), even one inside another, and PDFs on computers. **Print** or export a message as a PDF from "More"
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
@@ -185,6 +186,8 @@ Whoever runs the server does this once, with their own Google or Microsoft accou
    Keep it like a password.
 6. For calendars, turn on two APIs in the same project: [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
    and [CalDAV API](https://console.cloud.google.com/apis/library/caldav.googleapis.com). Mail doesn't need them.
+7. To send big files as links, also turn on [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+   Posta asks for `drive.file`: it only sees the files it creates. Then each user connects from Settings, Mail.
 
 **Microsoft** (not tried with a real account yet)
 
@@ -204,6 +207,7 @@ Whoever runs the server does this once, with their own Google or Microsoft accou
 Already registered without the address? Open the app, then "Manage", "Authentication", "Add Redirect URI",
 "Mobile and desktop applications". Posta asks for its permissions at sign-in. If an organization wants them listed beforehand:
 "API permissions", tab "Microsoft APIs", Microsoft Graph, "Delegated permissions", `IMAP.AccessAsUser.All`, `SMTP.Send` and `offline_access`.
+For big files on OneDrive the permission is `Files.ReadWrite`, asked only when a user connects it: nothing to change in the registration.
 
 **Turn them on, with Docker**
 
@@ -381,6 +385,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   o le notifiche sono accese; altrimenti recuperano alla prossima apertura, sulle ultime 500 mail di ogni casella.
 - **Annulla invio**: i messaggi aspettano prima di partire, fino a 10 minuti a scelta (di serie 10 secondi, oppure niente attesa), con un conto alla rovescia per fermarli. **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
 - **Peso degli allegati controllato** mentre li aggiungi, secondo il limite della casella da cui spedisci
+- **File troppo grandi per una mail**: vanno nel tuo Google Drive o OneDrive e nella mail resta un link di sola lettura. Posta lo spiega e lo chiede prima di caricare
 - **Indirizzi suggeriti** mentre scrivi, presi dalla posta che ricevi e che mandi
 - **Allegati da leggere qui**: messaggi allegati (`.eml`), anche uno dentro l'altro, e PDF sui computer. **Stampa** o esporta un messaggio in PDF da "Altro"
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
@@ -546,6 +551,8 @@ pulsanti "Continua con Google" e "Continua con Microsoft". Nei passi, al posto d
    Va custodito come una password.
 6. Per i calendari si attivano due API nello stesso progetto: [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
    e [CalDAV API](https://console.cloud.google.com/apis/library/caldav.googleapis.com). Per la posta non servono.
+7. Per mandare i file grandi con un link si attiva anche [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+   Posta chiede `drive.file`: vede solo i file che crea lei. Poi ogni utente si collega da Impostazioni, Posta.
 
 **Microsoft** (non ancora provato con un account vero)
 
@@ -565,6 +572,7 @@ pulsanti "Continua con Google" e "Continua con Microsoft". Nei passi, al posto d
 App già registrata senza l'indirizzo? La si apre, poi "Gestisci", "Autenticazione", "Aggiungi URI di reindirizzamento",
 "Applicazioni per dispositivi mobili e desktop". I permessi Posta li chiede all'accesso. Se un'organizzazione li vuole già in elenco:
 "Autorizzazioni API", scheda "API Microsoft", Microsoft Graph, "Autorizzazioni delegate", `IMAP.AccessAsUser.All`, `SMTP.Send` e `offline_access`.
+Per i file grandi su OneDrive il permesso è `Files.ReadWrite`, chiesto solo quando un utente lo collega: nella registrazione non si cambia niente.
 
 **Accenderli, con Docker**
 

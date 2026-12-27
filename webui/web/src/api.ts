@@ -21,6 +21,7 @@ import type {
   OauthState,
   ReadAllResult,
   DiscoveredServers,
+  Drives,
   AuthMethods,
   Category,
   ComposePayload,
@@ -65,21 +66,27 @@ export const MESSAGE_TIMEOUT_MS = 75_000;
 /** Event fired when the server no longer recognises the session. */
 export const SCADUTA = 'posta:scaduta';
 
-async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean } = {}): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const headers: Record<string, string> = { 'x-posta': '1', 'x-lingua': LINGUA_ORA };
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
+  else if (body instanceof Blob) {
+    headers['content-type'] = 'application/octet-stream';
+    payload = body;
+  }
   else if (body !== undefined) {
     headers['content-type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const signal = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
+  const tempo = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
+  // Older browsers can't join the two: being able to stop matters more.
+  const signal = opts.signal && tempo && AbortSignal.any ? AbortSignal.any([opts.signal, tempo]) : (opts.signal ?? tempo);
   let res: Response;
   try {
     res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal, keepalive: opts.keepalive });
   } catch (err) {
     // 408: not retried automatically; the user decides whether to try again.
-    if (signal?.aborted) throw new ApiError(tr`Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.`, 408);
+    if (tempo?.aborted) throw new ApiError(tr`Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.`, 408);
     throw err;
   }
   if (!res.ok) {
@@ -155,7 +162,7 @@ export const api = {
   serverOauth: () => request<ServerOauth[]>('GET', '/api/server/oauth'),
   setServerOauth: (chi: OauthProvider, a: { clientId: string; secret: string }) => request<ServerOauth[]>('PUT', `/api/server/oauth/${chi}`, a),
   clearServerOauth: (chi: OauthProvider) => request<ServerOauth[]>('DELETE', `/api/server/oauth/${chi}`),
-  startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string; calendar?: boolean }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
+  startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string; calendar?: boolean; files?: boolean }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
   oauthState: (chi: OauthProvider, id: string) => request<OauthState>('GET', `/api/oauth/${chi}/start/${encodeURIComponent(id)}`),
 
   calendars: () => request<CalendarSource[]>('GET', '/api/calendars'),
@@ -251,6 +258,14 @@ export const api = {
   removePushSubscription: (endpoint: string) => request<{ ok: true }>('DELETE', '/api/push/subscriptions', { endpoint }),
   testPush: () => request<{ delivered: number }>('POST', '/api/push/test'),
 
+  drives: () => request<Drives>('GET', '/api/drives'),
+  removeDrive: (id: string) => request<Drives>('DELETE', `/api/drives/${encodeURIComponent(id)}`),
+  /** Files too big for a message, in pieces of `chunk` bytes to the user's Drive or OneDrive. */
+  startUpload: (f: { driveId: string; name: string; type: string; size: number }) => request<{ id: string; chunk: number }>('POST', '/api/uploads', f),
+  /** `next`: where to go on from; `url`: it's all there, and this is its link. */
+  uploadChunk: (id: string, from: number, piece: Blob, signal: AbortSignal) => request<{ next: number; url?: string }>('PUT', `/api/uploads/${encodeURIComponent(id)}?from=${from}`, piece, { timeoutMs: 10 * 60_000, signal }),
+  /** Stops it, or deletes the file just uploaded. */
+  cancelUpload: (id: string) => request<{ ok: true }>('DELETE', `/api/uploads/${encodeURIComponent(id)}`),
   /** Bytes of attachments that fit in a message from this mailbox. */
   sendLimit: (accountId: string) => request<{ files: number }>('GET', `/api/send-limit?accountId=${encodeURIComponent(accountId)}`),
   recipients: (q: string) => request<{ name: string; address: string }[]>('GET', `/api/recipients?q=${encodeURIComponent(q)}`),

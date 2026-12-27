@@ -638,6 +638,13 @@ legend + * { clear: both; }
 .editor-content blockquote { margin: 8px 0 8px 2px; padding-left: 12px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
 .editor-content img { max-width: 100%; }
 .composer-attachments { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px; }
+.file-grandi { width: min(520px, 100%); }
+.file-grandi h2 { padding: 22px 24px 0; font-size: 20px; }
+.file-grandi .corpo { padding: 8px 24px; overflow-y: auto; }
+.file-grandi progress { width: 100%; accent-color: var(--accent); }
+.disco-collega { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.disco { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.disco .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .composer-attachments .peso { align-self: center; font-size: 12px; }
 .composer-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px 18px; }
 .composer-foot > .grow { flex: 1; min-width: 0; font-size: 13px; }
