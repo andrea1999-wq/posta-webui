@@ -504,6 +504,9 @@ button.dest { cursor: pointer; color: var(--accent); font-weight: 600; }
 .notice.spam > svg { color: var(--danger); }
 .spam-azioni { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .notice .grow { flex: 1; min-width: 200px; }
+/* Always next to each other, however big the interface is: short of room, it's the words that go on two lines. */
+.notice-tasti { display: flex; align-items: stretch; gap: 8px; min-width: 0; max-width: 100%; }
+.notice-tasti > .btn { flex: 0 1 auto; min-width: min-content; height: auto; min-height: 36px; white-space: normal; text-align: center; line-height: 1.2; }
 .check-btn { margin: -6px -6px 0 -4px; flex: none; }
 .verdict { --tinta: var(--success); display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 18px; background: color-mix(in srgb, var(--tinta) 10%, transparent); font-size: 13.5px; }
 .verdict.warning { --tinta: #d97706; }

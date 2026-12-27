@@ -1542,5 +1542,33 @@
   "Annunci e vendite": [
     "Listings and sales",
     "Anzeigen und Verkäufe"
+  ],
+  "È un ricatto molto diffuso: dice di averti ripreso e chiede criptovaluta. Lo mandano a caso a migliaia di persone: non pagare e non rispondere.": [
+    "This is a very common blackmail: it claims to have filmed you and asks for cryptocurrency. It is sent at random to thousands of people: don't pay and don't reply.",
+    "Das ist eine sehr verbreitete Erpressung: Angeblich wurdest du gefilmt, und es wird Kryptowährung verlangt. Sie geht wahllos an Tausende: nicht zahlen und nicht antworten."
+  ],
+  "Parla di un IBAN nuovo o cambiato: è una truffa frequente anche da caselle vere rubate. Prima di pagare chiedi conferma al telefono, a un numero che conosci già.": [
+    "It mentions a new or changed IBAN: a frequent scam, even from genuine mailboxes that were stolen. Before paying, ask for confirmation by phone, on a number you already know.",
+    "Es geht um eine neue oder geänderte IBAN: ein häufiger Betrug, auch aus echten, gestohlenen Postfächern. Frag vor dem Bezahlen telefonisch nach, unter einer Nummer, die du schon kennst."
+  ],
+  "Si presenta come {0}, mette fretta e chiede di aprire un collegamento: è così che si rubano password e carte. Entra dal sito o dall'app di {0}, non da qui.": [
+    "It poses as {0}, rushes you and asks you to open a link: that is how passwords and cards are stolen. Sign in from the {0} website or app, not from here.",
+    "Die Nachricht gibt sich als {0} aus, drängt und will, dass du einen Link öffnest: So werden Passwörter und Karten gestohlen. Melde dich über die Website oder App von {0} an, nicht von hier."
+  ],
+  "Mette fretta su un account, un pagamento o un pacco e porta a {0}, dove chiunque può creare una pagina.": [
+    "It rushes you about an account, a payment or a parcel and leads to {0}, where anyone can create a page.",
+    "Die Nachricht drängt wegen eines Kontos, einer Zahlung oder eines Pakets und führt zu {0}, wo jeder eine Seite anlegen kann."
+  ],
+  "Mette fretta su un account, un pagamento o un pacco, e i collegamenti non portano al sito di chi scrive. Meglio entrare dal sito che conosci.": [
+    "It rushes you about an account, a payment or a parcel, and the links don't lead to the sender's website. Better sign in from the website you know.",
+    "Die Nachricht drängt wegen eines Kontos, einer Zahlung oder eines Pakets, und die Links führen nicht zur Website des Absenders. Melde dich besser über die Website an, die du kennst."
+  ],
+  "«{0}» è una pagina che chiede una password: è un accesso finto.": [
+    "“{0}” is a page asking for a password: it's a fake sign-in.",
+    "„{0}“ ist eine Seite, die nach einem Passwort fragt: eine gefälschte Anmeldung."
+  ],
+  "Mette fretta su un account, un pagamento o un pacco.": [
+    "It rushes you about an account, a payment or a parcel.",
+    "Die Nachricht drängt wegen eines Kontos, einer Zahlung oder eines Pakets."
   ]
 }

@@ -73,6 +73,8 @@ fn motivi(r: &Riepilogo, somiglia: f64) -> Vec<String> {
         if r.falso { l.push((3.0, tr!("Il controllo del mittente è fallito: probabilmente non arriva da {0}.", idna::domain_to_unicode(&d).0))) }
         for (grave, t) in check::inganni(a, &d, r.rispondi_a.as_ref()) { l.push((if grave == Livello::Danger { 3.0 } else { 1.5 }, t)) }
     }
+    // Many genuine messages say it too: it only adds to another sign.
+    if !l.is_empty() && check::mette_fretta(&format!("{}\n{}", r.subject, r.snippet)) { l.push((1.5, tr!("Mette fretta su un account, un pagamento o un pacco."))) }
     if somiglia >= 1.0 { l.push((0.0, tr!("Somiglia ai messaggi che hai segnato come spam."))) }
     if l.iter().map(|x| x.0).sum::<f64>() + somiglia < SOGLIA { return vec![] }
     l.into_iter().map(|x| x.1).collect()
@@ -191,6 +193,8 @@ mod prove {
         assert!(!sembra(&db, &u, &riga("Banca <info@banca.example>", "Avviso", "Leggi", &format!("{falso}List-Id: <l.example>\r\n"))), "le liste falliscono senza colpa");
         assert!(sembra(&db, &u, &riga("\"info@banca.it\" <x@offerte.example>", "Avviso", "Leggi", "")));
         assert!(!sembra(&db, &u, &riga("PayPal Servizio <x@offerte.example>", "Avviso", "Leggi", "")), "un indizio debole da solo non basta");
+        assert!(sembra(&db, &u, &riga("PayPal Servizio <x@offerte.example>", "Il tuo account è stato sospeso", "Verifica i tuoi dati", "")), "nome finto e fretta insieme");
+        assert!(!sembra(&db, &u, &riga("Servizio <x@offerte.example>", "Il tuo account è stato sospeso", "Verifica i tuoi dati", "")), "la fretta da sola non basta");
         // "Not spam" applies to that message, not to the next forged one.
         impara(&db, &u, &[r.clone()], false, true).unwrap();
         assert!(!sembra(&db, &u, &r));

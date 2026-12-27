@@ -108,7 +108,25 @@ const MARCHI: &[(&str, &str, &[&str])] = &[
     ("Netflix", "netflix", &["netflix"]), ("Facebook", "facebook", &["facebook", "facebookmail", "meta", "fb"]), ("Instagram", "instagram", &["instagram", "facebookmail", "meta"]), ("WhatsApp", "whatsapp", &["whatsapp", "meta"]),
     ("Poste Italiane", "posteitaliane", &["poste", "posteitaliane", "postepay"]), ("PostePay", "postepay", &["poste", "posteitaliane", "postepay"]), ("Intesa Sanpaolo", "intesasanpaolo", &["intesasanpaolo"]), ("UniCredit", "unicredit", &["unicredit", "unicreditgroup"]),
     ("Agenzia delle Entrate", "agenziaentrate", &["agenziaentrate", "gov"]), ("Commerzbank", "commerzbank", &["commerzbank"]), ("Deutsche Bank", "deutschebank", &["deutsche-bank", "deutschebank", "db"]), ("Booking.com", "booking", &["booking"]), ("eBay", "ebay", &["ebay", "ebay-kleinanzeigen"]),
+    ("INPS", "inps", &["inps"]), ("PagoPA", "pagopa", &["pagopa"]), ("Nexi", "nexi", &["nexi", "nexigroup", "nexipayments"]), ("Aruba", "aruba", &["aruba", "arubapec"]), ("Fineco", "fineco", &["fineco", "finecobank"]),
+    ("Banco BPM", "bancobpm", &["bancobpm"]), ("BPER", "bper", &["bper", "bperbanca"]), ("BNL", "bnl", &["bnl", "bnpparibas"]), ("Mediolanum", "mediolanum", &["mediolanum", "bancamediolanum"]), ("Revolut", "revolut", &["revolut"]), ("N26", "n26", &["n26"]), ("Satispay", "satispay", &["satispay"]),
+    ("DHL", "dhl", &["dhl", "dhl-news", "dhlparcel", "dhlecommerce"]), ("FedEx", "fedex", &["fedex"]), ("Telepass", "telepass", &["telepass"]), ("Enel", "enel", &["enel", "enelenergia", "enelx"]),
+    ("LinkedIn", "linkedin", &["linkedin"]), ("Spotify", "spotify", &["spotify"]), ("DocuSign", "docusign", &["docusign"]), ("Coinbase", "coinbase", &["coinbase"]), ("Binance", "binance", &["binance"]),
 ];
+/// Also common words, or places.
+const COMUNI: &[&str] = &["booking", "apple", "aruba"];
+/// One letter wrong, missing or swapped with the next: "microsfot". Only for long names, short ones look like too many words.
+fn quasi(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if b.len() < 8 || a.len() + 1 < b.len() || a.len() > b.len() + 1 || a == b { return false }
+    let i = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let (x, y) = (&a[i..], &b[i..]);
+    match a.len().cmp(&b.len()) {
+        std::cmp::Ordering::Less => x == &y[1..],
+        std::cmp::Ordering::Greater => &x[1..] == y,
+        std::cmp::Ordering::Equal => x[1..] == y[1..] || x.len() > 1 && x[0] == y[1] && x[1] == y[0] && x[2..] == y[2..],
+    }
+}
 /// "paypal" counts as PayPal only with a suffix brands use: anyone can buy "paypal.support".
 fn vero(d: &str, veri: &[&str]) -> bool {
     let fine = d.rsplit('.').next().unwrap_or("");
@@ -123,12 +141,12 @@ fn travestito(d: &str) -> Option<String> {
         if vero(d, veri) { continue }
         let simile: String = e.replace("rn", "m").replace("vv", "w").chars().filter(|c| *c != '-').map(|c| match c { '0' => 'o', '1' => 'l', '3' => 'e', '5' => 's', c => c }).collect();
         // "apple" and "booking" with other suffixes really exist; the other names don't.
-        if e == *parola && ["booking", "apple"].contains(parola) { continue }
-        if simile == *parola { return Some(tr!("{0} imita il nome di {1}", r, nome)) }
+        if e == *parola && COMUNI.contains(parola) { continue }
+        if simile == *parola || quasi(&simile, parola) { return Some(tr!("{0} imita il nome di {1}", r, nome)) }
         let sotto = &d[..d.len() - chi.len()];
         if ["com", "it", "de"].iter().any(|t| sotto.starts_with(&format!("{parola}.{t}.")) || sotto.contains(&format!(".{parola}.{t}."))) { return Some(tr!("{0} finge di essere {1}, ma appartiene a {2}", r, nome, chi)) }
         // "booking" and "apple" are also common words.
-        if !["booking", "apple"].contains(parola) && e.split('-').any(|p| p == *parola) { return Some(tr!("{0} contiene il nome di {1}, ma non è un suo indirizzo", r, nome)) }
+        if !COMUNI.contains(parola) && e.split('-').any(|p| p == *parola) { return Some(tr!("{0} contiene il nome di {1}, ma non è un suo indirizzo", r, nome)) }
     }
     None
 }
@@ -151,15 +169,17 @@ fn scritto_dalla_casella(intestazioni: &str) -> bool {
     if chi.is_empty() || chi.contains('=') { return da.iter().any(|h| proprietario(h) == "outlook.com") }
     da.iter().any(|h| h.contains('.') && proprietario(h) == proprietario(&chi))
 }
-fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
-    let Some(d) = msg::dominio_mittente(m) else { return out.push(n(Warning, tr!("Il mittente non ha un indirizzo valido."))) };
+/// True if the mailbox says the sender is genuine.
+fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) -> bool {
+    let Some(d) = msg::dominio_mittente(m) else { out.push(n(Warning, tr!("Il mittente non ha un indirizzo valido."))); return false };
     let chi = leggibile(&d);
     if m.da.len() > 1 { out.push(n(Warning, tr!("Il messaggio dichiara più di un mittente: è insolito, e serve anche a confondere i controlli."))) }
     let intestazioni = &crudo[..crudo.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(crudo.len()).min(256 * 1024)];
     // Mail passing through a mailing list often fails the check through no fault of its own.
     let nostra = scritto_dalla_casella(&String::from_utf8_lossy(intestazioni));
     let lista = intestazioni.to_ascii_lowercase().windows(10).any(|w| w == b"\r\nlist-id:");
-    match msg::esito_verifica(m, "dmarc", &d).as_deref() {
+    let dmarc = msg::esito_verifica(m, "dmarc", &d);
+    match dmarc.as_deref() {
         Some("pass") if !nostra => out.push(n(Info, tr!("Il messaggio dice di essere verificato, ma non risulta che l'abbia scritto la tua casella: non è una prova che arrivi da {0}.", chi))),
         Some("pass") => out.push(n(Bene, tr!("Il mittente è verificato: secondo la tua casella arriva davvero da {0}.", chi))),
         Some("fail") if lista => out.push(n(Warning, tr!("Il controllo del mittente è fallito. Può capitare con le liste di discussione, ma non è sicuro che arrivi da {0}.", chi))),
@@ -168,6 +188,7 @@ fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) {
         _ => out.push(n(Info, tr!("Non si può dire se arrivi davvero da {0}: la casella non riporta il controllo del mittente.", chi))),
     }
     out.extend(inganni(&m.da[0], &d, m.rispondi_a.first()).into_iter().map(|(l, t)| n(l, t)));
+    nostra && dmarc.as_deref() == Some("pass")
 }
 /// Signs of a sender posing as another, from what it declares. `d`: the domain of `da`.
 pub fn inganni(da: &Indirizzo, d: &str, rispondi_a: Option<&Indirizzo>) -> Vec<(Livello, String)> {
@@ -176,7 +197,7 @@ pub fn inganni(da: &Indirizzo, d: &str, rispondi_a: Option<&Indirizzo>) -> Vec<(
     static INDIRIZZO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})").unwrap());
     if let Some(x) = INDIRIZZO.captures(nome).and_then(|c| msg::norma_dominio(&c[1])) && proprietario(&x) != proprietario(d) {
         out.push((Danger, tr!("Il nome mostra un indirizzo di {0}, ma il messaggio parte da {1}.", leggibile(&x), chi)));
-    } else if let Some((marchio, ..)) = MARCHI.iter().find(|(x, _, veri)| !vero(d, veri) && parola_intera(nome, x)) {
+    } else if let Some(marchio) = si_spaccia(nome, d) {
         out.push((Warning, tr!("Si presenta come {0}, ma scrive da {1}.", marchio, chi)));
     }
     if let Some((a, r)) = rispondi_a.and_then(|a| Some((a, msg::norma_dominio(&a.address)?))) && proprietario(&r) != proprietario(d) && LIBERE.contains(&etichetta(&r)) && !LIBERE.contains(&etichetta(d)) {
@@ -184,6 +205,8 @@ pub fn inganni(da: &Indirizzo, d: &str, rispondi_a: Option<&Indirizzo>) -> Vec<(
     }
     out
 }
+/// The known name someone uses without writing from its domain.
+fn si_spaccia(nome: &str, d: &str) -> Option<&'static str> { MARCHI.iter().find(|(x, _, veri)| !vero(d, veri) && parola_intera(nome, x)).map(|x| x.0) }
 const LIBERE: &[&str] = &["gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "gmx", "web", "libero", "virgilio", "aol", "proton", "protonmail", "mail", "tutanota", "yandex"];
 fn parola_intera(testo: &str, parola: &str) -> bool {
     let (t, p) = (testo.to_lowercase(), parola.to_lowercase());
@@ -192,10 +215,10 @@ fn parola_intera(testo: &str, parola: &str) -> bool {
 
 // ---- collegamenti ---------------------------------------------------------------------------------------------------
 
+static A: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<a\b[^>]*?\shref="(https?:[^"]*)"[^>]*>(.*?)</a>"#).unwrap());
+static NUDO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)https?://[^\s<>"')\]]+"#).unwrap());
+static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").unwrap());
 fn collegamenti(m: &Letto, p: Option<&Pulito>, out: &mut Vec<Nota>) {
-    static A: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<a\b[^>]*?\shref="(https?:[^"]*)"[^>]*>(.*?)</a>"#).unwrap());
-    static NUDO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)https?://[^\s<>"')\]]+"#).unwrap());
-    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").unwrap());
     static VISTO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(https?://|www\.)?((?:[a-z0-9-]+\.)+([a-z]{2,}))(?::\d+)?([/?#]\S*)?$").unwrap());
     let da = msg::dominio_mittente(m).unwrap_or_default();
     let mut l: Vec<(String, String)> = p.iter().flat_map(|p| A.captures_iter(&p.html).take(3000)).map(|c| (c[1].replace("&amp;", "&"), TAG.replace_all(&c[2], "").replace("&nbsp;", " ").trim().to_string())).collect();
@@ -217,6 +240,48 @@ fn collegamenti(m: &Letto, p: Option<&Pulito>, out: &mut Vec<Nota>) {
     }
     let k = quanti.len();
     if k > 0 && dette.is_empty() { out.push(n(Bene, if k == 1 { tr!("Nessun inganno nei collegamenti: portano a un solo sito.") } else { tr!("Nessun inganno nei collegamenti: portano a {0} siti.", k) })) }
+}
+
+// ---- che cosa chiede ---------------------------------------------------------------------------------------------------
+
+/// "Your account is blocked, confirm your data": what almost every phishing message says, in our three languages. Genuine
+/// messages say it too, so on its own it proves nothing: see who calls it.
+pub fn mette_fretta(testo: &str) -> bool {
+    static FRETTA: LazyLock<Regex> = LazyLock::new(|| Regex::new(concat!(r"(?i)",
+        r"\b(account|conto|profilo|carta|casella|utenza|accesso|spid|abbonamento)\W+(?:\w+\W+){0,4}(sospes|bloccat|limitat|disattivat|scadut|in scadenza)",
+        r"|\b(verific|conferm|aggiorn)\w*\W+(?:\w+\W+){0,3}(dati|identità|account|conto|password|credenziali|informazioni|metodo di pagamento)\b",
+        r"|\b(pacco|spedizione|consegna)\W+(?:\w+\W+){0,5}(giacenza|bloccat|sospes|in attesa|non riuscita|spese|dogan)",
+        r"|\b(account|mailbox|card|access|subscription)\W+(?:\w+\W+){0,4}(suspended|locked|limited|restricted|disabled|deactivated|expire)",
+        r"|\b(verify|confirm|update|validate)\W+(?:\w+\W+){0,3}(account|identity|password|payment|billing|information|details)\b",
+        r"|\b(package|parcel|delivery)\W+(?:\w+\W+){0,5}(on hold|pending|failed|customs|fee)\b",
+        r"|\b(konto|karte|postfach|zugang)\W+(?:\w+\W+){0,4}(gesperrt|eingeschränkt|deaktiviert|läuft ab)",
+        r"|\b(bestätigen|aktualisieren|verifizieren) sie\b")).unwrap());
+    FRETTA.is_match(testo)
+}
+/// Where anyone can put up a page in a minute, and where addresses are hidden behind a short one.
+const OSPITI: &[&str] = &["weebly.com", "web.app", "firebaseapp.com", "pages.dev", "workers.dev", "r2.dev", "github.io", "blogspot.com", "glitch.me", "000webhostapp.com", "wixsite.com", "vercel.app", "netlify.app", "forms.gle", "jotform.com", "bit.ly", "tinyurl.com", "is.gd", "cutt.ly", "t.ly", "rb.gy", "ow.ly", "shorturl.at", "tiny.cc"];
+fn ospite(h: &str) -> bool { OSPITI.iter().any(|o| h == *o || h.strip_suffix(o).is_some_and(|x| x.ends_with('.'))) }
+
+/// Frauds without a false address or an attachment: they are recognised by what they ask.
+fn richieste(m: &Letto, p: Option<&Pulito>, verificato: bool, out: &mut Vec<Nota>) {
+    static RICATTO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(webcam|telecamera|masturb\w*|siti? (porno|per adulti)|porn\w*|adult (web)?sites?|kamera)\b").unwrap());
+    static MONETA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(bc1[a-z0-9]{25,60}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|0x[0-9a-fA-F]{40})\b").unwrap());
+    static IBAN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b((nuov[oe]|cambi\w+|modific\w+|aggiornat\w+|variazion\w+)\W+(?:\w+\W+){0,4}(iban|coordinate bancarie)|(iban|coordinate bancarie)\W+(?:\w+\W+){0,4}(cambiat\w|modificat\w|aggiornat\w|variat\w)|(new|changed|updated) (bank (account|details)|iban)|neue (iban|bankverbindung))\b").unwrap());
+    let Some(d) = msg::dominio_mittente(m) else { return };
+    let testo: String = match (&m.testo, p) { (Some(t), _) if !t.trim().is_empty() => t.chars().take(60_000).collect(), (_, Some(p)) => TAG.replace_all(&p.html, " ").replace("&nbsp;", " ").chars().take(60_000).collect(), _ => String::new() };
+    if MONETA.is_match(&testo) && RICATTO.is_match(&testo) { out.push(n(Danger, tr!("È un ricatto molto diffuso: dice di averti ripreso e chiede criptovaluta. Lo mandano a caso a migliaia di persone: non pagare e non rispondere."))) }
+    if IBAN.is_match(&testo) { out.push(n(Warning, tr!("Parla di un IBAN nuovo o cambiato: è una truffa frequente anche da caselle vere rubate. Prima di pagare chiedi conferma al telefono, a un numero che conosci già."))) }
+    if !mette_fretta(&format!("{}\n{testo}", m.oggetto)) { return }
+    let siti: HashSet<String> = p.iter().flat_map(|p| A.captures_iter(&p.html).take(3000).map(|c| c[1].replace("&amp;", "&"))).chain(m.testo.iter().flat_map(|t| NUDO.find_iter(t).take(3000).map(|x| x.as_str().to_string())))
+        .filter_map(|u| Some(url::Url::parse(&u).ok()?.host_str()?.trim_end_matches('.').to_lowercase())).collect();
+    let fuori: Vec<&String> = siti.iter().filter(|h| proprietario(h) != proprietario(&d)).collect();
+    if let Some(marchio) = m.da.first().and_then(|a| si_spaccia(&a.name, &d)).filter(|_| !siti.is_empty()) {
+        out.push(n(Danger, tr!("Si presenta come {0}, mette fretta e chiede di aprire un collegamento: è così che si rubano password e carte. Entra dal sito o dall'app di {0}, non da qui.", marchio)));
+    } else if let Some(h) = fuori.iter().filter(|h| ospite(h)).min() {
+        out.push(n(if verificato { Warning } else { Danger }, tr!("Mette fretta su un account, un pagamento o un pacco e porta a {0}, dove chiunque può creare una pagina.", leggibile(h))));
+    } else if !verificato && !fuori.is_empty() {
+        out.push(n(Warning, tr!("Mette fretta su un account, un pagamento o un pacco, e i collegamenti non portano al sito di chi scrive. Meglio entrare dal sito che conosci.")));
+    }
 }
 
 // ---- allegati ------------------------------------------------------------------------------------------------------------
@@ -243,6 +308,11 @@ fn dentro_zip(b: &[u8]) -> Option<(Vec<String>, bool)> {
     }
     Some((nomi, chiuso))
 }
+/// A page with a password field, or one that hides what it does until it's opened.
+fn chiede_password(b: &[u8]) -> bool {
+    static CAMPO: LazyLock<regex::bytes::Regex> = LazyLock::new(|| regex::bytes::Regex::new(r#"(?i)type\s*=\s*["']?password|document\.write\s*\(\s*(unescape|atob|decodeURIComponent)\s*\(|eval\s*\(\s*(unescape|atob)\s*\("#).unwrap());
+    CAMPO.is_match(&b[..b.len().min(2 << 20)])
+}
 fn allegati(m: &Letto, out: &mut Vec<Nota>) {
     let prima = out.len();
     for (i, a) in m.allegati.iter().enumerate() {
@@ -256,6 +326,7 @@ fn allegati(m: &Letto, out: &mut Vec<Nota>) {
             out.push(n(Danger, if doppia { tr!("«{0}» è un programma travestito da documento.", nome) } else { tr!("«{0}» è un programma o può avviarne uno: aprilo solo se sai per certo cos'è.", nome) }));
         } else if a.dati.starts_with(b"MZ") || a.dati.starts_with(b"\x7fELF") { out.push(n(Danger, tr!("«{0}» è un programma, anche se il nome non lo dice.", nome))) }
         else if MACRO.contains(&e.as_str()) { out.push(n(Warning, tr!("«{0}» può contenere macro, cioè piccoli programmi: non attivarle se non lo aspettavi.", nome))) }
+        else if ["html", "htm", "shtml", "xhtml", "svg", "mht", "mhtml"].contains(&e.as_str()) && chiede_password(&a.dati) { out.push(n(Danger, tr!("«{0}» è una pagina che chiede una password: è un accesso finto.", nome))) }
         else if ["html", "htm", "shtml", "xhtml", "svg", "mht", "mhtml"].contains(&e.as_str()) { out.push(n(Warning, tr!("«{0}» è una pagina web: le truffe la usano per mostrare un accesso finto. Non scriverci password.", nome))) }
         if a.dati.starts_with(b"PK\x03\x04") && let Some((nomi, chiuso)) = dentro_zip(&a.dati) {
             if let Some(x) = nomi.iter().find(|x| estensione(x).is_some_and(|e| PROGRAMMI.contains(&e.as_str()))) { out.push(n(Danger, tr!("Dentro «{0}» c'è un programma: {1}.", nome, corto(x)))) }
@@ -268,7 +339,7 @@ fn allegati(m: &Letto, out: &mut Vec<Nota>) {
 // ---- insieme ------------------------------------------------------------------------------------------------------------------
 
 /// Changes when the rules do: messages already checked are checked again.
-pub const VERSIONE: u32 = 1;
+pub const VERSIONE: u32 = 2;
 #[derive(Serialize, serde::Deserialize)]
 pub struct Referto { pub verdict: Livello, pub notes: Vec<Nota>, /** Nothing was left out: it needn't be done again. */ #[serde(skip)] pub completo: bool }
 /// Serious things first; the outcome is that of the worst.
@@ -287,7 +358,8 @@ pub async fn controlla(via: Option<&Path>, crudo: Vec<u8>) -> Referto {
     let mut l = vec![];
     let letto = m.html.is_none() || p.is_some();
     if !letto { l.push(n(Warning, tr!("Il messaggio è costruito in modo anomalo: non ho potuto controllarne i collegamenti."))) }
-    mittente(&crudo, &m, &mut l);
+    let verificato = mittente(&crudo, &m, &mut l);
+    richieste(&m, p.as_ref(), verificato, &mut l);
     collegamenti(&m, p.as_ref(), &mut l);
     allegati(&m, &mut l);
     let guardato = virus(via, &crudo, &m, &mut l).await;
@@ -304,7 +376,8 @@ mod prove {
         // The real sanitizing runs in a separate process: here the HTML as is will do.
         let p = m.html.as_ref().map(|h| Pulito { html: h.clone(), css: String::new(), bloccate: 0, elaborato: false, cid: Default::default(), remote: vec![], pixel: 0, traccia: vec![], passati: vec![] });
         let mut l = vec![];
-        mittente(c.as_bytes(), &m, &mut l);
+        let verificato = mittente(c.as_bytes(), &m, &mut l);
+        richieste(&m, p.as_ref(), verificato, &mut l);
         collegamenti(&m, p.as_ref(), &mut l);
         allegati(&m, &mut l);
         l
@@ -371,12 +444,36 @@ mod prove {
         for buono in ["<a href=\"https://clic.ditta.it/1\">www.ditta.com</a>", "<a href=\"https://nodejs.org/x\">Node.js</a>", "<a href=\"https://shop.example.com/\">https://example.com/a</a>"] { assert!(!c(buono).iter().any(|x| x.level > Info), "{buono}") }
     }
     #[test]
+    fn nomi_quasi_uguali() {
+        for d in ["microsfot.com", "mcrosoft.com", "instagramm.com", "faceboook.com", "nexi-sicurezza.com", "inps-rimborsi.com", "dhl-consegna.top"] { assert!(travestito(d).is_some(), "{d}") }
+        for d in ["paypay.ne.jp", "inps.it", "servizi.inps.gov.it", "aruba.it", "hotel-aruba.com", "nexi.it", "dhl.com", "unicredit.it", "post.ch", "n26.com"] { assert!(travestito(d).is_none(), "{d}: {:?}", travestito(d)) }
+        assert!(!quasi("microsoft", "microsoft") && !quasi("micro", "microsoft") && !quasi("", "microsoft"));
+    }
+    #[test]
+    fn che_cosa_chiede() {
+        let (no, si) = ("dmarc=none", "dmarc=pass header.from=ditta.it");
+        let c = |da: &str, v: &str, h: &str| html(da, v, h);
+        let blocco = "Il tuo account è stato sospeso, <a href=\"https://accedi.example/x\">verifica i tuoi dati</a>";
+        assert!(ha(&c("Nexi <x@ditta.it>", si, blocco), Danger, "Entra dal sito o dall'app di Nexi"));
+        assert!(ha(&c("Ufficio <x@ditta.it>", no, blocco), Warning, "Mette fretta"));
+        // Verified, or with links to its own site: every service writes like this.
+        for (v, h) in [(si, blocco), (no, "Conferma il tuo account: <a href=\"https://www.ditta.it/x\">apri</a>"), (no, "Ci vediamo <a href=\"https://altro.example/\">qui</a>")] { assert!(!c("Ufficio <x@ditta.it>", v, h).iter().any(|x| x.level > Info), "{h}") }
+        assert!(ha(&c("Corriere <x@ditta.it>", no, "Il tuo pacco è in giacenza: <a href=\"https://paga.pages.dev/\">paga</a>"), Danger, "paga.pages.dev"));
+        assert!(ha(&c("X <x@ditta.it>", no, "Ti ho ripreso con la webcam. Paga a bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"), Danger, "ricatto"));
+        assert!(!c("X <x@ditta.it>", no, "Vendo una webcam usata").iter().any(|x| x.level > Info));
+        assert!(ha(&c("X <x@ditta.it>", si, "Vi comunichiamo che il nostro IBAN è cambiato"), Warning, "IBAN nuovo"));
+        assert!(!c("X <x@ditta.it>", si, "Il nostro IBAN è IT00X").iter().any(|x| x.level > Info));
+        for t in ["Your account has been suspended", "Ihr Konto wurde gesperrt", "Please verify your identity", "Aggiorna il metodo di pagamento"] { assert!(mette_fretta(t), "{t}") }
+        for t in ["Verbale della riunione", "Il conto della cena", "Your order has shipped", ""] { assert!(!mette_fretta(t), "{t}") }
+    }
+    #[test]
     fn allegati_pericolosi() {
         let a = |nome: &str, dati: &[u8]| { use base64::Engine; note(&format!("From: a@b.it\nContent-Type: multipart/mixed; boundary=B\n\n--B\nContent-Type: text/plain\n\nx\n--B\nContent-Type: application/octet-stream\nContent-Disposition: attachment; filename*=utf-8''{}\nContent-Transfer-Encoding: base64\n\n{}\n--B--\n", percent_encoding::utf8_percent_encode(nome, percent_encoding::NON_ALPHANUMERIC), base64::engine::general_purpose::STANDARD.encode(dati))) };
         assert!(ha(&a("fattura.pdf.exe", b"x"), Danger, "travestito"));
         assert!(ha(&a("foto.jpg", b"MZ\x90"), Danger, "anche se il nome"));
         assert!(ha(&a("fattura\u{202e}fdp.js", b"x"), Danger, "nascondono"));
         assert!(ha(&a("ordine.html", b"<x>"), Warning, "pagina web"));
+        assert!(ha(&a("accesso.html", b"<input name=p type='password'>"), Danger, "accesso finto"));
         assert!(ha(&a("listino.xlsm", b"x"), Warning, "macro"));
         assert!(ha(&a("contratto.pdf", b"%PDF-1.7"), Bene, "tipo pericoloso"));
         let mut z = b"PK\x03\x04".to_vec();

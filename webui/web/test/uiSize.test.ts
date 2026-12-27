@@ -42,5 +42,9 @@ describe('menu e finestre', () => {
     expect(css).toMatch(/\[data-theme='dark'\] \.menu,[^{]*\{ background: var\(--rialzo\); \}/);
     expect(css).toContain('--rialzo: color-mix(in srgb, var(--text) 5%, var(--surface))');
   });
+  it('i tasti delle newsletter restano affiancati anche con l\'interfaccia grande', () => {
+    expect(css).toMatch(/\.notice-tasti \{ display: flex;(?![^}]*flex-wrap)/);
+    expect(css).toMatch(/\.notice-tasti > \.btn \{[^}]*white-space: normal/);
+  });
   it('le categorie sono staccate dalle voci sopra', () => expect(css).toMatch(/\.nav-gruppo\.generali \+ \.nav-gruppo\.generali \{ margin-top/));
 });

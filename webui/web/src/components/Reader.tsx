@@ -505,6 +505,7 @@ export function Disiscrivi({ msgRef, come, onMailto, onNonLista }: { msgRef: Mes
     <div className="notice">
       <MailX size={16} />
       <span className={`grow ${typeof stato === 'object' ? 'error-text' : ''}`}>{typeof stato === 'object' ? stato.errore : tr`È una newsletter o una lista.`}</span>
+      <span className="notice-tasti">
       {come.kind === 'pagina' ? (
         <a className="btn" href={come.url} target="_blank" rel="noopener noreferrer nofollow" title={tr`Apre ${come.host}`}>
           {tr`Disiscriviti sul sito`}
@@ -519,6 +520,7 @@ export function Disiscrivi({ msgRef, come, onMailto, onNonLista }: { msgRef: Mes
           {tr`Non è una newsletter`}
         </button>
       )}
+      </span>
     </div>
   );
 }
