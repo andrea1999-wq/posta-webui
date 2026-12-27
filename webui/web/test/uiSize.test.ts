@@ -3,8 +3,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { scalaSchermo } from '../scaleFonts';
 import { scalaValida } from '../src/uiSize';
-import { sabbiera } from '../src/components/MessageFrame';
-import { entroZoom, nuovoScorrimento } from '../src/pinch';
+import { SABBIERA } from '../src/components/MessageFrame';
+import { conRotella, entroZoom, nuovoScorrimento } from '../src/pinch';
 
 const leggi = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '..', f), 'utf8');
 const css = leggi('src/styles.css');
@@ -26,14 +26,19 @@ describe('zoom con le dita', () => {
     expect(leggi('index.html')).toContain('user-scalable=no');
     expect(css).toMatch(/html \{[^}]*touch-action: pan-x pan-y/);
   });
-  it('il messaggio si ingrandisce fra 1 e 4, tenendo fermo ciò che è sotto le dita', () => {
-    expect([0.2, 1, 2.5, 9].map(entroZoom)).toEqual([1, 1, 2.5, 4]);
+  it('il messaggio si ingrandisce fra 0,5 e 4, tenendo fermo ciò che è sotto le dita', () => {
+    expect([0.2, 1, 2.5, 9].map(entroZoom)).toEqual([0.5, 1, 2.5, 4]);
     expect(nuovoScorrimento(100, 50, 1, 2)).toBe(250);
     expect(nuovoScorrimento(nuovoScorrimento(100, 50, 1, 2), 50, 2, 1)).toBe(100);
   });
+  it('touchpad e rotella ingrandiscono poco per volta', () => {
+    expect(conRotella(1, -10, 0)).toBeGreaterThan(1);
+    expect(conRotella(1, 10, 0)).toBeLessThan(1);
+    expect(conRotella(1, -120, 0)).toBeCloseTo(conRotella(1, -3, 1));
+    expect(conRotella(4, -25, 0)).toBe(4);
+  });
   it('nel riquadro del messaggio i programmi restano vietati', () => {
-    for (const t of [true, false]) expect(sabbiera(t)).not.toContain('allow-scripts');
-    expect(sabbiera(false)).not.toContain('allow-same-origin');
+    expect(SABBIERA).not.toContain('allow-scripts');
   });
 });
 

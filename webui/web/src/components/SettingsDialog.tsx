@@ -406,11 +406,6 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               </div>
               <AvvioConIlPc />
               <VersioneApp server={version} />
-              <div className="hint">
-                {trn`Posta è software libero (AGPL-3.0), derivato da ${<a href="https://github.com/magnuspihl/Ratatoskr" target="_blank" rel="noopener noreferrer">
-                  Ratatoskr
-                </a>}.`}
-              </div>
             </>
           )}
           {tab === 'posta' && (

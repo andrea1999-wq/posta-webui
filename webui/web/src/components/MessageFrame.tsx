@@ -12,22 +12,18 @@ function palette(): RenderPalette {
 }
 
 /**
- * Renders sanitized message HTML in a sandboxed iframe: no scripts, opaque origin (no access to
- * the app, its cookies or storage), no forms, no top navigation. Links open in a new tab
+ * Renders sanitized message HTML in a sandboxed iframe: no scripts, no forms, no top navigation. Links open in a new tab
  * (allow-popups) without an opener. Clicks inside the scriptless frame can't be caught, so mailto:
  * links instead point at Posta's own composer (in a new tab). A CSP inside the document blocks
  * every network request; remote images, when allowed, arrive already inlined as data: URIs.
  *
- * On touch screens the frame shares our origin, only so that the page can follow two fingers on it (see pinch.ts):
+ * The frame shares our origin, only so that the page can follow two fingers on it (see pinch.ts):
  * scripts stay forbidden by the sandbox and by the CSP, so nothing inside the message can make use of it.
  */
-export const SABBIERA = 'allow-popups allow-popups-to-escape-sandbox';
-export const sabbiera = (tocco: boolean): string => (tocco ? `${SABBIERA} allow-same-origin` : SABBIERA);
-const aTocco = () => typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches;
+export const SABBIERA = 'allow-popups allow-popups-to-escape-sandbox allow-same-origin';
 
 export function MessageFrame({ html, css, mode, designed, themeKey }: { html: string; css: string; mode: RenderMode; designed: boolean; themeKey: string }) {
   const scala = DIMENSIONI[useDimensione()];
-  const tocco = useMemo(aTocco, []);
   const srcDoc = useMemo(
     () => buildSrcdoc({ html: rewriteMailtoLinks(html, globalThis.location?.origin ?? ''), css, mode, designed, palette: palette(), scala }),
     // themeKey forces a rebuild when the app theme changes
@@ -38,9 +34,9 @@ export function MessageFrame({ html, css, mode, designed, themeKey }: { html: st
     <iframe
       className="msg-frame"
       title={tr`Contenuto del messaggio`}
-      sandbox={sabbiera(tocco)}
+      sandbox={SABBIERA}
       onLoad={(e) => {
-        const d = tocco ? e.currentTarget.contentDocument : null;
+        const d = e.currentTarget.contentDocument;
         if (d) pizzico(d, scala);
       }}
       referrerPolicy="no-referrer"
