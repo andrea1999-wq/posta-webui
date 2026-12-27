@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ImapFlow } from 'imapflow';
@@ -21,15 +22,30 @@ const oggetti = ['La tua bolletta di marzo', 'Il tuo ordine 12 è in consegna', 
 const mail = (n: number) => Buffer.from(`From: Mittente ${n % 300} <a@ditta${n % 300}.example>\r\nTo: ${email}\r\nSubject: ${oggetti[n % 5]}\r\nMessage-ID: <c${n}@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${`Parola${n % 997} qualcosa da dire numero${n % 211}. `.repeat(40)}\r\n`);
 const mediana = (l: number[]) => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)]!;
 
+/** All in a row without waiting for each answer: in order, and much quicker than one at a time. */
+const riempi = () => new Promise<void>((fatto, no) => {
+  const s = net.connect(gm.imapPort, gm.host);
+  let coda = '';
+  s.on('error', no);
+  s.on('data', (d) => {
+    coda = (coda + d.toString('latin1')).slice(-4000);
+    if (/^\w+ (NO|BAD) .*$/m.test(coda)) { s.destroy(); no(new Error(coda.slice(-300))); }
+    else if (/^fine OK/m.test(coda)) { s.end(); fatto(); }
+  });
+  s.write(`a LOGIN "${email}" "x"\r\n`);
+  for (let n = 0; n < QUANTE; n++) { const m = mail(n); s.write(`m${n} APPEND INBOX {${m.length}}\r\n`); s.write(m); s.write('\r\n'); }
+  s.write('fine NOOP\r\n');
+});
+
 beforeAll(async () => {
   await ctx.avvia();
   cookie = await ctx.entra();
-  // One connection: with several at once the fake server can list messages out of order, which no real one does.
+  await riempi();
+  // The mailbox itself must be right, or the counts below would say nothing about Posta.
+  // It is filled on one connection: with several at once the fake server can list messages out of order, which no real one does.
   const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: email, pass: 'x' }, logger: false });
   c.on('error', () => {});
   await c.connect();
-  for (let n = 0; n < QUANTE; n++) await c.append('INBOX', mail(n), []);
-  // The mailbox itself must be right, or the counts below would say nothing about Posta.
   await c.mailboxOpen('INBOX');
   const visti: { uid: number; oggetto?: string }[] = [];
   for await (const m of c.fetch('1:*', { uid: true, envelope: true })) visti.push({ uid: m.uid, oggetto: m.envelope?.subject });
