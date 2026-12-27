@@ -14,7 +14,7 @@ const MAX_MEMORIA: usize = 64 * 1024 * 1024;
 pub struct Immagine { pub tipo: String, pub dati: Vec<u8> }
 type Voce = (Option<Immagine>, Instant, Instant);
 
-pub struct Immagini { http: reqwest::Client, finte: Option<Url>, /** What was already found, even before a restart. */ disco: Option<Icone>, /** Pictures of opened messages. */ pub cache: Option<std::sync::Arc<crate::cache::Cache>>, memoria: Mutex<HashMap<(String, String), Voce>> }
+pub struct Immagini { http: reqwest::Client, finte: Option<Url>, /** What was already found, even before a restart. */ disco: Option<Icone>, /** Pictures of opened messages. */ pub cache: Option<std::sync::Arc<crate::cache::Cache>>, memoria: Mutex<HashMap<(String, String), Voce>>, /** How many times in a row each one failed. */ mancate: Mutex<HashMap<(String, String), u32>> }
 
 const MAX_LOGO: usize = 256 * 1024;
 
@@ -55,8 +55,12 @@ fn tipo(b: &[u8]) -> Option<&'static str> {
     })
 }
 
+/// A picture that no longer exists isn't asked for at every opening, with whoever reads waiting for it; one that failed for a
+/// moment comes back soon.
+fn riprova_fra(volte: u32) -> Duration { Duration::from_secs(match volte { 0 | 1 => 60, 2 => 600, 3 => 2 * 3600, _ => 12 * 3600 }) }
+
 impl Immagini {
-    pub fn nuove(finte: Option<Url>, disco: Option<Icone>) -> Self { Immagini { http: network::client_http(), finte, disco, cache: None, memoria: Default::default() } }
+    pub fn nuove(finte: Option<Url>, disco: Option<Icone>) -> Self { Immagini { http: network::client_http(), finte, disco, cache: None, memoria: Default::default(), mancate: Default::default() } }
     /// What the lists say of a sender's picture: its version, empty if there isn't one, nothing if nobody has looked yet.
     pub fn versione(&self, utente: &str, indirizzo: &str) -> Option<String> { self.disco.as_ref()?.versione(utente, &indirizzo.trim().to_lowercase(), adesso()) }
     /// Looks up the pictures of these senders before anyone asks, a few at a time.
@@ -130,6 +134,15 @@ impl Immagini {
             m.remove(&k);
         }
     }
+    /// Counts the failures of an address; found again, it starts over.
+    fn mancata(&self, k: &(String, String), si: bool) -> u32 {
+        let mut m = self.mancate.lock().unwrap_or_else(|e| e.into_inner());
+        if !si { m.remove(k); return 0 }
+        if m.len() > 5000 { m.clear() }
+        let n = m.entry(k.clone()).or_default();
+        *n += 1;
+        *n
+    }
     /// Each address -> ready `data:`, or nothing if it couldn't be loaded. Never fails.
     pub async fn scarica_tutte(&self, utente: &str, urls: Vec<String>) -> HashMap<String, Option<String>> {
         let entro = Instant::now() + Duration::from_secs(20);
@@ -145,7 +158,8 @@ impl Immagini {
             // Only the server's name: the whole address can say who the reader is.
             if i.is_none() { tracing::info!(host, "immagine remota non caricata") }
             if let (Some(c), Some(i)) = (cache, &i) && let Err(e) = c.metti_immagine(utente, &u, i, adesso()) { tracing::warn!(errore = %e, "immagine non tenuta su disco") }
-            self.ricorda(k, i.clone(), Duration::from_secs(if i.is_some() { 600 } else { 60 }));
+            let per = if i.is_some() { self.mancata(&k, false); Duration::from_secs(600) } else { riprova_fra(self.mancata(&k, true)) };
+            self.ricorda(k, i.clone(), per);
             (u, i)
         }).buffered(6).collect().await;
         let mut resta = MAX_TOTALE;
@@ -195,6 +209,14 @@ impl Immagini {
 #[cfg(test)]
 mod prove {
     use super::*;
+    #[test]
+    fn le_mancanti_si_chiedono_sempre_meno() {
+        let i = Immagini::nuove(None, None);
+        let k = ("io".to_string(), "https://x.example/a.png".to_string());
+        assert_eq!([1, 2, 3, 4, 5].map(|_| riprova_fra(i.mancata(&k, true)).as_secs()), [60, 600, 7200, 43200, 43200]);
+        i.mancata(&k, false);
+        assert_eq!(i.mancata(&k, true), 1);
+    }
     #[tokio::test]
     async fn niente_indirizzi_interni() {
         let i = Immagini::nuove(None, None);

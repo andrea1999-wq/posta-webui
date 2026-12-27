@@ -1,8 +1,8 @@
-//! Messages opened or just arrived, and the pictures inside the opened ones, kept on disk (`cache.db`, next to the main store) so
+//! Messages opened or just arrived, the pictures inside the opened ones and the rows of the lists already seen, kept on disk (`cache.db`, next to the main store) so
 //! that they open at once even after a restart. Small on purpose: a fixed amount of room, one write per message and no index of
 //! words; when it's full, what hasn't been opened for longest goes. Encrypted. It's only a copy: it stays out of the backups, and
 //! if it can't be read it's thrown away and filled again.
-use crate::{crypto::{self, Chiavi}, error::{Errore, Esito}, habits::Quale, images::Immagine, store::{aspetta, occupa}};
+use crate::{crypto::{self, Chiavi}, error::{Errore, Esito}, habits::Quale, images::Immagine, store::{aspetta, occupa}, types::Riepilogo};
 use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use hmac::{Hmac, KeyInit, Mac};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -86,17 +86,18 @@ impl Cache {
             Some((crypto::decifra(&self.chiave, &b, &contesto(&i)).ok()?, t))
         })
     }
-    fn scrivi(&self, i: Impronta, dove: (&str, &str, u32), tempo: i64, chiaro: &[u8], ora: i64) -> Esito<()> { aspetta(|| {
-        let b = crypto::cifra(&self.chiave, chiaro, &contesto(&i));
-        let peso = b.len() as i64;
+    fn scrivi(&self, i: Impronta, dove: (&str, &str, u32), tempo: i64, chiaro: &[u8], ora: i64) -> Esito<()> { self.scrivi_tutti(&[(i, dove, tempo, chiaro)], ora) }
+    /// One write for all of them.
+    fn scrivi_tutti(&self, cose: &[(Impronta, (&str, &str, u32), i64, &[u8])], ora: i64) -> Esito<()> { aspetta(|| {
+        let pronte: Vec<_> = cose.iter().map(|(i, dove, tempo, chiaro)| (*i, *dove, *tempo, crypto::cifra(&self.chiave, chiaro, &contesto(i)))).collect();
         let mut db = occupa(&self.db);
         let t = db.transaction()?;
-        t.execute("INSERT OR REPLACE INTO items VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![i, dove.0, dove.1, dove.2, ora, peso, tempo, b])?;
+        for (i, dove, tempo, b) in &pronte { t.execute("INSERT OR REPLACE INTO items VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![i, dove.0, dove.1, dove.2, ora, b.len() as i64, tempo, b])?; }
         // Too much: what hasn't been used for longest goes, a tenth at a time. The file doesn't shrink: the room is used again.
         let mut via = vec![];
         {
             let mut n = occupa(&self.note);
-            n.insert(i, (ora, peso));
+            for (i, _, _, b) in &pronte { n.insert(*i, (ora, b.len() as i64)); }
             let mut totale: i64 = n.values().map(|x| x.1).sum();
             if totale > self.massimo {
                 let mut l: Vec<(i64, i64, Impronta)> = n.iter().map(|(k, x)| (x.0, x.1, *k)).collect();
@@ -127,6 +128,21 @@ impl Cache {
     pub fn metti_mail(&self, k: &Quale, arrivo: Option<i64>, crudo: &[u8], ora: i64) -> Esito<()> {
         if crudo.is_empty() || self.ha(k) { return Ok(()) }
         self.scrivi(self.di_mail(k), (&k.0, &k.1, k.3), arrivo.unwrap_or(0), &Self::piccolo(crudo)?, ora)
+    }
+    fn di_riga(&self, casella: &str, cartella: &str, validita: &str, uid: u32) -> Impronta { self.impronta(&["riga", casella, cartella, validita, &uid.to_string()]) }
+    /// Rows of a list, those there are: without them every page asks the mail server for headers and beginnings again. Read and
+    /// starred are as they were: whoever shows them has just asked for the real ones.
+    pub fn righe(&self, casella: &str, cartella: &str, validita: &str, uids: &[u32], ora: i64) -> Vec<(u32, Riepilogo)> {
+        uids.iter().filter_map(|&u| {
+            let (z, _) = self.leggi(self.di_riga(casella, cartella, validita, u), ora)?;
+            let (mut r, rispondi_a, falso): (Riepilogo, _, _) = serde_json::from_slice(&Self::intero(&z)?).ok()?;
+            (r.rispondi_a, r.falso) = (rispondi_a, falso);
+            Some((u, r))
+        }).collect()
+    }
+    pub fn metti_righe(&self, l: &[Riepilogo], ora: i64) -> Esito<()> {
+        let pronte = l.iter().map(|r| Ok((self.di_riga(&r.account_id, &r.folder, &r.uid_validity, r.uid), r, Self::piccolo(&serde_json::to_vec(&(r, &r.rispondi_a, r.falso)).map_err(|e| Errore::Interno(e.to_string()))?)?))).collect::<Esito<Vec<_>>>()?;
+        self.scrivi_tutti(&pronte.iter().map(|(i, r, z)| (*i, (r.account_id.as_str(), r.folder.as_str(), r.uid), r.arrivo, z.as_slice())).collect::<Vec<_>>(), ora)
     }
     /// What a search found last time. `chiave`: whose, where and what.
     pub fn ricerca(&self, chiave: &str, ora: i64) -> Option<Vec<u8>> {
@@ -199,6 +215,22 @@ mod prove {
         assert!(!d.ha(&k("a", 1)) && d.ha(&k("a", 8)));
         assert!(d.note.lock().unwrap().values().map(|x| x.1).sum::<i64>() <= d.massimo);
         assert_eq!(d.db.lock().unwrap().query_row("SELECT COUNT(*) FROM items", [], |r| r.get::<_, i64>(0)).unwrap() as usize, d.note.lock().unwrap().len());
+    }
+    #[test]
+    fn righe_degli_elenchi() {
+        let d = Cache::apri(Path::new(":memory:"), &chiavi("k"), 10).unwrap();
+        let r = |uid: u32| {
+            let mut r = crate::message::riepilogo(format!("Subject: n{uid}\r\n\r\n").as_bytes(), Some(5), 10, None);
+            (r.account_id, r.folder, r.uid, r.uid_validity, r.falso) = ("a".into(), "INBOX".into(), uid, "1".into(), true);
+            r
+        };
+        d.metti_righe(&[r(1), r(2)], 0).unwrap();
+        let l = d.righe("a", "INBOX", "1", &[1, 2, 3], 1);
+        assert_eq!(l.iter().map(|(u, r)| (*u, r.subject.as_str(), r.falso)).collect::<Vec<_>>(), [(1, "n1", true), (2, "n2", true)]);
+        // Recreated folder, and a deleted message. The message itself is another thing.
+        assert!(d.righe("a", "INBOX", "2", &[1], 1).is_empty() && !d.ha(&k("a", 1)));
+        d.togli("a", "INBOX", &[1]).unwrap();
+        assert_eq!(d.righe("a", "INBOX", "1", &[1, 2], 1).len(), 1);
     }
     #[test]
     fn cancellate_non_restano() {

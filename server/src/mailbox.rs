@@ -360,10 +360,16 @@ impl Posta {
     }
     /// Rows wanted and not in memory: back from the disk, if they are there.
     fn righe_dal_disco(&self, s: &Sorgente, validita: &str, uids: &[u32]) {
-        let Some(d) = &self.deposito else { return };
+        if self.deposito.is_none() && self.cache.is_none() { return }
         let k = |u: u32| (s.casella.clone(), s.cartella.clone(), validita.to_string(), u);
-        let mancano: Vec<u32> = { let r = blocca(&self.ricordi); uids.iter().copied().filter(|&u| !r.voci.contains_key(&k(u))).collect() };
-        if mancano.is_empty() { return }
+        let mut mancano: Vec<u32> = { let r = blocca(&self.ricordi); uids.iter().copied().filter(|&u| !r.voci.contains_key(&k(u))).collect() };
+        if let Some(c) = self.cache.as_ref().filter(|_| !mancano.is_empty()) {
+            let l = c.righe(&s.casella, &s.cartella, validita, &mancano, adesso());
+            let mut r = blocca(&self.ricordi);
+            let g = r.giro;
+            for (u, x) in l { mancano.retain(|m| *m != u); r.voci.entry(k(u)).or_insert((g, x)); }
+        }
+        let Some(d) = self.deposito.as_ref().filter(|_| !mancano.is_empty()) else { return };
         match d.righe(&s.casella, &s.cartella, validita, &mancano) {
             Ok(l) => { let mut r = blocca(&self.ricordi); let g = r.giro; for (u, x) in l { r.voci.entry(k(u)).or_insert((g, x)); } }
             Err(e) => tracing::warn!(errore = %e, "righe non lette dal disco"),
@@ -795,6 +801,7 @@ impl Posta {
                 r.voci.retain(|_, v| v.0 > soglia || v.0 == g);
             }
             drop(r);
+            if let Some(c) = self.cache.clone() { let l = nuove.clone(); tokio::task::spawn_blocking(move || if let Err(e) = c.metti_righe(&l, adesso()) { tracing::warn!(errore = %e, "righe non tenute in cache") }); }
             if let Some(d) = &self.deposito && let Err(e) = d.metti_righe(&nuove) { tracing::warn!(errore = %e, "righe non tenute su disco") }
         }
         Ok(out)

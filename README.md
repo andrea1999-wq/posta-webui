@@ -282,7 +282,7 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | turn on [sign-in with Google and Microsoft](#google-and-microsoft-sign-in-optional) | off |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
 | `POSTA_ARCHIVIO_MB` | room for the mail kept on disk, in MB, needed by the categories; 0 turns it off and deletes it | 0 |
-| `POSTA_CACHE_MB` | room for the small cache (`cache.db`): messages opened or arrived in the last day, their pictures and repeated searches, encrypted; when full, what is used least goes; 0 turns it off and deletes it | 150 |
+| `POSTA_CACHE_MB` | room for the small cache (`cache.db`): messages opened or arrived in the last day, their pictures, the rows of the lists and repeated searches, encrypted; when full, what is used least goes; 0 turns it off and deletes it | 150 |
 | `POSTA_PUSH_CONTATTO` | contact given to the browsers' push services, `https://…` or `mailto:…` | the public address |
 | `POSTA_DIARIO` | `debug` for a more detailed log | normal |
 
@@ -655,7 +655,7 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | accendono [l'accesso con Google e Microsoft](#accesso-con-google-e-microsoft-facoltativo) | spento |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | misure massime | 50, 25 |
 | `POSTA_ARCHIVIO_MB` | spazio per le mail tenute su disco, in MB, serve alle categorie; 0 lo spegne e le cancella | 0 |
-| `POSTA_CACHE_MB` | spazio per la piccola cache (`cache.db`): messaggi aperti o arrivati nell'ultimo giorno, le loro immagini e le ricerche ripetute, cifrati; quando è piena esce ciò che si usa meno; 0 la spegne e la cancella | 150 |
+| `POSTA_CACHE_MB` | spazio per la piccola cache (`cache.db`): messaggi aperti o arrivati nell'ultimo giorno, le loro immagini, le righe degli elenchi e le ricerche ripetute, cifrati; quando è piena esce ciò che si usa meno; 0 la spegne e la cancella | 150 |
 | `POSTA_PUSH_CONTATTO` | contatto dato ai servizi di notifica dei browser, `https://…` o `mailto:…` | l'indirizzo pubblico |
 | `POSTA_DIARIO` | `debug` per un registro più dettagliato | normale |
 
