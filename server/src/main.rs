@@ -18,6 +18,7 @@ mod db;
 mod error;
 mod imap;
 mod icons;
+mod links;
 mod images;
 mod trackers;
 mod subscriptions;
@@ -37,7 +38,6 @@ mod discover;
 mod drives;
 mod compose;
 mod spam;
-mod store;
 mod topics;
 mod types;
 

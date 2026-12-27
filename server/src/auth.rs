@@ -148,7 +148,8 @@ impl FromRequestParts<App> for Io {
         let Ip(ip) = Ip::from_request_parts(p, a).await?;
         let (sessione, u) = da_cookie(a, &p.headers, &ip)?.ok_or_else(|| Errore::Codice(401, tr!("Accesso non effettuato")))?;
         anti_csrf(&p.method, &p.headers)?;
-        a.c.posta.usata();
+        // Pages left open ask by themselves how things are, over and over: only reading, searching and doing something count.
+        if p.method != Method::GET || ["/api/message", "/api/attachment"].iter().any(|x| p.uri.path().starts_with(x)) { a.c.posta.usata() }
         Ok(Io { u, sessione, ip, agente: agente(&p.headers) })
     }
 }

@@ -2,11 +2,11 @@
 //! that they open at once even after a restart. Small on purpose: a fixed amount of room, one write per message and no index of
 //! words; when it's full, what hasn't been opened for longest goes. Encrypted. It's only a copy: it stays out of the backups, and
 //! if it can't be read it's thrown away and filled again.
-use crate::{crypto::{self, Chiavi}, error::{Errore, Esito}, habits::Quale, images::Immagine, store::{aspetta, occupa}, types::Riepilogo};
+use crate::{crypto::{self, Chiavi}, error::{Errore, Esito}, habits::Quale, images::Immagine, types::Riepilogo};
 use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use hmac::{Hmac, KeyInit, Mac};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::{collections::HashMap, io::{Read, Write}, path::Path, sync::Mutex};
+use std::{collections::HashMap, io::{Read, Write}, path::Path, sync::{Mutex, MutexGuard}};
 
 const VERSIONE: i64 = 1;
 const GIORNO: i64 = 86_400_000;
@@ -24,6 +24,17 @@ type Impronta = [u8; 16];
 
 pub struct Cache { db: Mutex<Connection>, chiave: [u8; 32], massimo: i64, /** What there is: last used and size. */ note: Mutex<HashMap<Impronta, (i64, i64)>> }
 fn contesto(i: &Impronta) -> String { format!("cache:{}", crypto::b64u(i)) }
+
+/// Work that waits for the disk: this thread's other requests move to another one, or with a slow disk everything would stop.
+pub fn aspetta<T>(f: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(f),
+        _ => f(),
+    }
+}
+pub fn occupa<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    match m.try_lock() { Ok(g) => g, Err(_) => aspetta(|| m.lock().unwrap_or_else(|e| e.into_inner())) }
+}
 
 impl Cache {
     /// Turned off: nothing stays on disk.

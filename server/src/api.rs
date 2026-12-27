@@ -342,7 +342,7 @@ async fn cambia_casella(State(a): State<App>, io: Io, Path(id): Path<String>, Co
     n.id = id;
     let n = a.c.db.salva_casella(&io.u.id, &n)?;
     // Another mailbox under the same name: what was kept isn't its mail.
-    if (&n.imap.host, &n.imap.user) != (&v.imap.host, &v.imap.user) { a.c.posta.svuota_deposito(&n.id) }
+    if (&n.imap.host, &n.imap.user) != (&v.imap.host, &v.imap.user) { a.c.posta.svuota_casella(&n.id) }
     a.c.casella_cambiata(&io.u.id, &n.id);
     Ok(Json(n))
 }
@@ -473,7 +473,7 @@ async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> E
     let avviso = match compose::prova_smtp(&n.smtp, a.c.cfg.host_interni).await { Ok(()) => None, Err(e @ Errore::Interno(_)) => return Err(e), Err(e) => Some(tr!("per ora si può solo leggere, l'invio non funziona ({0})", e)) };
     let nuova = n.id.is_empty();
     let n = a.c.db.salva_casella(&r.utente, &n)?;
-    if prima.is_some_and(|p| p != (n.imap.host.clone(), n.imap.user.clone())) { a.c.posta.svuota_deposito(&n.id) }
+    if prima.is_some_and(|p| p != (n.imap.host.clone(), n.imap.user.clone())) { a.c.posta.svuota_casella(&n.id) }
     if nuova { a.c.guardie(&r.utente) } else { a.c.casella_cambiata(&r.utente, &n.id) }
     Ok((n.id, n.email, avviso))
 }
@@ -488,7 +488,7 @@ async fn elimina_casella(State(a): State<App>, io: Io, Path(id): Path<String>) -
         })
     }
     a.c.casella_cambiata(&io.u.id, &id);
-    a.c.posta.svuota_deposito(&id);
+    a.c.posta.svuota_casella(&id);
     // The permission must not outlive the mailbox. If Google doesn't answer it is removed on its site: the token is gone from here.
     if let Some((v, c)) = v.as_ref().and_then(|v| Some((v, v.imap.oauth.as_ref()?))) {
         oauth::scorda(&v.imap);
@@ -521,7 +521,7 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
     let testo = q.q.unwrap_or_default().trim().to_string();
     if testo.len() > 500 || q.folder.as_ref().is_some_and(|f| f.len() > 1000) || q.limit.is_some_and(|l| !(1..=200).contains(&l)) { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
     if let Some(t) = q.folder.as_deref().and_then(|f| f.strip_prefix(crate::topics::CARTELLA)) {
-        let v = a.c.posta.di_argomento(u, t.into(), q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize), q.unread.as_deref() == Some("1"), &testo).await?;
+        let v = a.c.posta.di_argomento(u, t, q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize), q.unread.as_deref() == Some("1"), &testo).await?;
         return con_letture(&a, u, v)
     }
     let s = match q.account_id.filter(|x| !x.is_empty()) {
@@ -531,8 +531,8 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
     let f = Filtro { testo, non_letti: q.unread.as_deref() == Some("1"), ..Default::default() };
     let (cursore, limite) = (q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize));
     if q.quick.as_deref() == Some("1") && cursore.is_none() {
-        // Searching: what is found on disk, while the mail servers look everywhere.
-        let v = if f.testo.is_empty() { a.c.posta.pronto(u, &s, limite, f.non_letti)? } else { a.c.posta.trovate_su_disco(u, &s, limite, &f).await? };
+        // Searching: what the same search found last time, while the mail servers look everywhere.
+        let v = if f.testo.is_empty() { a.c.posta.pronto(u, &s, limite, f.non_letti)? } else { a.c.posta.ricerca_di_prima(u, &s, &f)? };
         if let Some(v) = v { return con_letture(&a, u, v) }
     }
     let v = a.c.posta.elenca(u, &s, cursore, limite, &f, true, q.fast.as_deref() == Some("1")).await?;
@@ -808,7 +808,7 @@ async fn tutto_letto(State(a): State<App>, io: Io, Corpo(x): Corpo<TuttoLetto>) 
     let u = &io.u.id;
     if x.folder.is_empty() || x.folder.len() > 1000 { return Err(Errore::Dati(tr!("Cartella non valida"))) }
     if let Some(t) = x.folder.strip_prefix(crate::topics::CARTELLA) {
-        let l = a.c.posta.da_leggere_di(u, t.into()).await?;
+        let l = a.c.posta.da_leggere_di(u, t)?;
         if l.is_empty() { return Ok(Json(json!({"marked": [], "errors": []}))) }
         let mut fatti: Vec<Value> = vec![];
         for r in &l {

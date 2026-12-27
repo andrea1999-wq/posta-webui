@@ -16,7 +16,7 @@ pub struct Chiavi {
     pub vapid: [u8; 32],
     pub sfide: [u8; 32],
     pub spam: [u8; 32],
-    /// The mail kept on disk (see store.rs).
+    /// What is kept on disk to answer sooner (see cache.rs), and what the categories learned (see links.rs).
     pub archivio: [u8; 32],
 }
 impl Chiavi {

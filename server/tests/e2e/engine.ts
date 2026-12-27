@@ -78,6 +78,7 @@ export class Motore {
       await new Promise((r) => setTimeout(r, 50));
     }
   }
+  get pid() { return this.processo?.pid; }
   async ferma(segnale: NodeJS.Signals = 'SIGKILL') {
     const p = this.processo;
     this.processo = null;

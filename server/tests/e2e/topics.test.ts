@@ -1,11 +1,13 @@
 import { ImapFlow } from 'imapflow';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { ListResponse } from '../../../webui/shared/types.js';
 import { Motore } from './engine.js';
 
 /** Categories: what arrives is put in the right one, the user can change everything and is remembered, also after a restart. */
 const gm = inject('greenmail');
-const ctx = new Motore({ POSTA_PROVA_ARCHIVIO: '1', POSTA_ARCHIVIO_MB: '2048' });
+const ctx = new Motore({ POSTA_PROVA_CATEGORIE: '1' });
 const H = { 'x-posta': '1', 'content-type': 'application/json' };
 const email = 'categorie@example.com';
 let cookie = '';
@@ -33,6 +35,8 @@ beforeAll(async () => {
   expect(r.statusCode, r.body).toBe(200);
   id = (JSON.parse(r.body) as { id: string }).id;
   await ctx.ferma('SIGTERM');
+  // Left by an older version.
+  fs.writeFileSync(path.join(ctx.dati, 'mail.db'), 'x');
   await ctx.avvia();
   for (const t = Date.now(); quanti(await argomenti(), 'bills') !== 2; ) {
     if (Date.now() - t > 20_000) throw new Error('attesa finita');
@@ -61,6 +65,13 @@ describe('categorie', () => {
     expect((await lista('bills', '&unread=1')).messages).toHaveLength(2);
     expect((await lista('nessuna')).messages).toEqual([]);
     expect((await chiedi('GET', `/api/messages?folder=${encodeURIComponent('\\Topic:bills')}&cursor=x`)).statusCode).toBe(400);
+  });
+  it('sul server resta solo dove sono le mail, non che cosa dicono', () => {
+    expect(fs.existsSync(path.join(ctx.dati, 'mail.db'))).toBe(false);
+    for (const f of fs.readdirSync(ctx.dati)) {
+      const b = fs.readFileSync(path.join(ctx.dati, f));
+      for (const s of ['bolletta', 'Busta paga', 'luce.example', 'Importo']) expect(b.includes(s), `${f} ${s}`).toBe(false);
+    }
   });
   it('i riempitivi invisibili non si vedono nell’anteprima', async () => {
     const l = JSON.parse((await chiedi('GET', `/api/messages?accountId=${id}&folder=INBOX`)).body) as ListResponse;
@@ -110,6 +121,16 @@ describe('categorie', () => {
     expect((await lista('bills')).messages).toHaveLength(2);
     expect((await argomenti('PUT', '/bills/menu', { on: true })).topics.find((x) => x.id === 'bills')).toMatchObject({ hidden: false });
     expect((await chiedi('PUT', '/api/topics/nessuna/menu', { on: false })).statusCode).toBe(400);
+  });
+  it('una mail cancellata altrove sparisce dalla sua categoria aprendola', async () => {
+    const m = (await lista('bills')).messages[0]!;
+    const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: email, pass: 'x' }, logger: false });
+    c.on('error', () => {});
+    await c.connect();
+    const l = await c.getMailboxLock('INBOX');
+    try { await c.messageDelete(String(m.uid), { uid: true }); } finally { l.release(); await c.logout(); }
+    expect((await lista('bills')).messages.map((x) => x.uid)).not.toContain(m.uid);
+    expect(quanti(await argomenti(), 'bills')).toBe(1);
   });
   it('un altro utente non vede né tocca niente', async () => {
     expect((await ctx.inject({ method: 'GET', url: '/api/topics', headers: H })).statusCode).toBe(401);

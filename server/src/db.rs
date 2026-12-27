@@ -156,6 +156,16 @@ CREATE TABLE topics (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CAS
 ", "
 -- Ultime ricerche, uguali su tutti i dispositivi: un elenco cifrato per utente.
 CREATE TABLE searches (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL);
+", "
+-- In quale categoria sta ogni mail: solo dov'è, mai che cosa dice. Categorie e mittenti sono impronte con chiave; quello che si è imparato è cifrato.
+CREATE TABLE topic_places (
+  place INTEGER PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, folder TEXT NOT NULL, validity TEXT NOT NULL,
+  UNIQUE (account_id, folder));
+CREATE TABLE topic_links (
+  place INTEGER NOT NULL REFERENCES topic_places(place) ON DELETE CASCADE, uid INTEGER NOT NULL, arrived INTEGER NOT NULL, seen INTEGER NOT NULL,
+  topic INTEGER NOT NULL, sender INTEGER NOT NULL, how INTEGER NOT NULL, again INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (place, uid)) WITHOUT ROWID;
+CREATE INDEX topic_links_topic ON topic_links(topic, arrived, place, uid, seen) WHERE topic <> 0;
+CREATE TABLE topic_learned (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL);
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -228,14 +238,14 @@ impl Archivio {
         }
         Ok(Archivio { db: Arc::new(Mutex::new(db)), chiavi, oauth: Default::default() })
     }
-    fn db(&self) -> MutexGuard<'_, Connection> { crate::store::occupa(&self.db) }
+    pub(crate) fn db(&self) -> MutexGuard<'_, Connection> { crate::cache::occupa(&self.db) }
     fn elenco<T>(&self, sql: &str, p: impl rusqlite::Params, f: impl FnMut(&Row) -> rusqlite::Result<T>) -> Esito<Vec<T>> {
         let db = self.db();
         let mut s = db.prepare_cached(sql)?;
         let r = s.query_map(p, f)?.collect::<Result<Vec<_>, _>>()?;
         Ok(r)
     }
-    fn esegui(&self, sql: &str, p: impl rusqlite::Params) -> Esito<usize> {
+    pub(crate) fn esegui(&self, sql: &str, p: impl rusqlite::Params) -> Esito<usize> {
         Ok(self.db().execute(sql, p)?)
     }
 

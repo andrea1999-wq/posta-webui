@@ -211,15 +211,6 @@ pub fn testo(b: &[u8], charset: &str) -> String {
 /// Characters of text in a list row: enough for the five lines one can choose in the settings.
 const ANTEPRIMA: usize = 320;
 pub fn anteprima(b: &[u8], p: &Parte) -> String { testo_di(b, p).chars().take(ANTEPRIMA).collect() }
-/// The same from a whole message, already downloaded.
-pub fn anteprima_intera(m: &Letto) -> String {
-    let t = match (m.testo.as_deref().map(una_riga).filter(|t| !t.is_empty()), m.html.as_deref()) {
-        (Some(t), _) => t,
-        (None, Some(h)) => una_riga(&html_to_text(&h[..h.floor_char_boundary(200_000)])),
-        _ => String::new(),
-    };
-    t.chars().take(ANTEPRIMA).collect()
-}
 /// The readable text of a part, even cut in half, on one line and without quotes.
 pub fn testo_di(b: &[u8], p: &Parte) -> String {
     let mut t = testo(&decodifica(b, &p.codifica), &p.charset);
@@ -468,7 +459,6 @@ mod prove {
         assert_eq!(anteprima("BBVA &zwnj; &zwnj;&nbsp;&#847; Buone feste &amp; auguri a te &zw".as_bytes(), &p("text/plain")), "BBVA Buone feste & auguri a te");
         assert_eq!(anteprima(b"<p>BBVA &amp;zwnj; &zwnj; &#8204; Ciao</p>", &p("text/html")), "BBVA Ciao");
         assert_eq!(anteprima(b"Tom & Zoe, R&D; 5 < 6", &p("text/plain")), "Tom & Zoe, R&D; 5 < 6");
-        assert_eq!(anteprima_intera(&leggi(b"Content-Type: text/html\r\n\r\n<style>a{color:red}</style><p>Ricevuta &zwnj;</p>")), "Ricevuta");
         assert_eq!(anteprima("Ok\u{200b}\u{200b} va\n> citato\nbene".as_bytes(), &p("text/plain")), "Ok va bene");
     }
     #[test]

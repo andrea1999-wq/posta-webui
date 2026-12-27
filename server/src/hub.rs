@@ -115,11 +115,11 @@ impl Centro {
         let db = Archivio::apri(&cfg.dati.join("posta.db"), chiavi.clone())?;
         db.accendi(cfg.oauth.clone())?;
         let db = Arc::new(db);
-        // Without it everything works as before, asking the mail servers.
-        let deposito = if cfg.archivio_mb == 0 { crate::store::Deposito::cancella(&cfg.dati.join("mail.db")); None } else { crate::store::Deposito::apri(&cfg.dati.join("mail.db"), &chiavi, cfg.archivio_mb).map_err(|e| tracing::warn!(errore = %e, "archivio delle mail spento")).ok() };
+        // Older versions kept a copy of the mail here.
+        crate::cache::Cache::cancella(&cfg.dati.join("mail.db"));
         let file = cfg.dati.join("cache.db");
         let cache = if cfg.cache_mb == 0 { crate::cache::Cache::cancella(&file); None } else { crate::cache::Cache::apri(&file, &chiavi, cfg.cache_mb).map_err(|e| tracing::warn!(errore = %e, "cache delle mail spenta")).ok().map(Arc::new) };
-        let mut posta = Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, openings::prefisso(&cfg.base), deposito);
+        let mut posta = Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, openings::prefisso(&cfg.base));
         posta.cache = cache.clone();
         let mut immagini = Immagini::nuove(cfg.immagini_finte.clone(), crate::icons::Icone::apri(&cfg.dati.join("icone.db"), &chiavi).map_err(|e| tracing::warn!(errore = %e, "icone non salvate su disco")).ok());
         immagini.cache = cache;
@@ -186,16 +186,13 @@ impl Centro {
                 sleep(GIRO).await;
             }
         });
-        // The mail kept on disk: what arrived, what changed, and a bit more of the old mail at every round.
+        // Categories: what arrived, what changed, and a bit more of the old mail at every round.
         let c = self.clone();
         tokio::spawn(async move {
-            sleep(Duration::from_secs(c.cfg.archivio_dopo)).await;
+            sleep(Duration::from_secs(c.cfg.categorie_dopo)).await;
             loop {
                 let l = c.db.tutte_le_caselle().unwrap_or_default();
-                let mut u: Vec<String> = l.iter().map(|x| x.0.clone()).collect();
-                u.dedup();
-                c.posta.aggiorna_deposito(l, Duration::from_secs(if c.cfg.archivio_dopo < 90 { 0 } else { 60 })).await;
-                for u in u { c.posta.prepara_argomenti(&u).await }
+                c.posta.aggiorna_argomenti(&l, Duration::from_secs(if c.cfg.categorie_dopo < 90 { 0 } else { 60 })).await;
                 sleep(GIRO).await;
             }
         });

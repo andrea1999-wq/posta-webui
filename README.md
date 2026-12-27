@@ -62,10 +62,9 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   tricks: a good result is no guarantee. Whether the sender is genuine is reported by the mailbox; if the mailbox doesn't do
   that check, a sender can try to write the result themselves, and this can't always be detected. The outcome is kept, encrypted,
   for each message and not for each sender: an address that was fine yesterday can be stolen or forged today.
-- **Data**: mailbox passwords, the 2FA secret and outgoing mail are encrypted (AES-256-GCM). The mail itself stays in your mailboxes. Only if you set
-  `POSTA_ARCHIVIO_MB` is it kept here too, in `mail.db` (the categories need it): list rows and whole messages
-  up to 2 MB each, compressed and encrypted, so after a restart they open and are found at once. It's a copy that fills up by itself, a little every ten minutes, newest first; it stays under
-  that size (the oldest go first), drops what is deleted from the mailbox and is not part of the backups. Words are searched through keyed fingerprints, never written. Senders' pictures, if turned on, are kept encrypted in
+- **Data**: mailbox passwords, the 2FA secret and outgoing mail are encrypted (AES-256-GCM). The mail itself stays in your mailboxes. For the categories the server keeps one small row
+  per message (about 100 bytes: where it is, when it arrived, whether it was read, and keyed fingerprints of category and sender), never subject or text. It reads sender,
+  subject and preview once, when a message arrives or, for older mail, while nobody is using Posta and the machine has little to do. What it learned is kept encrypted. Senders' pictures, if turned on, are kept encrypted in
   `icone.db` for a month, outside the backups too. Also encrypted: names and addresses of whom you
   exchange mail with, to suggest them while you write, and the check outcome, which may mention attachment names and sites. Anyone who has both
   the data folder and the key can read everything: keep them apart.
@@ -281,7 +280,6 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 | `POSTA_ANTIVIRUS` | `clamd` socket; without it, the check only looks for signs of fraud | none |
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | turn on [sign-in with Google and Microsoft](#google-and-microsoft-sign-in-optional) | off |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
-| `POSTA_ARCHIVIO_MB` | room for the mail kept on disk, in MB, needed by the categories; 0 turns it off and deletes it | 0 |
 | `POSTA_CACHE_MB` | room for the small cache (`cache.db`): messages opened or arrived in the last day, their pictures, the rows of the lists and repeated searches, encrypted; when full, what is used least goes; 0 turns it off and deletes it | 150 |
 | `POSTA_PUSH_CONTATTO` | contact given to the browsers' push services, `https://…` or `mailto:…` | the public address |
 | `POSTA_DIARIO` | `debug` for a more detailed log | normal |
@@ -431,10 +429,9 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   comuni: un esito buono non è una garanzia. Che il mittente sia vero lo dice la casella; se la casella non fa questo
   controllo, chi spedisce può provare a scriverlo da sé, e non sempre lo si riconosce. L'esito resta salvato, cifrato, per ogni
   messaggio e non per mittente: un indirizzo a posto ieri può essere rubato o falsificato oggi.
-- **Dati**: password delle caselle, segreto 2FA e posta in uscita sono cifrati (AES-256-GCM). Le mail restano nelle tue caselle. Solo se imposti
-  `POSTA_ARCHIVIO_MB` stanno anche qui, in `mail.db` (serve alle categorie): righe degli elenchi e
-  messaggi interi fino a 2 MB l'uno, compressi e cifrati, così dopo un riavvio si aprono e si trovano subito. È una copia che si riempie da sola, un po' ogni dieci minuti, dalle più recenti; resta sotto
-  quella misura (vanno via prima le più vecchie), perde quello che si cancella dalla casella e non entra nelle copie di riserva. Le parole si cercano con impronte con chiave, mai scritte. Le foto dei mittenti, se accese,
+- **Dati**: password delle caselle, segreto 2FA e posta in uscita sono cifrati (AES-256-GCM). Le mail restano nelle tue caselle. Per le categorie il server tiene una piccola riga
+  per messaggio (circa 100 byte: dove si trova, quando è arrivato, se è letto e le impronte con chiave di categoria e mittente), mai oggetto o testo. Legge mittente,
+  oggetto e anteprima una volta sola, quando il messaggio arriva o, per la posta vecchia, mentre nessuno usa Posta e la macchina ha poco da fare. Quello che ha imparato resta cifrato. Le foto dei mittenti, se accese,
   restano cifrate per un mese in `icone.db`, anche loro fuori dalle copie. Cifrati anche nomi e indirizzi delle
   persone con cui ti scrivi, per suggerirli mentre scrivi, e l'esito del controllo, che può citare nomi di allegati e siti. Chi ha sia la cartella dei dati sia la chiave può leggere tutto:
   vanno conservate separate.
@@ -654,7 +651,6 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 | `POSTA_ANTIVIRUS` | socket di `clamd`; senza, il controllo guarda solo i segni di truffa | nessuno |
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | accendono [l'accesso con Google e Microsoft](#accesso-con-google-e-microsoft-facoltativo) | spento |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | misure massime | 50, 25 |
-| `POSTA_ARCHIVIO_MB` | spazio per le mail tenute su disco, in MB, serve alle categorie; 0 lo spegne e le cancella | 0 |
 | `POSTA_CACHE_MB` | spazio per la piccola cache (`cache.db`): messaggi aperti o arrivati nell'ultimo giorno, le loro immagini, le righe degli elenchi e le ricerche ripetute, cifrati; quando è piena esce ciò che si usa meno; 0 la spegne e la cancella | 150 |
 | `POSTA_PUSH_CONTATTO` | contatto dato ai servizi di notifica dei browser, `https://…` o `mailto:…` | l'indirizzo pubblico |
 | `POSTA_DIARIO` | `debug` per un registro più dettagliato | normale |

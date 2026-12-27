@@ -3,7 +3,7 @@
 **English** · [Italiano](#server-in-italiano)
 
 The Rust program behind Posta. It speaks IMAP and SMTP with the mailboxes, serves the API (`/api/*`, `/auth/*`, `/mcp`) and the web
-interface, and keeps its data in a single SQLite database. A second one, `mail.db`, is an encrypted copy of the mail, which can be deleted at any time.
+interface, and keeps its data in a single SQLite database. A second one, `cache.db`, holds what was just opened, encrypted, and can be deleted at any time.
 
     cargo test --locked                        # unit tests, next to the code
     cargo build --release --locked             # target/release/posta
@@ -28,9 +28,9 @@ Names in the code are Italian, as in the original project; comments are English.
 | `habits.rs` | learns which messages the user opens and downloads the likely ones ahead, in memory |
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | openings of sent messages, newsletters, spam hints, antivirus and fraud check |
 | `codes.rs` | one-time codes in messages, to copy with one tap |
-| `store.rs` | the mail kept on disk, encrypted: rows, whole messages, search |
+| `links.rs` | which category each message is in: where it is, never what it says |
 | `rules.rs` | rules that star arriving messages |
-| `topics.rs` | categories: clues, rules, a model that learns from the mail on disk and from corrections |
+| `topics.rs` | categories: clues, rules, a model that learns from the mail as it goes by and from corrections |
 | `drives.rs` | files too big for a message: upload in pieces to the user's Google Drive or OneDrive, then a read-only link (`/api/drives`, `/api/uploads`) |
 | `contacts.rs` | addresses suggested while writing, read in the background from the mail |
 | `calendar.rs`, `caldav.rs` | iCalendar format; online calendars |
@@ -62,7 +62,7 @@ Counters are in memory: restarting the server clears them. For blocking at the p
 [English](#server) · **Italiano**
 
 Il programma in Rust dietro a Posta. Parla IMAP e SMTP con le caselle, offre le API (`/api/*`, `/auth/*`, `/mcp`) e la pagina web, e
-tiene i dati in un solo database SQLite. Un secondo, `mail.db`, è una copia cifrata delle mail, che si può cancellare quando si vuole.
+tiene i dati in un solo database SQLite. Un secondo, `cache.db`, tiene cifrato ciò che si è appena aperto e si può cancellare quando si vuole.
 
 I comandi sono quelli qui sopra: prove, compilazione, copia, verifica e ripristino del database, password nuova per chi resta chiuso fuori.
 
@@ -84,9 +84,9 @@ I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono
 | `habits.rs` | impara quali messaggi apre l'utente e scarica prima i più probabili, in memoria |
 | `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | aperture dei messaggi spediti, newsletter, sospetto spam, antivirus e truffe |
 | `codes.rs` | codici monouso nei messaggi, da copiare con un tocco |
-| `store.rs` | le mail tenute su disco, cifrate: righe, messaggi interi, ricerca |
+| `links.rs` | in quale categoria sta ogni mail: dove si trova, mai che cosa dice |
 | `rules.rs` | regole che contrassegnano le mail in arrivo |
-| `topics.rs` | categorie: indizi, regole, un modello che impara dalle mail su disco e dalle correzioni |
+| `topics.rs` | categorie: indizi, regole, un modello che impara dalle mail che passano e dalle correzioni |
 | `drives.rs` | file troppo grandi per una mail: caricati a pezzi nel Google Drive o OneDrive dell'utente, poi un link di sola lettura (`/api/drives`, `/api/uploads`) |
 | `contacts.rs` | indirizzi suggeriti mentre si scrive, letti in background dalla posta |
 | `calendar.rs`, `caldav.rs` | formato iCalendar; calendari in rete |

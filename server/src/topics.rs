@@ -1,19 +1,24 @@
 //! Categories ("Lavoro", "Banca", "Bollette"…): which one each received message belongs to. In order: what the user said about
 //! that message, their rules, what they said about the sender, the built-in clues, and finally a Bayesian model for what the
-//! clues don't recognise. The model learns from the messages the first four are sure about, is made again from the mail on disk
-//! (`store.rs`) and lives in memory only: on disk there are just the user's choices, encrypted.
-use crate::{db::Archivio, error::{Errore, Esito}, mailbox::Posta, rules::{Regola, piana}, spam, store::Deposito, types::{Categoria, Rif, Riepilogo}};
+//! clues don't recognise. Each message is read once, when it arrives or when the server has nothing better to do
+//! (`aggiorna_argomenti` in `mailbox.rs`); what stays is the link between message and category (`links.rs`) and what the model
+//! learned from it, never the message.
+use crate::{cache::aspetta, crypto::Chiavi, db::Archivio, error::{Errore, Esito}, links::{self, Legame, Noto, Nuovo}, mailbox::Posta, rules::{Regola, piana}, spam, types::{Categoria, Rif, Riepilogo}};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, hash::{DefaultHasher, Hash, Hasher}, sync::{Arc, LazyLock, Mutex, MutexGuard}, time::{Duration, Instant}};
+use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex, MutexGuard}};
 
 pub const MASSIMO: usize = 40;
 /// What the user said, remembered at most: the oldest go.
 const MAX_DETTI: usize = 3000;
-/// The model is made again after this long.
-const RIFARE: Duration = Duration::from_secs(12 * 3600);
-/// The page doesn't wait longer than this: the first time there may be tens of thousands of messages to read.
-const ATTESA: Duration = Duration::from_secs(4);
+/// Words the model remembers at most: past these the rarest go.
+const MAX_PAROLE: usize = 30_000;
+/// After learning from this many messages, those left without a clear category are looked at once more.
+const SCUOLA: u32 = 2000;
+/// Senders without a category that are remembered, to propose one.
+const MAX_SOLI: usize = 400;
+/// After a change of rules, this many messages are looked at right away, if their rows are at hand.
+const SUBITO: usize = 1000;
 /// A message the user moved by hand counts as this many.
 const DI_MANO: f32 = 6.0;
 /// The folder that means "the messages of this category", followed by its id.
@@ -96,7 +101,8 @@ impl Scelte {
 }
 
 fn esa(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
-fn conta(p: &str) -> u32 { let mut h = DefaultHasher::new(); p.hash(&mut h); h.finish() as u32 }
+/// FNV-1a. What was learned stays on disk: it must give the same number forever, which the standard library doesn't promise.
+fn conta(p: &str) -> u32 { let h = p.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3)); (h ^ (h >> 32)) as u32 }
 /// Where a message really comes from: forwarding services hide it inside the address ("news_at_shop.example_x-y-z@duck.com").
 fn dominio(r: &Riepilogo) -> String {
     let a = r.from.first().map(|a| a.address.to_lowercase()).unwrap_or_default();
@@ -151,28 +157,41 @@ fn indizi(r: &Riepilogo, dominio: &str) -> Option<(u8, f32, f32)> {
     (l[0].1 > 0.0).then(|| (l[0].0, l[0].1, l[0].1 - l[1].1))
 }
 
-/// Multinomial Bayes over the same clues as the spam filter. Class 0 is "none".
-#[derive(Default)]
+/// Multinomial Bayes over the same clues as the spam filter. The class with an empty name is "none".
+#[derive(Default, Serialize, Deserialize)]
 struct Modello { classi: Vec<String>, quanti: Vec<f32>, parole: HashMap<u32, Vec<(u16, f32)>> }
 impl Modello {
-    fn nuovo(l: &[Argomento]) -> Self {
-        let classi: Vec<String> = std::iter::once(String::new()).chain(l.iter().map(|t| t.id.clone())).collect();
-        Modello { quanti: vec![0.0; classi.len()], classi, parole: HashMap::new() }
-    }
     fn parole_di(r: &Riepilogo) -> Vec<u32> { spam::indizi(r).iter().map(|p| conta(p)).chain([conta(&format!("v:{}", dominio(r)))]).collect() }
+    /// With a negative weight it forgets.
     fn impara(&mut self, classe: &str, parole: &[u32], peso: f32) {
-        let Some(c) = self.classi.iter().position(|x| x == classe) else { return };
-        self.quanti[c] += peso;
+        let c = self.classi.iter().position(|x| x == classe).unwrap_or_else(|| { self.classi.push(classe.into()); self.quanti.push(0.0); self.classi.len() - 1 });
+        self.quanti[c] = (self.quanti[c] + peso).max(0.0);
         for p in parole {
             let l = self.parole.entry(*p).or_default();
-            match l.iter_mut().find(|x| x.0 as usize == c) { Some(x) => x.1 += peso, None => l.push((c as u16, peso)) }
+            match l.iter_mut().find(|x| x.0 as usize == c) { Some(x) => x.1 = (x.1 + peso).max(0.0), None if peso > 0.0 => l.push((c as u16, peso)), None => {} }
         }
+        if self.parole.len() > MAX_PAROLE + MAX_PAROLE / 4 { self.asciuga() }
     }
-    /// Words seen only once say nothing and take most of the room.
-    fn asciuga(&mut self) { self.parole.retain(|_, l| l.iter().map(|x| x.1).sum::<f32>() >= 2.0); self.parole.shrink_to_fit() }
+    fn peso(l: &[(u16, f32)]) -> f32 { l.iter().map(|x| x.1).sum() }
+    /// The rarest words say the least and take most of the room.
+    fn asciuga(&mut self) {
+        let mut pesi: Vec<f32> = self.parole.values().map(|l| Self::peso(l)).collect();
+        pesi.sort_unstable_by(f32::total_cmp);
+        let soglia = pesi[pesi.len() - MAX_PAROLE];
+        self.parole.retain(|_, l| Self::peso(l) > soglia);
+        self.parole.shrink_to_fit();
+    }
+    fn dimentica(&mut self, classe: &str) {
+        let Some(c) = self.classi.iter().position(|x| x == classe) else { return };
+        // Its number stays taken, by a name nobody has.
+        (self.classi[c], self.quanti[c]) = ("-".into(), 0.0);
+        self.parole.retain(|_, l| { l.retain(|x| x.0 as usize != c); !l.is_empty() });
+    }
     fn dice(&self, parole: &[u32]) -> Option<&str> {
         let tutti: f32 = self.quanti.iter().sum();
-        let note: Vec<(f32, &Vec<(u16, f32)>)> = parole.iter().filter_map(|p| self.parole.get(p)).map(|w| (w.iter().map(|x| x.1).sum::<f32>() / tutti, w)).collect();
+        let note: Vec<(f32, &Vec<(u16, f32)>)> = parole.iter().filter_map(|p| self.parole.get(p)).map(|w| (Self::peso(w), w))
+            // Seen only once a word says nothing yet.
+            .filter(|x| x.0 >= 2.0).map(|(p, w)| (p / tutti, w)).collect();
         if note.len() < 3 { return None }
         let quante = |w: &[(u16, f32)], c: usize| w.iter().find(|x| x.0 as usize == c).map_or(0.0, |x| x.1);
         let mut l: Vec<(usize, f32)> = self.quanti.iter().enumerate().filter(|(_, q)| **q >= 3.0).map(|(c, q)| {
@@ -186,7 +205,7 @@ impl Modello {
         let p = 1.0 / l.iter().map(|x| (x.1 - alto).exp()).sum::<f32>();
         // Most of its words must have been seen there: being unlike everything else isn't enough.
         let sue = note.iter().filter(|(_, w)| quante(w, primo) >= 1.0).count();
-        (primo > 0 && p >= SICURO && sue * 3 >= note.len() * 2).then(|| self.classi[primo].as_str())
+        (!self.classi[primo].is_empty() && p >= SICURO && sue * 3 >= note.len() * 2).then(|| self.classi[primo].as_str())
     }
 }
 
@@ -194,74 +213,127 @@ fn corta(i: &[u8]) -> u64 { i.iter().take(8).fold(0, |n, b| n << 8 | *b as u64) 
 /// The same from how it is written among the choices.
 fn corta_da(s: &str) -> u64 { s.get(..16).and_then(|s| u64::from_str_radix(s, 16).ok()).unwrap_or(0) }
 
-/// What is needed of a message to choose its category, kept in memory: after a correction all of them are chosen again without reading the mail.
+/// Category and sender as numbers, for the links. Zero is no category.
+fn numero(k: &Chiavi, u: &str, id: &str) -> i64 { if id.is_empty() { 0 } else { corta(&spam::impronta(k, u, &format!("topic:{id}"))) as i64 | 1 } }
+/// Common mail services: the domain says nothing about who writes.
+const COMUNI: &[&str] = &["gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "libero.it", "duck.com", "live.com", "virgilio.it"];
+
+/// What is needed of a message to choose its category.
 struct Voce {
-    uid: u32, arrivo: i64, dominio: Box<str>,
+    dominio: String,
     /// Fingerprints of the message and of its sender, as in what the user said.
     questo: u64, mittente: u64,
     mio: bool, risposto: bool,
     /// Categories given by a rule or, for those added by hand without rules, by their name in the subject.
-    regola: Option<Box<str>>, nome: Option<Box<str>>,
-    indizio: Option<(u8, f32, f32)>, parole: Box<[u32]>,
-    argomento: Option<Box<str>>,
+    regola: Option<String>, nome: Option<String>,
+    indizio: Option<(u8, f32, f32)>, parole: Vec<u32>,
+}
+/// What stays of the messages read, for the next ones.
+#[derive(Default, Serialize, Deserialize)]
+struct Appreso {
+    modello: Modello,
+    /// Domains whose mail is in no category, and how much of it.
+    soli: HashMap<String, u32>,
+    lezioni: u32,
+    /// The messages read when little was known were looked at once more.
+    maturo: bool,
+    /// All the mail has been gone through at least once.
+    completo: bool,
 }
 /// Everything known about a user's categories.
-pub struct Stato { scelte: Scelte, detti: HashMap<u64, String>, modello: Modello, miei: HashSet<String>, voci: HashMap<i64, Voce>, quando: Instant, /** The last ones saved. */ numeri: Option<HashMap<String, (usize, usize)>> }
+pub struct Stato { scelte: Scelte, detti: HashMap<u64, String>, miei: HashSet<String>, appreso: Appreso, /** Something learned, not on disk yet. */ cambiato: bool }
 impl Stato {
-    fn nuovo(scelte: Scelte, miei: HashSet<String>) -> Self {
-        Stato { detti: Self::detti(&scelte), modello: Modello::nuovo(&scelte.topics), scelte, miei, voci: HashMap::new(), quando: Instant::now(), numeri: None }
-    }
+    fn nuovo(scelte: Scelte, miei: HashSet<String>, appreso: Appreso) -> Self { Stato { detti: Self::detti(&scelte), scelte, miei, appreso, cambiato: false } }
     fn detti(s: &Scelte) -> HashMap<u64, String> { s.said.iter().map(|x| (corta_da(&x.0), x.1.clone())).collect() }
+    fn ce(&self, id: &str) -> bool { self.scelte.topics.iter().any(|t| t.id == id) }
     fn voce(&self, db: &Archivio, u: &str, r: &Riepilogo) -> Voce {
         let mio = r.draft || r.from.first().is_some_and(|a| self.miei.contains(&a.address.to_lowercase()));
         let d = dominio(r);
         let (regola, nome) = self.regole(r);
         Voce {
-            uid: r.uid, arrivo: r.arrivo, mio, risposto: r.answered && r.category == Categoria::Person, questo: corta(&spam::quale(db.chiavi(), u, r)), mittente: spam::mittente(db.chiavi(), u, r).map_or(0, |m| corta(&m)),
-            regola, nome, indizio: if mio { None } else { indizi(r, &d) }, parole: if mio { Box::default() } else { Modello::parole_di(r).into() }, dominio: d.into(), argomento: None,
+            mio, risposto: r.answered && r.category == Categoria::Person, questo: corta(&spam::quale(db.chiavi(), u, r)), mittente: spam::mittente(db.chiavi(), u, r).map_or(0, |m| corta(&m)),
+            regola, nome, indizio: if mio { None } else { indizi(r, &d) }, parole: if mio { vec![] } else { Modello::parole_di(r) }, dominio: d,
         }
     }
-    fn regole(&self, r: &Riepilogo) -> (Option<Box<str>>, Option<Box<str>>) {
+    fn regole(&self, r: &Riepilogo) -> (Option<String>, Option<String>) {
         if !self.scelte.topics.iter().any(Argomento::guarda) { return (None, None) }
         let (oggetto, testo) = (piana(&r.subject), piana(&r.snippet));
-        (self.scelte.topics.iter().find(|t| t.rules.iter().any(|x| x.vale(r, Some(&testo)) == Some(true))).map(|t| t.id.as_str().into()),
-            self.scelte.topics.iter().find(|t| t.per_nome() && inizia(&oggetto, &piana(&t.name))).map(|t| t.id.as_str().into()))
+        (self.scelte.topics.iter().find(|t| t.rules.iter().any(|x| x.vale(r, Some(&testo)) == Some(true))).map(|t| t.id.clone()),
+            self.scelte.topics.iter().find(|t| t.per_nome() && inizia(&oggetto, &piana(&t.name))).map(|t| t.id.clone()))
     }
-    /// What the user said, or what the rules say. `Some(None)`: said to be in none.
-    fn deciso<'a>(&'a self, v: &'a Voce) -> Option<Option<&'a str>> {
-        let detto = |k: u64| self.detti.get(&k).and_then(|t| if t.is_empty() { Some(None) } else { self.scelte.topics.iter().any(|x| x.id == *t).then_some(Some(t.as_str())) });
-        detto(v.questo).or_else(|| v.regola.as_deref().map(Some)).or_else(|| detto(v.mittente)).or_else(|| v.nome.as_deref().map(Some))
+    /// What the user said, or what the rules say, and which of the two. Empty: said to be in none.
+    fn deciso<'a>(&'a self, v: &'a Voce) -> Option<(&'a str, u8)> {
+        let detto = |k: u64| self.detti.get(&k).filter(|t| t.is_empty() || self.ce(t)).map(String::as_str);
+        detto(v.questo).map(|t| (t, links::DETTO)).or_else(|| v.regola.as_deref().map(|t| (t, links::REGOLA)))
+            .or_else(|| detto(v.mittente).map(|t| (t, links::MITTENTE))).or_else(|| v.nome.as_deref().map(|t| (t, links::NOME)))
     }
-    fn scegli(&self, v: &Voce) -> Option<Box<str>> {
-        if v.mio { return None }
-        if let Some(x) = self.deciso(v) { return x.map(Into::into) }
-        // One the user deleted still takes its messages: they must not end up in the second best.
+    /// The category and the reason. It may be one the user deleted: it still takes its messages, which must not end up in the
+    /// second best, and has them back at once if it returns. Whoever shows it checks that it's there.
+    fn scegli<'a>(&'a self, v: &'a Voce) -> (&'a str, u8) {
+        if v.mio { return ("", links::MIO) }
+        if let Some(x) = self.deciso(v) { return x }
         let i = v.indizio.map(|(s, n, stacco)| (SERIE[s as usize].id, n, stacco));
-        let ce = |id: &str| self.scelte.topics.iter().any(|t| t.id == id).then(|| id.into());
-        if let Some((id, n, stacco)) = i && n >= INSEGNA && stacco >= 1.0 { return ce(id) }
+        if let Some((id, n, stacco)) = i && n >= INSEGNA && stacco >= 1.0 { return (id, links::INDIZI) }
         // Someone writing in person isn't put away on a hunch.
-        if v.risposto { return None }
-        self.modello.dice(&v.parole).map(Into::into).or_else(|| i.filter(|(_, n, stacco)| *n >= DECIDE && *stacco > 0.5).and_then(|x| ce(x.0)))
+        if v.risposto { return ("", links::NIENTE) }
+        self.appreso.modello.dice(&v.parole).or_else(|| i.filter(|(_, n, stacco)| *n >= DECIDE && *stacco > 0.5).map(|x| x.0)).map_or(("", links::NIENTE), |t| (t, links::IPOTESI))
     }
-    fn classifica(&self, db: &Archivio, u: &str, r: &Riepilogo) -> Option<String> { self.scegli(&self.voce(db, u, r)).map(Into::into) }
-    /// Learns again from what is sure, then chooses for every message.
-    fn ripensa(&mut self) {
-        let mut m = Modello::nuovo(&self.scelte.topics);
-        for v in self.voci.values().filter(|v| !v.mio) {
-            match (self.deciso(v), v.indizio) {
-                (Some(t), _) => m.impara(t.unwrap_or_default(), &v.parole, DI_MANO),
-                (None, Some((s, n, stacco))) if n >= INSEGNA && stacco >= 1.0 => m.impara(SERIE[s as usize].id, &v.parole, 1.0),
-                // Hardly any clue: probably none of these. It counts less, it may just be a category not recognised yet.
-                (None, None | Some((_, ..1.0, _))) => m.impara("", &v.parole, 0.4),
-                _ => {}
+    fn classifica(&self, db: &Archivio, u: &str, r: &Riepilogo) -> Option<String> { let v = self.voce(db, u, r); Some(self.scegli(&v).0).filter(|t| self.ce(t)).map(Into::into) }
+    /// What a message teaches: only those that are sure do.
+    fn lezione(&self, v: &Voce) -> Option<(String, f32)> {
+        if v.mio { return None }
+        match (self.deciso(v), v.indizio) {
+            (Some((t, _)), _) => Some((t.into(), DI_MANO)),
+            (None, Some((s, n, stacco))) if n >= INSEGNA && stacco >= 1.0 => Some((SERIE[s as usize].id.into(), 1.0)),
+            // Hardly any clue: probably none of these. It counts less, it may just be a category not recognised yet.
+            (None, None | Some((_, ..1.0, _))) => Some((String::new(), 0.4)),
+            _ => None,
+        }
+    }
+    fn impara(&mut self, v: &Voce, segno: f32) {
+        let Some((t, peso)) = self.lezione(v) else { return };
+        self.appreso.modello.impara(&t, &v.parole, peso * segno);
+        self.cambiato = true;
+    }
+    /// A sender with one message more, or less, in no category.
+    fn solo(&mut self, dominio: &str, uno_in_piu: bool) {
+        if dominio.is_empty() || COMUNI.contains(&dominio) { return }
+        let l = &mut self.appreso.soli;
+        if !uno_in_piu { if let Some(n) = l.get_mut(dominio) { *n = n.saturating_sub(1) } return }
+        *l.entry(dominio.into()).or_default() += 1;
+        if l.len() > MAX_SOLI * 2 {
+            let mut n: Vec<u32> = l.values().copied().collect();
+            n.sort_unstable();
+            let soglia = n[n.len() - MAX_SOLI];
+            // Among the equal ones, those of the message in hand stay.
+            l.retain(|d, x| *x > soglia || d == dominio);
+        }
+    }
+    /// The link for a message, unless there is already a good one. Learns from it the first time.
+    fn lega(&mut self, db: &Archivio, u: &str, r: &Riepilogo, noto: Option<Noto>) -> Option<Nuovo> {
+        if noto.is_some_and(|n| !n.ancora) { return None }
+        let v = self.voce(db, u, r);
+        let (id, come) = { let (t, c) = self.scegli(&v); (t.to_string(), c) };
+        match noto {
+            None => { self.impara(&v, 1.0); self.appreso.lezioni = self.appreso.lezioni.saturating_add(1); if come == links::NIENTE { self.solo(&v.dominio, true) } }
+            Some(n) => {
+                if come >= links::NOME && n.come < links::NOME { self.impara(&v, 1.0) }
+                if n.come == links::NIENTE && come != links::NIENTE { self.solo(&v.dominio, false) }
             }
         }
-        m.asciuga();
-        self.modello = m;
-        self.quando = Instant::now();
-        let mut voci = std::mem::take(&mut self.voci);
-        for v in voci.values_mut() { v.argomento = self.scegli(v) }
-        self.voci = voci;
+        Some(Nuovo { uid: r.uid, arrivo: r.arrivo, letto: r.seen, topic: numero(db.chiavi(), u, &id), mittente: v.mittente as i64, come })
+    }
+    /// Senders with a lot of mail in no category: one of their own can be proposed.
+    fn proposte(&self) -> Vec<Value> {
+        let gia = |d: &str| self.scelte.topics.iter().flat_map(|t| &t.rules).flat_map(|r| &r.conditions).any(|c| c.words.to_lowercase().contains(d));
+        let mut l: Vec<(&str, u32)> = self.appreso.soli.iter().map(|(d, n)| (d.as_str(), *n)).filter(|(d, n)| *n >= 8 && !gia(d)).collect();
+        l.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        l.into_iter().take(4).map(|(d, n)| {
+            let pezzi: Vec<&str> = d.split('.').collect();
+            let nome = pezzi[pezzi.len().saturating_sub(2)];
+            let mut c = nome.chars();
+            json!({"name": c.next().map(|p| p.to_uppercase().chain(c).collect::<String>()).unwrap_or_default(), "words": d, "count": n})
+        }).collect()
     }
 }
 impl Argomento {
@@ -270,158 +342,140 @@ impl Argomento {
     fn guarda(&self) -> bool { !self.rules.is_empty() || self.per_nome() }
 }
 
-/// One state per user, made when first needed.
+/// One state per user, made when first needed. Whoever holds it may ask the store, never the other way round.
 #[derive(Default)]
 pub struct Argomenti { stati: Mutex<HashMap<String, Arc<Mutex<Option<Stato>>>>> }
 fn blocca<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
+fn miei(db: &Archivio, u: &str) -> Esito<HashSet<String>> { Ok(db.caselle(u)?.iter().map(|c| c.email.to_lowercase()).collect()) }
+type Cartella = (String, String, String);
+fn per_cartella<'a>(l: impl Iterator<Item = &'a Riepilogo>) -> HashMap<Cartella, Vec<&'a Riepilogo>> {
+    let mut o: HashMap<Cartella, Vec<&Riepilogo>> = HashMap::new();
+    for r in l { o.entry((r.account_id.clone(), r.folder.clone(), r.uid_validity.clone())).or_default().push(r) }
+    o
+}
 impl Argomenti {
-    fn di(&self, u: &str) -> Arc<Mutex<Option<Stato>>> { blocca(&self.stati).entry(u.into()).or_default().clone() }
-    /// Everything was read already: an answer comes at once.
-    fn pronto(&self, u: &str) -> bool { self.di(u).try_lock().is_ok_and(|s| s.is_some()) }
-    /// The category of each row, if they are ready: a list doesn't wait for them.
-    pub fn segna(&self, db: &Archivio, u: &str, l: &mut [Riepilogo]) {
-        let s = self.di(u);
-        let s = s.try_lock();
-        let s = s.as_ref().ok().and_then(|s| s.as_ref()).filter(|s| s.scelte.on);
-        // Already chosen for the messages on disk; the others are few.
-        for r in l { r.topic = s.and_then(|s| s.classifica(db, u, r)) }
-    }
+    fn con<T>(&self, db: &Archivio, u: &str, f: impl FnOnce(&mut Stato) -> Esito<T>) -> Esito<T> { aspetta(|| {
+        let s = blocca(&self.stati).entry(u.into()).or_default().clone();
+        let mut s = blocca(&s);
+        if s.is_none() { *s = Some(Stato::nuovo(db.argomenti(u)?.unwrap_or_default(), miei(db, u)?, db.appreso(u).unwrap_or_default())) }
+        f(s.as_mut().expect("appena fatto"))
+    }) }
+    /// The category of each row: the one it was given, or for those not looked at yet the one it would get.
+    pub fn segna(&self, db: &Archivio, u: &str, l: &mut [Riepilogo]) -> Esito<()> { self.con(db, u, |s| {
+        if !s.scelte.on || l.is_empty() { return Ok(()) }
+        let nomi: HashMap<i64, &str> = s.scelte.topics.iter().map(|t| (numero(db.chiavi(), u, &t.id), t.id.as_str())).collect();
+        let mut noti: HashMap<(String, String, u32), i64> = HashMap::new();
+        for ((c, f, v), righe) in per_cartella(l.iter()) {
+            let Some(n) = db.luogo(&c, &f, &v)? else { continue };
+            for (uid, x) in db.legami(n, &righe.iter().map(|r| r.uid).collect::<Vec<_>>())? { noti.insert((c.clone(), f.clone(), uid), x.topic); }
+        }
+        for r in l {
+            r.topic = match noti.get(&(r.account_id.clone(), r.folder.clone(), r.uid)) { Some(t) => nomi.get(t).map(|t| t.to_string()), None => s.classifica(db, u, r) };
+        }
+        Ok(())
+    }) }
+    /// Rows just read: those in a folder that is being sorted get their link.
+    pub fn arrivate(&self, db: &Archivio, u: &str, l: &[Riepilogo]) -> Esito<()> { self.con(db, u, |s| {
+        if !s.scelte.on { return Ok(()) }
+        for ((c, f, v), righe) in per_cartella(l.iter()) {
+            let Some(n) = db.luogo(&c, &f, &v)? else { continue };
+            let noti = db.legami(n, &righe.iter().map(|r| r.uid).collect::<Vec<_>>())?;
+            let nuovi: Vec<Nuovo> = righe.iter().filter_map(|r| s.lega(db, u, r, noti.get(&r.uid).copied())).collect();
+            db.metti_legami(n, &nuovi)?;
+        }
+        Ok(())
+    }) }
+    /// Turned on? Its own addresses may have changed since the last time.
+    pub fn accese(&self, db: &Archivio, u: &str) -> Esito<bool> { self.con(db, u, |s| { s.miei = miei(db, u)?; Ok(s.scelte.on) }) }
+    /// Those read when little was known have to be looked at again, once: true if this is the moment. `finita`: there is nothing left to read.
+    pub fn matura(&self, db: &Archivio, u: &str, finita: bool) -> Esito<bool> { self.con(db, u, |s| {
+        if s.appreso.maturo || !finita && s.appreso.lezioni < SCUOLA { return Ok(false) }
+        db.riguarda(u, links::NIENTE, links::IPOTESI)?;
+        (s.appreso.maturo, s.cambiato) = (true, true);
+        Ok(true)
+    }) }
+    /// What was learned goes to disk, if there is something new.
+    pub fn tieni(&self, db: &Archivio, u: &str, finita: bool) -> Esito<()> { self.con(db, u, |s| {
+        if finita && !s.appreso.completo { (s.appreso.completo, s.cambiato) = (true, true) }
+        if s.cambiato { db.salva_appreso(u, &s.appreso)?; s.cambiato = false }
+        Ok(())
+    }) }
 }
 
-/// Brings the state up to date with the mail on disk and with the user's choices.
-fn prepara(s: &mut Option<Stato>, db: &Archivio, d: &Deposito, u: &str) -> Esito<Vec<(i64, bool)>> {
-    let caselle = db.caselle(u)?;
-    let scelte = db.argomenti(u)?.unwrap_or_default();
-    // Turned off, they cost nothing.
-    let indice = if scelte.on { d.indice(&caselle.iter().map(|c| c.id.clone()).collect::<Vec<_>>())? } else { vec![] };
-    let miei: HashSet<String> = caselle.iter().map(|c| c.email.to_lowercase()).collect();
-    if s.as_ref().is_some_and(|s| s.miei != miei) { *s = None }
-    let nuovo = s.is_none();
-    let s = s.get_or_insert_with(|| Stato::nuovo(scelte.clone(), miei));
-    if !scelte.on { (s.scelte, s.voci) = (scelte, HashMap::new()); return Ok(vec![]) }
-    let cambiate = s.scelte != scelte;
-    if cambiate {
-        let guarda = |s: &Scelte| s.topics.iter().filter(|t| t.guarda()).map(|t| Argomento { hidden: false, ..t.clone() }).collect::<Vec<_>>();
-        let rileggi = guarda(&scelte) != guarda(&s.scelte);
-        (s.detti, s.scelte) = (Stato::detti(&scelte), scelte);
-        // Only the rules need the text again.
-        if rileggi {
-            let tutti: Vec<i64> = s.voci.keys().copied().collect();
-            if s.scelte.topics.iter().any(Argomento::guarda) {
-                for pezzo in tutti.chunks(500) { for (n, r) in d.righe_n(pezzo)? { let x = s.regole(&r); if let Some(v) = s.voci.get_mut(&n) { (v.regola, v.nome) = x } } }
-            } else { for v in s.voci.values_mut() { (v.regola, v.nome) = (None, None) } }
-        }
-    }
-    let ci: HashMap<i64, (i64, u32)> = indice.iter().map(|x| (x.0, (x.1, x.2))).collect();
-    s.voci.retain(|n, v| ci.get(n) == Some(&(v.arrivo, v.uid)));
-    let mancano: Vec<i64> = ci.keys().filter(|n| !s.voci.contains_key(n)).copied().collect();
-    let rifare = nuovo || cambiate || mancano.len() > 500 || s.quando.elapsed() > RIFARE;
-    for pezzo in mancano.chunks(500) {
-        let prima = Instant::now();
-        for (n, r) in d.righe_n(pezzo)? {
-            let mut v = s.voce(db, u, &r);
-            (v.arrivo, v.uid) = ci[&n];
-            if !rifare { v.argomento = s.scegli(&v) }
-            s.voci.insert(n, v);
-        }
-        // The first time it is all of them: whoever is reading mail comes first.
-        if mancano.len() > 2000 { std::thread::sleep(crate::store::PAUSA.max(prima.elapsed()).min(crate::store::PAUSA * 20)) }
-    }
-    if rifare { s.ripensa() }
-    Ok(indice.into_iter().map(|x| (x.0, x.3)).collect())
-}
-
-/// Senders with a lot of mail in no category: one of their own can be proposed.
-fn proposte(s: &Stato) -> Vec<Value> {
-    const COMUNI: &[&str] = &["gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "libero.it", "duck.com", "live.com", "virgilio.it"];
-    let mut q: HashMap<&str, usize> = HashMap::new();
-    for v in s.voci.values().filter(|v| v.argomento.is_none() && !v.dominio.is_empty() && !COMUNI.contains(&&*v.dominio)) { *q.entry(&v.dominio).or_default() += 1 }
-    let mut l: Vec<(&str, usize)> = q.into_iter().filter(|x| x.1 >= 8).collect();
-    l.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-    l.into_iter().take(4).map(|(d, n)| {
-        let pezzi: Vec<&str> = d.split('.').collect();
-        let nome = pezzi[pezzi.len().saturating_sub(2)];
-        json!({"name": nome[..1].to_uppercase() + &nome[1..], "words": d, "count": n})
-    }).collect()
-}
+fn cursore_di(l: &Legame) -> String { format!("{}:{}:{}", l.arrivo, l.luogo, l.uid) }
+fn leggi_cursore(c: &str) -> Option<links::Segno> { let mut p = c.split(':'); let o = (p.next()?.parse().ok()?, p.next()?.parse().ok()?, p.next()?.parse().ok()?); p.next().is_none().then_some(o) }
 
 impl Posta {
-    async fn con_argomenti<T: Send + 'static>(&self, u: &str, f: impl FnOnce(&mut Stato, &Archivio, &Deposito, Vec<(i64, bool)>) -> Esito<T> + Send + 'static) -> Esito<Option<T>> {
-        let Some(d) = self.deposito.clone() else { return Ok(None) };
-        let (a, db, u) = (self.argomenti.clone(), self.db.clone(), u.to_string());
-        tokio::task::spawn_blocking(move || {
-            let s = a.di(&u);
-            let mut s = blocca(&s);
-            let l = prepara(&mut s, &db, &d, &u)?;
-            s.as_mut().map(|s| f(s, &db, &d, l)).transpose()
-        }).await.map_err(|e| Errore::Interno(e.to_string()))?
-    }
-    /// Ready before anyone opens the menu.
-    pub async fn prepara_argomenti(&self, u: &str) { if let Err(e) = self.con_argomenti(u, |_, _, _, _| Ok(())).await { tracing::warn!(errore = %e, "categorie non preparate") } }
     pub async fn argomenti_di(&self, u: &str) -> Esito<Value> {
-        let v = if self.deposito.is_some() && !self.argomenti.pronto(u) && self.argomenti.di(u).try_lock().is_err() { None } else {
-            let chi = u.to_string();
-            tokio::time::timeout(ATTESA, self.con_argomenti(u, move |s, _, d, l| {
-                let mut n: HashMap<String, (usize, usize)> = HashMap::new();
-                for (k, letto) in &l { if let Some(t) = s.voci.get(k).and_then(|v| v.argomento.as_deref()) { let x = n.entry(t.into()).or_default(); x.0 += 1; x.1 += usize::from(!letto); } }
-                // Written only when they change.
-                if s.numeri.as_ref() != Some(&n) { d.tieni_numeri(&chi, &n)?; s.numeri = Some(n.clone()) }
-                Ok((s.scelte.clone(), n, proposte(s)))
-            })).await.ok().transpose()?
-        };
-        // Still reading, and it goes on by itself: meanwhile there are the choices, with the last numbers known.
-        let preparing = v.is_none();
-        let v = match v { Some(v) => v, None => Some((self.db.argomenti(u)?.unwrap_or_default(), self.deposito.as_ref().and_then(|d| d.numeri(u)).unwrap_or_default(), vec![])) };
-        // The names are written here: the language of the request isn't known where the work is done.
-        let Some((s, n, p)) = v else { return Ok(json!({"on": false, "available": false, "topics": [], "suggestions": [], "removed": 0})) };
-        let topics: Vec<Value> = s.topics.iter().map(|t| {
-            let (tutti, nuovi) = n.get(&t.id).copied().unwrap_or_default();
-            json!({"id": t.id, "name": if t.name.is_empty() { nome_di(&t.id).unwrap_or_default() } else { t.name.clone() }, "builtin": nome_di(&t.id).is_some(), "hidden": t.hidden, "rules": t.rules, "total": tutti, "unread": nuovi})
-        }).collect();
-        let tolte = SERIE.iter().filter(|x| !s.topics.iter().any(|t| t.id == x.id)).count();
-        Ok(json!({"on": s.on, "available": true, "topics": topics, "suggestions": p, "removed": tolte, "preparing": preparing}))
+        self.argomenti.con(&self.db, u, |s| {
+            let topics = s.scelte.topics.iter().map(|t| {
+                let (tutti, nuovi) = if s.scelte.on { self.db.conta_legami(numero(self.db.chiavi(), u, &t.id))? } else { (0, 0) };
+                Ok(json!({"id": t.id, "name": if t.name.is_empty() { nome_di(&t.id).unwrap_or_default() } else { t.name.clone() }, "builtin": nome_di(&t.id).is_some(), "hidden": t.hidden, "rules": t.rules, "total": tutti, "unread": nuovi}))
+            }).collect::<Esito<Vec<Value>>>()?;
+            let tolte = SERIE.iter().filter(|x| !s.ce(x.id)).count();
+            Ok(json!({"on": s.scelte.on, "available": true, "topics": topics, "suggestions": if s.scelte.on { s.proposte() } else { vec![] }, "removed": tolte, "preparing": s.scelte.on && !s.appreso.completo}))
+        })
     }
-    /// The messages of a category, from all mailboxes, newest first.
-    pub async fn di_argomento(&self, u: &str, quale: String, cursore: Option<&str>, limite: usize, non_letti: bool, testo: &str) -> Esito<Value> {
-        let prima: Option<(i64, i64)> = match cursore { None => None, Some(c) => Some(c.split_once(':').and_then(|(a, n)| Some((a.parse().ok()?, n.parse().ok()?))).ok_or_else(|| Errore::Dati(tr!("Richiesta non valida")))?) };
-        let cerca = testo.trim().to_lowercase();
-        let (mut m, altri) = self.con_argomenti(u, move |s, _, d, l| {
-            let mut l: Vec<(i64, i64)> = l.into_iter().filter(|x| !(non_letti && x.1)).filter_map(|(n, _)| s.voci.get(&n).filter(|v| v.argomento.as_deref() == Some(&quale)).map(|v| (v.arrivo, n))).filter(|x| prima.is_none_or(|p| *x < p)).collect();
-            l.sort_unstable_by(|a, b| b.cmp(a));
-            if !cerca.is_empty() {
-                let mut trovate = HashSet::new();
-                for pezzo in l.chunks(200) {
-                    if trovate.len() > limite { break }
-                    for (n, r) in d.righe_n(&pezzo.iter().map(|x| x.1).collect::<Vec<_>>())? {
-                        let t = format!("{}\n{}\n{}", r.subject, r.snippet, r.from.iter().flat_map(|a| [a.name.as_str(), a.address.as_str()]).collect::<Vec<_>>().join("\n")).to_lowercase();
-                        if t.contains(&cerca) { trovate.insert(n); }
-                    }
-                }
-                l.retain(|x| trovate.contains(&x.1));
+    /// The number of a category, if it's there and they are on.
+    fn numero_di(&self, u: &str, quale: &str) -> Esito<Option<i64>> { self.argomenti.con(&self.db, u, |s| Ok((s.scelte.on && s.ce(quale)).then(|| numero(self.db.chiavi(), u, quale)))) }
+    /// The messages of a category, from all mailboxes, newest first: which ones is known here, the rows come from the mail servers.
+    pub async fn di_argomento(&self, u: &str, quale: &str, cursore: Option<&str>, limite: usize, non_letti: bool, testo: &str) -> Esito<Value> {
+        let mut dopo = match cursore { None => None, Some(c) => Some(leggi_cursore(c).ok_or_else(|| Errore::Dati(tr!("Richiesta non valida")))?) };
+        let (mut m, mut errori, mut altri) = (vec![], vec![], None);
+        let Some(n) = self.numero_di(u, quale)? else { return Ok(json!({"messages": [], "related": [], "cursor": null, "errors": [], "reset": false})) };
+        // Searching, the mail servers say which messages match, folder by folder.
+        let trovate = if testo.trim().is_empty() { None } else { let (t, e) = self.cerca_nei_luoghi(u, self.db.luoghi_di(n)?, testo, non_letti).await; errori = e; Some(t) };
+        // Deleted elsewhere, the messages of a whole page may be gone: then the next one is read.
+        for _ in 0..5 {
+            let mut l: Vec<Legame> = vec![];
+            while l.len() <= limite {
+                let quanti = if trovate.is_some() { 1000 } else { limite + 1 };
+                let p = self.db.pagina_legami(n, dopo, quanti, non_letti)?;
+                let ultima = p.len() < quanti;
+                dopo = p.last().map(|x| (x.arrivo, x.luogo, x.uid)).or(dopo);
+                l.extend(p.into_iter().filter(|x| trovate.as_ref().is_none_or(|t| t.get(&x.luogo).is_some_and(|t| t.contains(&x.uid)))));
+                if ultima || trovate.is_none() { break }
             }
-            let altri = l.get(limite).and_then(|_| l.get(limite - 1)).map(|x| format!("{}:{}", x.0, x.1));
+            altri = l.get(limite).and_then(|_| l.get(limite - 1)).map(cursore_di);
             l.truncate(limite);
-            let mut m: Vec<Riepilogo> = d.righe_n(&l.iter().map(|x| x.1).collect::<Vec<_>>())?.into_iter().map(|x| x.1).collect();
-            m.sort_by_key(|r| std::cmp::Reverse(r.arrivo));
-            Ok((m, altri))
-        }).await?.unwrap_or_default();
+            dopo = altri.as_deref().and_then(leggi_cursore);
+            let (righe, e) = self.righe_dei_legami(u, l).await;
+            m = righe;
+            for e in e { if !errori.contains(&e) { errori.push(e) } }
+            if !m.is_empty() || altri.is_none() || !errori.is_empty() { break }
+        }
         self.rifinisci(u, &mut m)?;
-        Ok(json!({"messages": m, "related": [], "cursor": altri, "errors": [], "reset": false}))
+        Ok(json!({"messages": m, "related": [], "cursor": altri, "errors": errori, "reset": false}))
     }
     /// The unread messages of a category, the newest first.
-    pub async fn da_leggere_di(&self, u: &str, quale: String) -> Esito<Vec<Rif>> {
-        Ok(self.con_argomenti(u, move |s, _, d, l| {
-            let mut l: Vec<i64> = l.into_iter().filter(|(n, letto)| !letto && s.voci.get(n).is_some_and(|v| v.argomento.as_deref() == Some(&quale))).map(|x| x.0).collect();
-            l.sort_unstable_by(|a, b| b.cmp(a));
-            l.truncate(1000);
-            Ok(d.righe_n(&l)?.into_iter().map(|(_, r)| Rif { account_id: r.account_id, folder: r.folder, uid: r.uid, uid_validity: r.uid_validity }).collect())
-        }).await?.unwrap_or_default())
+    pub fn da_leggere_di(&self, u: &str, quale: &str) -> Esito<Vec<Rif>> {
+        let Some(n) = self.numero_di(u, quale)? else { return Ok(vec![]) };
+        Ok(self.db.pagina_legami(n, None, 1000, true)?.into_iter().map(|x| Rif { account_id: x.casella, folder: x.cartella, uid: x.uid, uid_validity: x.validita }).collect())
     }
-    /// Changes the user's choices and starts again from them.
+    /// Changes the user's choices. What follows from them is seen at once for the latest messages; the others wait for a quiet moment.
     pub async fn cambia_argomenti(&self, u: &str, f: impl FnOnce(&mut Scelte) -> Esito<()>) -> Esito<Value> {
-        let mut s = self.db.argomenti(u)?.unwrap_or_default();
-        f(&mut s)?;
-        self.db.imposta_argomenti(u, &s)?;
+        let riguarda = self.argomenti.con(&self.db, u, |s| {
+            let mut nuove = s.scelte.clone();
+            f(&mut nuove)?;
+            self.db.imposta_argomenti(u, &nuove)?;
+            let prima = std::mem::replace(&mut s.scelte, nuove);
+            s.detti = Stato::detti(&s.scelte);
+            let guarda = |s: &Scelte| s.topics.iter().filter(|t| t.guarda()).map(|t| Argomento { hidden: false, ..t.clone() }).collect::<Vec<_>>();
+            let mut riguarda = guarda(&prima) != guarda(&s.scelte);
+            for t in prima.topics.iter().filter(|t| !s.scelte.topics.iter().any(|x| x.id == t.id)) {
+                let serie = nome_di(&t.id).is_some();
+                // What a built-in one took by its own clues stays its own, in case it comes back.
+                self.db.sciogli(u, numero(self.db.chiavi(), u, &t.id), if serie { links::NOME } else { links::NIENTE })?;
+                if !serie { s.appreso.modello.dimentica(&t.id); s.cambiato = true }
+                riguarda = true;
+            }
+            if riguarda { self.db.riguarda(u, links::NIENTE, links::REGOLA)? }
+            Ok(riguarda)
+        })?;
+        if riguarda {
+            let righe = self.righe_note(&self.db.da_riguardare(u, SUBITO)?);
+            self.argomenti.arrivate(&self.db, u, &righe)?;
+        }
         self.argomenti_di(u).await
     }
     pub async fn argomento_nuovo(&self, u: &str, nome: String, regole: Vec<Regola>) -> Esito<Value> {
@@ -452,23 +506,40 @@ impl Posta {
     pub async fn argomenti_di_serie(&self, u: &str) -> Esito<Value> { self.cambia_argomenti(u, |s| { s.rimetti(); Ok(()) }).await }
     /// The user says where a message goes; `mittente`: from now on everything from that address.
     pub async fn argomento_detto(&self, u: &str, l: &[Rif], quale: Option<String>, mittente: bool) -> Esito<Value> {
-        let Some(d) = self.deposito.clone() else { return Err(Errore::Dati(tr!("Richiesta non valida"))) };
-        let mut righe = vec![];
+        let mut quali: HashMap<Cartella, Vec<u32>> = HashMap::new();
         for r in l.iter().take(200) {
             self.db.possiede(u, &r.account_id)?;
-            righe.extend(d.righe(&r.account_id, &r.folder, &r.uid_validity, &[r.uid])?.into_values());
+            quali.entry((r.account_id.clone(), r.folder.clone(), r.uid_validity.clone())).or_default().push(r.uid);
         }
-        if righe.is_empty() { return Err(Errore::Dati(tr!("Questo messaggio non è ancora stato salvato sul server: riprova fra poco"))) }
-        self.cambia_argomenti(u, |s| {
-            let quale = quale.unwrap_or_default();
-            if !quale.is_empty() && !s.topics.iter().any(|t| t.id == quale) { return Err(Errore::Dati(tr!("Questa categoria non c'è più"))) }
+        let mut righe = vec![];
+        for ((c, f, v), uids) in quali { righe.extend(self.riepiloghi(u, &Rif { account_id: c, folder: f, uid: 0, uid_validity: v }, &uids).await?) }
+        if righe.is_empty() { return Err(Errore::Assente(tr!("Il messaggio non c'è più"))) }
+        let quale = quale.unwrap_or_default();
+        self.argomenti.con(&self.db, u, |s| {
+            if !quale.is_empty() && !s.ce(&quale) { return Err(Errore::Dati(tr!("Questa categoria non c'è più"))) }
             let k = self.db.chiavi();
+            let voci: Vec<Voce> = righe.iter().map(|r| s.voce(&self.db, u, r)).collect();
+            // What they had taught was wrong.
+            for v in &voci { s.impara(v, -1.0) }
+            let mut nuove = s.scelte.clone();
             for r in &righe {
-                s.dice(esa(&spam::quale(k, u, r)), &quale);
-                if mittente && let Some(m) = spam::mittente(k, u, r) { s.dice(esa(&m), &quale) }
+                nuove.dice(esa(&spam::quale(k, u, r)), &quale);
+                if mittente && let Some(m) = spam::mittente(k, u, r) { nuove.dice(esa(&m), &quale) }
+            }
+            self.db.imposta_argomenti(u, &nuove)?;
+            (s.detti, s.scelte) = (Stato::detti(&nuove), nuove);
+            for v in &voci {
+                s.impara(v, 1.0);
+                if mittente && v.mittente != 0 { self.db.legami_del_mittente(u, v.mittente as i64, numero(k, u, &quale))?; }
+            }
+            for ((c, f, val), righe) in per_cartella(righe.iter()) {
+                let Some(n) = self.db.luogo(&c, &f, &val)? else { continue };
+                let nuovi: Vec<Nuovo> = righe.iter().map(|r| { let v = s.voce(&self.db, u, r); let (t, come) = s.scegli(&v); Nuovo { uid: r.uid, arrivo: r.arrivo, letto: r.seen, topic: numero(k, u, t), mittente: v.mittente as i64, come } }).collect();
+                self.db.metti_legami(n, &nuovi)?;
             }
             Ok(())
-        }).await
+        })?;
+        self.argomenti_di(u).await
     }
 }
 fn nome_pulito(n: &str) -> Esito<String> {
@@ -491,7 +562,7 @@ mod prove {
         (r.account_id, r.folder, r.uid, r.uid_validity, r.snippet) = ("c".into(), "INBOX".into(), n, "1".into(), testo.into());
         r
     }
-    fn stato(s: Scelte) -> Stato { Stato::nuovo(s, HashSet::from(["io@example.org".into()])) }
+    fn stato(s: Scelte) -> Stato { Stato::nuovo(s, HashSet::from(["io@example.org".into()]), Appreso::default()) }
     fn archivio() -> (Archivio, String) {
         let db = Archivio::apri(Path::new(":memory:"), Arc::new(Chiavi::nuove(&"k".repeat(40)))).unwrap();
         let u = db.crea_utente("anna", None).unwrap().unwrap();
@@ -544,11 +615,10 @@ mod prove {
         let (db, u) = archivio();
         let mut s = stato(Scelte::default());
         for n in 0..12 {
-            s.modello.impara("work", &Modello::parole_di(&riga(n, "Portale <avvisi@portale.example>", "Nuova offerta di lavoro", "Leggi la proposta per te")), 1.0);
-            s.modello.impara("bank", &Modello::parole_di(&riga(50 + n, "Cassa <info@cassa.example>", "Bonifico eseguito", "Il movimento")), 1.0);
-            s.modello.impara("", &Modello::parole_di(&riga(100 + n, "Marta <marta@example.com>", "Ciao", "Ci vediamo domani")), 0.4);
+            s.appreso.modello.impara("work", &Modello::parole_di(&riga(n, "Portale <avvisi@portale.example>", "Nuova offerta di lavoro", "Leggi la proposta per te")), 1.0);
+            s.appreso.modello.impara("bank", &Modello::parole_di(&riga(50 + n, "Cassa <info@cassa.example>", "Bonifico eseguito", "Il movimento")), 1.0);
+            s.appreso.modello.impara("", &Modello::parole_di(&riga(100 + n, "Marta <marta@example.com>", "Ciao", "Ci vediamo domani")), 0.4);
         }
-        s.modello.asciuga();
         // No clue in the words, but the sender always writes about the same thing.
         assert_eq!(s.classifica(&db, &u, &riga(200, "Portale <avvisi@portale.example>", "Leggi la proposta", "")).as_deref(), Some("work"));
         assert_eq!(s.classifica(&db, &u, &riga(201, "Marta <marta@example.com>", "Ciao", "Ci vediamo sabato")), None);
@@ -558,11 +628,61 @@ mod prove {
     fn poche_mail_non_ne_attirano_altre() {
         let (db, u) = archivio();
         let mut s = stato(Scelte::default());
-        for n in 0..300 { let r = riga(n, &format!("Ditta{n} <a{n}@ditta{n}.example>"), &format!("Avviso numero{n}"), "Gentile cliente, la informiamo che"); s.voci.insert(n.into(), s.voce(&db, &u, &r)); }
-        for n in 300..306 { let r = riga(n, "Luce <info@luce.example>", "La tua bolletta", "Gentile cliente, importo da pagare"); s.voci.insert(n.into(), s.voce(&db, &u, &r)); }
-        s.ripensa();
-        assert_eq!(s.voci.values().filter(|v| v.argomento.as_deref() == Some("bills")).count(), 6);
+        for n in 0..300 { s.lega(&db, &u, &riga(n, &format!("Ditta{n} <a{n}@ditta{n}.example>"), &format!("Avviso numero{n}"), "Gentile cliente, la informiamo che"), None); }
+        let l: Vec<Nuovo> = (300..306).filter_map(|n| s.lega(&db, &u, &riga(n, "Luce <info@luce.example>", "La tua bolletta", "Gentile cliente, importo da pagare"), None)).collect();
+        assert!(l.len() == 6 && l.iter().all(|x| x.topic == numero(db.chiavi(), &u, "bills") && x.come == links::INDIZI));
         assert_eq!(s.classifica(&db, &u, &riga(400, "Altra <x@altra.example>", "Gentile cliente", "La informiamo che cambia tutto")), None);
+    }
+    #[test]
+    fn ogni_messaggio_insegna_una_volta_sola() {
+        let (db, u) = archivio();
+        let mut s = stato(Scelte::default());
+        let r = riga(1, "Luce <info@luce.example>", "La tua bolletta di marzo", "");
+        let x = s.lega(&db, &u, &r, None).unwrap();
+        let quanti = |s: &Stato| s.appreso.modello.quanti.iter().sum::<f32>();
+        let (prima, noto) = (quanti(&s), Noto { topic: x.topic, come: x.come, letto: false, ancora: false });
+        assert!(s.lega(&db, &u, &r, Some(noto)).is_none());
+        assert_eq!(s.lega(&db, &u, &r, Some(Noto { ancora: true, ..noto })).unwrap().topic, x.topic);
+        assert_eq!(quanti(&s), prima);
+        // Forgetting undoes exactly what was learned.
+        let v = s.voce(&db, &u, &r);
+        s.impara(&v, -1.0);
+        assert_eq!(quanti(&s), 0.0);
+        // A deleted built-in category keeps its messages to itself, and nobody sees them.
+        s.scelte.topics.retain(|t| t.id != "bills");
+        assert_eq!((s.lega(&db, &u, &r, None).unwrap().topic, s.classifica(&db, &u, &r)), (x.topic, None));
+    }
+    #[test]
+    fn la_memoria_ha_un_limite_e_si_rilegge_uguale() {
+        let mut m = Modello::default();
+        let comuni = [1, 2, 3];
+        for n in 0..5000u32 { let mut p = comuni.to_vec(); p.extend((0..10).map(|i| 1000 + n * 10 + i)); m.impara("bank", &p, 1.0); }
+        assert!(m.parole.len() <= MAX_PAROLE + MAX_PAROLE / 4 && comuni.iter().all(|p| m.parole.contains_key(p)));
+        m.impara("mia", &comuni, 1.0);
+        let b: Modello = serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(b.parole == m.parole && b.quanti == m.quanti && b.classi == ["bank", "mia"]);
+        m.dimentica("mia");
+        assert!(m.parole[&1].len() == 1 && m.quanti == [5000.0, 0.0]);
+        // Written on disk: it can never change.
+        assert_eq!(conta("bolletta"), conta("bolletta"));
+        assert_eq!(conta(""), 0xcbf2_9ce4 ^ 0x8422_2325);
+    }
+    #[test]
+    fn propone_chi_scrive_spesso() {
+        let (db, u) = archivio();
+        let mut s = stato(Scelte::default());
+        for n in 0..9 { s.lega(&db, &u, &riga(n, "a@circolo.example", "Ciao", "Una cosa"), None); s.lega(&db, &u, &riga(100 + n, "ugo@gmail.com", "Ciao", "Una cosa"), None); }
+        assert_eq!(s.proposte(), [json!({"name": "Circolo", "words": "circolo.example", "count": 9})]);
+        s.scelte.topics.push(Argomento { id: "c".into(), name: "Circolo".into(), rules: vec![Regola { id: String::new(), all: true, conditions: vec![Condizione { dove: Dove::From, words: "circolo.example".into() }] }], hidden: false });
+        assert!(s.proposte().is_empty());
+        for n in 0..MAX_SOLI * 3 { s.solo(&format!("d{n}.example"), true) }
+        assert!(s.appreso.soli.len() <= MAX_SOLI * 2 && s.appreso.soli["circolo.example"] == 9);
+    }
+    #[test]
+    fn il_segno_della_pagina() {
+        let l = Legame { luogo: 3, casella: String::new(), cartella: String::new(), validita: String::new(), uid: 4, arrivo: 5 };
+        assert_eq!(leggi_cursore(&cursore_di(&l)), Some((5, 3, 4)));
+        assert!(["x", "1:2", "1:2:3:4", "1:2:-3", ""].iter().all(|c| leggi_cursore(c).is_none()));
     }
     #[test]
     fn i_domini_si_confrontano_a_pezzi() {

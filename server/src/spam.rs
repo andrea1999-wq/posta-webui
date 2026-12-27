@@ -14,7 +14,7 @@ const DECISIVE: usize = 15;
 
 pub type Impronta = Vec<u8>;
 /// Eight bytes are enough to tell words apart; without the server's key there's no going back.
-fn impronta(k: &Chiavi, utente: &str, cosa: &str) -> Impronta {
+pub(crate) fn impronta(k: &Chiavi, utente: &str, cosa: &str) -> Impronta {
     let mut m = Hmac::<sha2::Sha256>::new_from_slice(&k.spam).expect("una chiave di 32 byte va bene");
     m.update(utente.as_bytes());
     m.update(&[0]);
