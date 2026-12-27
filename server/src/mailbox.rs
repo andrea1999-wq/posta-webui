@@ -66,6 +66,7 @@ const LENTA: Duration = Duration::from_millis(1500);
 const TENUTA: Duration = Duration::from_secs(4);
 /// Searching: how long the first results wait for the other mailboxes, and how long what a mailbox found stays good.
 const PAZIENZA_CERCA: Duration = Duration::from_millis(400);
+const RIGHE_CERCA: usize = 40;
 const CERCATA: Duration = Duration::from_secs(30);
 const MAX_NOTI: usize = 4000;
 const MAX_PRONTI: usize = 400;
@@ -1044,6 +1045,8 @@ impl Posta {
         let (ora, prima) = (Instant::now(), leggi_cursore(cursore));
         // Searching, what is found is shown bit by bit: the late ones go on, and the next request joins them (see `cercate`).
         let cerca = !filtro.testo.is_empty();
+        // Few rows at a time, so they show sooner, and without looking up the rest of the conversations: here one looks for a message.
+        let (limite, fili) = if cerca { (if svelta { limite.min(RIGHE_CERCA) } else { limite }, false) } else { (limite, fili) };
         let pazienza = (svelta && sorgenti.len() > 1 && (cerca || !filtro.non_letti)).then_some(if cerca { PAZIENZA_CERCA } else { PAZIENZA });
         let tardi = |n: usize| prima.get(&sorgenti[n].chiave()).is_some_and(|p| p.tardi);
         let attesa = |n: usize| !cerca && tardi(n);
