@@ -22,13 +22,13 @@ function palette(): RenderPalette {
  */
 export const SABBIERA = 'allow-popups allow-popups-to-escape-sandbox allow-same-origin';
 
-export function MessageFrame({ html, css, mode, designed, themeKey }: { html: string; css: string; mode: RenderMode; designed: boolean; themeKey: string }) {
+export function MessageFrame({ html, css, mode, designed, themeKey, coda }: { html: string; css: string; mode: RenderMode; designed: boolean; themeKey: string; /** Room at the end for the reply buttons, which float over the message. */ coda?: number }) {
   const scala = DIMENSIONI[useDimensione()];
   const srcDoc = useMemo(
-    () => buildSrcdoc({ html: rewriteMailtoLinks(html, globalThis.location?.origin ?? ''), css, mode, designed, palette: palette(), scala }),
+    () => buildSrcdoc({ html: rewriteMailtoLinks(html, globalThis.location?.origin ?? ''), css, mode, designed, palette: palette(), scala, coda }),
     // themeKey forces a rebuild when the app theme changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [html, css, mode, designed, themeKey, scala],
+    [html, css, mode, designed, themeKey, scala, coda],
   );
   return (
     <iframe

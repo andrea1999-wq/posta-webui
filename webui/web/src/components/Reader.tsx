@@ -392,8 +392,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
       </div>
       {!isDrafts && (
         <div className="reply-bar">
-          {d && aTutti(d, miei) && <QuickButton nome={tr`Rispondi a tutti (a)`} icona={<ReplyAll size={18} />} onClick={() => replyWith('replyAll', d)} />}
-          <QuickButton nome={tr`Rispondi (r)`} icona={<Reply size={18} />} primo disabled={!d} onClick={() => d && replyWith('reply', d)} />
+          {d && aTutti(d, miei) && <QuickButton nome={tr`Rispondi a tutti (a)`} testo={tr`Rispondi a tutti`} icona={<ReplyAll size={18} />} onClick={() => replyWith('replyAll', d)} />}
+          <QuickButton nome={tr`Rispondi (r)`} testo={tr`Rispondi`} icona={<Reply size={18} />} primo disabled={!d} onClick={() => d && replyWith('reply', d)} />
         </div>
       )}
     </section>
@@ -808,7 +808,7 @@ function MessageCard({
 
           {html && !showText ? (
             <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : ''}`}>
-              <MessageFrame html={html} css={d.css} mode={mode} designed={d.htmlStyle === 'designed'} themeKey={theme} />
+              <MessageFrame html={html} css={d.css} mode={mode} designed={d.htmlStyle === 'designed'} themeKey={theme} coda={90} />
             </div>
           ) : (
             <TextBody text={d.text ?? ''} onMailto={onMailto} />

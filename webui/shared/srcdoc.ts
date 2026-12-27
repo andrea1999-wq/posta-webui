@@ -30,6 +30,8 @@ export interface SrcdocInput {
   palette: RenderPalette;
   /** Text size chosen by the reader: multiplies the whole message, pictures included. */
   scala?: number;
+  /** Pixels left empty after the message: for the buttons that float over it. */
+  coda?: number;
 }
 
 export function contentSecurityPolicy(): string {
@@ -113,7 +115,8 @@ export function buildSrcdoc(input: SrcdocInput): string {
 <style>${baseCss(palette)}${nostri}${adatta ? designedDarkCss(palette) : ''}</style>
 <style>${css}</style>
 <style>${adatta ? `html, body { background: ${color(palette.background)}; color: ${color(palette.text)}; color-scheme: dark; }` : mode === 'dark' ? modeCss(mode, palette) : ''}${input.scala && input.scala !== 1 ? `body { zoom: ${Number(input.scala)}; }` : ''}</style>
-</head><body>${html}</body></html>`;
+${input.coda ? `<style>html::after { content: ''; display: block; height: ${Number(input.coda)}px; }</style>
+` : ''}</head><body>${html}</body></html>`;
 }
 
 /** Plain-text bodies are rendered as escaped text; links are made clickable safely. */

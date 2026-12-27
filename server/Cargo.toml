@@ -1,6 +1,6 @@
 [package]
 name = "posta"
-version = "1.16.2"
+version = "1.16.3"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Posta: server della webmail personale"

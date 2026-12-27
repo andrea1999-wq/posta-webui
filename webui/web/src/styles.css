@@ -449,7 +449,7 @@ a.btn { text-decoration: none; }
 .loading-message { gap: 10px; font-size: 13px; }
 
 /* ---- reader -------------------------------------------------------------- */
-.reader { background: var(--bg); }
+.reader { position: relative; background: var(--bg); }
 .reader-toolbar { position: relative; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 14px 18px 8px 10px; }
 .reader-toolbar .spacer { flex: 1; }
 .reader-oggetto { display: none; }
@@ -784,9 +784,13 @@ legend + * { clear: both; }
 .send-group .menu-wrap > .btn { border-radius: 0 999px 999px 0; padding: 0 13px 0 10px; }
 .fab { position: absolute; z-index: 19; right: 14px; bottom: calc(14px + var(--sotto)); width: 62px; height: 62px; border: 0; border-radius: 20px; place-items: center; background: var(--accent-fill); color: #fff; box-shadow: var(--shadow-float); cursor: pointer; transition: transform 0.25s var(--posa); }
 .velo, .testata { display: none; }
-/* Small, at the bottom right: replying is what is done most. */
-.reply-bar { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 18px calc(12px + var(--sotto)); }
-.rapido { position: relative; width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--surface); color: var(--text); box-shadow: var(--shadow); cursor: pointer; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
+/* At the bottom right, over the message and not in a row of their own: replying is what is done most. */
+/* A message in a frame goes down to the edge and keeps the room for the buttons inside itself; anything else ends above them. */
+.reader-body:not(:has(> :last-child .msg-frame-wrap)) { padding-bottom: calc(84px + var(--sotto)); }
+.reply-bar { position: absolute; z-index: 7; right: 0; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 0 34px calc(34px + var(--sotto)); pointer-events: none; }
+.reply-bar .rapido { pointer-events: auto; }
+.reply-bar .rapido:not(.primo) { border: 1px solid var(--border-strong); }
+.rapido { position: relative; height: 42px; padding: 0 18px; display: flex; align-items: center; justify-content: center; gap: 9px; border: 0; border-radius: 999px; font: inherit; font-weight: 600; white-space: nowrap; background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); cursor: pointer; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
 .rapido:hover:not(:disabled) { background: var(--fill-hover); }
 .rapido.primo { background: var(--accent-fill); color: var(--accent-text); }
 .rapido.primo:hover:not(:disabled) { background: var(--accent-hover); }
@@ -848,11 +852,12 @@ legend + * { clear: both; }
   }
   /* The message takes the whole screen; the reply buttons float over its end. */
   .reader { background: var(--surface); }
-  .reader-body { padding: 0 0 calc(84px + var(--sotto)); gap: 0; }
+  .reader-body { padding: 0; gap: 0; }
   .reader-body > .banner { margin: 8px 12px; }
   .reader .msg-titolo { display: none; }
-  .reply-bar { position: absolute; z-index: 7; right: 0; bottom: 0; gap: 10px; padding: 0 14px calc(16px + var(--sotto)); pointer-events: none; }
-  .reply-bar .rapido { width: 56px; height: 56px; box-shadow: var(--shadow-float); pointer-events: auto; }
+  .reply-bar { gap: 10px; padding: 0 14px calc(16px + var(--sotto)); }
+  .reply-bar .rapido { width: 56px; height: 56px; padding: 0; }
+  .rapido-testo { display: none; }
   .reply-bar .rapido svg { width: 24px; height: 24px; }
   /* Sender header folds to just the name (plus a dot for the receiving account when there are
      several); tapping the name unfolds the address and recipients. */

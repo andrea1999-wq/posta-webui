@@ -1,3 +1,4 @@
+import { QuickButton } from '../src/components/QuickButton';
 import { readFileSync } from 'node:fs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
@@ -107,6 +108,18 @@ describe('message header', () => {
     const html = render(detail());
     expect(html).toMatch(/<button class="msg-from-toggle" aria-expanded="false"[^>]*>Ada Lovelace<\/button>/);
     expect(html).toContain('ada@example.com');
+  });
+
+  it('reply buttons have their text, float over the message and are small only on phones', () => {
+    const html = renderToStaticMarkup(createElement(QuickButton, { nome: 'Rispondi (r)', testo: 'Rispondi', icona: null, onClick: () => {} }));
+    expect(html).toContain('<span class="rapido-testo">Rispondi</span>');
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\n\.reply-bar \{ position: absolute/);
+    // Hidden once, inside the rules for phones.
+    expect(css.match(/\.rapido-testo \{ display: none/g)).toHaveLength(1);
+    expect(css).toMatch(/\n  \.rapido-testo \{ display: none/);
+    // No empty row under the message: the room is inside its frame.
+    expect(render(detail({ html: '<p>x</p>' }))).toContain('html::after');
   });
 
   it('shows the addresses whole once open, never cut', () => {
