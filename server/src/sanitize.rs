@@ -395,7 +395,7 @@ mod prove {
             std::fs::write(&segreto, "x").unwrap();
             let ascolta = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let dove = ascolta.local_addr().unwrap();
-            recinto().unwrap();
+            recinto(&[]).unwrap();
             let vietato = |e: std::io::Error| assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
             vietato(std::fs::read(&segreto).unwrap_err());
             vietato(std::fs::write(&segreto, "y").unwrap_err());
