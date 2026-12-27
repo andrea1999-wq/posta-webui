@@ -26,6 +26,7 @@ import type {
   DeviceSession,
   DomainName,
   DraftResult,
+  EmlDetail,
   ListResponse,
   Me,
   MessageAction,
@@ -57,6 +58,9 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
+export type AttachmentPlace = Pick<AttachmentView, 'index' | 'part'>;
+const place = (a: AttachmentPlace, inside: number[]) => `${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}${inside.length ? `&inside=${inside.join('.')}` : ''}`;
 
 /** How long opening a message may take; the server gives up a little earlier (see mailbox.rs). */
 export const MESSAGE_TIMEOUT_MS = 75_000;
@@ -205,8 +209,10 @@ export const api = {
   /** `once`: the server doesn't check again what it has already checked. */
   checkMessage: (r: MessageRef) => request<MessageCheck>('POST', '/api/message/check', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, once: true }, { timeoutMs: 95_000 }),
   /** By part for messages that were opened without downloading them whole, else by index. */
-  attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>) =>
-    `/api/attachment?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}`,
+  attachmentUrl: (r: MessageRef, a: AttachmentPlace, inside: number[] = []) => `/api/attachment?${refQuery(r)}&${place(a, inside)}`,
+  /** The message in an attached .eml; `inside`: the way to one attached to that, one index per level. */
+  eml: (r: MessageRef, a: AttachmentPlace, inside: number[], images: boolean) =>
+    request<EmlDetail>('GET', `/api/eml?${refQuery(r)}&${place(a, inside)}${images ? '&remote=1' : ''}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   /** Messages sent with the reading pixel. */
   tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),

@@ -5,12 +5,15 @@ import {
   ArrowLeft,
   Check,
   CircleAlert,
+  Copy,
   Download,
   Eye,
+  FileDown,
   EyeOff,
   Star,
   Sun,
   FolderInput,
+  KeyRound,
   Forward,
   ImageOff,
   MailX,
@@ -21,6 +24,7 @@ import {
   MoreVertical,
   Paperclip,
   PenSquare,
+  Printer,
   Reply,
   ReplyAll,
   ShieldAlert,
@@ -38,6 +42,7 @@ import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef 
 import { Avatar } from './Avatar';
 import { CategoryMenu } from './CategoryMenu';
 import { CheckButton, CheckResult, daMostrare } from './MessageCheck';
+import { Attachments, EmlView, PecNotice, pecOriginal, PrintButtons, useEml } from './Eml';
 import { MessageFrame } from './MessageFrame';
 import { MoveMenu } from './MoveMenu';
 import { Pixel } from './Pixel';
@@ -48,6 +53,7 @@ import { linkify } from '../mailto';
 import { appAndroid } from '../devices';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
 import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
+import { exportPdf, print, printDocument, printTitle } from '../print';
 import { tr } from '../language';
 
 /** After this long, a message that is still loading says so (it gives up at MESSAGE_TIMEOUT_MS). */
@@ -89,7 +95,7 @@ export function LoadingMessage({ slow }: { slow: boolean }) {
  * Plain-text body: React escapes everything; only http(s) URLs, mailto: links and email addresses
  * become links. Email links open the composer here instead of another mail program.
  */
-function TextBody({ text, onMailto }: { text: string; onMailto: (mailto: string) => void }) {
+export function TextBody({ text, onMailto }: { text: string; onMailto: (mailto: string) => void }) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   return (
     <div className="msg-text">
@@ -469,6 +475,27 @@ export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; com
   );
 }
 
+/** A one-time code: one tap and it is ready to paste. */
+export function Codice({ codice }: { codice: string }) {
+  const [copiato, setCopiato] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (copiato === null) return;
+    const t = setTimeout(() => setCopiato(null), 3000);
+    return () => clearTimeout(t);
+  }, [copiato]);
+  return (
+    <div className="notice">
+      <KeyRound size={16} />
+      <span className="grow">
+        {tr`Codice`} <b className="codice">{codice}</b>
+      </span>
+      <button className="btn primary" aria-live="polite" onClick={() => void navigator.clipboard.writeText(codice).then(() => setCopiato(true), () => setCopiato(false))}>
+        {copiato ? <Check size={15} /> : <Copy size={15} />} {copiato === null ? tr`Copia codice` : copiato ? tr`Copiato` : tr`Copia non riuscita`}
+      </button>
+    </div>
+  );
+}
+
 /** The message looks like spam: why, and what to do about it. */
 export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; onSpam?: () => void; onNotSpam: () => Promise<void> }) {
   const [attesa, setAttesa] = useState(false);
@@ -490,8 +517,8 @@ export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; on
   );
 }
 
-/** Rarely needed choices about one message: HTML version or plain text. */
-function VersioneMenu({ testo, onTesto }: { testo: boolean; onTesto: (si: boolean) => void }) {
+/** Rarely needed choices about one message: HTML version or plain text, if it has both. On phones also printing, which elsewhere has its buttons. */
+function VersioneMenu({ testo, onTesto, versioni, documento, titolo }: { testo: boolean; onTesto: (si: boolean) => void; versioni: boolean; documento: () => string; titolo: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -512,13 +539,21 @@ function VersioneMenu({ testo, onTesto }: { testo: boolean; onTesto: (si: boolea
     };
   }, [open]);
   return (
-    <div className="menu-wrap" ref={ref} onClick={(e) => e.stopPropagation()}>
+    <div className={`menu-wrap ${versioni ? '' : 'mobile-only'}`} ref={ref} onClick={(e) => e.stopPropagation()}>
       <button className="icon-btn check-btn" title={tr`Altro`} aria-label={tr`Altro`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <MoreVertical size={17} />
       </button>
       {open && (
         <div className="menu" role="menu">
-          {([[false, tr`Versione HTML`], [true, tr`Solo testo`]] as const).map(([v, nome]) => (
+          <div className="mobile-only menu-stampa">
+            <button role="menuitem" onClick={() => { setOpen(false); print(documento(), titolo); }}>
+              <Printer size={16} /> <span className="grow">{tr`Stampa`}</span>
+            </button>
+            <button role="menuitem" onClick={() => { setOpen(false); void exportPdf(documento(), titolo); }}>
+              <FileDown size={16} /> <span className="grow">{tr`Esporta in PDF`}</span>
+            </button>
+          </div>
+          {versioni && ([[false, tr`Versione HTML`], [true, tr`Solo testo`]] as const).map(([v, nome]) => (
             <button
               key={nome}
               role="menuitemradio"
@@ -607,6 +642,11 @@ function MessageCard({
   const images = useInlineImages(msgRef, d);
   const html = useMemo(() => (d?.html && d.partial ? fillInlineImages(d.html, images) : (d?.html ?? null)), [d?.html, d?.partial, images]);
   const slow = useTakingLong(q.isLoading, SLOW_LOAD_MS);
+  // Certified mail: the real message is attached to the provider's envelope, so it is shown in its place.
+  const originale = d && pecOriginal(d);
+  const eml = useEml(msgRef, originale, []);
+  const [apriBusta, setApriBusta] = useState(false);
+  const busta = !originale || apriBusta;
 
   useEffect(() => {
     if (onGone && q.error instanceof ApiError && (q.error.stale || q.error.status === 404)) onGone(q.error.stale);
@@ -625,6 +665,13 @@ function MessageCard({
       </button>
     );
   }
+
+  // What is being read: of a certified mail the original, unless it can't be opened.
+  const daStampare = d && (originale && !eml.q.error ? eml.q.data : { ...d, html, attachments: listedAttachments(d, images) });
+  const foglio = daStampare && {
+    documento: () => printDocument(daStampare, busta && showText, originale && daStampare === eml.q.data ? `${d.from[0]?.address ?? ''}, ${formatFullDate(d.date)}` : undefined),
+    titolo: printTitle(daStampare),
+  };
 
   return (
     <article className="msg-card">
@@ -678,7 +725,7 @@ function MessageCard({
                 else setChecking(true);
               }}
             />
-            {d.html && theme === 'dark' && !showText && (
+            {(originale ? eml.q.data?.html : d.html) && theme === 'dark' && !(busta && showText) && (
               <button
                 className="icon-btn check-btn"
                 title={mode === 'dark' ? tr`Messaggio su sfondo bianco` : tr`Messaggio su sfondo scuro`}
@@ -691,8 +738,9 @@ function MessageCard({
                 {mode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
               </button>
             )}
+            {foglio && <PrintButtons className="desktop-only" {...foglio} />}
             <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
-            {d.html && d.text && <VersioneMenu testo={showText} onTesto={setShowText} />}
+            {foglio && <VersioneMenu testo={showText} onTesto={setShowText} versioni={busta && !!d.html && !!d.text} {...foglio} />}
           </div>
 
           {mostra && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={chiudiControllo} onRetry={() => void check.refetch()} />}
@@ -709,7 +757,10 @@ function MessageCard({
             </div>
           )}
 
-          {d.html && d.remoteContentBlocked > 0 && !d.remoteContentLoaded ? (
+          {d.pec && <PecNotice pec={d.pec} busta={apriBusta} onBusta={originale && (() => setApriBusta((x) => !x))} />}
+          {originale && <EmlView msgRef={msgRef} a={originale} inside={[]} eml={eml} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
+
+          {busta && d.html && d.remoteContentBlocked > 0 && !d.remoteContentLoaded ? (
             <div className="notice">
               <ImageOff size={16} />
               <span className="grow">
@@ -733,6 +784,7 @@ function MessageCard({
             </div>
           ) : null}
 
+          {d.code && <Codice codice={d.code} />}
           {d.spam && <SembraSpam motivi={d.spam} onSpam={onSpam} onNotSpam={onNotSpam} />}
           {d.reads && (
             <div className="notice">
@@ -743,15 +795,9 @@ function MessageCard({
 
           {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} />}
 
-          {listedAttachments(d, images).length > 0 && (
-            <div className="attachments">
-              {listedAttachments(d, images).map((a) => (
-                <AttachmentChip key={a.index} url={api.attachmentUrl(msgRef, a)} attachment={a} />
-              ))}
-            </div>
-          )}
+          {busta && <Attachments msgRef={msgRef} list={listedAttachments(d, images)} at={(a) => ({ a, inside: [] })} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
 
-          {html && !showText ? (
+          {!busta ? null : html && !showText ? (
             <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : ''}`}>
               <MessageFrame html={html} css={d.css} mode={mode} designed={d.htmlStyle === 'designed'} themeKey={theme} />
             </div>

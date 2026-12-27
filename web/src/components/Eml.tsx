@@ -1,0 +1,181 @@
+import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, ChevronUp, FileDown, ImageOff, Mail, MailWarning, Printer, ShieldQuestion } from 'lucide-react';
+import { useState } from 'react';
+import type { AttachmentView, EmlDetail, MessageRef, Pec } from '../../../shared/types';
+import { api, type AttachmentPlace } from '../api';
+import type { ResolvedTheme } from '../hooks';
+import { tr } from '../language';
+import { exportPdf, print, printDocument, printTitle } from '../print';
+import { displayName, formatFullDate, refKey } from '../util';
+import { MessageFrame } from './MessageFrame';
+import { AttachmentChip, TextBody } from './Reader';
+
+/** As on the server (message.rs). */
+export const isEml = (a: Pick<AttachmentView, 'filename' | 'mimeType'>) => a.mimeType === 'message/rfc822' || a.filename.toLowerCase().endsWith('.eml');
+/** The server doesn't go deeper. */
+const FONDO = 5;
+
+/** The original message in a certified mail envelope. */
+export const pecOriginal = (d: { pec?: Pec; attachments: AttachmentView[] }): AttachmentView | undefined =>
+  d.pec && d.pec.kind !== 'receipt' ? (d.attachments.find((a) => a.filename.toLowerCase() === 'postacert.eml') ?? d.attachments.find(isEml)) : undefined;
+
+export function pecLabel(p: Pec): string {
+  if (p.kind === 'message') return tr`Posta certificata (PEC): questo è il messaggio originale, dentro la busta del gestore.`;
+  if (p.kind === 'anomaly') return tr`Busta di anomalia PEC: il messaggio non arriva da una casella certificata.`;
+  switch (p.receipt) {
+    case 'accettazione': return tr`Ricevuta PEC: il gestore ha accettato il messaggio.`;
+    case 'avvenuta-consegna': return tr`Ricevuta PEC: il messaggio è stato consegnato.`;
+    case 'presa-in-carico': return tr`Ricevuta PEC: il gestore del destinatario ha preso in carico il messaggio.`;
+    case 'non-accettazione': return tr`Ricevuta PEC: il gestore non ha accettato il messaggio.`;
+    case 'preavviso-errore-consegna': return tr`Ricevuta PEC: il messaggio non risulta ancora consegnato.`;
+    case 'rilevazione-virus': return tr`Ricevuta PEC: il messaggio è stato fermato per un virus.`;
+    default: return tr`Ricevuta PEC: il messaggio non è stato consegnato.`;
+  }
+}
+
+/** What the envelope declares. Never "certified" by us: the signature isn't verified, and anyone can write those headers. */
+export function PecNotice({ pec, busta, onBusta }: { pec: Pec; busta: boolean; onBusta?: () => void }) {
+  const male = pec.kind === 'anomaly' || (pec.kind === 'receipt' && !['accettazione', 'avvenuta-consegna', 'presa-in-carico'].includes(pec.receipt));
+  return (
+    <div className={`notice ${male ? 'warn' : ''}`}>
+      {male ? <MailWarning size={16} /> : <ShieldQuestion size={16} />}
+      <span className="grow">
+        {pecLabel(pec)} <span className="muted">{tr`La firma del gestore non è verificata.`}</span>
+      </span>
+      {onBusta && (
+        <button className="btn" aria-expanded={busta} onClick={onBusta}>
+          {busta ? tr`Nascondi la busta` : tr`Mostra la busta`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export interface EmlPlace {
+  msgRef: MessageRef;
+  a: AttachmentPlace;
+  inside: number[];
+}
+
+/** The message in an attached .eml. Its images only when asked: about who sent it we know nothing. */
+export function useEml(msgRef: MessageRef, a: AttachmentPlace | undefined, inside: number[]) {
+  const [images, setImages] = useState(false);
+  const q = useQuery({
+    queryKey: ['eml', refKey(msgRef), a?.part ?? a?.index, inside.join('.'), images],
+    queryFn: () => api.eml(msgRef, a!, inside, images),
+    enabled: !!a,
+    staleTime: Infinity,
+    retry: false,
+    placeholderData: (prima: EmlDetail | undefined) => prima,
+  });
+  return { q, loadImages: () => setImages(true) };
+}
+
+/** Print and PDF, side by side. */
+export function PrintButtons({ documento, titolo, className = '' }: { documento: () => string; titolo: string; className?: string }) {
+  return (
+    <>
+      <button className={`icon-btn check-btn ${className}`} title={tr`Stampa`} aria-label={tr`Stampa`} onClick={(e) => { e.stopPropagation(); print(documento(), titolo); }}>
+        <Printer size={17} />
+      </button>
+      <button className={`icon-btn check-btn ${className}`} title={tr`Esporta in PDF`} aria-label={tr`Esporta in PDF`} onClick={(e) => { e.stopPropagation(); void exportPdf(documento(), titolo); }}>
+        <FileDown size={17} />
+      </button>
+    </>
+  );
+}
+
+interface ViewProps extends EmlPlace {
+  eml: ReturnType<typeof useEml>;
+  theme: ResolvedTheme;
+  paper: boolean;
+  onMailto: (mailto: string) => void;
+  /** Absent when the message around it already has them. */
+  stampa?: boolean;
+}
+
+export function EmlView({ msgRef, a, inside, eml: { q, loadImages }, theme, paper, onMailto, stampa }: ViewProps) {
+  const d = q.data;
+  if (q.error && !q.isFetching)
+    return (
+      <div className="banner error">
+        <span className="grow">{(q.error as Error).message}</span>
+        <button className="btn" onClick={() => void q.refetch()}>
+          {tr`Riprova`}
+        </button>
+      </div>
+    );
+  if (!d) return <div className="center loading-message"><div className="spinner" /></div>;
+  const allegati = d.attachments.filter((x) => !x.inline);
+  return (
+    <div className="eml">
+      <div className="eml-testa">
+        <div className="grow">
+          <div className="eml-oggetto">{d.subject || tr`(senza oggetto)`}</div>
+          <div>
+            {displayName(d.from[0]) || tr`(mittente sconosciuto)`} {d.from[0]?.name && <span className="muted">&lt;{d.from[0].address}&gt;</span>}
+          </div>
+          <div className="muted">
+            {tr`a ${d.to.map(displayName).join(', ') || tr`(nascosti)`}`}
+            {d.cc.length > 0 && ` · cc ${d.cc.map(displayName).join(', ')}`}
+            {d.date && ` · ${formatFullDate(d.date)}`}
+          </div>
+        </div>
+        {stampa && <PrintButtons documento={() => printDocument(d)} titolo={printTitle(d)} />}
+      </div>
+      {d.html && d.remoteContentBlocked > 0 && !d.remoteContentLoaded && (
+        <div className="notice">
+          <ImageOff size={16} />
+          <span className="grow">{tr`Contenuti esterni bloccati (${d.remoteContentBlocked}) per proteggere la tua privacy.`}</span>
+          <button className="btn" disabled={q.isFetching} onClick={loadImages}>
+            {tr`Solo per questa volta`}
+          </button>
+        </div>
+      )}
+      <Attachments msgRef={msgRef} list={allegati} at={(x) => ({ a, inside: [...inside, x.index] })} theme={theme} paper={paper} onMailto={onMailto} />
+      {d.html ? (
+        <div className={`msg-frame-wrap ${paper ? 'paper' : ''}`}>
+          <MessageFrame html={d.html} css={d.css} mode={theme === 'light' ? 'light' : paper ? 'paper' : 'dark'} designed={d.htmlStyle === 'designed'} themeKey={theme} />
+        </div>
+      ) : (
+        <TextBody text={d.text ?? ''} onMailto={onMailto} />
+      )}
+    </div>
+  );
+}
+
+function Attached(p: Omit<ViewProps, 'eml' | 'stampa'>) {
+  return <EmlView {...p} eml={useEml(p.msgRef, p.a, p.inside)} stampa />;
+}
+
+/** The attachments of a message, also of one attached to it. Those that are messages can be read here. */
+export function Attachments({ msgRef, list, at, theme, paper, onMailto }: { msgRef: MessageRef; list: AttachmentView[]; at: (a: AttachmentView) => Omit<EmlPlace, 'msgRef'>; theme: ResolvedTheme; paper: boolean; onMailto: (mailto: string) => void }) {
+  const [aperti, setAperti] = useState<ReadonlySet<number>>(new Set());
+  if (!list.length) return null;
+  const gira = (i: number) =>
+    setAperti((s) => {
+      const n = new Set(s);
+      if (!n.delete(i)) n.add(i);
+      return n;
+    });
+  return (
+    <>
+      <div className="attachments">
+        {list.map((x) => {
+          const { a, inside } = at(x);
+          return (
+            <span className="allegato" key={x.index}>
+              <AttachmentChip url={api.attachmentUrl(msgRef, a, inside)} attachment={x} />
+              {isEml(x) && inside.length < FONDO && (
+                <button className="btn" aria-expanded={aperti.has(x.index)} onClick={() => gira(x.index)}>
+                  <Mail size={14} /> {aperti.has(x.index) ? tr`Chiudi` : tr`Leggi`} {aperti.has(x.index) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      {list.filter((x) => aperti.has(x.index)).map((x) => <Attached key={x.index} msgRef={msgRef} {...at(x)} theme={theme} paper={paper} onMailto={onMailto} />)}
+    </>
+  );
+}

@@ -179,6 +179,20 @@ export interface AttachmentView {
 
 export type HtmlStyle = 'simple' | 'designed';
 
+/** Italian certified mail, as the provider's envelope declares itself: the signature is not verified. */
+export type Pec =
+  /** The real message is the attached `postacert.eml`. */
+  | { kind: 'message' }
+  /** Ordinary mail that reached a certified mailbox: what is inside isn't certified. */
+  | { kind: 'anomaly' }
+  /** `X-Ricevuta`, e.g. "avvenuta-consegna". */
+  | { kind: 'receipt'; receipt: string };
+
+/** The message inside an attached .eml. */
+export interface EmlDetail extends Pick<MessageDetail, 'subject' | 'from' | 'to' | 'cc' | 'text' | 'html' | 'css' | 'htmlStyle' | 'remoteContentBlocked' | 'remoteContentLoaded' | 'attachments'> {
+  date: string | null;
+}
+
 export interface MessageDetail {
   /** How to unsubscribe from a newsletter; missing if the sender turns out to be forged. */
   unsubscribe?: Unsubscribe;
@@ -222,6 +236,9 @@ export interface MessageDetail {
    * browser fills in (from the attachment with that part) once they have loaded.
    */
   partial?: boolean;
+  pec?: Pec;
+  /** The one-time code found in it (verification, sign-in), ready to be pasted. */
+  code?: string;
   reads?: Reads;
   /** Why it looks like spam, if it does: only in the inbox, and the message stays where it is. */
   spam?: string[];

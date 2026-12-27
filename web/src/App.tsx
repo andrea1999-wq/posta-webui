@@ -9,7 +9,7 @@ import { AccountsDialog } from './components/AccountsDialog';
 import { CalendarsDialog } from './components/CalendarsDialog';
 import { CalendarView } from './components/CalendarView';
 import { CollegaApp } from './components/ConnectApp';
-import { Composer, type ComposerInit } from './components/Composer';
+import { Composer, type ComposerInit, type Traccia } from './components/Composer';
 import { Login } from './components/Login';
 import { MessageList } from './components/MessageList';
 import { OpeningsDialog } from './components/OpeningsDialog';
@@ -547,6 +547,9 @@ export function App() {
 
   /** Close the composer from its own UI without leaving a dead history entry. */
   const closeComposer = () => {
+    // The browser may go back before React has drawn again: after a send it must not ask whether to discard.
+    composerRef.current = null;
+    composerDirty.current = false;
     setComposer(null);
     if (overlay === 'compose') {
       if (composeNavs.current === 0) closeOverlay('compose');
@@ -569,7 +572,7 @@ export function App() {
     await qc.invalidateQueries({ queryKey: ['outbox'] });
   };
   /** Stops a send and reopens the message, which has gone back to Drafts. */
-  const backToDraft = (id: string, accountId: string, answering: MessageRef | null) =>
+  const backToDraft = (id: string, accountId: string, answering: MessageRef | null, traccia: Traccia = 'no') =>
     outboxAction(async () => {
       const { draft } = await api.cancelSend(id);
       viaConto(id);
@@ -577,10 +580,10 @@ export function App() {
       const account = accountMap.get(accountId);
       if (!draft || !account || (composerRef.current && composerDirty.current)) return void push(tr`Invio annullato: il messaggio è in Bozze.`);
       const d = await api.message(draft, 'block');
-      startCompose({ ...composerFor('editDraft', d, account), answering });
+      startCompose({ ...composerFor('editDraft', d, account), answering, traccia });
       push(tr`Invio annullato`);
     });
-  const onSent = (res: SendResult, answering: MessageRef | null) => {
+  const onSent = (res: SendResult, answering: MessageRef | null, traccia: Traccia) => {
     refreshMail();
     const q = res.queued;
     if (!q) return push(res.warning ? tr`Inviato. ${res.warning}` : tr`Inviato`, !!res.warning);
@@ -588,13 +591,13 @@ export function App() {
     const from = composer?.accountId;
     const undo = () => {
       const item = qc.getQueryData<OutboxItem[]>(['outbox'])?.find((i) => i.id === q.id);
-      void backToDraft(q.id, item?.accountId ?? from ?? accounts[0]!.id, answering);
+      void backToDraft(q.id, item?.accountId ?? from ?? accounts[0]!.id, answering, traccia);
     };
     if (q.scheduled) push(tr`Parte ${formatSnoozeTime(q.sendAt)}`, false, { label: tr`Annulla§disfa`, run: undo });
     else {
       // Never more than the chosen wait, even if the device's clock is behind.
       const ms = Math.min(Math.max(1000, new Date(q.sendAt).getTime() - Date.now()), me.data!.preferences.undoSendSeconds * 1000);
-      inPartenza.current.set(q.id, push('', false, { label: tr`Annulla§disfa`, run: undo }, ms, Date.now() + ms));
+      inPartenza.current.set(q.id, push('', false, [{ label: tr`Annulla§disfa`, run: undo }, { label: tr`Invia ora`, run: () => void outboxAction(() => api.sendNow(q.id)) }], ms, Date.now() + ms));
     }
   };
 
@@ -925,16 +928,17 @@ export function App() {
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.error ? 'error' : ''}`}>
             <span>{t.parte ? <Conto parte={t.parte} /> : t.text}</span>
-            {t.action && (
+            {t.actions.map((a) => (
               <button
+                key={a.label}
                 onClick={() => {
                   dismiss(t.id);
-                  t.action!.run();
+                  a.run();
                 }}
               >
-                {t.action.label}
+                {a.label}
               </button>
-            )}
+            ))}
           </div>
         ))}
       </div>

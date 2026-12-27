@@ -29,6 +29,8 @@ export interface SrcdocInput {
   palette: RenderPalette;
   /** Text size chosen by the reader: multiplies the whole message, pictures included. */
   scala?: number;
+  /** For the printer: the title (also the name of the PDF) and what goes above the message, already HTML. */
+  stampa?: { titolo: string; testata: string };
 }
 
 export function contentSecurityPolicy(): string {
@@ -97,6 +99,9 @@ function designedDarkCss(): string {
 img[src^="data:image/png"], img[src^="data:image/gif"], img[src^="data:image/webp"], img[src^="data:image/svg"] { filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.75)); }`;
 }
 
+/** On paper: colours as they are, no margins besides the sheet's. */
+const PRINT_CSS = '@page { margin: 15mm; } html, body { height: auto !important; overflow: visible !important; } body { padding: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }';
+
 export function buildSrcdoc(input: SrcdocInput): string {
   const { mode, palette } = input;
   const adatta = mode === 'dark' && !!input.designed;
@@ -104,14 +109,14 @@ export function buildSrcdoc(input: SrcdocInput): string {
   const html = adatta ? scurisciHtml(input.html, tinte) : input.html;
   const css = adatta ? scurisciCss(input.css, tinte) : input.css;
   // Message styles first, viewer styles last so the dark override wins where intended.
-  return `<!doctype html><html><head><meta charset="utf-8">
+  return `<!doctype html><html><head><meta charset="utf-8">${input.stampa ? `<title>${escapeHtml(input.stampa.titolo)}</title>` : ''}
 <meta http-equiv="Content-Security-Policy" content="${escapeAttr(contentSecurityPolicy())}">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="${mode === 'dark' ? 'dark' : 'light'}">
 <style>${baseCss(palette)}${mode !== 'dark' ? sheetCss('#ffffff', '#1d1f23', '#1a5fd0', 'light') : adatta ? sheetCss(palette.background, palette.text, palette.link, 'dark') + designedDarkCss() : ''}</style>
 <style>${css}</style>
-<style>${adatta ? '' : modeCss(mode, palette)}${input.scala && input.scala !== 1 ? `body { zoom: ${Number(input.scala)}; }` : ''}</style>
-</head><body>${html}</body></html>`;
+<style>${adatta ? '' : modeCss(mode, palette)}${input.scala && input.scala !== 1 ? `body { zoom: ${Number(input.scala)}; }` : ''}${input.stampa ? PRINT_CSS : ''}</style>
+</head><body>${input.stampa?.testata ?? ''}${html}</body></html>`;
 }
 
 /** Plain-text bodies are rendered as escaped text; links are made clickable safely. */

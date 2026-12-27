@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { TrackedMessage } from '../../shared/types';
+import { Composer, TRACCIA } from '../src/components/Composer';
 import { OpeningsDialog, scegliTracciate } from '../src/components/OpeningsDialog';
 
 const m = (messageId: string, altro: Partial<TrackedMessage> = {}): TrackedMessage => ({
@@ -28,5 +29,18 @@ describe('pixel di lettura', () => {
     expect([...html.matchAll(/apertura-esito[^>]*>([^<]*)</g)].map((x) => x[1])).toEqual(['Aperta', 'Non aperta', 'Forse aperta', 'Non aperta', 'Deve partire']);
     expect(html).toContain('(non è più negli inviati)');
   });
-  it('senza niente spiega da dove si comincia', () => expect(disegna([])).toContain('Posta ti chiede se vuoi sapere'));
+  it('senza niente spiega da dove si comincia', () => expect(disegna([])).toContain('tocca l&#x27;icona dell&#x27;occhio'));
+});
+
+describe('scelta del pixel mentre si scrive', () => {
+  const init = { accountId: 'a', to: '', cc: '', bcc: '', subject: '', html: '', inReplyTo: null, references: [], forwardFrom: null, forwardAttachments: [], replaceDraft: null, answering: null };
+  const niente = () => {};
+  const scrivi = (altro = {}) => renderToStaticMarkup(createElement(Composer, { init: { ...init, ...altro }, accounts: [], firma: () => '', onClose: niente, onToast: niente, onChanged: niente, onSent: niente, undoSeconds: 10 }));
+  it('l\'icona sta a sinistra di "Invia" e si parte senza pixel', () => {
+    const piede = scrivi().split('composer-foot')[1]!;
+    expect(piede).toMatch(/^"><button class="icon-btn pixel-invio "[^>]*aria-label="Pixel di lettura: Senza pixel"/);
+    expect(piede.indexOf('pixel-invio')).toBeLessThan(piede.indexOf('send-group'));
+  });
+  it('un invio ripreso tiene la scelta, e l\'icona la mostra', () => expect(scrivi({ traccia: 'nascosto' })).toMatch(/pixel-invio acceso"[^>]*Pixel senza messaggio/));
+  it('una sola voce è quella in vigore', () => expect(TRACCIA('avviso').map((s) => [s.valore, s.attiva])).toEqual([['no', false], ['avviso', true], ['nascosto', false]]));
 });

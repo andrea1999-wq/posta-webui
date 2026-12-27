@@ -204,11 +204,15 @@ export function useTheme(pref: Preferences['theme'] | undefined, accent: Prefere
   return theme;
 }
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
 export interface Toast {
   id: number;
   text: string;
   error: boolean;
-  action?: { label: string; run: () => void };
+  actions: ToastAction[];
   /** Time (in ms) the message leaves: the notice shows the countdown in place of `text`. */
   parte?: number;
 }
@@ -217,9 +221,9 @@ export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const push = useCallback(
-    (text: string, error = false, action?: Toast['action'], ms?: number, parte?: number) => {
+    (text: string, error = false, action?: ToastAction | ToastAction[], ms?: number, parte?: number) => {
       const id = Date.now() + Math.random();
-      setToasts((t) => [...t.filter((x, i) => x.parte || i >= t.length - 3), { id, text, error, action, parte }]);
+      setToasts((t) => [...t.filter((x, i) => x.parte || i >= t.length - 3), { id, text, error, actions: action ? [action].flat() : [], parte }]);
       window.setTimeout(() => dismiss(id), ms ?? (action ? 7000 : error ? 6000 : 3500));
       return id;
     },

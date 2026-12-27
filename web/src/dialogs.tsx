@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { tr } from './language';
 
@@ -8,6 +9,8 @@ export interface Scelta<T> {
   /** A line below, when the choice needs explaining. */
   nota?: string;
   icona?: ReactNode;
+  /** The one in force now. */
+  attiva?: boolean;
 }
 interface Aperta {
   titolo: string;
@@ -103,12 +106,13 @@ export function Domande() {
         {d.scelte && (
           <div className="domanda-scelte">
             {d.scelte.map((s, i) => (
-              <button type="button" key={i} data-primo={i === 0 ? '' : undefined} onClick={() => chiudi(s.valore)}>
+              <button type="button" key={i} className={s.attiva ? 'attiva' : ''} aria-pressed={s.attiva} data-primo={(d.scelte!.some((x) => x.attiva) ? s.attiva : i === 0) ? '' : undefined} onClick={() => chiudi(s.valore)}>
                 {s.icona}
                 <span>
                   <b>{s.testo}</b>
                   {s.nota && <small>{s.nota}</small>}
                 </span>
+                {s.attiva && <Check className="segno" size={18} />}
               </button>
             ))}
           </div>

@@ -3,9 +3,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { groupConversations } from '../../shared/threads';
-import type { AccountView, MessageDetail, MessageSummary } from '../../shared/types';
+import type { AccountView, EmlDetail, MessageDetail, MessageSummary, Pec } from '../../shared/types';
 import { listedAttachments, LoadingMessage, Reader, replyTarget } from '../src/components/Reader';
 import type { ResolvedTheme } from '../src/hooks';
+import { printDocument, printTitle } from '../src/print';
 import { refKey } from '../src/util';
 
 // MessageFrame reads theme colours from the page; give it an empty stylesheet.
@@ -45,8 +46,9 @@ function detail(overrides: Partial<MessageDetail> = {}): MessageDetail {
   } as MessageDetail;
 }
 
-function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: ResolvedTheme } = {}) {
+function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: ResolvedTheme } = {}, prima?: (qc: QueryClient) => void) {
   const qc = new QueryClient();
+  prima?.(qc);
   qc.setQueryData(['message', refKey(ref), 'auto'], d);
   return renderToStaticMarkup(
     createElement(
@@ -146,7 +148,60 @@ describe('message notices', () => {
     const html = render(detail(), { theme: 'light' });
     expect(html).not.toContain('Messaggio su sfondo');
     expect(html).toContain('title="Altro"');
-    expect(render(detail({ text: null }))).not.toContain('title="Altro"');
+    // Without a choice of version the menu is only for phones, where it holds printing.
+    expect(html).not.toContain('menu-wrap mobile-only');
+    expect(render(detail({ text: null }))).toContain('menu-wrap mobile-only');
+  });
+});
+
+describe('posta certificata', () => {
+  const eml = { index: 1, filename: 'postacert.eml', mimeType: 'message/rfc822', size: 900, inline: false, contentId: null };
+  const xml = { ...eml, index: 0, filename: 'daticert.xml', mimeType: 'application/xml' };
+  const conPec = (pec: Pec, dentro?: Partial<EmlDetail>) => {
+    const d = detail({ pec, attachments: [xml, eml], html: null, text: 'Testo della busta' });
+    return render(d, {}, (qc) => dentro && qc.setQueryData(['eml', refKey(ref), 1, '', false], { ...d, subject: 'Contratto', html: null, text: 'Testo originale', attachments: [{ ...eml, index: 0, filename: 'x.pdf', mimeType: 'application/pdf' }], ...dentro }));
+  };
+  it('shows the original message, with the envelope folded away', () => {
+    const html = conPec({ kind: 'message' }, {});
+    expect(html).toContain('Testo originale');
+    expect(html).toContain('Contratto');
+    expect(html).toMatch(/index=1&amp;inside=0"/);
+    expect(html).toContain('Mostra la busta');
+    expect(html).not.toMatch(/Testo della busta|daticert\.xml/);
+    expect(html).toContain('La firma del gestore non è verificata.');
+  });
+  it('shows receipts as they are, and the message attached can be read', () => {
+    const html = conPec({ kind: 'receipt', receipt: 'avvenuta-consegna' });
+    expect(html).toContain('Ricevuta PEC: il messaggio è stato consegnato.');
+    expect(html).toContain('Testo della busta');
+    expect(html).toContain('Leggi');
+    expect(html).not.toContain('Mostra la busta');
+  });
+  it('says when it did not come from a certified mailbox', () => expect(conPec({ kind: 'anomaly' }, {})).toContain('non arriva da una casella certificata'));
+});
+
+it('offers to copy a one-time code', () => {
+  expect(render(detail({ code: '048213' }))).toMatch(/048213.*Copia codice/);
+  expect(render(detail())).not.toContain('Copia codice');
+});
+
+describe('stampa', () => {
+  const doc = (d: Partial<MessageDetail>, testo = false) => printDocument(detail(d), testo);
+  it('prints header and body on white, escaping what the sender wrote', () => {
+    const h = doc({ subject: '</title><script>x</script>', from: [{ name: '<b>Eva', address: 'eva@example.com' }], html: '<p>Corpo</p>', attachments: [{ index: 0, filename: 'a<b.pdf', mimeType: 'application/pdf', size: 10, inline: false, contentId: null }] });
+    expect(h).not.toMatch(/<script>|<b>Eva|a<b/);
+    expect(h).toContain('<p>Corpo</p>');
+    expect(h).toContain('a&lt;b.pdf');
+    expect(h).toContain("script-src 'none'");
+    expect(h).toContain('@page');
+  });
+  it('prints the plain text if that is what is being read', () => {
+    expect(doc({ text: 'uno\n<due>', html: '<p>Corpo</p>' }, true)).toContain('uno\n&lt;due&gt;');
+    expect(doc({ text: 'uno', html: '<p>Corpo</p>' }, true)).not.toContain('Corpo');
+  });
+  it('names the PDF after date and subject', () => {
+    expect(printTitle({ date: '2026-10-18T10:00:00Z', subject: 'Re: a/b?  "c"' })).toBe('2026-10-18 Re a b c');
+    expect(printTitle({ date: null, subject: '' })).toBe('(senza oggetto)');
   });
 });
 

@@ -45,7 +45,7 @@ export function OpeningsDialog({ accounts, onShow, onClose }: { accounts: Map<st
             </div>
           )}
           {q.error && <div className="error-text">{(q.error as Error).message}</div>}
-          {q.data && !l.length && <div className="muted">{tutte.length ? tr`Nessuna mail qui.` : tr`Nessuna mail inviata con il pixel. Quando ne mandi una, Posta ti chiede se vuoi sapere quando viene aperta.`}</div>}
+          {q.data && !l.length && <div className="muted">{tutte.length ? tr`Nessuna mail qui.` : tr`Nessuna mail inviata con il pixel. Per usarlo tocca l'icona dell'occhio mentre scrivi.`}</div>}
           {l.map((m) => {
             const casella = accounts.get(m.accountId);
             const aperta = m.reads.opens > 0;

@@ -1,4 +1,5 @@
 import {
+  Ban,
   Bold,
   CalendarClock,
   Eye,
@@ -12,17 +13,19 @@ import {
   Paperclip,
   Quote,
   RemoveFormatting,
+  ScanEye,
   Send,
   Strikethrough,
   Trash2,
   Underline,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
 import { Autosalva, type StatoSalvataggio } from '../autosave';
 import { conferma, scegli, scrivi, type Scelta } from '../dialogs';
+import { separateRecipients } from '../recipients';
 import { cambiaFirma } from '../replies';
 import { formatAddress, formatSize, LINGUA } from '../util';
 import { SnoozeMenu } from './SnoozeMenu';
@@ -43,19 +46,32 @@ export interface ComposerInit {
   answering: MessageRef | null;
   /** Resumed from an autosave: its id. */
   autosave?: string;
+  /** A send taken back keeps its pixel. */
+  traccia?: Traccia;
 }
 
-const TRACCIA = (): Scelta<'no' | 'nascosto' | 'avviso'>[] => [
-  { valore: 'no', testo: tr`No, invia e basta`, nota: tr`Nessun tracciamento.`, icona: <Send size={18} /> },
-  { valore: 'nascosto', testo: tr`Sì, nascosto`, nota: tr`Chi riceve non viene avvisato, ma può scoprirlo.`, icona: <EyeOff size={18} /> },
-  { valore: 'avviso', testo: tr`Sì, con un avviso`, nota: tr`Una riga in fondo al messaggio lo dice a chi riceve.`, icona: <Eye size={18} /> },
-];
+/** The reading pixel of a message: none, with a line telling the recipient, or without. */
+export type Traccia = 'no' | 'avviso' | 'nascosto';
+export const TRACCIA = (ora: Traccia): Scelta<Traccia>[] =>
+  [
+    { valore: 'no' as const, testo: tr`Senza pixel`, nota: tr`Nessun tracciamento.`, icona: <Ban size={18} /> },
+    { valore: 'avviso' as const, testo: tr`Pixel con messaggio sotto`, nota: tr`Una riga in fondo al messaggio lo dice a chi riceve.`, icona: <Eye size={18} /> },
+    { valore: 'nascosto' as const, testo: tr`Pixel senza messaggio`, nota: tr`Chi riceve non viene avvisato, ma può scoprirlo.`, icona: <EyeOff size={18} /> },
+  ].map((s) => ({ ...s, attiva: s.valore === ora }));
 
 function AddressInput({ label, value, onChange, extra }: { label: string; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
   const [suggestions, setSuggestions] = useState<{ name: string; address: string }[]>([]);
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
   const token = value.split(',').pop()!.trim();
+  const campo = useRef<HTMLInputElement>(null);
+  const cursore = useRef<number | null>(null);
+
+  // Before the next key arrives, or fast typing ends up in the wrong place.
+  useLayoutEffect(() => {
+    if (cursore.current !== null) campo.current?.setSelectionRange(cursore.current, cursore.current);
+    cursore.current = null;
+  }, [value]);
 
   useEffect(() => {
     if (!focused || token.length < 2) {
@@ -85,8 +101,17 @@ function AddressInput({ label, value, onChange, extra }: { label: string; value:
     <div className="field">
       <label>{label}</label>
       <input
+        ref={campo}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          const campo = e.target;
+          const nuovo = separateRecipients(campo.value);
+          // The text changes under the cursor: it stays after the same words.
+          if (nuovo !== campo.value) {
+            cursore.current = separateRecipients(campo.value.slice(0, campo.selectionStart ?? undefined)).length;
+          }
+          onChange(nuovo);
+        }}
         onFocus={() => setFocused(true)}
         onBlur={() => window.setTimeout(() => setFocused(false), 150)}
         onKeyDown={(e) => {
@@ -146,7 +171,7 @@ interface Props {
   onToast: (msg: string, error?: boolean) => void;
   /** A draft changed: the lists must be read again. */
   onChanged: () => void;
-  onSent: (result: SendResult, answering: MessageRef | null) => void;
+  onSent: (result: SendResult, answering: MessageRef | null, traccia: Traccia) => void;
   /** Seconds to cancel the send (from the settings). */
   undoSeconds: number;
   /** Mirrors the unsaved-changes state, so browser Back can ask before discarding. */
@@ -168,6 +193,8 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [draft, setDraft] = useState<MessageRef | null>(init.replaceDraft);
   const [busy, setBusy] = useState<'send' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // For this message only: the next one starts without.
+  const [traccia, setTraccia] = useState<Traccia>(init.traccia ?? 'no');
   const [maximized, setMaximized] = useState(false);
   // A resumed message isn't safe anywhere else yet.
   const [dirty, setDirty] = useState(!!init.autosave);
@@ -258,9 +285,6 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const send = async (at?: Date) => {
     if (busy) return;
     if (![to, cc, bcc].some((x) => x.trim())) return setError(tr`Aggiungi almeno un destinatario`);
-    // Asked every time, and without an answer nothing leaves.
-    const traccia = await scegli(tr`Vuoi sapere se viene aperto?`, TRACCIA(), tr`Chi blocca le immagini non risulta. Nell'Unione Europea di regola serve il consenso di chi riceve.`);
-    if (!traccia) return;
     setBusy('send');
     setError(null);
     // An autosave arriving after the send would offer a message already sent.
@@ -268,7 +292,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     try {
       const res = await api.send({ ...payload(), track: traccia !== 'no', trackNotice: traccia === 'avviso', undoSeconds, sendAt: at?.toISOString() ?? null }, files);
       onClose();
-      onSent(res, init.answering);
+      onSent(res, init.answering, traccia);
     } catch (err) {
       auto.riprendi(true);
       setError((err as Error).message);
@@ -276,6 +300,12 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
       setBusy(null);
     }
   };
+
+  const scegliPixel = async () => {
+    const s = await scegli(tr`Pixel di lettura`, TRACCIA(traccia), tr`Dice se e quando il messaggio viene aperto. Chi blocca le immagini non risulta. Nell'Unione Europea di regola serve il consenso di chi riceve.`);
+    if (s) setTraccia(s);
+  };
+  const nomePixel = `${tr`Pixel di lettura`}: ${TRACCIA(traccia).find((s) => s.attiva)!.testo}`;
 
   const saveDraft = async () => {
     setBusy('draft');
@@ -456,6 +486,9 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         </div>
       )}
       <div className="composer-foot">
+        <button className={`icon-btn pixel-invio ${traccia === 'no' ? '' : 'acceso'}`} title={nomePixel} aria-label={nomePixel} aria-haspopup="dialog" disabled={busy !== null} onClick={() => void scegliPixel()}>
+          {traccia === 'no' ? <ScanEye size={18} /> : traccia === 'avviso' ? <Eye size={18} /> : <EyeOff size={18} />}
+        </button>
         <div className="send-group">
           <button className="btn primary" onClick={() => void send()} disabled={busy !== null}>
             <Send size={15} /> {busy === 'send' ? tr`Invio…` : tr`Invia`}
@@ -494,7 +527,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
             {salvataggio.tipo === 'salvato' ? tr`Salvato alle ${salvataggio.ora.toLocaleTimeString(LINGUA, ORA)}` : salvataggio.tipo === 'errore' ? tr`Non salvato, riprovo` : ''}
           </span>
         )}
-        <button className="icon-btn" title={tr`Butta via`} onClick={close}>
+        <button className="icon-btn desktop-only" title={tr`Butta via`} onClick={close}>
           <Trash2 size={16} />
         </button>
       </div>
