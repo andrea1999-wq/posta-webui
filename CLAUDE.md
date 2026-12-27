@@ -9,6 +9,7 @@ Webmail personale. Il progetto si chiama **posta-webui**, perché server e pagin
 | `vinciraia99/posta-webui`, questa | `andrea1999-wq/posta-api` | Server Rust in `server/`, immagine Docker |
 | cartella `webui/` di questa | `andrea1999-wq/posta-webui` | Pagina web React. Nella madre è un sottomodulo, qui è un `git subtree` |
 | `vinciraia99/posta-android` | `andrea1999-wq/posta-android` | App Android nativa in Kotlin |
+| `vinciraia99/posta-windows` | `andrea1999-wq/posta-windows` | Programma per PC, riscritto in Rust con Slint |
 
 ```
 posta-webui (madre) ──subtree──▶ nostra/webui  ──build──▶ immagine Docker ──▶ sito

@@ -364,8 +364,8 @@ on that path only. From Claude Code:
 
 ## Windows, Linux and Android apps
 
-They keep a connection open for notifications: no Google or Microsoft in between. The Windows and Linux app shows the server's pages, which can
-only ask it to look for updates and to start, or not, with the PC. The Android app is native, in Kotlin: it has its own screens and only gets the data from the server. A self-made certificate is accepted only after comparing its fingerprint.
+They keep a connection open for notifications: no Google or Microsoft in between. Both are native, in Rust with Slint for Windows and Linux
+and in Kotlin for Android: they have their own screens and only get the data from the server. A self-made certificate is accepted only after comparing its fingerprint.
 
 - **Linux**: [download the AppImage](https://github.com/vinciraia99/posta-windows/releases/latest), make it executable and open it (Ubuntu 22.04, Debian 12 or newer).
 - **Windows**: [download the installer](https://github.com/vinciraia99/posta-windows/releases/latest). It isn't signed with a paid certificate, so SmartScreen warns on first start.
@@ -751,8 +751,8 @@ solo su quel percorso. Da Claude Code:
 
 ## App per Windows, Linux e Android
 
-Tengono un collegamento aperto per gli avvisi: niente Google o Microsoft in mezzo. Quella per Windows e Linux mostra le pagine del server, che possono
-solo chiederle di cercare aggiornamenti e di partire, o no, con il PC. Quella per Android è nativa, in Kotlin: ha schermate sue e prende dal server solo i dati. Un certificato fatto in casa si accetta solo dopo averne confrontato l'impronta.
+Tengono un collegamento aperto per gli avvisi: niente Google o Microsoft in mezzo. Sono native, in Rust con Slint per Windows e Linux
+e in Kotlin per Android: hanno schermate loro e prendono dal server solo i dati. Un certificato fatto in casa si accetta solo dopo averne confrontato l'impronta.
 
 - **Linux**: [si scarica l'AppImage](https://github.com/vinciraia99/posta-windows/releases/latest), si rende eseguibile e si apre (Ubuntu 22.04, Debian 12 o più recenti).
 - **Windows**: [si scarica l'installer](https://github.com/vinciraia99/posta-windows/releases/latest). Non è firmato con un certificato a pagamento, quindi SmartScreen avvisa alla prima apertura.
