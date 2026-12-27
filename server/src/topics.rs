@@ -422,22 +422,22 @@ impl Posta {
     /// The number of a category, if it's there and they are on.
     fn numero_di(&self, u: &str, quale: &str) -> Esito<Option<i64>> { self.argomenti.con(&self.db, u, |s| Ok((s.scelte.on && s.ce(quale)).then(|| numero(self.db.chiavi(), u, quale)))) }
     /// The messages of a category, from all mailboxes, newest first: which ones is known here, the rows come from the mail servers.
-    pub async fn di_argomento(&self, u: &str, quale: &str, cursore: Option<&str>, limite: usize, non_letti: bool, testo: &str) -> Esito<Value> {
+    pub async fn di_argomento(&self, u: &str, quale: &str, cursore: Option<&str>, limite: usize, non_letti: bool, testo: &str, solo: Option<&HashSet<String>>) -> Esito<Value> {
         let mut dopo = match cursore { None => None, Some(c) => Some(leggi_cursore(c).ok_or_else(|| Errore::Dati(tr!("Richiesta non valida")))?) };
         let (mut m, mut errori, mut altri) = (vec![], vec![], None);
         let Some(n) = self.numero_di(u, quale)? else { return Ok(json!({"messages": [], "related": [], "cursor": null, "errors": [], "reset": false})) };
         // Searching, the mail servers say which messages match, folder by folder.
-        let trovate = if testo.trim().is_empty() { None } else { let (t, e) = self.cerca_nei_luoghi(u, self.db.luoghi_di(n)?, testo, non_letti).await; errori = e; Some(t) };
+        let trovate = if testo.trim().is_empty() { None } else { let (t, e) = self.cerca_nei_luoghi(u, self.db.luoghi_di(n)?.into_iter().filter(|x| solo.is_none_or(|s| s.contains(&x.casella))).collect(), testo, non_letti).await; errori = e; Some(t) };
         // Deleted elsewhere, the messages of a whole page may be gone: then the next one is read.
         for _ in 0..5 {
             let mut l: Vec<Legame> = vec![];
             while l.len() <= limite {
-                let quanti = if trovate.is_some() { 1000 } else { limite + 1 };
+                let quanti = if trovate.is_some() || solo.is_some() { 1000 } else { limite + 1 };
                 let p = self.db.pagina_legami(n, dopo, quanti, non_letti)?;
                 let ultima = p.len() < quanti;
                 dopo = p.last().map(|x| (x.arrivo, x.luogo, x.uid)).or(dopo);
-                l.extend(p.into_iter().filter(|x| trovate.as_ref().is_none_or(|t| t.get(&x.luogo).is_some_and(|t| t.contains(&x.uid)))));
-                if ultima || trovate.is_none() { break }
+                l.extend(p.into_iter().filter(|x| solo.is_none_or(|s| s.contains(&x.casella)) && trovate.as_ref().is_none_or(|t| t.get(&x.luogo).is_some_and(|t| t.contains(&x.uid)))));
+                if ultima || trovate.is_none() && solo.is_none() { break }
             }
             altri = l.get(limite).and_then(|_| l.get(limite - 1)).map(cursore_di);
             l.truncate(limite);

@@ -6,7 +6,7 @@ use crate::imap::P;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Campo { Da, A, Cc, Oggetto, Corpo }
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Pezzo { In(Campo, String), Allegati, Letti(bool), Stella, /** As IMAP writes it: 1-Dec-2026. */ Prima(String), Dopo(String) }
+pub enum Pezzo { In(Campo, String), Allegati, Letti(bool), Stella, /** As IMAP writes it: 1-Dec-2026. */ Prima(String), Dopo(String), /** Not for the mail server: it says which ones to ask (`caselle`). */ Casella(String) }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Domanda { pub filtri: Vec<Pezzo>, /** The words outside the filters. */ pub testo: String }
 
@@ -35,6 +35,7 @@ fn giorno(v: &str) -> Option<String> {
 fn pezzo(k: &str, v: &str) -> Option<Pezzo> {
     if v.is_empty() { return None }
     if let Some(c) = campo(k) { return Some(Pezzo::In(c, v.to_string())) }
+    if matches!(k, "casella" | "account" | "mailbox" | "postfach" | "konto") { return Some(Pezzo::Casella(v.to_string())) }
     match k { "prima" | "before" | "vor" => return giorno(v).map(Pezzo::Prima), "dopo" | "after" | "since" | "nach" | "seit" => return giorno(v).map(Pezzo::Dopo), _ => {} }
     let v = v.to_lowercase().replace(['-', '_', ' '], "");
     match k {
@@ -53,20 +54,40 @@ fn valore(s: &str) -> (&str, &str) {
     if let Some(r) = s.strip_prefix('"') { return match r.find('"') { Some(i) => (r[..i].trim(), &r[i + 1..]), None => (r.trim(), "") } }
     s.split_at(s.find(char::is_whitespace).unwrap_or(s.len()))
 }
-pub fn leggi(q: &str) -> Domanda {
-    let (mut d, mut parole, mut resto) = (Domanda::default(), vec![], q.trim_start());
+/// Filters and words in the order they are written, each with its own text.
+fn pezzi(q: &str) -> Vec<(Option<Pezzo>, &str)> {
+    let (mut o, mut quanti, mut resto) = (vec![], 0, q.trim_start());
     while !resto.is_empty() {
         let fine = resto.find(char::is_whitespace).unwrap_or(resto.len());
         // The colon may stand apart: "da : anna", "da: anna".
-        if let Some((k, dopo)) = resto.split_once(':') && !k.trim_end().is_empty() && !k.trim_end().contains(char::is_whitespace) && d.filtri.len() < 20 {
+        if let Some((k, dopo)) = resto.split_once(':') && !k.trim_end().is_empty() && !k.trim_end().contains(char::is_whitespace) && quanti < 20 {
             let (v, poi) = valore(dopo.trim_start());
-            if let Some(x) = pezzo(&k.trim_end().to_lowercase(), v) { d.filtri.push(x); resto = poi.trim_start(); continue }
+            if let Some(x) = pezzo(&k.trim_end().to_lowercase(), v) { if !matches!(x, Pezzo::Casella(_)) { quanti += 1 } o.push((Some(x), resto[..resto.len() - poi.len()].trim_end())); resto = poi.trim_start(); continue }
         }
-        parole.push(&resto[..fine]);
+        o.push((None, &resto[..fine]));
         resto = resto[fine..].trim_start();
     }
+    o
+}
+pub fn leggi(q: &str) -> Domanda {
+    let (mut d, mut parole) = (Domanda::default(), vec![]);
+    for (x, scritto) in pezzi(q) { match x { Some(x) => d.filtri.push(x), None => parole.push(scritto) } }
     d.testo = parole.join(" ");
     d
+}
+/// The mailboxes asked for with "casella:", in lower case, and the search without them.
+pub fn caselle(q: &str) -> (Vec<String>, String) {
+    let (mut nomi, mut resto) = (vec![], vec![]);
+    for (x, scritto) in pezzi(q) { match x { Some(Pezzo::Casella(v)) => nomi.push(v.to_lowercase()), _ => resto.push(scritto) } }
+    if nomi.is_empty() { (nomi, q.trim().to_string()) } else { (nomi, resto.join(" ")) }
+}
+/// Which of these mailboxes (id, address, name) are meant: the one called exactly that, otherwise all those that contain it.
+pub fn quali(nomi: &[String], l: &[(&str, &str, &str)]) -> std::collections::HashSet<String> {
+    let l: Vec<_> = l.iter().map(|(id, m, n)| (*id, m.to_lowercase(), n.trim().to_lowercase())).collect();
+    nomi.iter().flat_map(|q| {
+        let esatte: Vec<_> = l.iter().filter(|x| x.1 == *q || x.2 == *q).collect();
+        if esatte.is_empty() { l.iter().filter(|x| x.1.contains(q.as_str()) || x.2.contains(q.as_str())).collect() } else { esatte }
+    }).map(|x| x.0.to_string()).collect()
 }
 impl Domanda {
     /// The filters as search criteria, each to be followed by a space. `gmail`: it knows about attachments, the others
@@ -81,6 +102,7 @@ impl Domanda {
                 Pezzo::Stella => o.push(P::C("FLAGGED")),
                 Pezzo::Prima(g) => o.extend([P::C("BEFORE "), P::C(g)]),
                 Pezzo::Dopo(g) => o.extend([P::C("SINCE "), P::C(g)]),
+                Pezzo::Casella(_) => continue,
             }
             o.push(P::C(" "));
         }
@@ -112,6 +134,17 @@ mod prove {
         // What isn't a filter stays text, as it was written.
         for q in ["Re: ciao", "https://example.com/a", "da:", "prima:ieri", "prima:31/2/2026", "ha:fame", "ore 10:30", "a b: c", "", ":", "\"", "è:"] { let d = leggi(q); assert!(d.filtri.is_empty(), "{q}: {d:?}"); assert_eq!(d.testo, q) }
         leggi(&"da:x ".repeat(100_000));
+    }
+    #[test]
+    fn una_sola_casella() {
+        for q in ["casella:lavoro", "Mailbox: Lavoro", "postfach:\"lavoro\"", "account:LAVORO", "konto : lavoro"] { assert_eq!(caselle(q), (vec!["lavoro".into()], String::new()), "{q}") }
+        // The rest stays as it was written, quotes too.
+        assert_eq!(caselle("fattura casella:x  oggetto: \"due  parole\" luce"), (vec!["x".into()], "fattura oggetto: \"due  parole\" luce".into()));
+        for q in ["fattura da:anna", "casella:", "la mia casella"] { assert_eq!(caselle(q), (vec![], q.into())) }
+        assert_eq!(caselle(&"casella:x ".repeat(50)).1, "");
+        let l = [("1", "anna@example.com", "Casa"), ("2", "joanna@example.com", "Casa al mare"), ("3", "x@example.org", "")];
+        let chi = |q: &str| { let mut v: Vec<_> = quali(&caselle(q).0, &l).into_iter().collect(); v.sort(); v.join("") };
+        assert_eq!([chi("casella:anna@example.com"), chi("casella:Casa"), chi("casella:anna"), chi("casella:example.org casella:mare"), chi("casella:altro")], ["1", "1", "12", "23", ""]);
     }
     #[test]
     fn criteri_per_il_server_di_posta() {

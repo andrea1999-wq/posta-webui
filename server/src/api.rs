@@ -520,14 +520,18 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
     let u = &io.u.id;
     let testo = q.q.unwrap_or_default().trim().to_string();
     if testo.len() > 500 || q.folder.as_ref().is_some_and(|f| f.len() > 1000) || q.limit.is_some_and(|l| !(1..=200).contains(&l)) { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
+    // "casella:lavoro" chooses which mailboxes to ask: the mail servers never see it.
+    let (nomi, testo) = crate::query::caselle(&testo);
+    let solo = if nomi.is_empty() { None } else { Some(a.c.db.solo_caselle(u, &nomi)?) };
     if let Some(t) = q.folder.as_deref().and_then(|f| f.strip_prefix(crate::topics::CARTELLA)) {
-        let v = a.c.posta.di_argomento(u, t, q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize), q.unread.as_deref() == Some("1"), &testo).await?;
+        let v = a.c.posta.di_argomento(u, t, q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize), q.unread.as_deref() == Some("1"), &testo, solo.as_ref()).await?;
         return con_letture(&a, u, v)
     }
-    let s = match q.account_id.filter(|x| !x.is_empty()) {
+    let mut s = match q.account_id.filter(|x| !x.is_empty()) {
         Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente::nuova(c, q.folder.filter(|f| !f.is_empty()).unwrap_or("INBOX".into()))] }
         None => tutte(&a, u, q.folder.as_deref()).await?,
     };
+    if let Some(l) = &solo { s.retain(|s| l.contains(&s.casella)) }
     let f = Filtro { testo, non_letti: q.unread.as_deref() == Some("1"), ..Default::default() };
     let (cursore, limite) = (q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize));
     if q.quick.as_deref() == Some("1") && cursore.is_none() {

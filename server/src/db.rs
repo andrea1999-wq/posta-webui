@@ -392,6 +392,11 @@ impl Archivio {
     pub fn caselle(&self, utente: &str) -> Esito<Vec<Account>> {
         self.elenco(&format!("{} ORDER BY position, created_at", Self::CASELLA), [utente], |r| Ok(Self::riga_casella(r)?.0))
     }
+    /// The mailboxes meant by "casella:…" in a search.
+    pub fn solo_caselle(&self, utente: &str, nomi: &[String]) -> Esito<std::collections::HashSet<String>> {
+        let l = self.caselle(utente)?;
+        Ok(crate::query::quali(nomi, &l.iter().map(|c| (c.id.as_str(), c.email.as_str(), c.name.as_str())).collect::<Vec<_>>()))
+    }
     /// (user, mailbox) of the whole server.
     pub fn tutte_le_caselle(&self) -> Esito<Vec<(String, String)>> {
         self.elenco("SELECT user_id, id FROM accounts ORDER BY user_id, position, created_at", [], |r| Ok((r.get(0)?, r.get(1)?)))

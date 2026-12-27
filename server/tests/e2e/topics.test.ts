@@ -63,6 +63,9 @@ describe('categorie', () => {
     expect([uno, due].map((p) => p.messages[0]!.subject).sort()).toEqual(['La tua bolletta di aprile', 'La tua bolletta di marzo']);
     expect((await lista('bills', '&q=marzo')).messages.map((m) => m.subject)).toEqual(['La tua bolletta di marzo']);
     expect((await lista('bills', '&unread=1')).messages).toHaveLength(2);
+    expect((await lista('bills', `&q=${encodeURIComponent(`casella:${email}`)}`)).messages).toHaveLength(2);
+    expect((await lista('bills', `&q=${encodeURIComponent(`marzo casella:${email}`)}`)).messages).toHaveLength(1);
+    expect((await lista('bills', '&q=casella:altra')).messages).toEqual([]);
     expect((await lista('nessuna')).messages).toEqual([]);
     expect((await chiedi('GET', `/api/messages?folder=${encodeURIComponent('\\Topic:bills')}&cursor=x`)).statusCode).toBe(400);
   });

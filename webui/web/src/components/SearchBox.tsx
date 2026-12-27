@@ -2,11 +2,13 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { ArrowLeft, Clock, Search, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { con, conPersona, recentiPer, senza, staScrivendo, valoreDi, type Filtro } from '../filters';
+import type { AccountView } from '../../../shared/types';
+import { caselleCon, con, conCasella, conPersona, recentiPer, senza, staScegliendo, staScrivendo, valoreDi, type Filtro } from '../filters';
 import { LINGUA_ORA, tr } from '../language';
+import { LogoMono } from './Logo';
 
 const CHIAVE = ['searches'];
-type Voce = { tipo: 'recente'; testo: string } | { tipo: 'contatto'; name: string; address: string };
+type Voce = { tipo: 'recente'; testo: string } | { tipo: 'contatto'; name: string; address: string } | { tipo: 'casella'; di: AccountView };
 
 function useDopo<T>(valore: T, ms: number): T {
   const [v, setV] = useState(valore);
@@ -21,7 +23,7 @@ function useDopo<T>(valore: T, ms: number): T {
  * The search field and what opens under it: latest searches, the same on every device, and while typing the contacts
  * too, always below them. On phones it takes the whole screen.
  */
-export function SearchBox({ query, onQuery, placeholder, schermo, onChiudi }: { query: string; onQuery: (q: string) => void; placeholder: string; /** Phone: a page of its own. */ schermo: boolean; onChiudi?: () => void }) {
+export function SearchBox({ query, onQuery, placeholder, caselle, schermo, onChiudi }: { query: string; onQuery: (q: string) => void; placeholder: string; /** Those one can choose from; empty when looking at a single one. */ caselle: AccountView[]; /** Phone: a page of its own. */ schermo: boolean; onChiudi?: () => void }) {
   const qc = useQueryClient();
   const [q, setQ] = useState(query);
   const [aperta, setAperta] = useState(schermo && !query);
@@ -34,9 +36,10 @@ export function SearchBox({ query, onQuery, placeholder, schermo, onChiudi }: { 
   const sta = staScrivendo(q);
   const cercato = useDopo(sta.testo, 140);
   const persone = useQuery({ queryKey: ['recipients', cercato], queryFn: () => api.recipients(cercato), enabled: aperta && cercato.length > 0 && !(cercato.includes(':') && !sta.persona), placeholderData: keepPreviousData, staleTime: 60_000 });
-  const vecchie = sta.persona ? [] : recentiPer(recenti.data ?? [], q, 5);
-  const contatti = sta.testo ? (persone.data ?? []).slice(0, 6) : [];
-  const voci: Voce[] = [...vecchie.map((testo): Voce => ({ tipo: 'recente', testo })), ...contatti.map((c): Voce => ({ tipo: 'contatto', ...c }))];
+  const scegliendo = caselle.length ? staScegliendo(q) : null;
+  const vecchie = scegliendo !== null || sta.persona ? [] : recentiPer(recenti.data ?? [], q, 5);
+  const contatti = scegliendo === null && sta.testo ? (persone.data ?? []).slice(0, 6) : [];
+  const voci: Voce[] = [...(scegliendo === null ? [] : caselleCon(caselle, scegliendo)).map((di): Voce => ({ tipo: 'casella', di })), ...vecchie.map((testo): Voce => ({ tipo: 'recente', testo })), ...contatti.map((c): Voce => ({ tipo: 'contatto', ...c }))];
 
   const chiudi = () => {
     setAperta(false);
@@ -58,6 +61,7 @@ export function SearchBox({ query, onQuery, placeholder, schermo, onChiudi }: { 
   };
   const scegli = (v: Voce) => {
     if (v.tipo === 'recente') return vai(v.testo);
+    if (v.tipo === 'casella') return scrivi(conCasella(q, v.di.email));
     vai(conPersona(q, v.address));
   };
   const togli = (testo?: string) => {
@@ -88,7 +92,8 @@ export function SearchBox({ query, onQuery, placeholder, schermo, onChiudi }: { 
     );
   };
   const conValore = (f: Filtro, nome: string) => {
-    const v = valoreDi(q, f);
+    let v = valoreDi(q, f);
+    if (f === 'casella') v = caselle.find((c) => c.email.toLowerCase() === v?.toLowerCase())?.name || v;
     return (
       <button type="button" className={`chip ${v ? 'on' : ''}`} aria-pressed={!!v} onClick={() => scrivi(v ? senza(q, f) : con(q, f, LINGUA_ORA))}>
         {v ? `${nome}: ${v}` : nome} {v && <X size={13} />}
@@ -120,11 +125,14 @@ export function SearchBox({ query, onQuery, placeholder, schermo, onChiudi }: { 
           )}
         </div>
         {l.map(([v, i]) => (
-          <div className={`cerca-voce ${i === scelta ? 'on' : ''}`} key={v.tipo === 'recente' ? v.testo : v.address}>
+          <div className={`cerca-voce ${i === scelta ? 'on' : ''}`} key={v.tipo === 'recente' ? v.testo : v.tipo === 'casella' ? v.di.id : v.address}>
             <button type="button" className="cerca-scegli" onClick={() => scegli(v)}>
-              <span className={`cerca-icona ${v.tipo}`}>{v.tipo === 'recente' ? <Clock size={17} /> : <User size={17} />}</span>
+              <span className={`cerca-icona ${v.tipo}`} style={v.tipo === 'casella' ? { color: v.di.color } : undefined}>
+                {v.tipo === 'recente' ? <Clock size={17} /> : v.tipo === 'casella' ? <LogoMono account={v.di} /> : <User size={17} />}
+              </span>
               <span className="grow">
-                {v.tipo === 'recente' ? v.testo : v.name || v.address}
+                {v.tipo === 'recente' ? v.testo : v.tipo === 'casella' ? v.di.name || v.di.email : v.name || v.address}
+                {v.tipo === 'casella' && v.di.name && v.di.name !== v.di.email && <small>{v.di.email}</small>}
                 {v.tipo === 'contatto' && v.name && <small>{v.address}</small>}
               </span>
             </button>
@@ -190,6 +198,7 @@ export function SearchBox({ query, onQuery, placeholder, schermo, onChiudi }: { 
       {aperta && (
         <div className="cerca-pannello">
           <div className="cerca-filtri" role="group" aria-label={tr`Filtri`}>
+            {caselle.length > 1 && conValore('casella', tr`Casella`)}
             {conValore('da', tr`Da`)}
             {conValore('a', tr`A`)}
             {conValore('oggetto', tr`Oggetto`)}
@@ -199,6 +208,7 @@ export function SearchBox({ query, onQuery, placeholder, schermo, onChiudi }: { 
             {data('dopo', tr`Dal`)}
             {data('prima', tr`Prima del`)}
           </div>
+          {gruppo(tr`Caselle`, 'casella')}
           {gruppo(tr`Ricerche recenti`, 'recente')}
           {gruppo(tr`Contatti`, 'contatto')}
           {!voci.length && !q.trim() && recenti.data && <div className="cerca-vuota">{tr`Le tue ricerche compariranno qui, su tutti i dispositivi. Puoi anche scrivere i filtri, per esempio ${'da:anna@example.com oggetto:ciao'}`}</div>}

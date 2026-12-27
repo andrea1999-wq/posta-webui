@@ -218,6 +218,19 @@ describe('unified inbox', () => {
     const unified = await listAll('q=B2');
     expect(unified.map((m) => m.subject)).toEqual(['B2']);
   });
+
+  it('"casella:" searches a single mailbox, alone or with the other filters', async () => {
+    const { alice, bob } = accounts;
+    const cerca = async (q: string, altro = '') => (await listAll(`${altro}q=${encodeURIComponent(q)}`)).map((m) => m.accountId);
+    const tutte = new Set((await listAll('')).map((m) => m.accountId));
+    expect(tutte.size).toBeGreaterThan(1);
+    for (const q of [`casella:${bob!.email}`, `mailbox: ${bob!.email.toUpperCase()}`]) expect(new Set(await cerca(q)), q).toEqual(new Set([bob!.id]));
+    expect(await cerca(`B2 casella:${bob!.email}`)).toEqual([bob!.id]);
+    expect(await cerca(`oggetto:B2 postfach:${bob!.email}`, 'fast=1&')).toEqual([bob!.id]);
+    expect(await cerca(`B2 casella:${alice!.email}`)).toEqual([]);
+    expect(await cerca('casella:nessuna')).toEqual([]);
+    expect(await cerca(`casella:${bob!.email}`, `accountId=${alice!.id}&folder=INBOX&`)).toEqual([]);
+  });
 });
 
 describe('reading', () => {

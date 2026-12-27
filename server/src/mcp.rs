@@ -240,11 +240,13 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
             let q: Cerca = leggi(x)?;
             let limite = q.limit.unwrap_or(20);
             if q.query.len() > 500 || q.folder.len() > 1000 || !(1..=50).contains(&limite) { return Err(Errore::Dati(tr!("Parametri non validi"))) }
-            let s = if q.mailbox_id.is_empty() {
+            let (nomi, testo) = crate::query::caselle(&q.query);
+            let mut s: Vec<Sorgente> = if q.mailbox_id.is_empty() {
                 if !q.folder.is_empty() { return Err(Errore::Dati(tr!("Per una cartella serve anche mailbox_id"))) }
                 chi.caselle(a)?.into_iter().map(|c| Sorgente::nuova(c.id, "INBOX")).collect()
             } else { chi.casella(a, &q.mailbox_id)?; vec![Sorgente::nuova(q.mailbox_id, if q.folder.is_empty() { "INBOX".into() } else { q.folder })] };
-            let r = a.c.posta.elenca(u, &s, Some(q.cursor.as_str()).filter(|c| !c.is_empty()), limite, &Filtro { testo: q.query.trim().into(), non_letti: q.unread_only, ..Default::default() }, false, false).await?;
+            if !nomi.is_empty() { let l = a.c.db.solo_caselle(u, &nomi)?; s.retain(|s| l.contains(&s.casella)) }
+            let r = a.c.posta.elenca(u, &s, Some(q.cursor.as_str()).filter(|c| !c.is_empty()), limite, &Filtro { testo, non_letti: q.unread_only, ..Default::default() }, false, false).await?;
             json!({"messages": r["messages"].as_array().into_iter().flatten().map(|m| json!({
                 "id": chiudi(&json!({"accountId": m["accountId"], "folder": m["folder"], "uid": m["uid"], "uidValidity": m["uidValidity"]})), "mailbox_id": m["accountId"], "folder": m["folder"], "from": persone(&m["from"]), "to": persone(&m["to"]),
                 "subject": m["subject"], "date": m["date"], "preview": m["snippet"], "unread": m["seen"] != true, "starred": m["flagged"], "has_attachments": m["hasAttachments"], "kind": m["category"]})).collect::<Vec<_>>(),
