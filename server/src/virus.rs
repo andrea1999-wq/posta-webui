@@ -40,10 +40,9 @@ impl Elenchi {
         for (servizio, file) in [("mb-api", "impronte"), ("urlhaus-api", "siti")] {
             if eta(&self.dir.join(file)).is_some_and(|x| x < 5 * 3_600_000) { continue }
             // The key is in the address: errors must not repeat it.
-            match scarica(&format!("https://{servizio}.abuse.ch/v2/files/exports/{k}/recent.csv"), 60 << 20).await {
+            match scarica(&format!("https://{servizio}.abuse.ch/v2/files/exports/{k}/recent.csv"), 60 << 20, true).await {
                 Ok(b) => {
-                    let testo = String::from_utf8_lossy(&b);
-                    let nuove = if file == "siti" { siti(&testo) } else { impronte(&testo) };
+                    let Ok(nuove) = tokio::task::spawn_blocking(move || if file == "siti" { siti(righe(&b)) } else { impronte(righe(&b)) }).await else { continue };
                     if nuove.is_empty() { tracing::warn!(file, "antivirus: elenco vuoto, forse la chiave non è valida"); continue }
                     if let Err(e) = unisci(&self.dir.join(file), nuove, adesso() / GIORNO) { tracing::warn!(errore = %e, file, "antivirus") }
                 }
@@ -58,7 +57,7 @@ impl Elenchi {
             let testo = match &self.prova {
                 Some(f) => std::fs::read_to_string(f).map_err(interno)?,
                 None => {
-                    let b = scarica(REGOLE, 30 << 20).await?;
+                    let b = scarica(REGOLE, 30 << 20, false).await?;
                     let f = tokio::task::spawn_blocking(move || spacchetta(&b, 60 << 20)).await.map_err(interno)?;
                     let testo = f.into_iter().find(|x| x.0.ends_with(".yar")).ok_or_else(|| Errore::Interno("regole illeggibili".into()))?.1;
                     String::from_utf8_lossy(&testo).into_owned()
@@ -114,13 +113,21 @@ fn interno(e: impl std::fmt::Display) -> Errore { Errore::Interno(e.to_string())
 fn eta(f: &Path) -> Option<i64> { std::fs::metadata(f).ok()?.modified().ok()?.elapsed().ok().map(|x| x.as_millis() as i64) }
 /// Whoever is reading keeps the old one until the new one is whole.
 fn scrivi(f: &Path, b: &[u8]) -> std::io::Result<()> { let t = f.with_extension("nuovo"); std::fs::write(&t, b)?; std::fs::rename(t, f) }
-async fn scarica(u: &str, max: usize) -> Esito<Vec<u8>> {
+/// `gz`: asks for it compressed, to be opened with `righe`. The list of sites is 74 MB, sent slowly: compressed it is 8.
+async fn scarica(u: &str, max: usize, gz: bool) -> Esito<Vec<u8>> {
     let e = |e: reqwest::Error| Errore::Rete(e.without_url().to_string());
-    let c = network::client_seguendo(Duration::from_secs(180));
-    let mut r = c.get(u).send().await.map_err(e)?.error_for_status().map_err(e)?;
+    let c = network::client_seguendo(Duration::from_secs(600));
+    let mut r = c.get(u).header("accept-encoding", if gz { "gzip" } else { "identity" }).send().await.map_err(e)?.error_for_status().map_err(e)?;
     let mut b = vec![];
     while let Some(p) = r.chunk().await.map_err(e)? { if b.len() + p.len() > max { return Err(Errore::Rete("troppo grande".into())) } b.extend_from_slice(&p) }
     Ok(b)
+}
+
+/// The lines of a list, compressed or not, without holding it all open in memory. Comments are left out.
+fn righe(b: &[u8]) -> impl Iterator<Item = String> + '_ {
+    use std::io::{BufRead, BufReader, Read};
+    let aperto: Box<dyn Read + '_> = if b.starts_with(&[0x1f, 0x8b]) { Box::new(flate2::read::MultiGzDecoder::new(b)) } else { Box::new(b) };
+    BufReader::new(aperto.take(400 << 20)).split(b'\n').map_while(Result::ok).filter(|l| !l.starts_with(b"#")).map(|l| String::from_utf8_lossy(&l).into_owned())
 }
 
 // Fingerprints and addresses: 16 bytes of hash and the day they were seen, in order.
@@ -133,20 +140,20 @@ fn unisci(f: &Path, nuove: Vec<Voce>, oggi: i64) -> std::io::Result<()> {
     m.retain(|_, g| oggi - i64::from(*g) < RICORDA);
     scrivi(f, &m.into_iter().flat_map(|(v, g)| v.into_iter().chain(g.to_le_bytes())).collect::<Vec<u8>>())
 }
-fn impronte(csv: &str) -> Vec<Voce> {
+fn impronte(csv: impl Iterator<Item = String>) -> Vec<Voce> {
     static SHA256: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[0-9a-fA-F]{64}\b").unwrap());
-    csv.lines().filter(|l| !l.starts_with('#')).filter_map(|l| SHA256.find(l)).map(|x| voce(&x.as_str().to_lowercase())).collect()
+    csv.filter_map(|l| SHA256.find(&l).map(|x| voce(&x.as_str().to_lowercase()))).collect()
 }
 fn pagina(u: &url::Url) -> String { let mut u = u.clone(); u.set_fragment(None); let s = u.as_str(); format!("p:{}", s.split_once("://").map_or(s, |x| x.1).trim_end_matches('/')) }
 fn sito(h: &str) -> String { format!("s:{}", h.trim_end_matches('.').to_lowercase()) }
-fn siti(csv: &str) -> Vec<Voce> {
+fn siti(csv: impl Iterator<Item = String>) -> Vec<Voce> {
     static INDIRIZZO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"https?://[^",\s]+"#).unwrap());
     // Where anyone can leave a file: one virus there says nothing about the rest.
     const DI_TUTTI: &[&str] = &["google.com", "googleusercontent.com", "googleapis.com", "github.com", "githubusercontent.com", "github.io", "gitlab.com", "bitbucket.org", "dropbox.com", "dropboxusercontent.com", "discordapp.com", "discord.com", "onedrive.live.com",
         "1drv.ms", "sharepoint.com", "windows.net", "amazonaws.com", "cloudfront.net", "mediafire.com", "mega.nz", "archive.org", "telegram.org", "t.me", "pastebin.com", "wetransfer.com", "box.com", "firebasestorage.app", "web.app", "pages.dev", "r2.dev", "workers.dev", "bit.ly", "tinyurl.com", "wordpress.com", "blogspot.com", "catbox.moe", "transfer.sh"];
     let mut out = vec![];
-    for l in csv.lines().filter(|l| !l.starts_with('#')) {
-        let Some(u) = INDIRIZZO.find(l).and_then(|x| url::Url::parse(x.as_str()).ok()) else { continue };
+    for l in csv {
+        let Some(u) = INDIRIZZO.find(&l).and_then(|x| url::Url::parse(x.as_str()).ok()) else { continue };
         let Some(h) = u.host_str().map(str::to_lowercase) else { continue };
         if h.ends_with("abuse.ch") { continue }
         out.push(voce(&pagina(&u)));
@@ -361,7 +368,7 @@ mod prove {
     }
     #[test]
     fn impronte_note() {
-        let l = impronte(&format!("# sha256\n\"2026-12-27\", \"{}\", \"d41d8cd98f00b204e9800998ecf8427e\"\n", crypto::sha256_hex(b"cattivo")));
+        let l = impronte(righe(format!("# sha256\n\"2026-12-27\", \"{}\", \"d41d8cd98f00b204e9800998ecf8427e\"\n", crypto::sha256_hex(b"cattivo")).as_bytes()));
         let d = std::env::temp_dir().join(format!("posta-virus-{}", crypto::nuovo_id()));
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("impronte");
@@ -379,7 +386,9 @@ mod prove {
         let d = std::env::temp_dir().join(format!("posta-siti-{}", crypto::nuovo_id()));
         let e = Elenchi::nuovi(&d, None, None);
         std::fs::create_dir_all(&e.dir).unwrap();
-        unisci(&e.dir.join("siti"), siti("# id,url\n\"1\",\"2026-12-27\",\"http://cattivo.example/a.exe\",\"online\",\"https://urlhaus.abuse.ch/url/1/\"\n\"2\",\"2026-12-27\",\"https://github.com/x/y/z.zip\",\"online\"\n"), 1).unwrap();
+        // Compressed, as it comes from the service.
+        let gz = { use std::io::Write; let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::default()); z.write_all("# id,url\n\"1\",\"2026-12-27\",\"http://cattivo.example/a.exe\",\"online\",\"https://urlhaus.abuse.ch/url/1/\"\n\"2\",\"2026-12-27\",\"https://github.com/x/y/z.zip\",\"online\"\n".as_bytes()).unwrap(); z.finish().unwrap() };
+        unisci(&e.dir.join("siti"), siti(righe(&gz)), 1).unwrap();
         let u = |s: &str| url::Url::parse(s).unwrap();
         let l = e.pericolosi(&[u("https://cattivo.example/a.exe#x"), u("https://cattivo.example/altro"), u("https://github.com/x/y/z.zip"), u("https://github.com/anna"), u("https://urlhaus.abuse.ch/url/1/")]);
         assert_eq!(l.iter().map(|x| x.1).collect::<Vec<_>>(), [true, false, true]);
