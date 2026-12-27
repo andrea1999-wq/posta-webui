@@ -45,6 +45,7 @@ import type {
   SubscriptionsResponse,
   TrackedMessage,
   UndoInfo,
+  Transfer,
 } from '../../shared/types';
 import { FUSO } from './calendar';
 import { LINGUA_ORA, tr } from './language';
@@ -180,6 +181,11 @@ export const api = {
   assistantActivity: () => request<AssistantEvent[]>('GET', '/api/assistants/activity'),
   deleteAssistant: (id: string) => request<{ ok: true }>('DELETE', `/api/assistants/${encodeURIComponent(id)}`),
 
+  transfers: () => request<Transfer[]>('GET', '/api/transfers'),
+  transferRemove: (id: string) => request<{ ok: boolean }>('DELETE', `/api/transfers/${id}`),
+  importStart: (name: string, size: number) => request<{ id: string; chunk: number }>('POST', '/api/import', { name, size }),
+  importRun: (id: string, accountId: string, folder: string | null) => request<Transfer>('POST', `/api/import/${id}`, { accountId, folder }),
+  importDiscard: (id: string) => request<{ ok: boolean }>('DELETE', `/api/import/${id}`),
   folders: () => request<AccountFolders[]>('GET', '/api/folders'),
 
   /** The user asked to refresh: the next message lists must not come from a cache that may be behind. */

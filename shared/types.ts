@@ -140,6 +140,8 @@ export interface AccountCursor {
   uidValidity: string;
   /** Messages with UID strictly below this value have not been returned yet. */
   beforeUid: number;
+  /** Only in folders listed by date, after an import: when that message arrived. */
+  beforeArrived?: number;
   done: boolean;
 }
 
@@ -709,4 +711,21 @@ export interface ReadAllResult {
   pending?: boolean;
   marked: { accountId: string; folder: string; uidValidity: string; uids: number[] }[];
   errors: { accountId: string; error: string }[];
+}
+
+/** An export or import of a mailbox: running, or its latest outcome. */
+export interface Transfer {
+  id: string;
+  kind: 'export' | 'import';
+  accountId: string;
+  /** File name. */
+  name: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  error: string | null;
+  done: number;
+  /** Already there. */
+  skipped: number;
+  failed: number;
+  folder: string;
+  percent: number;
 }
