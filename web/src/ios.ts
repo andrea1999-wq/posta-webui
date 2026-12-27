@@ -1,4 +1,4 @@
-import { currentEnvironment } from './push';
+import { currentEnvironment } from './environment';
 import { daSchermo } from './uiSize';
 
 /** What iPhones and iPads do differently from the other browsers. */

@@ -1,6 +1,9 @@
 import type { MessageAction, MessageRef } from '../../shared/types';
 import { api } from './api';
+import type { PushEnvironment } from './environment';
 import { tr } from './language';
+
+export { currentEnvironment, isIosDevice, type PushEnvironment } from './environment';
 
 /**
  * Web Push on this device: registering the service worker (web/public/sw.js), subscribing and
@@ -18,43 +21,12 @@ export type PushAvailability =
   | 'app'
   | 'unsupported';
 
-export interface PushEnvironment {
-  secure: boolean;
-  serviceWorker: boolean;
-  pushManager: boolean;
-  notification: boolean;
-  permission: NotificationPermission | null;
-  /** Opened inside the PC or Android app (app/ and android/). */
-  app?: boolean;
-  ios: boolean;
-  standalone: boolean;
-}
-
-/** iPadOS reports itself as a Mac; touch support tells them apart. */
-export function isIosDevice(userAgent: string, maxTouchPoints: number): boolean {
-  return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
-}
-
 export function pushAvailability(env: PushEnvironment): PushAvailability {
   if (env.app) return 'app';
   if (env.ios && !env.standalone) return 'needs-install';
   if (!env.secure || !env.serviceWorker || !env.pushManager || !env.notification) return 'unsupported';
   if (env.permission === 'denied') return 'denied';
   return 'available';
-}
-
-export function currentEnvironment(): PushEnvironment {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return {
-    secure: window.isSecureContext,
-    serviceWorker: 'serviceWorker' in navigator,
-    pushManager: 'PushManager' in window,
-    notification: 'Notification' in window,
-    permission: 'Notification' in window ? Notification.permission : null,
-    app: /\bPostaApp\//.test(navigator.userAgent),
-    ios: isIosDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0),
-    standalone: window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true,
-  };
 }
 
 function b64uToBytes(s: string): Uint8Array<ArrayBuffer> {

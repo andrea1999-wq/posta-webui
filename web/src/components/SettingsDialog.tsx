@@ -22,7 +22,7 @@ import { TEMI, type Tema } from '../themes';
 import { SceltaColore } from './AccentColor';
 import { POSTI, type PostoMenu, scegliPosto, usePosto } from '../menuPlace';
 import { scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
-import { DIMENSIONI, type Dimensione, NOMI_DIMENSIONI, scegliDimensione, useDimensione } from '../textSize';
+import { DIMENSIONI, type Dimensione, nomiDimensioni, scegliDimensione, useDimensione } from '../textSize';
 import { SCALA, scegliScala, useScala } from '../uiSize';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
@@ -98,7 +98,7 @@ export function DimensioneTesto() {
       <div className="segmented wide" role="group" aria-label={tr`Dimensione del testo`}>
         {(Object.keys(DIMENSIONI) as Dimensione[]).map((d) => (
           <button type="button" key={d} className={scelta === d ? 'on' : ''} aria-pressed={scelta === d} onClick={() => scegliDimensione(d)}>
-            {NOMI_DIMENSIONI[d]}
+            {nomiDimensioni()[d]}
           </button>
         ))}
       </div>
