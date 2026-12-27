@@ -95,12 +95,13 @@ interface ViewProps extends EmlPlace {
   eml: ReturnType<typeof useEml>;
   theme: ResolvedTheme;
   paper: boolean;
+  forceDark?: boolean;
   onMailto: (mailto: string) => void;
   /** Absent when the message around it already has them. */
   stampa?: boolean;
 }
 
-export function EmlView({ msgRef, a, inside, eml: { q, loadImages }, theme, paper, onMailto, stampa }: ViewProps) {
+export function EmlView({ msgRef, a, inside, eml: { q, loadImages }, theme, paper, forceDark, onMailto, stampa }: ViewProps) {
   const d = q.data;
   if (q.error && !q.isFetching)
     return (
@@ -141,8 +142,8 @@ export function EmlView({ msgRef, a, inside, eml: { q, loadImages }, theme, pape
       )}
       <Attachments msgRef={msgRef} subject={d.subject} list={allegati} at={(x) => ({ a, inside: [...inside, x.index] })} theme={theme} paper={paper} onMailto={onMailto} />
       {d.html ? (
-        <div className={`msg-frame-wrap ${paper ? 'paper' : ''}`}>
-          <MessageFrame html={d.html} css={d.css} mode={theme === 'light' ? 'light' : paper ? 'paper' : 'dark'} designed={d.htmlStyle === 'designed'} themeKey={theme} />
+        <div className={`msg-frame-wrap ${paper ? 'paper' : forceDark ? 'notte' : ''}`}>
+          <MessageFrame html={d.html} css={d.css} mode={forceDark ? 'dark' : theme === 'light' ? 'light' : paper ? 'paper' : 'dark'} designed={d.htmlStyle === 'designed'} themeKey={theme} />
         </div>
       ) : (
         <TextBody text={d.text ?? ''} onMailto={onMailto} />
@@ -159,10 +160,11 @@ function Attached(p: Omit<ViewProps, 'eml' | 'stampa'>) {
  * All of them in a folder named after the message. The PC app makes it where files go; a browser can't make folders,
  * so there it is inside a ZIP. One that doesn't arrive stops everything: nobody would notice a missing file.
  */
-function DownloadAll({ subject, files }: { subject: string; files: { url: string; nome: string }[] }) {
+function DownloadAll({ consent, subject, files }: { consent?:()=>Promise<boolean>; subject: string; files: { url: string; nome: string }[] }) {
   const [stato, setStato] = useState<{ fatti: number } | 'fatto' | { errore: string } | null>(null);
   const lavora = !!stato && stato !== 'fatto' && 'fatti' in stato;
   const parti = async () => {
+    if (consent && !await consent()) return;
     if (lavora) return;
     const cartella = nomeSicuro(subject) || tr`Allegati`;
     const nomi = nomiDiversi(files.map((f) => f.nome), tr`allegato`);
@@ -192,7 +194,7 @@ function DownloadAll({ subject, files }: { subject: string; files: { url: string
 }
 
 /** The attachments of a message, also of one attached to it. Those that are messages can be read here. */
-export function Attachments({ msgRef, subject, list, at, theme, paper, onMailto }: { msgRef: MessageRef; subject: string; list: AttachmentView[]; at: (a: AttachmentView) => Omit<EmlPlace, 'msgRef'>; theme: ResolvedTheme; paper: boolean; onMailto: (mailto: string) => void }) {
+export function Attachments({ permesso, msgRef, subject, list, at, theme, paper, onMailto }: { permesso?: (names:string[])=>Promise<boolean>; msgRef: MessageRef; subject: string; list: AttachmentView[]; at: (a: AttachmentView) => Omit<EmlPlace, 'msgRef'>; theme: ResolvedTheme; paper: boolean; onMailto: (mailto: string) => void }) {
   const [aperti, setAperti] = useState<ReadonlySet<number>>(new Set());
   const [pdf, setPdf] = useState<{ url: string; nome: string; gia?: Blob } | null>(null);
   // The apps open it with the reader of the device; an iPhone asks what to do with it.
@@ -214,9 +216,9 @@ export function Attachments({ msgRef, subject, list, at, theme, paper, onMailto 
           const apri = isPdf(x) ? () => setPdf({ url, nome: x.filename }) : dentro ? () => gira(x.index) : undefined;
           return (
             <span className="allegato" key={x.index}>
-              <AttachmentChip url={url} attachment={x} onOpen={apri} onSaved={isPdf(x) && daSe ? (gia) => setPdf({ url, nome: x.filename, gia }) : undefined} />
+              <AttachmentChip consent={permesso && (()=>permesso([x.filename]))} url={url} attachment={x} onOpen={apri} onSaved={isPdf(x) && daSe ? (gia) => setPdf({ url, nome: x.filename, gia }) : undefined} />
               {dentro && (
-                <button className="btn" aria-expanded={aperti.has(x.index)} onClick={() => gira(x.index)}>
+                <button className="btn" aria-expanded={aperti.has(x.index)} onClick={async () => { if (aperti.has(x.index) || !permesso || await permesso([x.filename])) gira(x.index); }}>
                   {x.invoice ? <ReceiptText size={14} /> : <Mail size={14} />} {aperti.has(x.index) ? tr`Chiudi` : x.invoice ? tr`Leggi fattura` : tr`Leggi`} {aperti.has(x.index) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
               )}
@@ -224,7 +226,7 @@ export function Attachments({ msgRef, subject, list, at, theme, paper, onMailto 
           );
         })}
         {list.length > 1 && !appAndroid(navigator.userAgent) && (
-          <DownloadAll subject={subject} files={list.map((x) => { const { a, inside } = at(x); return { url: api.attachmentUrl(msgRef, a, inside), nome: x.filename }; })} />
+          <DownloadAll consent={permesso && (()=>permesso(list.map(x=>x.filename)))} subject={subject} files={list.map((x) => { const { a, inside } = at(x); return { url: api.attachmentUrl(msgRef, a, inside), nome: x.filename }; })} />
         )}
       </div>
       {pdf && <PdfReader {...pdf} onMailto={(m) => { setPdf(null); onMailto(m); }} onClose={() => setPdf(null)} />}

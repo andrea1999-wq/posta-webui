@@ -16,7 +16,7 @@ beforeAll(() => {
   g.getComputedStyle ??= () => ({ getPropertyValue: () => '' });
 });
 
-const account = { id: 'a1', name: 'Work', color: '#3b82f6' } as AccountView;
+const account = { id: 'a1', name: 'Work', email: 'work@example.com', color: '#3b82f6' } as AccountView;
 const ref = { accountId: 'a1', folder: 'INBOX', uid: 7, uidValidity: '1' };
 const noop = () => {};
 
@@ -93,8 +93,8 @@ describe('messaggio spedito chiedendo di sapere se viene aperto', () => {
   it('dice solo ciò che si sa', () => {
     expect(render(detail())).not.toMatch(/apert[oa]/i);
     expect(render(detail({ reads: niente }))).toContain('Non risulta aperto');
-    expect(render(detail({ reads: { ...niente, auto: true } }))).toContain('Forse aperto');
-    expect(render(detail({ reads: una }))).toContain('Aperto: ');
+    expect(render(detail({ reads: { ...niente, auto: true } }))).toContain('Scaricato in automatico');
+    expect(render(detail({ reads: una }))).toContain('Probabilmente letto: ');
     expect(render(detail({ reads: una }))).not.toContain('volte');
     expect(render(detail({ reads: { ...una, opens: 3 } }))).toContain('3 volte');
     expect(render(detail({ reads: una, cc: [{ name: '', address: 'b@example.com' }] }))).toContain('almeno un destinatario');
@@ -115,10 +115,17 @@ describe('message header', () => {
     expect(html).toMatch(/class="msg-to "/);
   });
 
-  it('shows a dot in the account colour next to the recipient when the user has several accounts', () => {
+  it('says it by its address, and does not repeat the recipient when it is the same', () => {
+    const html = render(detail({ to: [{ name: 'Io', address: 'Work@Example.com' }] }), { multipleAccounts: true });
+    expect(html).toContain('class="msg-to has-account a-me"');
+    expect(html).toContain('<span class="msg-casella-nome">work@example.com</span>');
+    expect(render(detail({ to: [{ name: '', address: 'altri@example.com' }] }), { multipleAccounts: true })).not.toContain('a-me');
+  });
+
+  it('says which mailbox it is in when the user has several accounts', () => {
     const html = render(detail(), { multipleAccounts: true });
     expect(html).toMatch(/class="msg-to has-account"/);
-    expect(html).toMatch(/<span class="acct-dot" style="background:#3b82f6" title="Work">/);
+    expect(html).toMatch(/<span class="acct-dot" style="background:#3b82f6" title="Work"><\/span><span class="msg-casella-nome">[^<]+@/);
   });
 });
 
@@ -144,9 +151,9 @@ describe('message notices', () => {
     expect(html).not.toMatch(/Foglio|view-toggles|class="segmented"/);
   });
 
-  it('has no background icon in the light theme, and the menu even without a text version', () => {
+  it('has a background icon in the light theme, and the menu even without a text version', () => {
     const html = render(detail(), { theme: 'light' });
-    expect(html).not.toContain('Messaggio su sfondo');
+    expect(html).toContain('Messaggio su sfondo scuro');
     expect(html).toContain('title="Altro"');
     expect(render(detail({ text: null }))).toContain('title="Altro"');
   });
@@ -303,12 +310,20 @@ describe('large messages', () => {
   const partial = () => detail({ partial: true, html: '<p>Look!</p><img data-posta-part="1.2" />', attachments: [photo, zip] });
 
   it('shows the message right away, with a spinner where an image is still loading', () => {
-    const html = render(partial());
+    const html = render(partial(), {}, qc => qc.setQueryData(['check', refKey(ref)], { verdict: 'ok', notes: [] }));
     expect(html).toContain('Look!');
     expect(html).toContain('data-posta-state=&quot;loading&quot;');
     // The attachment can already be downloaded, by part.
     expect(html).toContain('all.zip');
     expect(html).toContain('part=2');
+  });
+
+  it('does not expose a direct download while checking or after a virus finding', () => {
+    const flagged = render(partial(), {}, qc => qc.setQueryData(['check', refKey(ref)], { verdict: 'danger', notes: [], blocked: ['all.zip'] }));
+    for (const html of [render(partial()), flagged]) {
+      expect(html).toContain('all.zip');
+      expect(html).not.toContain('part=2');
+    }
   });
 
   it('lists an inline image as an attachment only if it could not be shown', () => {

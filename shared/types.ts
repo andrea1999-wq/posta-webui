@@ -552,6 +552,8 @@ export interface TopicsResponse {
 export interface MessageCheck {
   verdict: 'ok' | 'warning' | 'danger';
   notes: { level: 'ok' | 'info' | 'warning' | 'danger'; text: string }[];
+  /** Names of the attachments with a virus: opened only after asking. */
+  blocked?: string[];
 }
 
 /** An open session (GET /api/sessions). */

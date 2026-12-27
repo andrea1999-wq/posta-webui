@@ -30,14 +30,14 @@ import {
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, Address, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Topic, Unsubscribe, SpecialUse } from '../../../shared/types';
+import type { AccountFolders, AccountView, Address, AttachmentView, MessageCheck, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Topic, Unsubscribe, SpecialUse } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
 import { isAway } from '../offline';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
-import { CheckButton, CheckResult, daMostrare } from './MessageCheck';
+import { CheckButton, CheckResult, chiediSeBloccato, daMostrare } from './MessageCheck';
 import { Attachments, EmlView, PecNotice, pecOriginal, PrintButtons, useEml } from './Eml';
 import { MessageFrame } from './MessageFrame';
 import { MessageMenu, type Comandi } from './MessageMenu';
@@ -400,7 +400,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
  * the chip shows that it's working, then the progress, then that the file was saved (or why not).
  * With `onOpen` (what can be read here) a click on the name opens it, as on Android, and the arrow beside it downloads.
  */
-export function AttachmentChip({ url, attachment: a, onOpen, onSaved, initialState = { status: 'idle' } }: { url: string; attachment: AttachmentView; onOpen?: () => void; /** Once it is downloaded, here in the browser. */ onSaved?: (file: Blob) => void; initialState?: DownloadState }) {
+export function AttachmentChip({ consent, url, attachment: a, onOpen, onSaved, initialState = { status: 'idle' } }: { consent?: () => Promise<boolean>; url: string; attachment: AttachmentView; onOpen?: () => void; /** Once it is downloaded, here in the browser. */ onSaved?: (file: Blob) => void; initialState?: DownloadState }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [state, setState] = useState<DownloadState>(initialState);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -408,7 +408,8 @@ export function AttachmentChip({ url, attachment: a, onOpen, onSaved, initialSta
   const active = state.status === 'preparing' || state.status === 'receiving';
   const label = downloadLabel(state);
   const pct = downloadPercent(state);
-  const start = (cosa?: PerApp) => {
+  const start = async (cosa?: PerApp) => {
+    if (consent && !await consent()) return;
     if (active) return;
     clearTimeout(resetTimer.current);
     void downloadFile(
@@ -434,7 +435,7 @@ export function AttachmentChip({ url, attachment: a, onOpen, onSaved, initialSta
   const semplice = (e: ReactMouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
   const scarica = (e: ReactMouseEvent) => {
     // The Android app downloads from the link: a file created in the page can't be saved there.
-    if (appAndroid(navigator.userAgent) || !semplice(e)) return;
+    if (!consent && (appAndroid(navigator.userAgent) || !semplice(e))) return;
     e.preventDefault();
     start();
   };
@@ -450,15 +451,14 @@ export function AttachmentChip({ url, attachment: a, onOpen, onSaved, initialSta
   const nome = (
     <a
       className={`attachment ${active ? 'downloading' : ''} ${state.status === 'done' ? 'saved' : ''} ${state.status === 'error' ? 'failed' : ''}`}
-      href={url}
+      href={consent ? undefined : url} role={consent ? "button" : undefined} tabIndex={consent ? 0 : undefined} onKeyDown={e => { if (consent && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.currentTarget.click(); } }}
       download={a.filename}
       title={title}
       aria-busy={active}
       onClick={(e) => {
         if (!onOpen) return scarica(e);
-        if (!semplice(e)) return;
         e.preventDefault();
-        onOpen();
+        if (consent) void consent().then(ok => { if (ok) onOpen(); }); else onOpen();
       }}
     >
       {pct !== null && <span className="attachment-progress" style={{ width: `${pct}%` }} />}
@@ -476,12 +476,12 @@ export function AttachmentChip({ url, attachment: a, onOpen, onSaved, initialSta
   const pezzi = (
     <>
       {nome}
-      {onOpen && <a className="attachment solo-scarica" href={url} download={a.filename} title={tr`Scarica`} aria-label={`${tr`Scarica`} ${a.filename}`} onClick={scarica}>
+      {onOpen && <a className="attachment solo-scarica" href={consent ? undefined : url} role={consent ? "button" : undefined} tabIndex={consent ? 0 : undefined} onKeyDown={e => { if (consent && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.currentTarget.click(); } }} download={a.filename} title={tr`Scarica`} aria-label={`${tr`Scarica`} ${a.filename}`} onClick={scarica}>
         {segno}
       </a>}
       {menu && (
         <AttachmentMenu {...menu} onClose={() => setMenu(null)}>
-          <button autoFocus onClick={onOpen ?? (() => start('apri'))}><BookOpen size={16} /> {tr`Apri`}</button>
+          <button autoFocus onClick={async () => { if (!onOpen) return start('apri'); if (!consent || await consent()) onOpen(); }}><BookOpen size={16} /> {tr`Apri`}</button>
           <button onClick={() => start()}><Download size={16} /> {tr`Scarica`}</button>
           <button onClick={() => start('salva')}><FolderDown size={16} /> {tr`Salva con nome…`}</button>
         </AttachmentMenu>
@@ -593,6 +593,15 @@ export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; on
 }
 
 /** A whole address: a click copies it. */
+function Dettagli({from,to,cc,bcc,data,casella}: Pick<MessageDetail, 'from'|'to'|'cc'|'bcc'> & {data:string; casella?:AccountView}) {
+  const rows: [string,Address[]][] = [[tr`Da`,from],[tr`A`,to],['Cc',cc],[tr`Ccn`,bcc]];
+  return <dl className="msg-dettagli">
+    {rows.filter(([,a])=>a.length).map(([nome,l])=><div key={nome}><dt>{nome}</dt><dd>{l.map((a,i)=><span key={i}>{a.name} <Indirizzo a={a.address}/></span>)}</dd></div>)}
+    <div><dt>{tr`Data`}</dt><dd>{data}</dd></div>
+    {casella && <div><dt>{tr`Casella`}</dt><dd><Indirizzo a={casella.email || casella.name}/></dd></div>}
+  </dl>;
+}
+
 function Indirizzo({ a }: { a: string }) {
   const [copiato, setCopiato] = useState(false);
   useEffect(() => {
@@ -668,6 +677,8 @@ function MessageCard({
   const [remote, setRemote] = useState<'auto' | 'load' | 'pixel'>('auto');
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
+  const qc = useQueryClient();
+  const sua = multipleAccounts ? account : undefined;
   const [headOpen, setHeadOpen] = useState(false);
   /** The names, sender or recipients, show the whole addresses; in a conversation they must not fold the message. Whoever is selecting an address doesn't close them. */
   const mostraIndirizzi = (e: ReactMouseEvent) => {
@@ -685,9 +696,18 @@ function MessageCard({
     retry,
   });
   const d = q.data;
+  const soloIo = sua?.email && d?.to.length === 1 && !d.cc.length && d.to[0]?.address.toLowerCase() === sua.email.toLowerCase();
   // After the message, so it isn't slowed down. Never repeated by itself: a message doesn't change.
   const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking || (controlla && expanded && !!d && !d.saved), staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const mostra = daMostrare(checking, avvisato, check.data);
+  /** The check may still be running: a virus is worth a short wait, but not a long one. */
+  const permesso = async (nomi: string[]) => {
+    if (check.isFetching) {
+      await Promise.race([check.refetch({ cancelRefetch: false }), new Promise((ok) => setTimeout(ok, 10_000))]);
+      if (qc.isFetching({ queryKey: ['check', refKey(msgRef)] })) { setChecking(true); return false; }
+    }
+    return chiediSeBloccato(qc.getQueryData<MessageCheck>(['check', refKey(msgRef)]), nomi);
+  };
   const chiudiControllo = () => {
     setChecking(false);
     setAvvisato(true);
@@ -705,7 +725,7 @@ function MessageCard({
     if (onGone && q.error instanceof ApiError && (q.error.stale || q.error.status === 404)) onGone(q.error.stale);
   }, [q.error, onGone]);
 
-  const mode = theme === 'light' ? 'light' : (modeOverride ?? 'dark');
+  const mode = theme === 'light' ? (modeOverride === 'dark' ? 'dark' : 'light') : (modeOverride ?? 'dark');
 
   if (!expanded && summary) {
     const from = summary.from[0];
@@ -755,27 +775,10 @@ function MessageCard({
                 </button>{' '}
                 {d.from[0]?.name && (headOpen ? <Indirizzo a={d.from[0].address} /> : <span className="addr">&lt;{d.from[0].address}&gt;</span>)}
               </div>
-              <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`} title={headOpen ? undefined : [...d.to, ...d.cc].map((a) => a.address).join(', ')} onClick={mostraIndirizzi}>
-                {headOpen ? (
-                  ([[tr`A`, d.to], ['Cc', d.cc], [tr`Ccn`, d.bcc]] as [string, Address[]][]).filter(([, l]) => l.length > 0).map(([nome, l]) => (
-                    <div className="dest-riga" key={nome}>
-                      <span className="dest-nome">{nome}</span>
-                      <span className="dest-elenco">
-                        {l.map((a, n) => (
-                          <span key={n}>
-                            {a.name && `${a.name} `}
-                            <Indirizzo a={a.address} />
-                          </span>
-                        ))}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  tr`a ${d.to.map(displayName).join(', ') || tr`(nascosti)`}`
-                )}
-                {multipleAccounts && account && <span className="acct-dot" style={{ background: account.color }} title={account.name} />}
-                {!headOpen && d.cc.length > 0 && <span className="cc"> · cc {d.cc.map(displayName).join(', ')}</span>}
-                {multipleAccounts && account && <span className="muted acct-name"> · {account.name}</span>}
+              <div className={`msg-to ${sua ? (soloIo ? 'has-account a-me' : 'has-account') : ''}`} title={headOpen ? undefined : [...d.to, ...d.cc].map((a) => a.address).join(', ')} onClick={mostraIndirizzi}>
+                {!soloIo && tr`a ${d.to.map(displayName).join(', ') || tr`(nascosti)`}`}
+                {d.cc.length > 0 && <span className="cc"> · cc {d.cc.map(displayName).join(', ')}</span>}
+                {sua && !headOpen && <span className="msg-casella"><span className="acct-dot" style={{ background: sua.color }} title={sua.name} /><span className="msg-casella-nome">{sua.email || sua.name}</span></span>}
               </div>
             </div>
             <div className="msg-date">
@@ -791,7 +794,7 @@ function MessageCard({
                 else setChecking(true);
               }}
             />
-            {(originale ? eml.q.data?.html : d.html) && theme === 'dark' && !(busta && showText) && (
+            {(originale ? eml.q.data?.html : d.html) && !(busta && showText) && (
               <button
                 className="icon-btn check-btn"
                 title={mode === 'dark' ? tr`Messaggio su sfondo bianco` : tr`Messaggio su sfondo scuro`}
@@ -815,6 +818,7 @@ function MessageCard({
               onPdf={foglio ? () => void exportPdf(foglio.documento(), foglio.titolo) : undefined}
             />
           </div>
+          {headOpen && <Dettagli from={d.from} to={d.to} cc={d.cc} bcc={d.bcc} data={formatFullDate(d.date)} casella={sua} />}
 
           {mostra && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={chiudiControllo} onRetry={() => void check.refetch()} />}
 
@@ -838,7 +842,7 @@ function MessageCard({
             </div>
           )}
           {d.pec && <PecNotice pec={d.pec} busta={apriBusta} onBusta={originale && (() => setApriBusta((x) => !x))} />}
-          {originale && <EmlView msgRef={msgRef} a={originale} inside={[]} eml={eml} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
+          {originale && <EmlView msgRef={msgRef} a={originale} inside={[]} eml={eml} theme={theme} forceDark={mode === 'dark' && theme === 'light'} paper={mode === 'paper'} onMailto={onMailto} />}
 
           {busta && d.html && !d.saved && d.remoteContentBlocked > 0 && !d.remoteContentLoaded ? (
             <div className="notice">
@@ -875,10 +879,10 @@ function MessageCard({
 
           {d.unsubscribe && !d.saved && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} forged={d.unsubscribeForged} onMailto={onMailto} />}
 
-          {busta && <Attachments msgRef={msgRef} subject={d.subject} list={listedAttachments(d, images)} at={(a) => ({ a, inside: [] })} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
+          {busta && <Attachments permesso={check.isFetching || check.data?.blocked?.length ? permesso : undefined} msgRef={msgRef} subject={d.subject} list={listedAttachments(d, images)} at={(a) => ({ a, inside: [] })} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
 
           {!busta ? null : html && !showText ? (
-            <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : ''}`}>
+            <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : mode === 'dark' && theme === 'light' ? 'notte' : ''}`}>
               <MessageFrame html={html} css={d.css} mode={mode} designed={d.htmlStyle === 'designed'} themeKey={theme} />
             </div>
           ) : (

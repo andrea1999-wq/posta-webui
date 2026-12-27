@@ -96,4 +96,9 @@ describe('messaggi impaginati con il tema scuro', () => {
       expect(Date.now() - inizio, nome).toBeLessThan(1000);
     }
   });
+
+  it('una colonna stretta resta larga quanto la sua parola, senza una lettera per riga', () => {
+    const p = { background: '#fff', text: '#000', muted: '#777', link: '#00f', border: '#ccc' };
+    expect(buildSrcdoc({ html: '<table></table>', css: '', mode: 'light', designed: true, palette: p })).toMatch(/th, td \{ overflow-wrap: break-word; \}/);
+  });
 });
