@@ -44,6 +44,8 @@ struct Raccolta {
     in_corso: bool, finita: Option<Instant>, errore: Option<String>,
     /// Read in full at least once: only then "all their mail" is really all of it.
     completa: bool,
+    /// Mail arrived since the last reading: whoever opens the page has it read again. The background round doesn't hurry for it.
+    arrivi: bool,
 }
 #[derive(Default)]
 pub struct Iscrizioni(Mutex<HashMap<String, Raccolta>>);
@@ -54,6 +56,7 @@ impl Iscrizioni {
     pub fn togli(&self, casella: &str, uids: &[u32]) {
         if let Some(r) = self.blocca().get_mut(casella) { for u in uids { r.voci.remove(u); r.visti.remove(u); } }
     }
+    pub fn arrivata(&self, casella: &str) { if let Some(r) = self.blocca().get_mut(casella) { r.arrivi = true } }
     /// Something came back to the inbox: read again right away next time.
     pub fn invecchia(&self, casella: &str) { if let Some(r) = self.blocca().get_mut(casella) { r.finita = None } }
 }
@@ -127,8 +130,8 @@ impl Posta {
         {
             let mut l = self.iscrizioni.blocca();
             let r = l.entry(casella.into()).or_default();
-            if r.in_corso || r.finita.is_some_and(|t| t.elapsed() < dopo) { return None }
-            r.in_corso = true;
+            if r.in_corso || !(r.arrivi && dopo == FRESCA) && r.finita.is_some_and(|t| t.elapsed() < dopo) { return None }
+            (r.in_corso, r.arrivi) = (true, false);
         }
         let (io, utente, casella) = (self.clone(), utente.to_string(), casella.to_string());
         Some(language::avvia(async move {
@@ -156,7 +159,7 @@ impl Posta {
         for c in caselle { self.db.possiede(utente, c)? }
         let da_leggere: Vec<&String> = {
             let l = self.iscrizioni.blocca();
-            caselle.iter().filter(|c| l.get(*c).is_none_or(|r| !r.completa || r.errore.is_some() || r.finita.is_none())).collect()
+            caselle.iter().filter(|c| l.get(*c).is_none_or(|r| !r.completa || r.arrivi || r.errore.is_some() || r.finita.is_none())).collect()
         };
         let _ = timeout(ATTESA, join_all(da_leggere.into_iter().filter_map(|c| self.avvia_liste(utente, c, FRESCA)))).await;
         let (disdette, corrette) = (self.db.disdette(utente)?, self.db.categorie(utente)?);

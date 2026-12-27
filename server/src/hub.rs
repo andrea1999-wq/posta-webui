@@ -338,6 +338,8 @@ impl Centro {
         let ap = i.apri("INBOX").await?;
         let ev = |tipo: &str| self.evento(utente, json!({"type": tipo, "accountId": casella, "folder": "INBOX"}));
         self.prepara(utente);
+        // Nobody was watching until now.
+        self.posta.iscrizioni.arrivata(casella);
         if let Some(v) = validita.as_ref() {
             if *v != ap.validita { self.posta.scorda_pronti(casella) }
             ev(if *v == ap.validita { "mailbox" } else { "reset" });
@@ -362,6 +364,7 @@ impl Centro {
             ev("mailbox");
             self.prepara(utente);
             if arrivi {
+                self.posta.iscrizioni.arrivata(casella);
                 self.posta_nuova(utente, &a, &mut i).await?;
                 if self.regole_arrivi(utente, casella, &mut i).await? > 0 { ev("mailbox"); self.prepara(utente) }
             }

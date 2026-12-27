@@ -133,10 +133,13 @@ describe('iscrizioni', () => {
     expect(trova(r, 'news@negozio.example', DUE)!.unsubscribedAt).toBeNull();
   });
   it('se scrive ancora torna nell\'elenco, con la data della richiesta', async () => {
+    // Someone has the page open: the server watches the mailboxes.
+    const ws = await ctx.injectWS('/api/ws', { headers: { cookie, origin: ctx.base } });
     // Mail dates have no milliseconds: the next second is surely after the request.
     await new Promise((f) => setTimeout(f, 1500));
     await metti(UNA, [{ da: 'Negozio <news@negozio.example>', giorno: 0, ora: true, h: `List-Unsubscribe: <https://negozio.example/ancora>\r\n${UN_CLIC}` }]);
-    const s = await vi.waitFor(async () => { const x = trova(await leggi(), 'news@negozio.example'); expect(x).toBeDefined(); return x!; }, { timeout: 45_000, interval: 1000 });
+    const s = await vi.waitFor(async () => { const x = trova(await leggi(), 'news@negozio.example'); expect(x).toBeDefined(); return x!; }, { timeout: 20_000, interval: 500 });
+    ws.close();
     expect(s).toMatchObject({ count: 3, unsubscribe: { kind: 'clic' } });
     expect(Date.now() - Date.parse(s.unsubscribedAt!)).toBeLessThan(120_000);
   }, 60_000);
