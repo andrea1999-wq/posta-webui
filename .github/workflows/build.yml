@@ -88,8 +88,11 @@ jobs:
         with: { persist-credentials: false }
       - run: gh run download "$GITHUB_RUN_ID" -n program -D program && chmod +x program/posta
         env: { GH_TOKEN: "${{ github.token }}" }
+      # Maven answers 429 when asked too often: a kept copy, and some patience the first time.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: greenmail.jar, key: greenmail-2.1.19 }
       - run: |
-          curl -fsSo greenmail.jar https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/2.1.19/greenmail-standalone-2.1.19.jar
+          [ -s greenmail.jar ] || curl -fsS --retry 6 --retry-all-errors --retry-delay 10 -o greenmail.jar https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/2.1.19/greenmail-standalone-2.1.19.jar
           echo "0c605452f271d1c4e5a8f063f289b52703440f09fc53f9a835819175c15b5be8  greenmail.jar" | sha256sum -c
           npm ci --ignore-scripts && npm --prefix webui ci --ignore-scripts
           JAVA="$(command -v java)" GREENMAIL_JAR="$PWD/greenmail.jar" POSTA_BIN="$PWD/program/posta" npm run test:e2e -- --shard=${{ matrix.part }}/4

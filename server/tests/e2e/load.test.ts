@@ -24,13 +24,18 @@ const mediana = (l: number[]) => [...l].sort((a, b) => a - b)[Math.floor(l.lengt
 beforeAll(async () => {
   await ctx.avvia();
   cookie = await ctx.entra();
-  await Promise.all([0, 1, 2, 3].map(async (k) => {
-    const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: email, pass: 'x' }, logger: false });
-    c.on('error', () => {});
-    await c.connect();
-    for (let n = k; n < QUANTE; n += 4) await c.append('INBOX', mail(n), []);
-    await c.logout();
-  }));
+  // One connection: with several at once the fake server can list messages out of order, which no real one does.
+  const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: email, pass: 'x' }, logger: false });
+  c.on('error', () => {});
+  await c.connect();
+  for (let n = 0; n < QUANTE; n++) await c.append('INBOX', mail(n), []);
+  // The mailbox itself must be right, or the counts below would say nothing about Posta.
+  await c.mailboxOpen('INBOX');
+  const visti: { uid: number; oggetto?: string }[] = [];
+  for await (const m of c.fetch('1:*', { uid: true, envelope: true })) visti.push({ uid: m.uid, oggetto: m.envelope?.subject });
+  expect(visti.map((m) => m.oggetto?.slice(0, 10))).toEqual(Array.from({ length: QUANTE }, (_, n) => oggetti[n % 5]!.slice(0, 10)));
+  expect(visti.every((m, i) => i === 0 || m.uid > visti[i - 1]!.uid)).toBe(true);
+  await c.logout();
   const r = await chiedi('POST', '/api/accounts', { name: 'a', displayName: 'a', email, color: '#123456', imap: server(gm.imapPort), smtp: server(gm.smtpPort), appendSent: false });
   expect(r.statusCode, r.body).toBe(200);
   await ctx.ferma('SIGTERM');
