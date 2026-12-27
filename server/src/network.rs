@@ -72,6 +72,12 @@ pub fn client_http() -> reqwest::Client {
         .timeout(Duration::from_secs(15)).connect_timeout(Duration::from_secs(8)).no_proxy().build().expect("client HTTP")
 }
 
+/// For the public lists the server downloads by itself: some are moved from one address to another.
+pub fn client_seguendo(tempo: Duration) -> reqwest::Client {
+    reqwest::Client::builder().tls_backend_preconfigured(config_tls()).dns_resolver(Arc::new(SoloPubblici)).redirect(reqwest::redirect::Policy::limited(5)).https_only(true)
+        .timeout(tempo).connect_timeout(Duration::from_secs(8)).no_proxy().build().expect("client HTTP")
+}
+
 /// Unsubscribe request: no cookies, no redirects, only HTTPS to a public name.
 pub async fn disdici(u: &url::Url, finto: Option<&url::Url>) -> Esito<()> {
     if u.scheme() != "https" || !matches!(u.host(), Some(url::Host::Domain(_))) { return Err(Errore::Dati(tr!("Indirizzo di disiscrizione non valido"))) }

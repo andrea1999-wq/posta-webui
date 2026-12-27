@@ -287,11 +287,12 @@ async fn a_parte<T: DeserializeOwned>(l: &Lavoro<'_>) -> Esito<T> {
 /// From here on the process can only read what it was given, write the result and use memory: no
 /// files, no network, no other programs. Even someone finding a flaw in the HTML reader would reach
 /// neither the database nor the key. What isn't listed doesn't stop the process, it answers "forbidden".
-fn recinto() -> Result<(), String> {
+/// `altre`: calls a particular job also needs.
+pub fn recinto(altre: &[libc::c_long]) -> Result<(), String> {
     use seccompiler::{BpfProgram, SeccompAction, SeccompFilter};
     let l = [libc::SYS_read, libc::SYS_readv, libc::SYS_write, libc::SYS_writev, libc::SYS_close, libc::SYS_fstat, libc::SYS_lseek, libc::SYS_mmap, libc::SYS_munmap, libc::SYS_mremap, libc::SYS_madvise, libc::SYS_brk,
         libc::SYS_futex, libc::SYS_getrandom, libc::SYS_clock_gettime, libc::SYS_sched_yield, libc::SYS_rt_sigreturn, libc::SYS_rt_sigprocmask, libc::SYS_rt_sigaction, libc::SYS_sigaltstack, libc::SYS_exit, libc::SYS_exit_group];
-    let f = SeccompFilter::new(l.iter().map(|n| (*n, vec![])).collect(), SeccompAction::Errno(libc::EPERM as u32), SeccompAction::Allow, std::env::consts::ARCH.try_into().map_err(|e| format!("recinto: {e}"))?).map_err(|e| format!("recinto: {e}"))?;
+    let f = SeccompFilter::new(l.iter().chain(altre).map(|n| (*n, vec![])).collect(), SeccompAction::Errno(libc::EPERM as u32), SeccompAction::Allow, std::env::consts::ARCH.try_into().map_err(|e| format!("recinto: {e}"))?).map_err(|e| format!("recinto: {e}"))?;
     let p: BpfProgram = f.try_into().map_err(|e| format!("recinto: {e}"))?;
     let sbagliato = || format!("recinto: {}", std::io::Error::last_os_error());
     let prog = libc::sock_fprog { len: p.len().try_into().map_err(|_| "recinto: troppo lungo")?, filter: p.as_ptr().cast::<libc::sock_filter>().cast_mut() };
@@ -303,17 +304,21 @@ fn recinto() -> Result<(), String> {
     }
     Ok(())
 }
-/// The child process: reads a job, writes the result, ends.
-pub fn figlio() -> Result<(), String> {
-    use rustix::process::{Resource, Rlimit, setrlimit};
-    let limite = |r, n| setrlimit(r, Rlimit { current: Some(n), maximum: Some(n) }).map_err(|e| e.to_string());
+fn limite(r: rustix::process::Resource, n: u64) -> Result<(), String> { rustix::process::setrlimit(r, rustix::process::Rlimit { current: Some(n), maximum: Some(n) }).map_err(|e| e.to_string()) }
+/// For whoever reads what strangers wrote: little time, no file.
+pub fn limiti(secondi: u64) -> Result<(), String> {
+    use rustix::process::Resource;
     // If the machine runs out of memory, the system must stop this process and not the server.
     let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
-    limite(Resource::As, 384 * 1024 * 1024)?;
-    limite(Resource::Cpu, TEMPO.as_secs())?;
+    limite(Resource::Cpu, secondi)?;
     limite(Resource::Fsize, 0)?;
-    limite(Resource::Core, 0)?;
-    recinto()?;
+    limite(Resource::Core, 0)
+}
+/// The child process: reads a job, writes the result, ends.
+pub fn figlio() -> Result<(), String> {
+    limiti(TEMPO.as_secs())?;
+    limite(rustix::process::Resource::As, 384 * 1024 * 1024)?;
+    recinto(&[])?;
     let l: Lavoro = serde_json::from_reader(std::io::BufReader::new(std::io::stdin())).map_err(|e| e.to_string())?;
     let out = std::io::BufWriter::new(std::io::stdout());
     match l {

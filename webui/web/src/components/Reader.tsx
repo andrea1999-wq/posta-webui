@@ -25,14 +25,14 @@ import {
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, Topic, MessageSummary, Unsubscribe, SpecialUse } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, Topic, MessageSummary, Unsubscribe, SpecialUse, MessageCheck } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Attachments } from './AttachmentViewer';
 import { Avatar } from './Avatar';
-import { CheckButton, CheckResult, daMostrare } from './MessageCheck';
+import { CheckButton, CheckResult, chiediSeBloccato, daMostrare } from './MessageCheck';
 import { MessageFrame } from './MessageFrame';
 import { MessageMenu, type Comandi } from './MessageMenu';
 import { Pixel } from './Pixel';
@@ -404,15 +404,15 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
  * An attachment to download. The server first fetches the whole message from the mail server, so
  * the chip shows that it's working, then the progress, then that the file was saved (or why not).
  */
-export function AttachmentChip({ url, attachment: a, initialState = { status: 'idle' }, onApri, etichetta }: { url: string; attachment: AttachmentView; /** Shown instead of the file name. */ etichetta?: string; initialState?: DownloadState; /** It can be read here: the download becomes a button of its own. */ onApri?: () => void }) {
+export function AttachmentChip({ url, attachment: a, initialState = { status: 'idle' }, onApri, etichetta, permesso }: { url: string; attachment: AttachmentView; /** Asked before touching it: false if there's a virus and the user thinks better of it. */ permesso?: () => Promise<boolean>; /** Shown instead of the file name. */ etichetta?: string; initialState?: DownloadState; /** It can be read here: the download becomes a button of its own. */ onApri?: () => void }) {
   const [state, setState] = useState<DownloadState>(initialState);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
   const active = state.status === 'preparing' || state.status === 'receiving';
   const label = downloadLabel(state);
   const pct = downloadPercent(state);
-  const start = () => {
-    if (active) return;
+  const start = async () => {
+    if (active || (permesso && !(await permesso()))) return;
     clearTimeout(resetTimer.current);
     const pagina = paginaDelPdf(url, a);
     void downloadFile(url, a.filename, (s) => {
@@ -438,7 +438,7 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
         if (appAndroid(navigator.userAgent)) return;
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        start();
+        void start();
       }}
     >
       {pct !== null && <span className="attachment-progress" style={{ width: `${pct}%` }} />}
@@ -630,6 +630,11 @@ function MessageCard({
   // After the message, so it isn't slowed down. Never repeated by itself: a message doesn't change.
   const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking || (controlla && expanded && !!d), staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const mostra = daMostrare(checking, avvisato, check.data);
+  /** The check may still be running: a virus is worth a short wait, but not a long one. */
+  const permesso = async (nomi: string[]) => {
+    if (check.isFetching) await Promise.race([check.refetch({ cancelRefetch: false }), new Promise((ok) => setTimeout(ok, 10_000))]);
+    return chiediSeBloccato(qc.getQueryData<MessageCheck>(['check', refKey(msgRef)]), nomi);
+  };
   const chiudiControllo = () => {
     setChecking(false);
     setAvvisato(true);
@@ -805,7 +810,7 @@ function MessageCard({
           {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} onNonLista={d.from[0] && (() => onNonLista(d.from[0]!.address))} />}
           {d.code && <Codice codice={d.code} />}
 
-          <Attachments msgRef={msgRef} list={listedAttachments(d, images)} subject={d.subject} theme={theme} onMailto={onMailto} />
+          <Attachments permesso={permesso} msgRef={msgRef} list={listedAttachments(d, images)} subject={d.subject} theme={theme} onMailto={onMailto} />
 
           {html && !showText ? (
             <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : mode === 'dark' && theme === 'light' ? 'notte' : ''}`}>

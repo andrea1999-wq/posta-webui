@@ -79,7 +79,7 @@ It speaks English, German and Italian and follows the language of the device. Co
 - **Calendars**: Google with the same button, CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
   (Outlook and others) read-only.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
-- **Check**: every message is checked by itself, once, when you open it: viruses (ClamAV, on your own server) and signs of fraud.
+- **Check**: every message is checked by itself, once, when you open it: viruses (an antivirus is built in, and it can use your own ClamAV too) and signs of fraud.
   You only see a warning if it is dangerous; the shield button is green, yellow or red like the outcome, and shows the details.
 - **Fingerprint or face**: passkeys in the browser, app lock on Android, Windows Hello on Windows.
 - Windows, Linux and Android apps, with notifications taken directly from your own server.
@@ -201,7 +201,12 @@ from the rest of the network: only the proxy can reach it. `test.sh`, run inside
 
 In the Proxmox container, or on any Debian with the same service, `antivirus.sh` adds ClamAV without network or privileges:
 it needs about 2.5 GB of RAM (`pct set <id> --memory 2560`). With Docker, mount the socket of your own `clamd` and set
-`POSTA_ANTIVIRUS`. Without an antivirus the check only looks for signs of fraud.
+`POSTA_ANTIVIRUS`.
+
+None of this is required: a small antivirus is built in. It downloads the [YARA Forge](https://yarahq.github.io/) rules once a day and looks inside
+archives, at macros that start by themselves and at scripts in PDFs. Files are read by a separate process without files or network, which takes about
+50 MB while it works (170 MB for a few seconds a day, to prepare the rules), and nothing about your mail leaves the server. It knows fewer viruses than ClamAV,
+which can work next to it. An attachment with a virus opens only after a confirmation.
 
 ### Google and Microsoft sign-in (optional)
 
@@ -314,7 +319,9 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 | `POSTA_REGISTRAZIONE` | `chiusa` (closed), `primo` (first user only, with a code), `aperta` (open) | `chiusa` |
 | `POSTA_PROXY` | `1` if there is exactly one trusted proxy in front | no |
 | `POSTA_HOST_INTERNI` | `1` to allow mail servers on the internal network | no |
-| `POSTA_ANTIVIRUS` | `clamd` socket; without it, the check only looks for signs of fraud | none |
+| `POSTA_VIRUS` | the built-in antivirus; 0 turns it off | 1 |
+| `POSTA_ABUSE_CHIAVE` | free key of [abuse.ch](https://auth.abuse.ch/): fingerprints of known viruses (MalwareBazaar) and sites that spread them (URLhaus) | none |
+| `POSTA_ANTIVIRUS` | `clamd` socket, to use ClamAV as well | none |
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | turn on [sign-in with Google and Microsoft](#google-and-microsoft-sign-in-optional) | off |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
 | `POSTA_CACHE_MB` | room for the small cache (`cache.db`): messages opened or arrived in the last day, their pictures, the rows of the lists and repeated searches, encrypted; when full, what is used least goes; 0 turns it off and deletes it | 150 |
@@ -467,7 +474,7 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
 - **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
   iCal (Outlook e altri) in sola lettura.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
-- **Controlla**: ogni messaggio si controlla da solo, una volta, quando lo apri: virus (ClamAV, sul proprio server) e segni di truffa.
+- **Controlla**: ogni messaggio si controlla da solo, una volta, quando lo apri: virus (un antivirus è integrato, e può usare anche un ClamAV proprio) e segni di truffa.
   L'avviso compare solo se è pericoloso; lo scudo è verde, giallo o rosso come l'esito, e mostra i dettagli.
 - **Impronta o volto**: passkey nel browser, blocco dell'app su Android, Windows Hello su Windows.
 - App per Windows, Linux e Android, con avvisi presi direttamente dal proprio server.
@@ -590,7 +597,12 @@ resto della rete: la raggiunge solo il proxy. `test.sh`, da eseguire nel conteni
 
 Nel contenitore Proxmox, o su qualsiasi Debian con lo stesso servizio, `antivirus.sh` aggiunge ClamAV senza rete e senza
 privilegi: vuole circa 2,5 GB di RAM (`pct set <id> --memory 2560`). Con Docker si collega il socket di un `clamd` proprio e si
-imposta `POSTA_ANTIVIRUS`. Senza antivirus il pulsante "Controlla" guarda solo i segni di truffa.
+imposta `POSTA_ANTIVIRUS`.
+
+Non è obbligatorio: un piccolo antivirus è già integrato. Una volta al giorno scarica le regole di [YARA Forge](https://yarahq.github.io/), e guarda dentro
+gli archivi, le macro che partono da sole e gli script nei PDF. I file li legge un processo separato, senza file né rete, che usa circa 50 MB mentre
+lavora (170 MB per qualche secondo al giorno, per preparare le regole), e niente della posta esce dal server. Conosce meno virus di ClamAV, che può
+lavorargli accanto. Un allegato con un virus si apre solo dopo una conferma.
 
 ### Accesso con Google e Microsoft (facoltativo)
 
@@ -706,7 +718,9 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 | `POSTA_REGISTRAZIONE` | `chiusa`, `primo` (solo il primo utente, con codice), `aperta` | `chiusa` |
 | `POSTA_PROXY` | `1` se davanti c'è un solo proxy fidato | no |
 | `POSTA_HOST_INTERNI` | `1` per permettere server di posta nella rete interna | no |
-| `POSTA_ANTIVIRUS` | socket di `clamd`; senza, il controllo guarda solo i segni di truffa | nessuno |
+| `POSTA_VIRUS` | l'antivirus integrato; 0 lo spegne | 1 |
+| `POSTA_ABUSE_CHIAVE` | chiave gratuita di [abuse.ch](https://auth.abuse.ch/): impronte dei virus noti (MalwareBazaar) e siti che li diffondono (URLhaus) | nessuna |
+| `POSTA_ANTIVIRUS` | socket di `clamd`, per usare anche ClamAV | nessuno |
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | accendono [l'accesso con Google e Microsoft](#accesso-con-google-e-microsoft-facoltativo) | spento |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | misure massime | 50, 25 |
 | `POSTA_CACHE_MB` | spazio per la piccola cache (`cache.db`): messaggi aperti o arrivati nell'ultimo giorno, le loro immagini, le righe degli elenchi e le ricerche ripetute, cifrati; quando è piena esce ciò che si usa meno; 0 la spegne e la cancella | 150 |

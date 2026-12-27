@@ -27,6 +27,12 @@ pub struct Config {
     pub vapid_contatto: String,
     /// clamd socket, if the server has an antivirus.
     pub antivirus: Option<PathBuf>,
+    /// The built-in antivirus (virus.rs): on unless turned off.
+    pub virus: bool,
+    /// Free key of abuse.ch, for the fingerprints of known viruses and the sites that spread them.
+    pub chiave_abuse: Option<String>,
+    /// Development only: YARA rules read from this file instead of the network.
+    pub regole_finte: Option<PathBuf>,
     /// Development only: sign-in without password on /auth/dev-login.
     pub sviluppo: bool,
     /// Development only: remote images are requested from this address instead of the network.
@@ -102,6 +108,10 @@ impl Config {
             max_allegati: mb("POSTA_MAX_ALLEGATI_MB", 25)?,
             vapid_contatto: v("POSTA_PUSH_CONTATTO").unwrap_or(if base.scheme() == "https" { base.origin().ascii_serialization() } else { format!("mailto:postmaster@{host}") }),
             antivirus: v("POSTA_ANTIVIRUS").map(PathBuf::from),
+            // While developing nothing is downloaded, unless there are rules made for that.
+            virus: v("POSTA_VIRUS").is_none_or(|x| x != "0") && (!sviluppo || v("POSTA_PROVA_VIRUS").is_some()),
+            chiave_abuse: v("POSTA_ABUSE_CHIAVE").filter(|k| k.len() <= 200 && k.chars().all(|c| c.is_ascii_alphanumeric())),
+            regole_finte: v("POSTA_PROVA_VIRUS").filter(|_| sviluppo).map(PathBuf::from),
             immagini_finte: finto("POSTA_PROVA_IMMAGINI"),
             disdette_finte: finto("POSTA_PROVA_DISDETTE"),
             push_finto: finto("POSTA_PROVA_PUSH"),

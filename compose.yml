@@ -11,6 +11,8 @@ services:
       POSTA_REGISTRAZIONE: ${POSTA_REGISTRAZIONE:-primo} # closes by itself after the first user
       POSTA_HOST_INTERNI: ${POSTA_HOST_INTERNI:-}
       POSTA_CACHE_MB: ${POSTA_CACHE_MB:-150} # room for opened and just arrived mail, in MB; 0 is off
+      POSTA_VIRUS: ${POSTA_VIRUS:-1} # built-in antivirus: downloads its lists once a day; 0 is off
+      POSTA_ABUSE_CHIAVE: ${POSTA_ABUSE_CHIAVE:-} # free key of auth.abuse.ch: known viruses and the sites that spread them
       POSTA_PROXY: "1" # there is a single proxy in front, which writes X-Forwarded-For
     ports: ["127.0.0.1:${POSTA_PORTA:-8090}:8080"] # only for the proxy on the same machine
     volumes: ["./dati:/dati", "./segreti/chiave:/run/secrets/posta_chiave:ro"]

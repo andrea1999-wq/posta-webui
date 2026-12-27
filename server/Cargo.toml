@@ -1,6 +1,6 @@
 [package]
 name = "posta"
-version = "1.16.4"
+version = "1.17.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Posta: server della webmail personale"
@@ -53,6 +53,8 @@ roxmltree = "0.21.3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "ico", "bmp"] }
 resvg = { version = "0.51", default-features = false }
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
+yara-x = { version = "1.25", features = ["native-code-serialization"] }
+cfb = "0.17"
 seccompiler = "0.5.0"
 libc = "0.2.192"
 

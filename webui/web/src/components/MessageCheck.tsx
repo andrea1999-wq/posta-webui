@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, Info, LoaderCircle, Shield, ShieldAlert, ShieldCheck, ShieldX, X } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import type { MessageCheck } from '../../../shared/types';
+import { conferma } from '../dialogs';
 import { tr } from '../language';
 
 const TITOLO = { ok: tr`Non ho trovato niente di sospetto`, warning: tr`Fai attenzione`, danger: tr`Questo messaggio è pericoloso` };
@@ -9,6 +10,12 @@ const SEGNO = { ok: CircleCheck, info: Info, warning: CircleAlert, danger: Circl
 
 /** Opened by itself only for what is really dangerous; everything else is behind the shield button. */
 export const daMostrare = (chiesto: boolean, chiuso: boolean, check?: Pick<MessageCheck, 'verdict'>): boolean => chiesto || (!chiuso && check?.verdict === 'danger');
+
+/** True if these attachments can be opened: no virus, or the user wants them all the same. */
+export async function chiediSeBloccato(check: Pick<MessageCheck, 'blocked'> | undefined, nomi: string[]): Promise<boolean> {
+  const presi = nomi.filter((n) => check?.blocked?.includes(n));
+  return !presi.length || conferma(tr`Allegato pericoloso`, tr`Scarica lo stesso`, { testo: tr`L'antivirus ha bloccato ${presi.join(', ')}. Aprilo solo se sai per certo cos'è.`, pericolo: true });
+}
 
 /** The shield in the message header: once checked it takes the colour and shape of the outcome, and says it in words too. */
 export function CheckButton({ check, open, onClick }: { check?: Pick<MessageCheck, 'verdict'>; open: boolean; onClick: (e: MouseEvent) => void }) {

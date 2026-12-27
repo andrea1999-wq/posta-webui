@@ -599,7 +599,7 @@ async fn controlla(State(a): State<App>, io: Io, Corpo(x): Corpo<Controllo>) -> 
 /// Which message, and what it was checked with. Not by sender or Message-ID: whoever writes chooses those, and a dangerous
 /// message would pass for one already seen.
 fn impronta_controllo(a: &App, r: &Rif) -> String {
-    let con = (crate::check::VERSIONE, a.c.cfg.antivirus.is_some(), language::adesso().sigla());
+    let con = (crate::check::VERSIONE, a.c.cfg.antivirus.is_some(), a.c.cfg.virus && crate::virus::Elenchi::del_server(&a.c.cfg).pronti(), language::adesso().sigla());
     crypto::sha256_hex(json!([r.account_id, r.folder, r.uid_validity, r.uid, con]).to_string().as_bytes())
 }
 /// Antivirus and signs of fraud. The outcome is remembered. One at a time: it needs the whole message in memory.
@@ -610,7 +610,7 @@ pub async fn controlla_messaggio(a: &App, u: &str, r: &Rif) -> Esito<crate::chec
     tokio::time::timeout(Duration::from_secs(80), async {
         let _p = POSTO.acquire().await;
         let crudo = a.c.posta.crudo_con_calma(u, r).await?;
-        let e = crate::check::controlla(a.c.cfg.antivirus.as_deref(), crudo).await;
+        let e = crate::check::controlla(a.c.cfg.antivirus.as_deref(), Some(crate::virus::Elenchi::del_server(&a.c.cfg)).filter(|e| a.c.cfg.virus && e.pronti()).as_ref(), crudo).await;
         if e.completo { a.c.db.segna_controllo(&r.account_id, &impronta_controllo(a, r), &serde_json::to_string(&e).unwrap_or_default())? }
         Ok(e)
     }).await.map_err(|_| Errore::Tempo(tr!("Il controllo impiega troppo: il messaggio è molto grande o il server è occupato. Riprova fra poco.")))?

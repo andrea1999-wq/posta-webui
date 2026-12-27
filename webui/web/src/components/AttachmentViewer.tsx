@@ -30,26 +30,26 @@ interface Aperto {
 }
 
 /** The attachments under a message: a click reads messages and PDFs here, the rest is downloaded. */
-export function Attachments({ msgRef, list, subject, theme, onMailto }: { msgRef: MessageRef; list: AttachmentView[]; subject: string; theme: ResolvedTheme; onMailto: (mailto: string) => void }) {
+export function Attachments({ msgRef, list, subject, theme, onMailto, permesso }: { /** Of the attachments of the message, by name: false leaves them closed. */ permesso?: (nomi: string[]) => Promise<boolean>; msgRef: MessageRef; list: AttachmentView[]; subject: string; theme: ResolvedTheme; onMailto: (mailto: string) => void }) {
   const [aperto, setAperto] = useState<{ radice: AttachmentView; tipo: Lettore } | null>(null);
   if (!list.length) return null;
   return (
     <>
-      <Elenco list={list} url={(a) => api.attachmentUrl(msgRef, a)} onApri={(radice, tipo) => setAperto({ radice, tipo })} tutti={{ url: api.attachmentsZipUrl(msgRef, list, subject), nome: nomeStampa(subject) }} />
+      <Elenco permesso={permesso} list={list} url={(a) => api.attachmentUrl(msgRef, a)} onApri={(radice, tipo) => setAperto({ radice, tipo })} tutti={{ url: api.attachmentsZipUrl(msgRef, list, subject), nome: nomeStampa(subject) }} />
       {aperto && <AttachmentViewer key={refKey(msgRef)} msgRef={msgRef} radice={aperto.radice} tipo={aperto.tipo} theme={theme} onMailto={onMailto} onClose={() => setAperto(null)} />}
     </>
   );
 }
 
-export function Elenco({ list, url, onApri, tutti }: { list: AttachmentView[]; url: (a: AttachmentView) => string; onApri: (a: AttachmentView, tipo: Lettore) => void; /** From two on, all together: a page can't create a folder, so it's a .zip with the folder inside. */ tutti?: { url: string; nome: string } }) {
+export function Elenco({ list, url, onApri, tutti, permesso }: { permesso?: (nomi: string[]) => Promise<boolean>; list: AttachmentView[]; url: (a: AttachmentView) => string; onApri: (a: AttachmentView, tipo: Lettore) => void; /** From two on, all together: a page can't create a folder, so it's a .zip with the folder inside. */ tutti?: { url: string; nome: string } }) {
   const stretto = useStretto();
   return (
     <div className="attachments">
       {list.map((a) => {
         const tipo = lettorePer(a, stretto);
-        return <AttachmentChip key={a.index} url={url(a)} attachment={a} onApri={tipo ? () => onApri(a, tipo) : undefined} />;
+        return <AttachmentChip key={a.index} url={url(a)} attachment={a} permesso={permesso && (() => permesso([a.filename]))} onApri={tipo ? () => void (permesso?.([a.filename]) ?? Promise.resolve(true)).then((si) => si && onApri(a, tipo)) : undefined} />;
       })}
-      {tutti && list.length > 1 && <AttachmentChip key="tutti" url={tutti.url} etichetta={tr`Scarica tutti`} attachment={{ index: -1, filename: `${tutti.nome}.zip`, mimeType: 'application/zip', size: list.reduce((n, a) => n + a.size, 0), inline: false, contentId: null }} />}
+      {tutti && list.length > 1 && <AttachmentChip key="tutti" permesso={permesso && (() => permesso(list.map((a) => a.filename)))} url={tutti.url} etichetta={tr`Scarica tutti`} attachment={{ index: -1, filename: `${tutti.nome}.zip`, mimeType: 'application/zip', size: list.reduce((n, a) => n + a.size, 0), inline: false, contentId: null }} />}
     </div>
   );
 }

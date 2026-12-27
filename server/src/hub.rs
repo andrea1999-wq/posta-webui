@@ -196,6 +196,15 @@ impl Centro {
                 sleep(GIRO).await;
             }
         });
+        // The lists of the antivirus. Not right away: whoever restarts wants their mail first.
+        if self.cfg.virus {
+            let e = crate::virus::Elenchi::del_server(&self.cfg);
+            let subito = self.cfg.regole_finte.is_some();
+            tokio::spawn(async move {
+                if !subito { sleep(Duration::from_secs(300)).await }
+                loop { e.aggiorna().await; sleep(Duration::from_secs(6 * 3600)).await }
+            });
+        }
         // How it is doing, every five minutes: without this a slow hour leaves no trace of why.
         let c = self.clone();
         tokio::spawn(async move { loop {

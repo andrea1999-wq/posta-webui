@@ -41,6 +41,7 @@ mod compose;
 mod spam;
 mod topics;
 mod types;
+mod virus;
 mod zip;
 
 use std::{net::SocketAddr, process::ExitCode};
@@ -131,6 +132,9 @@ fn main() -> ExitCode {
         [] => tokio::runtime::Builder::new_multi_thread().worker_threads(CORSIE).enable_all().build().map_err(|e| e.to_string()).and_then(|r| r.block_on(servi())),
         // Internal use: see sanitize.rs.
         ["pulisci"] => sanitize::figlio(),
+        // The same for virus.rs.
+        ["esamina", dir] => virus::figlio(dir),
+        ["regole", fonte, pronte] => virus::prepara(fonte, pronte),
         ["reimposta", nome] => reimposta(nome),
         ["copia", dove] => copia(dove),
         ["verifica", file] => verifica(file),
