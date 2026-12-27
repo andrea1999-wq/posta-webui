@@ -2,7 +2,7 @@ import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ServerOauth } from '../../shared/types';
-import { AvvisoCalendari, passi } from '../src/components/ServerSignIns';
+import { AvvisoCalendari, AvvisoDrive, passi } from '../src/components/ServerSignIns';
 import { AccessoSito } from '../src/components/SiteSignIn';
 
 /** The guide shown in the settings, with the names one reads on the other site. */
@@ -30,6 +30,15 @@ describe('guida per gli accessi del server', () => {
       expect(h.indexOf('«Avanzate»')).toBeLessThan(h.indexOf('«Apri Posta (non sicura)»'));
     }
     expect(p('microsoft')).not.toContain('«Avanzate»');
+  });
+  it('Google Drive: dice che cosa manca, e sparisce quando è tutto a posto', () => {
+    const avviso = (stato: Parameters<typeof AvvisoDrive>[0]['stato']) => renderToStaticMarkup(createElement(AvvisoDrive, { stato, clientId: '123-abc.apps.googleusercontent.com', azione: 'PULSANTE' }));
+    for (const x of ['off', 'missing'] as const) expect(avviso(x)).toContain('library/drive.googleapis.com?project=123"');
+    expect(avviso('missing')).toContain('PULSANTE');
+    expect(avviso('off')).toContain('Ricontrolla</button>');
+    expect(avviso('off')).not.toContain('PULSANTE');
+    for (const x of ['ok', 'unknown', undefined] as const) expect(avviso(x)).toBe('');
+    expect(guida('google').join('')).toContain('library/drive.googleapis.com');
   });
   it('Google acceso: ricorda i calendari finché non se ne collega uno di Google', () => {
     const avviso = (calendari: Parameters<typeof AvvisoCalendari>[0]['calendari']) => renderToStaticMarkup(createElement(AvvisoCalendari, { calendari }));

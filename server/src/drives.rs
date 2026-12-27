@@ -45,7 +45,7 @@ fn http(c: &Cliente) -> reqwest::Client {
 fn spiega(c: &Cliente, codice: u16, corpo: &str) -> Errore {
     let n = c.chi.disco();
     let ha = |l: &[&str]| l.iter().any(|x| corpo.contains(x));
-    if ha(&["accessNotConfigured", "SERVICE_DISABLED"]) { return Errore::Server(tr!("Nel progetto di Google manca l'API di Drive: chi gestisce il server deve aprire \"Google Drive API\" e premere \"Abilita\"")) }
+    if spenta(corpo) { return Errore::Server(tr!("Nel progetto di Google manca l'API di Drive: chi gestisce il server deve aprire \"Google Drive API\" e premere \"Abilita\"")) }
     if codice == 507 || ha(&["storageQuotaExceeded", "quotaLimitReached", "insufficientStorage"]) { return Errore::Server(tr!("Su {0} non c'è più spazio", n)) }
     match codice {
         401 | 403 => Errore::Server(tr!("{0} non ha accettato la richiesta: scollegalo e ricollegalo da Impostazioni, Posta ({1})", n, codice)),
@@ -165,6 +165,15 @@ impl Carichi {
         Ok(())
     }
 }
+/// Whether Google's Drive API is on in the server's project. `None`: it can't be told now, for other reasons.
+pub async fn api_accesa(db: &Archivio, utente: &str, id: &str) -> Option<bool> {
+    let (d, c) = db.deposito(utente, id).ok()?;
+    if c.chi != Chi::Google { return Some(true) }
+    let r = http(&c).get(indirizzo(&c, &["drive", "v3", "about"], &[("fields", "kind")])).bearer_auth(oauth::gettone(&c, &d.email, &d.rinnovo).await.ok()?).send().await.ok()?;
+    if r.status().is_success() { return Some(true) }
+    spenta(&r.text().await.unwrap_or_default()).then_some(false)
+}
+fn spenta(corpo: &str) -> bool { ["accessNotConfigured", "SERVICE_DISABLED"].iter().any(|x| corpo.contains(x)) }
 /// Connects, or connects again, the Drive or OneDrive someone just signed in to.
 pub async fn collega(db: &Archivio, utente: &str, chi: Chi, codice: &str, verifica: &str, ritorno: &str) -> Esito<String> {
     let c = db.cliente(chi)?.per(Scopo::File);

@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AddressInput, Destinatari } from '../src/components/Recipients';
-import { indirizzi, leggiIndirizzo, sembraValido } from '../src/recipients';
+import { chiusoDaSpazio, indirizzi, leggiIndirizzo, sembraValido } from '../src/recipients';
 
 const p = (name: string, address: string) => ({ name, address });
 const caselle = (h: string) => [...h.matchAll(/<(?:span|button) class="dest"[^>]*>(.*?)<\/(?:span|button)>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ''));
@@ -35,5 +35,9 @@ describe('destinatari', () => {
     expect([...h.matchAll(/class="dest-testo">(.*?)</g)].map((m) => m[1])).toEqual(['Rossi, Anna', 'bruno']);
     expect(h.match(/class="dest-via"/g)).toHaveLength(2);
     expect(h.match(/sbagliato/g)).toHaveLength(1);
+  });
+  it('lo spazio chiude un indirizzo completo, non un nome', () => {
+    for (const x of ['anna@example.com ', 'Anna Rossi <anna@example.com> ', ' anna@example.com\u00a0']) expect(chiusoDaSpazio(x), x).toBe(true);
+    for (const x of ['anna@example.com', 'Anna ', 'Anna Rossi ', 'anna@ ', '"Rossi, Anna" ', ' ', '']) expect(chiusoDaSpazio(x), x).toBe(false);
   });
 });

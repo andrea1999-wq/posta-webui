@@ -22,6 +22,7 @@ import type {
   ReadAllResult,
   DiscoveredServers,
   Drives,
+  DriveState,
   AuthMethods,
   Category,
   ComposePayload,
@@ -170,7 +171,7 @@ export const api = {
   addCalendarSource: (s: CalendarSourceInput) => request<CalendarSource[]>('POST', '/api/calendar-sources', s),
   deleteCalendarSource: (id: string) => request<CalendarSource[]>('DELETE', `/api/calendar-sources/${encodeURIComponent(id)}`),
   refreshCalendarSource: (id: string) => request<CalendarSource[]>('POST', `/api/calendar-sources/${encodeURIComponent(id)}/refresh`),
-  events: (from: string, to: string, tz: string) => request<EventsResponse>('GET', `/api/events?${new URLSearchParams({ from, to, tz }).toString()}`),
+  events: (from: string, to: string, tz: string, fast = false) => request<EventsResponse>('GET', `/api/events?${new URLSearchParams({ from, to, tz, ...(fast ? { fast: '1' } : {}) }).toString()}`),
   createEvent: (calendarId: string, event: EventInput) => request<{ uid: string }>('POST', '/api/events', { calendarId, event }),
   updateEvent: (target: EventTarget, event: EventInput) => request<unknown>('PUT', '/api/events', { target, event }),
   /** `single`: only that occurrence, the others stay. */
@@ -220,6 +221,7 @@ export const api = {
   attachedMessage: (url: string, images: boolean) =>
     request<AttachedMessage>('GET', url.replace('/api/attachment?', '/api/attachment/message?') + (images ? '&remote=1' : ''), undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   /** Messages sent with the reading pixel. */
+  forgetTracked: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) => request('POST', '/api/tracked/forget', { accountId: m.accountId, messageId: m.messageId }),
   tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
   /** A bit at a time: called again until `remaining` is zero. */
@@ -259,6 +261,7 @@ export const api = {
   testPush: () => request<{ delivered: number }>('POST', '/api/push/test'),
 
   drives: () => request<Drives>('GET', '/api/drives'),
+  checkDrives: () => request<{ google: DriveState }>('GET', '/api/drives/check'),
   removeDrive: (id: string) => request<Drives>('DELETE', `/api/drives/${encodeURIComponent(id)}`),
   /** Files too big for a message, in pieces of `chunk` bytes to the user's Drive or OneDrive. */
   startUpload: (f: { driveId: string; name: string; type: string; size: number }) => request<{ id: string; chunk: number }>('POST', '/api/uploads', f),

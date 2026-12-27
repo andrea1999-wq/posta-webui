@@ -37,7 +37,7 @@ export function downloadLabel(s: DownloadState): string | null {
 /** Hands the finished file to the browser's downloads (default: a click on a blob link). */
 export type SaveFile = (blob: Blob, filename: string) => void;
 
-const saveWithLink: SaveFile = (blob, filename) => {
+export const saveWithLink: SaveFile = (blob, filename) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

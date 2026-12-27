@@ -20,7 +20,7 @@ import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDi
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { ToastView } from './components/ToastView';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
-import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
+import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, usePronti, useStarredUnread, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
@@ -49,6 +49,7 @@ export function App() {
   const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const folders = useFolders(loggedIn && accounts.length > 0);
   const outbox = useOutbox(loggedIn && accounts.length > 0);
+  usePronti(loggedIn && accounts.length > 0);
   const starredUnread = useStarredUnread(loggedIn && accounts.length > 0);
   const { toasts, push, dismiss } = useToasts();
 
@@ -166,9 +167,9 @@ export function App() {
   const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
   const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
   const unica = effectiveSel.accountId === null ? usoUnica(effectiveSel.folder) : undefined;
-  const isSentLike = unica === 'sent' || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
+  const isSentLike = unica === 'sent' || unica === 'drafts' || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
   const inSnoozed = folderInfo?.specialUse === 'snoozed';
-  const inDrafts = folderInfo?.specialUse === 'drafts';
+  const inDrafts = unica === 'drafts' || folderInfo?.specialUse === 'drafts';
 
   // One row per conversation, Gmail-style, including your replies found in Sent.
   const related = useMemo(() => messagesQ.data?.pages.flatMap((p) => p.related ?? []) ?? [], [messagesQ.data]);
@@ -766,6 +767,7 @@ export function App() {
             onStarred={() => go({ ...HOME, folder: STELLE })}
             onStarRules={unica === 'flagged' ? () => { openSettings('posta'); window.setTimeout(() => document.getElementById('regole-stelle')?.scrollIntoView({ block: 'start' }), 350); } : undefined}
             onCalendar={() => go(CALENDAR)}
+            smartPossible={effectiveSel.folder.toUpperCase() === 'INBOX'}
             smartOn={me.data!.preferences.smartInbox}
             onSmart={(smartInbox) => salvaPreferenze({ smartInbox })}
             unread={unica === 'flagged' ? starredUnread : isSentLike || unica ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}

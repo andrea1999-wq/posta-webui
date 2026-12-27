@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import type { Address } from '../../../shared/types';
 import { api } from '../api';
 import { tr } from '../language';
-import { dividi, indirizzi, leggiIndirizzo, sembraValido } from '../recipients';
+import { chiusoDaSpazio, dividi, indirizzi, leggiIndirizzo, sembraValido } from '../recipients';
 import { displayName, formatAddress } from '../util';
 
 const POCHI = 5;
@@ -66,8 +66,7 @@ export function AddressInput({ label, value, onChange, extra }: { label: string;
   };
   const scrivi = (t: string) => {
     const pezzi = dividi(t);
-    // A space after a whole address closes it too.
-    if (pezzi.length === 1 && /\s$/.test(t) && sembraValido(t.trim())) pezzi.push('');
+    if (chiusoDaSpazio(pezzi[pezzi.length - 1]!)) pezzi.push('');
     const resto = pezzi.pop()!;
     metti([...fatti, ...pezzi.map((x) => x.trim()).filter(Boolean)], resto.trimStart());
   };

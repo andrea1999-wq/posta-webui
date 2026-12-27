@@ -4,13 +4,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { conferma } from '../dialogs';
 import type { CalendarEvent, CalendarSource, CalendarView as Calendario, EventRepeat } from '../../../shared/types';
 import { api } from '../api';
-import { bersaglio, conInizio, daModulo, eventiDelGiorno, FUSO, giorniMese, giorniSettimana, giornoDi, moduloDi, moduloNuovo, nomeGiorno, ora, piuGiorni, piuMesi, posti, quando, dataDi, type Modulo } from '../calendar';
+import { bersaglio, conInizio, daModulo, eventiDelGiorno, FUSO, GIORNI_ELENCO, giorniVista, periodo, vistaDiPrima, giornoDi, moduloDi, moduloNuovo, nomeGiorno, ora, piuGiorni, piuMesi, posti, quando, dataDi, type Modulo, type Vista } from '../calendar';
 import { useCalendars, useEvents } from '../hooks';
 import { tr } from '../language';
 
-type Vista = 'mese' | 'settimana' | 'elenco';
 const VISTE: [Vista, string][] = [['mese', tr`Mese`], ['settimana', tr`Settimana`], ['elenco', tr`Elenco`]];
-const GIORNI_ELENCO = 42;
 const ALTEZZA_ORA = 46;
 
 const maiuscola = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -47,17 +45,13 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
   const oggi = useOggi();
   const fonti = useCalendars(true);
   const calendari = useMemo(() => new Map((fonti.data ?? []).flatMap((f) => f.calendars.map((c) => [c.id, c] as const))), [fonti.data]);
-  const [vista, setVista] = useState<Vista>(() => {
-    const v = localStorage.getItem('vistaCalendario');
-    return VISTE.find(([x]) => x === v)?.[0] ?? 'mese';
-  });
+  const [vista, setVista] = useState<Vista>(vistaDiPrima);
   useEffect(() => localStorage.setItem('vistaCalendario', vista), [vista]);
   const [giorno, setGiorno] = useState(oggi);
   const [aperto, setAperto] = useState<{ evento: CalendarEvent } | { nuovo: Modulo } | null>(null);
 
-  const giorni = useMemo(() => (vista === 'mese' ? giorniMese(giorno) : vista === 'settimana' ? giorniSettimana(giorno) : Array.from({ length: GIORNI_ELENCO }, (_, i) => piuGiorni(giorno, i))), [vista, giorno]);
-  const inizio = dataDi(giorni[0]!).toISOString();
-  const fine = dataDi(piuGiorni(giorni.at(-1)!, 1)).toISOString();
+  const giorni = useMemo(() => giorniVista(vista, giorno), [vista, giorno]);
+  const [inizio, fine] = periodo(giorni);
   const eventi = useEvents(inizio, fine, calendari.size > 0);
   const lista = calendari.size ? (eventi.data?.events ?? []) : [];
   const scrivibili = [...calendari.values()].filter((c) => c.writable);

@@ -18,7 +18,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 
 - **One-time codes** in a message can be copied with one tap.
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
-- One view for all mailboxes, for starred messages, sent mail, spam and trash too, menu and list as wide as you drag them, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
+- One view for all mailboxes, for starred messages, sent mail, drafts, spam and trash too, menu and list as wide as you drag them, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
 - **Starred by themselves**: words in the subject, in the text or in the sender, alone or combined, star arriving mail (Settings → Mail).
   Unread starred messages are counted in the menu and, on a phone, at the top. Rules work while a page is open or notifications are on;
   otherwise they catch up, on the latest 500 messages of each mailbox, the next time you open Posta.
@@ -26,7 +26,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 - **Attachment size checked** as you add files, against the limit of the mailbox you send from
 - **Files too big for a message** go to your own Google Drive or OneDrive, and the message carries a read-only link. Posta says so and asks before uploading
 - **Suggested addresses** while you write, learnt from the mail you receive and send
-- **Attachments to read here**: attached messages (`.eml`), even one inside another, and PDFs on computers. **Print** or export a message as a PDF from "More"
+- **Attachments to read here**: attached messages (`.eml`), even one inside another, and PDFs on computers. **Print** or download as a PDF a message, or its whole conversation, from "More"
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
 - **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page lists who sends them to any of
@@ -379,7 +379,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 
 - **Codici monouso**: quelli scritti in un messaggio si copiano con un tocco.
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
-- Vista unica di tutte le caselle, anche per contrassegnate, inviati, spam e cestino, larghezza di menu ed elenco da trascinare, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
+- Vista unica di tutte le caselle, anche per contrassegnate, inviati, bozze, spam e cestino, larghezza di menu ed elenco da trascinare, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
 - **Contrassegnate da sole**: parole nell'oggetto, nel testo o nel mittente, da sole o combinate, contrassegnano le mail in arrivo
   (Impostazioni → Posta). Quante sono da leggere si vede nel menu e, sul telefono, in alto. Le regole lavorano mentre una pagina è aperta
   o le notifiche sono accese; altrimenti recuperano alla prossima apertura, sulle ultime 500 mail di ogni casella.
@@ -387,7 +387,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 - **Peso degli allegati controllato** mentre li aggiungi, secondo il limite della casella da cui spedisci
 - **File troppo grandi per una mail**: vanno nel tuo Google Drive o OneDrive e nella mail resta un link di sola lettura. Posta lo spiega e lo chiede prima di caricare
 - **Indirizzi suggeriti** mentre scrivi, presi dalla posta che ricevi e che mandi
-- **Allegati da leggere qui**: messaggi allegati (`.eml`), anche uno dentro l'altro, e PDF sui computer. **Stampa** o esporta un messaggio in PDF da "Altro"
+- **Allegati da leggere qui**: messaggi allegati (`.eml`), anche uno dentro l'altro, e PDF sui computer. **Stampa** o scarica in PDF un messaggio, o tutta la conversazione, da "Altro"
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
   impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto. La pagina **Iscrizioni** elenca chi ne manda in tutte le

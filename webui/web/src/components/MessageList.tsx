@@ -29,6 +29,8 @@ interface Props {
   /** Present in the starred list: the rules that fill it. */
   onStarRules?: () => void;
   onCalendar: () => void;
+  /** Smart mail only splits the inbox: elsewhere it isn't offered. */
+  smartPossible: boolean;
   smartOn: boolean;
   onSmart: (on: boolean) => void;
   /** How many unread here; absent where counting makes no sense (Sent, Drafts). */
@@ -270,16 +272,16 @@ export function MessageList(p: Props) {
                 <h1>
                   <span>{p.folderTitle}</span> <ChevronDown size={18} />
                 </h1>
-                <small>{p.unreadOnly ? tr`Da leggere` : p.sections ? tr`Posta smart` : tr`Elenco semplice`}</small>
+                <small>{p.unreadOnly ? tr`Da leggere` : p.sections ? tr`Posta smart` : p.smartPossible ? tr`Elenco semplice` : tr`Tutti i messaggi`}</small>
               </button>
               {viste && (
                 <div className="menu">
-                  <button onClick={vista(() => (p.unreadOnly && p.onUnreadOnly(false), p.smartOn && p.onSmart(false)))}>
-                    <Mail size={19} /> <span className="grow">{tr`Elenco semplice`}</span> {!p.unreadOnly && !p.smartOn && <Check size={18} />}
+                  <button onClick={vista(() => (p.unreadOnly && p.onUnreadOnly(false), p.smartPossible && p.smartOn && p.onSmart(false)))}>
+                    <Mail size={19} /> <span className="grow">{p.smartPossible ? tr`Elenco semplice` : tr`Tutti i messaggi`}</span> {!p.unreadOnly && !(p.smartPossible && p.smartOn) && <Check size={18} />}
                   </button>
-                  <button onClick={vista(() => (p.unreadOnly && p.onUnreadOnly(false), !p.smartOn && p.onSmart(true)))}>
+                  {p.smartPossible && <button onClick={vista(() => (p.unreadOnly && p.onUnreadOnly(false), !p.smartOn && p.onSmart(true)))}>
                     <Users size={19} /> <span className="grow">{tr`Posta smart`}</span> {!p.unreadOnly && p.smartOn && <Check size={18} />}
-                  </button>
+                  </button>}
                   <button onClick={vista(() => p.onUnreadOnly(!p.unreadOnly))}>
                     <MailOpen size={19} /> <span className="grow">{tr`Da leggere`}</span> {p.unreadOnly && <Check size={18} />}
                   </button>

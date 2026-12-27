@@ -32,4 +32,6 @@ export function leggiIndirizzo(s: string): Address {
   const nome = m[1]!;
   return { name: /^".*"$/s.test(nome) ? nome.slice(1, -1).replace(/\\(.)/gs, '$1') : nome, address: m[2]!.trim() };
 }
+/** A space after a whole address closes it, as a comma does; inside a name it stays a space. */
+export const chiusoDaSpazio = (testo: string) => /\s$/.test(testo) && sembraValido(leggiIndirizzo(testo).address);
 export const sembraValido = (indirizzo: string) => /^[^\s@<>,;"]+@[^\s@<>,;"]+$/.test(indirizzo);

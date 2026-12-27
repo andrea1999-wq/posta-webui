@@ -62,16 +62,20 @@ const PAZIENZA: Duration = Duration::from_millis(1500);
 /// Past this time the log says which mailbox, and what, slowed things down.
 const LENTA: Duration = Duration::from_millis(1500);
 const MAX_NOTI: usize = 4000;
-const MAX_PRONTI: usize = 150;
+const MAX_PRONTI: usize = 400;
 /// The name used to request the sent mail of all mailboxes together.
 pub const INVIATI: &str = "\\Sent";
 pub const SPAM: &str = "\\Junk";
 pub const CESTINO: &str = "\\Trash";
+pub const BOZZE: &str = "\\Drafts";
 /// Starred messages, whatever folder they are in.
 pub const STELLE: &str = "\\Flagged";
 /// How many rows of the unified inbox survive a restart.
 const RIGHE_SALVATE: usize = 30;
 /// How many folders per mailbox are prepared, and after how long they're redone.
+/// Prepared lists older than this are read again at the next round, which comes every ten minutes.
+const DA_RIFARE: Duration = Duration::from_secs(8 * 60);
+const CERCA_INVIATI: Duration = Duration::from_secs(8);
 const MAX_SCALDATE: usize = 25;
 const ANCORA_CALDO: Duration = Duration::from_secs(10 * 60);
 const MAX_RIEPILOGHI: usize = 8000;
@@ -711,6 +715,15 @@ impl Posta {
         self.rifinisci(utente, &mut altri)?;
         Ok(Some(json!({"messages": m, "related": altri, "cursor": c, "errors": [], "reset": false, "stale": true})))
     }
+    /// Looks up the tracked messages nothing is known about yet.
+    pub async fn completa_tracciati(&self, utente: &str) -> Esito<()> {
+        let mut mancano: HashMap<String, Vec<String>> = Default::default();
+        for (c, m, _, d, _) in self.db.tracciati(utente)? { if d.is_none() { mancano.entry(c).or_default().push(m) } }
+        futures::future::join_all(mancano.iter().map(|(c, ids)| async move {
+            match timeout(CERCA_INVIATI, self.ritrova_inviati(utente, c, ids)).await { Ok(Err(e)) => tracing::info!(casella = c, errore = %e, "inviati seguiti non ritrovati"), _ => {} }
+        })).await;
+        Ok(())
+    }
     /// Subject and recipients of messages already sent, looked up in Sent and remembered. One no longer there has no subject.
     pub async fn ritrova_inviati(&self, utente: &str, casella: &str, ids: &[String]) -> Esito<()> {
         let c = self.speciale(utente, casella, Uso::Sent).await?;
@@ -728,6 +741,7 @@ impl Posta {
     /// As above, for spam.
     pub async fn spam(&self, utente: &str, caselle: &[String]) -> Vec<Sorgente> { self.di_tutte(utente, caselle, Uso::Junk, "Junk").await }
     pub async fn cestino(&self, utente: &str, caselle: &[String]) -> Vec<Sorgente> { self.di_tutte(utente, caselle, Uso::Trash, "Trash").await }
+    pub async fn bozze(&self, utente: &str, caselle: &[String]) -> Vec<Sorgente> { self.di_tutte(utente, caselle, Uso::Drafts, "Drafts").await }
     /// Every folder where a starred message may be, except spam, trash and drafts.
     pub async fn stellate(&self, utente: &str, caselle: &[String]) -> Vec<Sorgente> {
         futures::future::join_all(caselle.iter().map(|c| async move {
@@ -779,7 +793,7 @@ impl Posta {
             for c in caselle { for non_letti in [true, false] { l.push((arrivo(std::slice::from_ref(c)), non_letti, true)) } }
         } else {
             l.push((self.stellate(utente, caselle).await, false, false));
-            if caselle.len() > 1 { for s in [self.inviati(utente, caselle).await, self.spam(utente, caselle).await, self.cestino(utente, caselle).await] { l.push((s, false, false)) } }
+            if caselle.len() > 1 { for s in [self.inviati(utente, caselle).await, self.spam(utente, caselle).await, self.cestino(utente, caselle).await, self.bozze(utente, caselle).await] { l.push((s, false, false)) } }
         }
         for c in caselle.iter().filter(|_| !arrivi) {
             let Ok(v) = self.voci(utente, c, false).await else { continue };
@@ -788,7 +802,7 @@ impl Posta {
             l.extend(v.into_iter().take(MAX_SCALDATE).map(|(_, p)| (vec![Sorgente::nuova(c, p)], false, false)));
         }
         for (s, non_letti, sempre) in l {
-            if s.is_empty() || !sempre && blocca(&self.pronti).get(&chiave_pronto(utente, &s, limite, non_letti)).is_some_and(|p| p.quando.elapsed() < ANCORA_CALDO) { continue }
+            if s.is_empty() || !sempre && blocca(&self.pronti).get(&chiave_pronto(utente, &s, limite, non_letti)).is_some_and(|p| p.quando.elapsed() < DA_RIFARE) { continue }
             let f = Filtro { non_letti, tieni: true, ..Default::default() };
             match timeout(Duration::from_secs(60), self.elenca(utente, &s, None, limite, &f, false, false)).await {
                 Ok(Ok(_)) => {}

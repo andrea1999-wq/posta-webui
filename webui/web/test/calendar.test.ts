@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '../../shared/types';
 import { FORNITORI } from '../src/accountForm';
-import { conInizio, daModulo, eventiDelGiorno, giorniEvento, giorniMese, giorniSettimana, lunedi, moduloDi, moduloNuovo, piuGiorni, piuMesi, posti, SERVIZI } from '../src/calendar';
+import { conInizio, daModulo, eventiDelGiorno, giorniEvento, giorniMese, giorniSettimana, lunedi, moduloDi, moduloNuovo, piuGiorni, piuMesi, posti, SERVIZI, dataDi, giorniVista, GIORNI_ELENCO, periodo } from '../src/calendar';
 
 const ev = (title: string, start: string, end: string): CalendarEvent => ({
   calendarId: 'c', href: `/${title}`, etag: null, editable: true, uid: title, title, start, end, allDay: start.length === 10, location: '', description: '', tentative: false, recurring: false, repeat: null, repeatUntil: null, recurrenceId: null, organizer: null, attendees: [],
@@ -68,5 +68,17 @@ describe('calendario', () => {
     // With a Yahoo mailbox the calendar offers the same address.
     const y = SERVIZI.find((s) => s.id === 'yahoo');
     expect([y?.kind, y?.url, y?.domini]).toEqual(['caldav', 'https://caldav.calendar.yahoo.com/', FORNITORI.find((f) => f.id === 'yahoo')!.domini]);
+  });
+});
+
+describe('periodo di una vista', () => {
+  it('è quello che la pagina chiede prima del clic: settimane intere, fine compresa', () => {
+    expect(giorniVista('settimana', '2026-06-17')).toHaveLength(7);
+    expect(giorniVista('elenco', '2026-06-17')).toHaveLength(GIORNI_ELENCO);
+    const mese = giorniVista('mese', '2026-06-17');
+    expect(mese[0]).toBe('2026-06-01');
+    const [da, a] = periodo(mese);
+    expect(new Date(da)).toEqual(dataDi('2026-06-01'));
+    expect(new Date(a)).toEqual(dataDi(piuGiorni(mese.at(-1)!, 1)));
   });
 });

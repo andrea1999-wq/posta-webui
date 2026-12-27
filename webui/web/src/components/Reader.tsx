@@ -42,9 +42,9 @@ import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
 import { appAndroid } from '../devices';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
-import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
+import { fillInlineImages, htmlIntero, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
 import { tr } from '../language';
-import { esportaPdf, stampa, type Stampabile } from '../print';
+import { esportaPdf, quantaPosta, stampa, type Stampabile } from '../print';
 
 /** After this long, a message that is still loading says so (it gives up at MESSAGE_TIMEOUT_MS). */
 const SLOW_LOAD_MS = 8_000;
@@ -337,6 +337,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
               key={k}
               msgRef={it.ref}
               comandi={comandi}
+              thread={items.length > 1 ? items.map((x) => x.ref) : undefined}
               posticipa={k === primaryKey ? snoozeSignal : undefined}
               summary={it.summary}
               expanded={isExpanded(k)}
@@ -530,6 +531,7 @@ function MessageCard({
   busy,
   controlla,
   comandi,
+  thread,
   posticipa,
   onAllowDomain,
   onPixel,
@@ -554,6 +556,8 @@ function MessageCard({
   controlla: boolean;
   /** For the whole conversation, from any of its messages. */
   comandi: Comandi;
+  /** The conversation's messages, oldest first, when there's more than one. */
+  thread?: MessageRef[];
   posticipa?: number;
   onAllowDomain: (domain: string) => void;
   onPixel: (chi: string, si: boolean) => void;
@@ -567,6 +571,7 @@ function MessageCard({
   /** Only for the open message: it is gone or its folder changed. */
   onGone?: (stale: boolean) => void;
 }) {
+  const qc = useQueryClient();
   const [remote, setRemote] = useState<'auto' | 'load' | 'pixel'>('auto');
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
@@ -599,6 +604,29 @@ function MessageCard({
 
   /** As it is shown now: with or without images, HTML or text. */
   const daStampare = (m: MessageDetail): Stampabile => ({ ...m, html: showText ? null : html, attachments: listedAttachments(m, images) });
+  const [carta, setCarta] = useState<{ fa?: string; errore?: string } | null>(null);
+  const suCarta = async (pdf: boolean) => {
+    if (!d || carta?.fa) return;
+    const quanta = thread ? await quantaPosta(pdf ? tr`Che cosa vuoi esportare in PDF?` : tr`Che cosa vuoi stampare?`, thread.length) : 'una';
+    if (!quanta) return;
+    setCarta({ fa: pdf ? tr`Preparo il PDF…` : tr`Preparo la stampa…` });
+    try {
+      // Also for this one alone: a picture still loading would end up on paper as a spinner.
+      const l = await Promise.all(
+        (quanta === 'tutta' ? thread! : [msgRef]).map(async (r): Promise<Stampabile> => {
+          const mia = refKey(r) === refKey(msgRef);
+          const m = mia ? d : await qc.fetchQuery({ queryKey: ['message', refKey(r), 'auto'], queryFn: () => api.message(r, 'auto'), staleTime: 5 * 60_000 });
+          const { html, stati } = await htmlIntero(qc, r, m);
+          return { ...daStampare(m), html: mia && showText ? null : html, attachments: listedAttachments(m, stati) };
+        }),
+      );
+      if (pdf) await esportaPdf(...l);
+      else stampa(...l);
+      setCarta(null);
+    } catch (err) {
+      setCarta({ errore: (err as Error).message });
+    }
+  };
   const mode = theme === 'light' ? 'light' : (modeOverride ?? 'dark');
 
   if (!expanded && summary) {
@@ -676,9 +704,20 @@ function MessageCard({
               </button>
             )}
             <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
-            <MessageMenu comandi={comandi} posticipa={posticipa} testo={showText} onTesto={d.html && d.text ? setShowText : undefined} onStampa={() => stampa(daStampare(d))} onPdf={() => void esportaPdf(daStampare(d))} />
+            <MessageMenu comandi={comandi} posticipa={posticipa} testo={showText} onTesto={d.html && d.text ? setShowText : undefined} onStampa={() => void suCarta(false)} onPdf={() => void suCarta(true)} />
           </div>
 
+          {carta && (
+            <div className="notice" role="status">
+              {carta.fa && <div className="spinner" />}
+              <span className="grow">{carta.fa ?? carta.errore}</span>
+              {carta.errore && (
+                <button type="button" className="link-btn" onClick={() => setCarta(null)}>
+                  {tr`Chiudi`}
+                </button>
+              )}
+            </div>
+          )}
           {mostra && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={chiudiControllo} onRetry={() => void check.refetch()} />}
 
           {d.snoozedUntil && (

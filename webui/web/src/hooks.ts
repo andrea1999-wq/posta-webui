@@ -1,9 +1,9 @@
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ClientEvent, MessageAction, MessageDetail, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../shared/types';
+import type { CalendarSource, ClientEvent, MessageAction, MessageDetail, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../shared/types';
 import { api, SCADUTA, type MailboxSel } from './api';
 import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists, type ActionOutcome } from './messageActions';
-import { FUSO } from './calendar';
+import { FUSO, giorniVista, giornoDi, periodo, vistaDiPrima } from './calendar';
 import { closeNotifications } from './push';
 import { TEMI } from './themes';
 import { usoUnica } from './routing';
@@ -19,8 +19,43 @@ export const useStarredUnread = (enabled: boolean) =>
   useQuery({ queryKey: ['folders', 'starred'], queryFn: api.starredUnread, enabled, staleTime: 30_000, refetchInterval: 120_000 }).data?.unread ?? 0;
 
 export const useCalendars = (enabled: boolean) => useQuery({ queryKey: ['calendars'], queryFn: api.calendars, enabled, staleTime: 5 * 60_000 });
-export const useEvents = (from: string, to: string, enabled: boolean) =>
-  useQuery({ queryKey: ['events', from, to], queryFn: () => api.events(from, to, FUSO), enabled, staleTime: 60_000, refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
+/** Nothing on screen yet: take what the server has ready, the current events follow right after. */
+const leggiEventi = (qc: QueryClient, from: string, to: string) => api.events(from, to, FUSO, qc.getQueryData(['events', from, to]) === undefined);
+export function useEvents(from: string, to: string, enabled: boolean) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['events', from, to], queryFn: () => leggiEventi(qc, from, to), enabled, staleTime: 60_000, refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
+  const { refetch } = q;
+  const vecchi = !!q.data?.stale && !q.isPlaceholderData;
+  useEffect(() => {
+    if (vecchi) void refetch();
+  }, [vecchi, from, to, refetch]);
+  return q;
+}
+
+/** What the menu opens, read before the click and again now and then: calendar, newsletters, tracked messages. */
+export function usePronti(enabled: boolean) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    const tieni = { staleTime: 5 * 60_000, gcTime: 30 * 60_000 };
+    const leggi = async () => {
+      if (document.hidden) return;
+      void qc.prefetchQuery({ queryKey: ['subscriptions'], queryFn: api.subscriptions, ...tieni });
+      void qc.prefetchQuery({ queryKey: ['tracked'], queryFn: api.tracked, ...tieni });
+      await qc.prefetchQuery({ queryKey: ['calendars'], queryFn: api.calendars, ...tieni });
+      if (!qc.getQueryData<CalendarSource[]>(['calendars'])?.some((f) => f.calendars.some((c) => c.visible))) return;
+      const [da, a] = periodo(giorniVista(vistaDiPrima(), giornoDi(new Date())));
+      void qc.prefetchQuery({ queryKey: ['events', da, a], queryFn: () => leggiEventi(qc, da, a), ...tieni });
+    };
+    // After the mail, which matters more.
+    const primo = window.setTimeout(leggi, 4000);
+    const giro = window.setInterval(leggi, 10 * 60_000);
+    return () => {
+      window.clearTimeout(primo);
+      window.clearInterval(giro);
+    };
+  }, [enabled, qc]);
+}
 
 /** Outbox: sends scheduled, cancellable or failed. */
 export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], queryFn: api.outbox, enabled, staleTime: 30_000, refetchInterval: 60_000 });

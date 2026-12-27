@@ -40,6 +40,8 @@ pub struct Busta {
 #[derive(Default)]
 struct Novita { uid: Option<u32>, validita: String, da: Option<Indirizzo>, oggetto: String, anteprima: String, codice: Option<String> }
 
+/// How often everything is prepared again.
+const GIRO: Duration = Duration::from_secs(10 * 60);
 const DURATA_NOTIFICA: u32 = 24 * 3600;
 const MAX_TENTATIVI: u32 = 8;
 /// Messages leaving at the same time: each sits in memory with its attachments.
@@ -157,6 +159,21 @@ impl Centro {
         let c = self.clone();
         tokio::spawn(async move { loop { c.giro_posticipi().await } });
         tokio::spawn(self.posta.clone().liste_pronte());
+        // Lists, folders, tracked messages and calendar are ready before the click, even when no mail comes in.
+        let c = self.clone();
+        tokio::spawn(async move {
+            sleep(Duration::from_secs(60)).await;
+            loop {
+                let mut l: Vec<String> = c.db.tutte_le_caselle().unwrap_or_default().into_iter().map(|(u, _)| u).collect();
+                l.dedup();
+                for u in l {
+                    c.prepara(&u);
+                    if let Err(e) = c.posta.completa_tracciati(&u).await { tracing::info!(errore = %e, "pixel non preparati") }
+                    c.calendari.ripassa(&u).await;
+                }
+                sleep(GIRO).await;
+            }
+        });
         let c = self.clone();
         tokio::spawn(async move { loop { sleep(Duration::from_secs(60)).await; c.posta.chiudi_ferme(Duration::from_secs(20 * 60)).await } });
         Ok(())

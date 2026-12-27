@@ -416,6 +416,8 @@ export interface Drives {
   drives: { id: string; kind: OauthProvider; email: string }[];
   available: OauthProvider[];
 }
+/** Google Drive for big files: `off` the API isn't enabled, `missing` not connected yet, `unknown` can't tell now. */
+export type DriveState = 'ok' | 'off' | 'missing' | 'unknown';
 
 /** A browser's Web Push subscription, as produced by PushSubscription.toJSON(). */
 export interface PushSubscriptionInput {
@@ -586,6 +588,8 @@ export interface CalendarEvent {
 export interface EventsResponse {
   events: CalendarEvent[];
   errors: { calendarId: string; name: string; error: string }[];
+  /** What the server already had ready: the current ones are to be asked for. */
+  stale?: boolean;
 }
 
 export type EventRepeat = 'daily' | 'weekly' | 'monthly' | 'yearly';

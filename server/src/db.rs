@@ -838,6 +838,10 @@ impl Archivio {
             Ok((c, m, r.get(2)?, d, serde_json::json!({"opens": r.get::<_, i64>(4)?, "first": r.get::<_, Option<i64>>(5)?.map(iso), "last": r.get::<_, Option<i64>>(6)?.map(iso), "auto": r.get::<_, bool>(7)?})))
         })
     }
+    /// Its pixel becomes one like any other: later openings aren't recorded or announced.
+    pub fn dimentica_tracciato(&self, utente: &str, casella: &str, messaggio: &str) -> Esito<bool> {
+        Ok(self.esegui("DELETE FROM tracked WHERE user_id = ? AND account_id = ? AND message_id = ?", [utente, casella, messaggio])? > 0)
+    }
     /// Whose message it is: user, mailbox, Message-ID. `da_solo`: requested by a program that does so even when nobody reads.
     pub fn segna_apertura(&self, segno: &str, da_solo: bool) -> Esito<Option<(String, String, String)>> {
         let sql = if da_solo { "UPDATE tracked SET auto_opens = auto_opens + 1 WHERE token = ?1 AND ?2 > 0 AND ?3 > 0 RETURNING user_id, account_id, message_id" }

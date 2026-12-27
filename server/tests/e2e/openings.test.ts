@@ -161,6 +161,17 @@ describe('aperture dei messaggi spediti', () => {
     expect(l[2]!.to).toMatchObject([{ address: TEO }]);
   });
 
+  it('una mail che non interessa più si toglie dall’elenco e non si segue più', async () => {
+    const elenco = async () => (await api<{ messages: TrackedMessage[] }>('GET', '/api/tracked')).messages;
+    const prima = await elenco();
+    const via = prima[0]!;
+    const token = String(ctx.righe('SELECT token, message_id FROM tracked').find((r) => r.message_id === via.messageId)!.token);
+    await api('POST', '/api/tracked/forget', { accountId: via.accountId, messageId: via.messageId });
+    expect((await elenco()).map((m) => m.messageId)).toEqual(prima.slice(1).map((m) => m.messageId));
+    expect(ctx.righe('SELECT token FROM tracked').map((r) => r.token)).not.toContain(token);
+    await expect(api('POST', '/api/tracked/forget', { accountId: via.accountId, messageId: via.messageId })).rejects.toThrow();
+  });
+
   it('lo spam di tutte le caselle sta in un elenco solo', async () => {
     for (const [u, o] of [[IDA, 'Truffa a Ida'], [TEO, 'Truffa a Teo']] as const) {
       const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: u, pass: 'x' }, logger: false });
@@ -175,6 +186,22 @@ describe('aperture dei messaggi spediti', () => {
     const r = await api<{ messages: MessageSummary[]; errors: unknown[] }>('GET', '/api/messages?folder=%5CJunk');
     expect(r.errors).toEqual([]);
     expect(r.messages.map((m) => [m.folder, m.subject]).sort()).toEqual([['Junk', 'Truffa a Ida'], ['Junk', 'Truffa a Teo']]);
+  });
+
+  it('le bozze di tutte le caselle stanno in un elenco solo', async () => {
+    for (const [u, o] of [[IDA, 'Bozza di Ida'], [TEO, 'Bozza di Teo']] as const) {
+      const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: u, pass: 'x' }, logger: false });
+      await c.connect();
+      await c.mailboxCreate('Drafts').catch(() => undefined);
+      await c.append('Drafts', Buffer.from(`From: ${u}\r\nTo: x@example.org\r\nSubject: ${o}\r\nMessage-ID: <${o.replaceAll(' ', '-')}@x>\r\nDate: ${new Date().toUTCString()}\r\n\r\nciao`), ['\\Draft']);
+      await c.logout();
+    }
+    await ctx.ferma();
+    await ctx.avvia();
+    const r = await api<{ messages: MessageSummary[]; errors: unknown[] }>('GET', '/api/messages?folder=%5CDrafts');
+    expect(r.errors).toEqual([]);
+    // "Ripensato" is the send taken back in a test above: it went back to the drafts.
+    expect(r.messages.map((m) => [m.folder, m.subject]).sort()).toEqual([['Drafts', 'Bozza di Ida'], ['Drafts', 'Bozza di Teo'], ['Drafts', 'Ripensato']]);
   });
 
   type Elenco = { messages: MessageSummary[]; errors: unknown[]; stale?: boolean };

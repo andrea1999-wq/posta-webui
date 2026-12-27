@@ -44,7 +44,7 @@ const comincia = async (c = cookie) => {
 const torna = (q: Record<string, string>, headers: Record<string, string> = {}) => ctx.inject({ method: 'GET', url: `/auth/google/ritorno?${new URLSearchParams(q)}`, headers });
 const stato = async (id: string) => (await api('GET', `/api/oauth/google/start/${id}`)).json;
 const fonti = async (c = cookie) => (await api('GET', '/api/calendars', undefined, c)).json as CalendarSource[];
-const leggi = async () => (await api('GET', `/api/events?${new URLSearchParams({ from: '2026-06-01T00:00:00Z', to: '2026-07-01T00:00:00Z', tz: TZ })}`)).json as { events: CalendarEvent[]; errors: { error: string }[] };
+const leggi = async (extra = '') => (await api('GET', `/api/events?${new URLSearchParams({ from: '2026-06-01T00:00:00Z', to: '2026-07-01T00:00:00Z', tz: TZ })}${extra}`)).json as { events: CalendarEvent[]; errors: { error: string }[]; stale?: boolean };
 const di = (e: CalendarEvent) => ({ calendarId: e.calendarId, href: e.href, etag: e.etag, recurrenceId: e.recurrenceId, occurrence: e.start });
 const ev = (title: string, start: string, end: string) => ({ title, start, end, allDay: false, tz: TZ, location: '', description: '' });
 const revoche = () => chieste.filter((x) => x.dove === '/revoke');
@@ -189,6 +189,15 @@ describe('calendari di Google', () => {
     await prova(403, '{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}', 'non risponde');
     await prova(503, '', 'non risponde');
     expect((await fonti())[0]!.calendars).toHaveLength(3);
+  });
+  it('al clic arrivano subito gli eventi già letti, da aggiornare, anche con Google fermo', async () => {
+    const vivi = await leggi();
+    expect(vivi.stale).toBeUndefined();
+    guasto = { codice: 503, corpo: '' };
+    const pronti = await leggi('&fast=1');
+    expect(pronti).toEqual({ ...vivi, stale: true });
+    expect((await leggi()).errors).not.toEqual([]);
+    guasto = null;
   });
   it('se il permesso viene tolto lo dice, e ricollegando tornano gli stessi calendari', async () => {
     [buono, revocato] = ['gettone-2', true];

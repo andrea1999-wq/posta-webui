@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
-import { Eye, EyeOff, X } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Eye, EyeOff, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { AccountView, TrackedMessage } from '../../../shared/types';
 import { api } from '../api';
+import { conferma } from '../dialogs';
 import { num, tr } from '../language';
 import { aperture } from '../openings';
 import { formatFullDate, formatListDate } from '../util';
@@ -16,6 +17,20 @@ const esito = (m: TrackedMessage) => (m.reads.opens ? tr`Aperta` : Date.parse(m.
 export function OpeningsDialog({ accounts, onShow, onClose }: { accounts: Map<string, AccountView>; onShow: (m: TrackedMessage) => void; onClose: () => void }) {
   const q = useQuery({ queryKey: ['tracked'], queryFn: api.tracked, refetchOnMount: 'always' });
   const [quali, setQuali] = useState<Quali>('tutte');
+  const qc = useQueryClient();
+  const [errore, setErrore] = useState('');
+  const togli = async (m: TrackedMessage) => {
+    if (!(await conferma(tr`Non seguire più questa mail?`, tr`Togli dalla lista`, { testo: tr`Non saprai più se viene aperta. La mail resta negli inviati.` }))) return;
+    try {
+      await api.forgetTracked(m);
+      setErrore('');
+      qc.setQueryData<{ messages: TrackedMessage[] }>(['tracked'], (d) => d && { messages: d.messages.filter((x) => x.accountId !== m.accountId || x.messageId !== m.messageId) });
+      // Its message says so too.
+      void qc.invalidateQueries({ queryKey: ['message'] });
+    } catch (err) {
+      setErrore((err as Error).message);
+    }
+  };
   const tutte = q.data?.messages ?? [];
   const l = scegliTracciate(tutte, quali);
   const VOCI: [Quali, string][] = [['tutte', tr`Tutte`], ['aperte', tr`Aperte`], ['chiuse', tr`Non aperte`]];
@@ -45,6 +60,7 @@ export function OpeningsDialog({ accounts, onShow, onClose }: { accounts: Map<st
             </div>
           )}
           {q.error && <div className="error-text">{(q.error as Error).message}</div>}
+          {errore && <div className="error-text">{errore}</div>}
           {q.data && !l.length && <div className="muted">{tutte.length ? tr`Nessuna mail qui.` : tr`Nessuna mail inviata con il pixel. Quando ne mandi una, Posta ti chiede se vuoi sapere quando viene aperta.`}</div>}
           {l.map((m) => {
             const casella = accounts.get(m.accountId);
@@ -69,6 +85,9 @@ export function OpeningsDialog({ accounts, onShow, onClose }: { accounts: Map<st
                   </span>
                 </button>
                 <span className={`apertura-esito ${aperta ? 'si' : ''}`}>{esito(m)}</span>
+                <button className="icon-btn" onClick={() => void togli(m)} title={tr`Togli dalla lista`} aria-label={tr`Togli dalla lista`}>
+                  <Trash2 size={16} />
+                </button>
               </div>
             );
           })}

@@ -37,6 +37,14 @@ export function giorniMese(g: string): string[] {
   return fila(da, n);
 }
 
+export type Vista = 'mese' | 'settimana' | 'elenco';
+export const GIORNI_ELENCO = 42;
+export const giorniVista = (v: Vista, g: string): string[] => (v === 'mese' ? giorniMese(g) : v === 'settimana' ? giorniSettimana(g) : fila(g, GIORNI_ELENCO));
+/** The view used last on this device. */
+export const vistaDiPrima = (): Vista => (['mese', 'settimana', 'elenco'] as const).find((x) => x === localStorage.getItem('vistaCalendario')) ?? 'mese';
+/** From when to when a view asks for events. */
+export const periodo = (giorni: string[]): [string, string] => [dataDi(giorni[0]!).toISOString(), dataDi(piuGiorni(giorni.at(-1)!, 1)).toISOString()];
+
 /** First and last day taken up by an event. */
 export function giorniEvento(e: Pick<CalendarEvent, 'start' | 'end' | 'allDay'>): [string, string] {
   if (e.allDay) {

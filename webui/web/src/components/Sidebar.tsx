@@ -1,5 +1,6 @@
 import { usePosto } from '../menuPlace';
 import {
+  FileText,
   AlarmClock,
   Archive,
   CalendarDays,
@@ -28,7 +29,7 @@ import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouse,
 import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../language';
-import { CESTINO, INVIATI, SPAM, STELLE, usoUnica } from '../routing';
+import { BOZZE, CESTINO, INVIATI, SPAM, STELLE, usoUnica } from '../routing';
 import { useStretto } from '../hooks';
 import { SceltaColore, Segno } from './AccentColor';
 import { LogoMono } from './Logo';
@@ -141,6 +142,7 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
   const unici: [string, ReactNode, string, number][] = [
     [STELLE, <Star size={16} />, tr`Contrassegnate`, starredUnread],
     [INVIATI, <Send size={16} />, tr`Tutti gli inviati`, 0],
+    [BOZZE, <FileText size={16} />, tr`Tutte le bozze`, 0],
     [SPAM, <ShieldAlert size={16} />, tr`Tutto lo spam`, spamUnread],
     [CESTINO, <Trash2 size={16} />, tr`Tutto il cestino`, 0],
   ];

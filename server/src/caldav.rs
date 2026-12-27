@@ -23,7 +23,14 @@ pub struct Voce { pub calendar_id: String, pub href: String, pub etag: Option<St
 #[serde(rename_all = "camelCase")]
 pub struct Quale { pub calendar_id: String, pub href: String, pub etag: Option<String>, pub recurrence_id: Option<String>, #[serde(default)] pub occurrence: String }
 
-pub struct Calendari { db: Arc<Archivio>, http: reqwest::Client, interni: bool, abbonati: Mutex<HashMap<String, (Instant, Arc<String>)>> }
+pub struct Calendari { db: Arc<Archivio>, http: reqwest::Client, interni: bool, abbonati: Mutex<HashMap<String, (Instant, Arc<String>)>>, pronti: Mutex<HashMap<String, Pronto>> }
+/// A period someone looked at, kept ready for the next click. Only in memory.
+struct Pronto { utente: String, da: i64, a: i64, tz: String, fatto: Instant, chiesto: Instant, dati: Value }
+const MAX_PERIODI: usize = 6;
+/// Nobody asked for it in this time: it's no longer refreshed.
+const LASCIATO: Duration = Duration::from_secs(3 * 86_400);
+/// Refreshed only if older than this: the round comes every ten minutes.
+const DA_RIFARE: Duration = Duration::from_secs(8 * 60);
 struct Risposta { stato: StatusCode, url: Url, etag: Option<String>, testo: String }
 /// What we sign in with. Google's token lasts an hour and only goes to Google.
 enum Entra { Password(String, String), Gettone { c: Cliente, utente: String, gettone: String } }
@@ -64,7 +71,7 @@ fn nome(s: &str) -> String { s.chars().filter(|c| !c.is_control()).take(100).col
 impl Calendari {
     pub fn nuovi(db: Arc<Archivio>, interni: bool) -> Self {
         let http = if interni { reqwest::Client::builder().tls_backend_preconfigured(network::config_tls()).redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(20)).no_proxy().build().expect("client HTTP") } else { network::client_http() };
-        Calendari { db, http, interni, abbonati: Default::default() }
+        Calendari { db, http, interni, abbonati: Default::default(), pronti: Default::default() }
     }
     /// `webcal://` is HTTPS under another name. A numeric address would skip the DNS check.
     pub fn indirizzo(&self, s: &str) -> Esito<Url> {
@@ -285,6 +292,49 @@ impl Calendari {
         Ok(out)
     }
     /// The events of all calendars (or one). If one doesn't answer the others are shown all the same.
+    fn p(&self) -> std::sync::MutexGuard<'_, HashMap<String, Pronto>> { self.pronti.lock().unwrap_or_else(|e| e.into_inner()) }
+    /// Which calendars are shown is part of the name: turning one off or removing it leaves the old copy unused.
+    fn chiave(&self, utente: &str, da: i64, a: i64, tz: &str) -> Esito<String> {
+        let c: Vec<String> = self.db.calendari(utente)?.into_iter().filter(|c| c.0.visibile).map(|c| c.0.id).collect();
+        Ok(format!("{utente}\0{da}\0{a}\0{tz}\0{}", c.join(",")))
+    }
+    /// What is already known of a period, without waiting for anyone: whoever gets it asks again for the current one.
+    pub fn eventi_pronti(&self, utente: &str, da: i64, a: i64, tz: &str) -> Esito<Option<Value>> {
+        let k = self.chiave(utente, da, a, tz)?;
+        Ok(self.p().get_mut(&k).map(|p| { p.chiesto = Instant::now(); let mut v = p.dati.clone(); v["stale"] = true.into(); v }))
+    }
+    /// As `eventi`, and keeps them for next time. Not if a calendar didn't answer.
+    pub async fn eventi_tenuti(&self, utente: &str, da: i64, a: i64, tz: &str) -> Esito<Value> {
+        let k = self.chiave(utente, da, a, tz)?;
+        let v = self.eventi(utente, None, da, a, tz).await?;
+        if v["errors"].as_array().is_some_and(|e| e.is_empty()) {
+            let mut p = self.p();
+            let ora = Instant::now();
+            p.insert(k, Pronto { utente: utente.into(), da, a, tz: tz.into(), fatto: ora, chiesto: ora, dati: v.clone() });
+            while p.values().filter(|x| x.utente == utente).count() > MAX_PERIODI {
+                let Some(via) = p.iter().filter(|(_, x)| x.utente == utente).min_by_key(|(_, x)| x.chiesto).map(|(k, _)| k.clone()) else { break };
+                p.remove(&via);
+            }
+        }
+        Ok(v)
+    }
+    /// Refreshes the periods this user looks at, one at a time.
+    pub async fn ripassa(&self, utente: &str) {
+        let l: Vec<(String, i64, i64, String)> = {
+            let mut p = self.p();
+            p.retain(|_, x| x.chiesto.elapsed() < LASCIATO);
+            p.iter().filter(|(_, x)| x.utente == utente && x.fatto.elapsed() >= DA_RIFARE).map(|(k, x)| (k.clone(), x.da, x.a, x.tz.clone())).collect()
+        };
+        for (k, da, a, tz) in l {
+            // Calendars changed meanwhile: that copy can't be asked for any more.
+            if self.chiave(utente, da, a, &tz).ok().as_ref() != Some(&k) { self.p().remove(&k); continue }
+            match self.eventi(utente, None, da, a, &tz).await {
+                Ok(v) if v["errors"].as_array().is_some_and(|e| e.is_empty()) => if let Some(p) = self.p().get_mut(&k) { p.dati = v; p.fatto = Instant::now() },
+                Ok(_) => tracing::info!("calendario non preparato: non risponde"),
+                Err(e) => tracing::info!(errore = %e, "calendario non preparato"),
+            }
+        }
+    }
     pub async fn eventi(&self, utente: &str, solo: Option<&str>, da: i64, a: i64, tz: &str) -> Esito<Value> {
         if a <= da || a - da > 400 * 86_400 { return no(&tr!("Il periodo può essere al massimo di un anno")) }
         let tz = ical::fuso(tz)?;
@@ -374,6 +424,22 @@ mod prove {
         assert_eq!(x.indirizzo("webcal://x.it/a.ics").unwrap().as_str(), "https://x.it/a.ics");
         assert_eq!(x.indirizzo(" sync.x.it ").unwrap().as_str(), "https://sync.x.it/");
         for s in ["http://x.it/", "https://192.168.1.1/", "https://127.1/", "https://0x7f000001/", "https://[::1]/", "file:///etc/passwd", "https://a:b@x.it/", ""] { assert!(x.indirizzo(s).is_err(), "{s}") }
+    }
+    #[tokio::test]
+    async fn periodi_pronti() {
+        let x = c(false);
+        let u = x.db.crea_utente("anna", None).unwrap().unwrap();
+        let (da, a, tz) = (1_780_000_000, 1_780_086_400, "Europe/Rome");
+        assert!(x.eventi_pronti(&u, da, a, tz).unwrap().is_none(), "nothing is made up");
+        assert!(x.eventi_tenuti(&u, da, a, tz).await.unwrap().get("stale").is_none());
+        assert_eq!(x.eventi_pronti(&u, da, a, tz).unwrap().unwrap()["stale"], true);
+        assert!(x.eventi_pronti("altro", da, a, tz).unwrap().is_none(), "each user has their own");
+        for i in 1..20 { x.eventi_tenuti(&u, da + i, a, tz).await.unwrap(); }
+        assert_eq!(x.p().len(), MAX_PERIODI);
+        assert!(x.eventi_pronti(&u, da, a, tz).unwrap().is_none());
+        for p in x.p().values_mut() { p.dati = Value::Null; p.fatto = Instant::now().checked_sub(DA_RIFARE).unwrap() }
+        x.ripassa(&u).await;
+        assert!(x.p().values().all(|p| p.dati["events"].is_array() && p.fatto.elapsed() < DA_RIFARE), "refreshed without anyone asking");
     }
     #[test]
     fn credenziali_solo_allo_stesso_servizio() {

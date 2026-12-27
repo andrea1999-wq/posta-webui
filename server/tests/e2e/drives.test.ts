@@ -81,6 +81,7 @@ beforeAll(async () => {
         if (ricevuto.length < tot!) return ms ? json(202, { nextExpectedRanges: [`${ricevuto.length}-`] }) : json(308, undefined, { range: `bytes=0-${ricevuto.length - 1}` });
         return json(ms ? 201 : 200, { id: 'file!1', webViewLink: 'https://drive.example.com/file/1/view' });
       }
+      if (dove === '/drive/v3/about') return json(200, { kind: 'drive#about' });
       if (dove === '/drive/v3/files/file!1/permissions') return json(200, { id: 'anyoneWithLink' });
       if (dove === '/v1.0/me/drive/items/file!1/createLink') return json(201, { link: { webUrl: 'https://1drv.example.com/x' } });
       if (req.method === 'DELETE') return void (cancellati.push(dove), res.writeHead(204).end());
@@ -181,6 +182,15 @@ describe('file grandi su Drive e OneDrive', () => {
     expect(r.status).toBe(502);
     expect(r.json.error).toContain('link pubblici');
     expect(cancellati).toEqual(['/v1.0/me/drive/items/file!1']);
+  });
+  it('dice se l’API di Drive è accesa, spenta o se non si può sapere', async () => {
+    const stato = async (c = cookie) => (await api('GET', '/api/drives/check', undefined, c)).json;
+    expect(await stato()).toEqual({ google: 'ok' });
+    guasto = { dove: /about/, codice: 403, corpo: '{"error":{"errors":[{"reason":"accessNotConfigured"}]}}' };
+    expect(await stato()).toEqual({ google: 'off' });
+    guasto = { dove: /about/, codice: 500 };
+    expect(await stato()).toEqual({ google: 'unknown' });
+    expect(await stato(await ctx.entra('ada'))).toEqual({ google: 'missing' });
   });
   it('un altro utente non vede né usa niente di tutto questo', async () => {
     const altro = await ctx.entra('ugo');

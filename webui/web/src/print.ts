@@ -1,7 +1,9 @@
 import type { Address, AttachmentView, MessageDetail } from '../../shared/types';
 import { buildSrcdoc, escapeHtml } from '../../shared/srcdoc';
-import { conferma } from './dialogs';
+import { conferma, scegli } from './dialogs';
+import { saveWithLink } from './download';
 import { tr } from './language';
+import { creaPdf } from './pdf';
 import { formatFullDate, formatSize } from './util';
 
 export type Stampabile = Pick<MessageDetail, 'subject' | 'from' | 'to' | 'cc' | 'css' | 'htmlStyle' | 'text' | 'html'> & { date: string | null; attachments: AttachmentView[] };
@@ -24,18 +26,33 @@ ${riga(tr`Da:`, chi(m.from))}${riga(tr`A:`, chi(m.to))}${riga(tr`Cc:`, chi(m.cc)
 /** The name browsers propose for the PDF. */
 export const nomeStampa = (oggetto: string) => oggetto.replace(/[\p{Cc}\\/:*?"<>|]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Posta';
 
+/** Several messages on one page: each in its own shadow tree, so their styles don't mix, and from a new sheet. */
+function affianca(d: Document, altri: Stampabile[]) {
+  for (const m of altri) {
+    const pagina = new DOMParser().parseFromString(paginaDaStampare(m), 'text/html');
+    const casa = d.createElement('div');
+    casa.style.cssText = 'all:initial;display:block;break-before:page';
+    casa.attachShadow({ mode: 'open' }).append(d.adoptNode(pagina.documentElement));
+    d.documentElement.append(casa);
+  }
+}
+
 /**
  * Prints through a hidden frame. It can't run scripts (no `allow-scripts`), so sharing our origin gives the
  * message nothing: it only lets us call `print` on it.
  */
-export function stampa(m: Stampabile): void {
+export function stampa(...l: Stampabile[]): void {
+  const [m, ...altri] = l;
+  if (!m) return;
   const f = document.createElement('iframe');
   f.setAttribute('sandbox', 'allow-same-origin allow-modals');
   f.setAttribute('aria-hidden', 'true');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
-  f.onload = () => {
+  f.onload = async () => {
     const w = f.contentWindow;
     if (!w) return f.remove();
+    affianca(w.document, altri);
+    if (altri.length) await Promise.all([...w.document.querySelectorAll('div')].flatMap((x) => [...(x.shadowRoot?.querySelectorAll('img[src]') ?? [])]).map((x) => (x as HTMLImageElement).decode().catch(() => {})));
     const titolo = document.title;
     const nome = nomeStampa(m.subject);
     w.document.title = nome;
@@ -53,7 +70,24 @@ export function stampa(m: Stampabile): void {
   document.body.appendChild(f);
 }
 
-/** Browsers make the PDF themselves, from the print window: here we say where. */
-export async function esportaPdf(m: Stampabile): Promise<void> {
-  if (await conferma(tr`Esportare la mail in PDF?`, tr`Continua`, { testo: tr`Si apre la finestra di stampa: come stampante o destinazione scegli “Salva come PDF”.` })) stampa(m);
+/** Downloads the PDF. Where the browser can't draw it, its own print window makes one: there we say where. */
+export async function esportaPdf(...l: Stampabile[]): Promise<void> {
+  if (!l.length) return;
+  const nome = nomeStampa(l[0]!.subject);
+  let pdf: Blob;
+  try {
+    pdf = await creaPdf(l.map(paginaDaStampare), nome);
+  } catch (e) {
+    console.warn('PDF', e);
+    if (await conferma(tr`Questo browser non riesce a creare il PDF da solo`, tr`Continua`, { testo: tr`Si apre la finestra di stampa: come stampante o destinazione scegli “Salva come PDF”.` })) stampa(...l);
+    return;
+  }
+  saveWithLink(pdf, `${nome}.pdf`);
 }
+
+/** With a conversation: only this message or all of them? Null: changed one's mind. */
+export const quantaPosta = (titolo: string, quanti: number): Promise<'una' | 'tutta' | null> =>
+  scegli(titolo, [
+    { valore: 'una' as const, testo: tr`Solo questa mail` },
+    { valore: 'tutta' as const, testo: tr`Tutta la conversazione`, nota: tr`${quanti} messaggi, dal più vecchio al più nuovo` },
+  ]);

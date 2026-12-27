@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, TriangleAlert, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { CalendarSource, OauthProvider, ServerOauth } from '../../../shared/types';
+import type { CalendarSource, DriveState, OauthProvider, ServerOauth } from '../../../shared/types';
 import { idMicrosoft, leggiGoogle, NOMI } from '../accountForm';
 import { api } from '../api';
 import { conferma } from '../dialogs';
@@ -76,6 +76,7 @@ export function passi(a: ServerOauth): ReactNode[] {
     trn`In «Client» crea un client di tipo «Applicazione web» con questo URI di reindirizzamento: ${<DaCopiare testo={a.redirect} />}`,
     tr`Scarica subito il file JSON, perché Google mostra il segreto una volta sola, e caricalo qui sotto. Poi cancellalo dal dispositivo.`,
     trn`Per avere anche i calendari apri ${<Api quale="calendar-json" nome="Google Calendar API" />} e ${<Api quale="caldav" nome="CalDAV API" />} e premi «Abilita» in tutte e due: senza, funziona solo la posta.`,
+    trn`Per mandare i file troppo grandi con un link apri ${<Api quale="drive" nome="Google Drive API" />} e premi «Abilita».`,
   ];
 }
 
@@ -112,6 +113,25 @@ export function AvvisoCalendari({ calendari, clientId, azione }: { calendari: Pi
   );
 }
 
+/** Google Drive for big files: it stays in sight until its API is on and Drive is connected, then it goes away. */
+export function AvvisoDrive({ stato, clientId, azione, onRicontrolla }: { stato: DriveState | undefined; clientId?: string | null; /** The button that connects it. */ azione?: ReactNode; onRicontrolla?: () => void }) {
+  if (stato !== 'off' && stato !== 'missing') return null;
+  const progetto = /^(\d+)-/.exec(clientId ?? '')?.[1];
+  return (
+    <div className="notice avviso-calendari">
+      <TriangleAlert size={16} />
+      <div className="grow">
+        <b>{stato === 'off' ? tr`L’API di Google Drive è spenta.` : tr`Manca Google Drive.`}</b> {tr`Serve per mandare con un link i file troppo grandi per una mail:`}
+        <ol className="passi">
+          <li>{trn`Apri ${<Api quale="drive" nome="Google Drive API" progetto={progetto} />} e premi «Abilita».`}</li>
+          <li>{stato === 'off' ? tr`Aspetta un paio di minuti, poi premi «Ricontrolla».` : tr`Aspetta un paio di minuti, poi premi qui sotto, scegli il tuo account e lascia tutte le spunte.`}</li>
+        </ol>
+        {stato === 'off' ? <button type="button" className="btn" onClick={onRicontrolla}>{tr`Ricontrolla`}</button> : azione}
+      </div>
+    </div>
+  );
+}
+
 function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[]) => Promise<void> }) {
   const qc = useQueryClient();
   const [aperto, setAperto] = useState(false);
@@ -123,6 +143,8 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
   const google = a.provider === 'google';
   const calendari = useCalendars(google && !!a.clientId);
   const manca = google && !!a.clientId && senzaCalendario(calendari.data);
+  const drive = useQuery({ queryKey: ['drives', 'check'], queryFn: api.checkDrives, enabled: google && !!a.clientId, retry: false });
+  const mancaDrive = google && !!a.clientId && (drive.data?.google === 'off' || drive.data?.google === 'missing');
   const collegati = () => {
     void qc.invalidateQueries({ queryKey: ['calendars'] });
     void qc.invalidateQueries({ queryKey: ['events'] });
@@ -164,6 +186,10 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
           <span className="stato manca">
             <TriangleAlert size={15} /> {tr`Acceso, manca il calendario`}
           </span>
+        ) : mancaDrive ? (
+          <span className="stato manca">
+            <TriangleAlert size={15} /> {tr`Acceso, manca Google Drive`}
+          </span>
         ) : a.clientId ? (
           <span className="stato ok">
             <Check size={15} /> {tr`Acceso`}
@@ -175,6 +201,14 @@ function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[])
         )}
       </div>
       {manca && <AvvisoCalendari calendari={calendari.data} clientId={a.clientId} azione={<AccessoSito chi="google" email="" displayName="" color="" calendari onDone={collegati} />} />}
+      {mancaDrive && (
+        <AvvisoDrive
+          stato={drive.data?.google}
+          clientId={a.clientId}
+          onRicontrolla={() => void drive.refetch()}
+          azione={<AccessoSito chi="google" email="" displayName="" color="" file onDone={() => void qc.invalidateQueries({ queryKey: ['drives'] })} />}
+        />
+      )}
       {a.clientId ? (
         <div className="hint">
           {a.fixed ? tr`Deciso dalla configurazione del server.` : <button type="button" className="link-btn" disabled={busy} onClick={() => void spegni()}>{tr`Spegni`}</button>}

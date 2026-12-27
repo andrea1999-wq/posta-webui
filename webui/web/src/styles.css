@@ -859,7 +859,7 @@ legend + * { clear: both; }
   /* Buttons below: beside there's no room for the name. */
   .iscrizione { flex-wrap: wrap; gap: 0; padding-bottom: 8px; }
   .iscrizione-chi { flex-basis: 100%; }
-  .apertura-esito { padding-left: 62px; }
+  .apertura-esito { flex: 1; padding-left: 62px; }
   .iscrizione-azioni { width: 100%; padding-left: 62px; justify-content: space-between; }
   .iscrizione-azioni > .muted, .iscrizione-fatto { padding: 0; }
   .dialog-head { position: relative; padding: 26px 16px 10px 24px; }

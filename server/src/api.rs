@@ -1,5 +1,5 @@
 //! HTTP and WebSocket routes.
-use crate::{auth::{self, Io, Limiti}, hub::{Busta, Centro, Spinta, ora_futura}, crypto, config::Registrazione, error::{Errore, Esito}, imap::Imap, openings, language::{self, Lingua}, message as msg, oauth::{self, Chi, Scopo}, mailbox::{CESTINO, Filtro, INVIATI, SPAM, STELLE, Sorgente}, sanitize::uscita_a_parte, push, compose::{self, File}, types::*};
+use crate::{auth::{self, Io, Limiti}, hub::{Busta, Centro, Spinta, ora_futura}, crypto, config::Registrazione, error::{Errore, Esito}, imap::Imap, openings, language::{self, Lingua}, message as msg, oauth::{self, Chi, Scopo}, mailbox::{BOZZE, CESTINO, Filtro, INVIATI, SPAM, STELLE, Sorgente}, sanitize::uscita_a_parte, push, compose::{self, File}, types::*};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State, WebSocketUpgrade, ws::{CloseFrame, Message, WebSocket}}, http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, middleware::{self, Next}, response::{IntoResponse, Response, Sse, sse::{Event, KeepAlive}}, routing::{delete, get, post, put}};
 use regex::Regex;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -37,8 +37,8 @@ pub fn rotte(a: App) -> Router {
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
         .merge(crate::pages::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
-        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/send-limit", get(limite_invio))
-        .route("/api/drives", get(depositi)).route("/api/drives/{id}", delete(scollega_deposito)).route("/api/uploads", post(comincia_carico))
+        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/tracked/forget", post(dimentica_tracciato)).route("/api/send-limit", get(limite_invio))
+        .route("/api/drives", get(depositi)).route("/api/drives/check", get(controlla_depositi)).route("/api/drives/{id}", delete(scollega_deposito)).route("/api/uploads", post(comincia_carico))
         .route("/api/uploads/{id}", put(manda_pezzo).layer(DefaultBodyLimit::max(crate::drives::PEZZO + 1024)).delete(annulla_carico)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/attachment/message", get(allegato_messaggio)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/spam", get(spam_quanti).delete(spam_dimentica)).route("/api/spam/learn", post(spam_dalla_posta)).route("/api/not-spam", post(non_spam))
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
@@ -465,11 +465,12 @@ async fn cartelle(State(a): State<App>, io: Io) -> Risposta {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Elenco { account_id: Option<String>, folder: Option<String>, cursor: Option<String>, q: Option<String>, unread: Option<String>, limit: Option<usize>, quick: Option<String>, fast: Option<String> }
-/// Unified views: the inbox of all mailboxes, their sent mail, spam, trash or starred messages.
+/// Unified views: the inbox of all mailboxes, their sent mail, drafts, spam, trash or starred messages.
 async fn tutte(a: &App, u: &str, cartella: Option<&str>) -> Esito<Vec<Sorgente>> {
     let c: Vec<String> = a.c.db.caselle(u)?.into_iter().map(|c| c.id).collect();
     if cartella == Some(INVIATI) { return Ok(a.c.posta.inviati(u, &c).await) }
     if cartella == Some(SPAM) { return Ok(a.c.posta.spam(u, &c).await) }
+    if cartella == Some(BOZZE) { return Ok(a.c.posta.bozze(u, &c).await) }
     if cartella == Some(CESTINO) { return Ok(a.c.posta.cestino(u, &c).await) }
     if cartella == Some(STELLE) { return Ok(a.c.posta.stellate(u, &c).await) }
     Ok(c.into_iter().map(|casella| Sorgente::nuova(casella, "INBOX")).collect())
@@ -500,20 +501,19 @@ fn con_letture(a: &App, u: &str, mut v: Value) -> Risposta {
     Ok(Json(v))
 }
 /// How long to look in Sent for messages followed before subject and recipients were kept: the rest next time.
-const CERCA_INVIATI: Duration = Duration::from_secs(8);
 /// Messages sent asking to know whether they get opened, newest first.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Tracciato { account_id: String, message_id: String }
+/// The user no longer cares whether this message gets opened.
+async fn dimentica_tracciato(State(a): State<App>, io: Io, Corpo(d): Corpo<Tracciato>) -> Risposta {
+    if !a.c.db.dimentica_tracciato(&io.u.id, &d.account_id, &d.message_id)? { return Err(Errore::Assente(tr!("Questo messaggio non c'è più"))) }
+    Ok(Json(json!({"ok": true})))
+}
 async fn tracciati(State(a): State<App>, io: Io) -> Risposta {
     let u = &io.u.id;
-    let mut l = a.c.db.tracciati(u)?;
-    let mut mancano: std::collections::HashMap<String, Vec<String>> = Default::default();
-    for (c, m, _, d, _) in &l { if d.is_none() { mancano.entry(c.clone()).or_default().push(m.clone()) } }
-    if !mancano.is_empty() {
-        let posta = &a.c.posta;
-        futures::future::join_all(mancano.iter().map(|(c, ids)| async move {
-            match tokio::time::timeout(CERCA_INVIATI, posta.ritrova_inviati(u, c, ids)).await { Ok(Err(e)) => tracing::info!(casella = c, errore = %e, "inviati seguiti non ritrovati"), _ => {} }
-        })).await;
-        l = a.c.db.tracciati(u)?;
-    }
+    a.c.posta.completa_tracciati(u).await?;
+    let l = a.c.db.tracciati(u)?;
     let messaggi: Vec<Value> = l.into_iter().map(|(c, m, scritto, d, letture)| {
         let d = d.unwrap_or_else(|| json!({"subject": "", "to": []}));
         json!({"accountId": c, "messageId": m, "subject": d["subject"], "to": d["to"], "sentAt": d["sentAt"].as_str().map_or_else(|| iso(scritto), String::from), "reads": letture})
@@ -844,6 +844,15 @@ async fn depositi(State(a): State<App>, io: Io) -> Risposta {
     let accesi: Vec<&str> = [Chi::Google, Chi::Microsoft].into_iter().filter(|c| a.c.db.cliente(*c).is_ok()).map(Chi::sigla).collect();
     Ok(Json(json!({"drives": l, "available": accesi})))
 }
+/// For the notice in the sign-ins: "ok", "off" (Drive API not enabled), "missing" (nobody connected Drive) or "unknown".
+async fn controlla_depositi(State(a): State<App>, io: Io) -> Risposta {
+    let mut stato = "missing";
+    for (id, kind, _) in a.c.db.depositi(&io.u.id)? {
+        if kind != Chi::Google.sigla() { continue }
+        match crate::drives::api_accesa(&a.c.db, &io.u.id, &id).await { Some(true) => { stato = "ok"; break } Some(false) => stato = "off", None if stato != "off" => stato = "unknown", None => {} }
+    }
+    Ok(Json(json!({"google": stato})))
+}
 async fn scollega_deposito(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
     let v = a.c.db.deposito(&io.u.id, &id);
     if !a.c.db.elimina_deposito(&io.u.id, &id)? { return Err(Errore::Assente(tr!("Spazio per i file non trovato"))) }
@@ -1033,10 +1042,12 @@ async fn cambia_calendario(State(a): State<App>, io: Io, Path(id): Path<String>,
     elenco_calendari(&a, &io.u.id)
 }
 #[derive(Deserialize)]
-struct Periodo { from: String, to: String, tz: String }
+struct Periodo { from: String, to: String, tz: String, /** Nothing on screen yet: what is already known, right away, with `stale`. */ fast: Option<String> }
 async fn eventi(State(a): State<App>, io: Io, Domanda(q): Domanda<Periodo>) -> Risposta {
     let t = |s: &str| da_iso(s).map(|t| t / 1000).ok_or_else(|| Errore::Dati(tr!("Periodo non valido")));
-    Ok(Json(a.c.calendari.eventi(&io.u.id, None, t(&q.from)?, t(&q.to)?, &q.tz).await?))
+    let (da, al) = (t(&q.from)?, t(&q.to)?);
+    if q.fast.as_deref() == Some("1") && let Some(v) = a.c.calendari.eventi_pronti(&io.u.id, da, al, &q.tz)? { return Ok(Json(v)) }
+    Ok(Json(a.c.calendari.eventi_tenuti(&io.u.id, da, al, &q.tz).await?))
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

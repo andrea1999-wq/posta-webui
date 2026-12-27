@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { AttachmentView, MessageDetail, MessageRef } from '../../shared/types';
 import { api, ApiError } from './api';
@@ -110,6 +110,22 @@ export async function loadInlineImage(
     if (signal.aborted) throw new Error(tr`L’immagine ci ha messo troppo a caricarsi`);
     throw err;
   }
+}
+
+/** The message's HTML with all its images, for printing: those already on screen aren't fetched again. */
+export async function htmlIntero(qc: QueryClient, msgRef: MessageRef, d: MessageDetail): Promise<{ html: string | null; stati: ReadonlyMap<string, InlineImageState> }> {
+  const { load, skip } = inlineTargets(d);
+  const stati = new Map<string, InlineImageState>();
+  for (const [part, reason] of skip) stati.set(part, { status: 'failed', reason });
+  for (const a of load) {
+    try {
+      const src = await qc.fetchQuery({ queryKey: ['inline-image', refKey(msgRef), a.part], queryFn: () => loadInlineImage(api.attachmentUrl(msgRef, a), a.mimeType), staleTime: Infinity, gcTime: 10 * 60_000, retry: false });
+      stati.set(a.part!, { status: 'loaded', src });
+    } catch (err) {
+      stati.set(a.part!, { status: 'failed', reason: (err as Error).message });
+    }
+  }
+  return { html: d.html && d.partial ? fillInlineImages(d.html, stati) : (d.html ?? null), stati };
 }
 
 /**

@@ -62,8 +62,10 @@ describe('Sidebar', () => {
     expect(render(cartelle, [account, { ...account, id: 'a2' }])).toMatch(/title="Tutto lo spam">.*?<span class="count">5<\/span>/);
     expect(render(cartelle)).not.toContain('Tutto lo spam');
     expect(render(cartelle)).not.toContain('Tutto il cestino');
+    expect(render(cartelle)).not.toContain('Tutte le bozze');
     expect(render(cartelle)).toContain('Contrassegnate');
     expect(render(cartelle, [account, { ...account, id: 'a2' }])).toContain('Tutto il cestino');
+    expect(render(cartelle, [account, { ...account, id: 'a2' }])).toContain('Tutte le bozze');
     expect(render(cartelle)).toContain('Pixel di lettura');
   });
 

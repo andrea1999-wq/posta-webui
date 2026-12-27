@@ -51,12 +51,13 @@ export const INVIATI = '\\Sent';
 /** The same for spam. */
 export const SPAM = '\\Junk';
 export const CESTINO = '\\Trash';
+export const BOZZE = '\\Drafts';
 /** Starred messages of every folder: here each message has its own. */
 export const STELLE = '\\Flagged';
-export type UsoUnica = 'sent' | 'junk' | 'trash' | 'flagged';
+export type UsoUnica = 'sent' | 'drafts' | 'junk' | 'trash' | 'flagged';
 /** Folders of all mailboxes together: their address and what each mailbox's own is for. */
 const UNICHE: Record<string, { url: string; uso: UsoUnica }> = {
-  [INVIATI]: { url: '/sent', uso: 'sent' }, [SPAM]: { url: '/spam', uso: 'junk' },
+  [INVIATI]: { url: '/sent', uso: 'sent' }, [BOZZE]: { url: '/drafts', uso: 'drafts' }, [SPAM]: { url: '/spam', uso: 'junk' },
   [CESTINO]: { url: '/trash', uso: 'trash' }, [STELLE]: { url: '/starred', uso: 'flagged' },
 };
 export const usoUnica = (folder: string): UsoUnica | undefined => UNICHE[folder]?.uso;
