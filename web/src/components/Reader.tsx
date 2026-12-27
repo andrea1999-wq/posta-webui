@@ -6,6 +6,7 @@ import {
   BookOpen,
   Check,
   CircleAlert,
+  CloudOff,
   Copy,
   Download,
   Eye,
@@ -29,10 +30,11 @@ import {
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Topic, Unsubscribe, SpecialUse } from '../../../shared/types';
+import type { AccountFolders, AccountView, Address, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Topic, Unsubscribe, SpecialUse } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
+import { isAway } from '../offline';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
 import { CheckButton, CheckResult, daMostrare } from './MessageCheck';
@@ -217,7 +219,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
   const marked = useRef('');
   useEffect(() => {
     if (!openRef) marked.current = '';
-    if (!markReadOnOpen || !openRef || marked.current === key) return;
+    if (!markReadOnOpen || !openRef || marked.current === key || isAway()) return;
     const unread = conversation && items.length > 1 ? !conversation.seen : d && refKey(d) === key ? !d.seen : undefined;
     if (unread === undefined) return;
     marked.current = key;
@@ -590,6 +592,30 @@ export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; on
   );
 }
 
+/** A whole address: a click copies it. */
+function Indirizzo({ a }: { a: string }) {
+  const [copiato, setCopiato] = useState(false);
+  useEffect(() => {
+    if (!copiato) return;
+    const t = window.setTimeout(() => setCopiato(false), 1500);
+    return () => window.clearTimeout(t);
+  }, [copiato]);
+  return (
+    <button
+      type="button"
+      className={`indirizzo ${copiato ? 'copiato' : ''}`}
+      title={tr`Copia`}
+      onClick={(e) => {
+        e.stopPropagation();
+        void navigator.clipboard?.writeText(a).then(() => setCopiato(true), () => {});
+      }}
+    >
+      {a}
+      {copiato && <span role="status"> <Check size={13} /> {tr`Copiato`}</span>}
+    </button>
+  );
+}
+
 const MIE: SpecialUse[] = ['sent', 'drafts'];
 
 /** One message of the open conversation: just a summary line when collapsed. */
@@ -643,6 +669,11 @@ function MessageCard({
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
   const [headOpen, setHeadOpen] = useState(false);
+  /** The names, sender or recipients, show the whole addresses; in a conversation they must not fold the message. Whoever is selecting an address doesn't close them. */
+  const mostraIndirizzi = (e: ReactMouseEvent) => {
+    e.stopPropagation();
+    if (window.getSelection()?.isCollapsed !== false) setHeadOpen((o) => !o);
+  };
   /** Asked with the button; `avvisato`: the warning that came up by itself was closed. */
   const [checking, setChecking] = useState(false);
   const [avvisato, setAvvisato] = useState(false);
@@ -655,7 +686,7 @@ function MessageCard({
   });
   const d = q.data;
   // After the message, so it isn't slowed down. Never repeated by itself: a message doesn't change.
-  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking || (controlla && expanded && !!d), staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
+  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking || (controlla && expanded && !!d && !d.saved), staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const mostra = daMostrare(checking, avvisato, check.data);
   const chiudiControllo = () => {
     setChecking(false);
@@ -718,19 +749,32 @@ function MessageCard({
                   className="msg-from-toggle"
                   aria-expanded={headOpen}
                   title={tr`Mostra dettagli`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setHeadOpen((o) => !o);
-                  }}
+                  onClick={mostraIndirizzi}
                 >
                   {displayName(d.from[0]) || tr`(mittente sconosciuto)`}
                 </button>{' '}
-                {d.from[0]?.name && <span className="addr">&lt;{d.from[0].address}&gt;</span>}
+                {d.from[0]?.name && (headOpen ? <Indirizzo a={d.from[0].address} /> : <span className="addr">&lt;{d.from[0].address}&gt;</span>)}
               </div>
-              <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`} title={[...d.to, ...d.cc].map((a) => a.address).join(', ')}>
-                {tr`a ${d.to.map(displayName).join(', ') || tr`(nascosti)`}`}
+              <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`} title={headOpen ? undefined : [...d.to, ...d.cc].map((a) => a.address).join(', ')} onClick={mostraIndirizzi}>
+                {headOpen ? (
+                  ([[tr`A`, d.to], ['Cc', d.cc], [tr`Ccn`, d.bcc]] as [string, Address[]][]).filter(([, l]) => l.length > 0).map(([nome, l]) => (
+                    <div className="dest-riga" key={nome}>
+                      <span className="dest-nome">{nome}</span>
+                      <span className="dest-elenco">
+                        {l.map((a, n) => (
+                          <span key={n}>
+                            {a.name && `${a.name} `}
+                            <Indirizzo a={a.address} />
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  tr`a ${d.to.map(displayName).join(', ') || tr`(nascosti)`}`
+                )}
                 {multipleAccounts && account && <span className="acct-dot" style={{ background: account.color }} title={account.name} />}
-                {d.cc.length > 0 && <span className="cc"> · cc {d.cc.map(displayName).join(', ')}</span>}
+                {!headOpen && d.cc.length > 0 && <span className="cc"> · cc {d.cc.map(displayName).join(', ')}</span>}
                 {multipleAccounts && account && <span className="muted acct-name"> · {account.name}</span>}
               </div>
             </div>
@@ -786,10 +830,17 @@ function MessageCard({
             </div>
           )}
 
+          {d.saved && (
+            <div className="notice" role="status">
+              <CloudOff size={16} />
+              <span className="grow">{tr`Copia salvata su questo dispositivo: il server non risponde.`}</span>
+              <button className="btn" onClick={() => void q.refetch()}>{tr`Riprova`}</button>
+            </div>
+          )}
           {d.pec && <PecNotice pec={d.pec} busta={apriBusta} onBusta={originale && (() => setApriBusta((x) => !x))} />}
           {originale && <EmlView msgRef={msgRef} a={originale} inside={[]} eml={eml} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
 
-          {busta && d.html && d.remoteContentBlocked > 0 && !d.remoteContentLoaded ? (
+          {busta && d.html && !d.saved && d.remoteContentBlocked > 0 && !d.remoteContentLoaded ? (
             <div className="notice">
               <ImageOff size={16} />
               <span className="grow">
@@ -822,7 +873,7 @@ function MessageCard({
             </div>
           )}
 
-          {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} forged={d.unsubscribeForged} onMailto={onMailto} />}
+          {d.unsubscribe && !d.saved && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} forged={d.unsubscribeForged} onMailto={onMailto} />}
 
           {busta && <Attachments msgRef={msgRef} subject={d.subject} list={listedAttachments(d, images)} at={(a) => ({ a, inside: [] })} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
 

@@ -1,8 +1,10 @@
-import { AlarmClock, Archive, Bell, CalendarDays, Check, CheckCheck, ChevronDown, Eye, EyeOff, FolderInput, Mail, MailCheck, MailOpen, Menu, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, User, Users, X } from 'lucide-react';
+import { AlarmClock, Archive, Bell, CalendarDays, Check, CheckCheck, ChevronDown, CloudOff, Eye, EyeOff, FolderInput, Mail, MailCheck, MailOpen, Menu, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, User, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../shared/types';
+import { api } from '../api';
 import { useStretto } from '../hooks';
+import { offlineOn, updatedAt, useAway } from '../offline';
 import { sectionTitle, type Section, type SectionId } from '../smart';
 import { formatSnoozeTime } from '../snooze';
 import type { Direction } from '../swipe';
@@ -16,6 +18,22 @@ import { SearchBox } from './SearchBox';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SwipeRow } from './SwipeRow';
 import { tr, trn } from '../language';
+
+/** The server isn't answering: how old is what one sees. */
+function Away() {
+  const at = updatedAt();
+  const [asking, setAsking] = useState(false);
+  return (
+    <div className="banner away" role="status">
+      <CloudOff size={17} />
+      <span className="grow">
+        {tr`Senza collegamento`}
+        {at > 0 && ` · ${tr`aggiornata ${formatListDate(new Date(at).toISOString())}`}`}
+      </span>
+      <button className="btn" disabled={asking} onClick={() => { setAsking(true); void api.knock().catch(() => {}).then(() => setAsking(false)); }}>{tr`Riprova`}</button>
+    </div>
+  );
+}
 
 interface Props {
   title: string;
@@ -88,6 +106,7 @@ const SECTION_ICON: Record<SectionId, ReactNode> = {
 };
 
 export function MessageList(p: Props) {
+  const away = useAway();
   const [expanded, setExpanded] = useState<Set<SectionId>>(new Set());
   const sentinel = useRef<HTMLDivElement>(null);
   const stretto = useStretto();
@@ -362,6 +381,7 @@ export function MessageList(p: Props) {
             <Star size={15} /> {tr`Contrassegna da sola le mail con certe parole`}
           </button>
         )}
+        {away && offlineOn() && <Away />}
         {p.listError && <div className="banner error">{p.listError}</div>}
         {p.errors.map((e) => (
           <div className="banner error" key={e.accountId}>

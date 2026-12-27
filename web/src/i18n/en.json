@@ -1042,5 +1042,15 @@
   "Tolta dalle categorie.": "Removed from the categories.",
   "Mostra nel menu": "Show in the menu",
   "Un’altra regola": "Another rule",
-  "Spostata nella categoria “{0}”.": "Moved to the category “{0}”."
+  "Spostata nella categoria “{0}”.": "Moved to the category “{0}”.",
+  "Senza collegamento": "No connection",
+  "aggiornata {0}": "updated {0}",
+  "Copia salvata su questo dispositivo: il server non risponde.": "Copy saved on this device: the server isn’t answering.",
+  "Leggi la posta anche senza server": "Read your mail even without the server",
+  "Tiene su questo dispositivo i messaggi degli ultimi giorni, protetti dal suo blocco. Si cancellano quando esci.": "Keeps the messages of the last days on this device, protected by its lock. They are deleted when you sign out.",
+  "Se lo spazio finisce o non apri Posta per settimane, l’iPhone può cancellarli: si riscaricano da soli.": "If space runs out or you don’t open Posta for weeks, the iPhone may delete them: they are downloaded again on their own.",
+  "{0} giorni": "{0} days",
+  "Scarico i messaggi…": "Downloading the messages…",
+  "Occupa {0}.": "Takes up {0}.",
+  "Aggiornata: {0}.": "Updated: {0}."
 }

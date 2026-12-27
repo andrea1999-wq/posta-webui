@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SANDBOX } from '../src/components/MessageFrame';
+import { conRotella, entroZoom, nuovoScorrimento } from '../src/pinch';
 import { applicaScala, daSchermo, scalaOra, scalaValida, scegliScala } from '../src/uiSize';
 
 describe('dimensione dell\'interfaccia', () => {
@@ -42,4 +44,24 @@ describe('dimensione dell\'interfaccia', () => {
     const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
     expect(css.match(/\d(dvh|vh|vw)\b(?! \/ var\(--scala-vista, 1\))/g)).toBeNull();
   });
+});
+
+describe('zoom con le dita', () => {
+  const leggi = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '..', f), 'utf8');
+  it('la pagina sta ferma', () => {
+    expect(leggi('index.html')).toContain('user-scalable=no');
+    expect(leggi('src/styles.css')).toMatch(/html \{[^}]*touch-action: pan-x pan-y/);
+  });
+  it('il messaggio si ingrandisce tenendo fermo ciò che è sotto le dita', () => {
+    expect([0.2, 1, 2.5, 9].map(entroZoom)).toEqual([0.5, 1, 2.5, 4]);
+    expect(nuovoScorrimento(100, 50, 1, 2)).toBe(250);
+    expect(nuovoScorrimento(nuovoScorrimento(100, 50, 1, 2), 50, 2, 1)).toBe(100);
+  });
+  it('touchpad e rotella ingrandiscono poco per volta', () => {
+    expect(conRotella(1, -10, 0)).toBeGreaterThan(1);
+    expect(conRotella(1, 10, 0)).toBeLessThan(1);
+    expect(conRotella(1, -120, 0)).toBeCloseTo(conRotella(1, -3, 1));
+    expect(conRotella(4, -25, 0)).toBe(4);
+  });
+  it('nel riquadro del messaggio i programmi restano vietati', () => expect(SANDBOX).not.toContain('allow-scripts'));
 });

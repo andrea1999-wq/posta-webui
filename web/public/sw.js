@@ -1,9 +1,30 @@
-// Posta service worker: phone/desktop notifications only. It deliberately has no fetch handler
-// and caches nothing, so the app stays a thin client that always talks to the server.
+// Posta service worker: phone/desktop notifications, and opening the page when the server can't be
+// reached. The page's files are kept only by whoever keeps the mail on the device too, and it is the
+// page that puts them there (web/src/offlineCollect.ts): without them everything goes to the server.
 // The payload formats are built in server/src/hub.rs.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+const SHELL = 'posta-app';
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || /^\/(api|auth|mcp)(\/|$)/.test(url.pathname)) return;
+  if (request.mode === 'navigate') event.respondWith(page(request));
+  else if (url.pathname.startsWith('/assets/')) event.respondWith(saved(url.pathname).then((r) => r || fetch(request)));
+  else if (/^\/(icons\/|favicon|manifest)/.test(url.pathname)) event.respondWith(fetch(request).catch(async (e) => (await saved(url.pathname)) || Promise.reject(e)));
+});
+// `has` first: `open` would create it, and its being there means something.
+const saved = async (path) => ((await caches.has(SHELL)) ? (await caches.open(SHELL)).match(path) : undefined);
+/** The server's page if it comes soon enough, else the one kept. */
+async function page(request) {
+  const copy = await saved('/');
+  const asked = fetch(request);
+  if (!copy) return asked;
+  const fine = asked.then((r) => (r.status >= 502 && r.status <= 504 ? copy : r), () => copy);
+  return Promise.race([fine, new Promise((ok) => setTimeout(() => ok(copy), 5000))]);
+}
 
 function sameOriginPath(url) {
   try {

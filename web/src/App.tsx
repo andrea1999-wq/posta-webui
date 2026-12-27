@@ -21,11 +21,12 @@ import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDi
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { Conto } from './components/Countdown';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
-import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTopics, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
+import { useAccounts, useCopy, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTopics, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
 import { IOS_DA_INSTALLARE } from './ios';
+import { forget } from './offline';
 import { InstallHint } from './components/InstallHint';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
 import { CALENDAR, categoriaDi, daAprire, HOME, listRoute, usoUnica, type UsoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route, STELLE } from './routing';
@@ -55,6 +56,7 @@ export function App() {
   const outbox = useOutbox(loggedIn && accounts.length > 0);
   const starredUnread = useStarredUnread(loggedIn && accounts.length > 0);
   const { toasts, push, dismiss } = useToasts();
+  useCopy(loggedIn && accounts.length > 0);
 
   // The server no longer recognises the session: check who we are again and the sign-in appears.
   useEffect(() => {
@@ -745,9 +747,16 @@ export function App() {
     // Stop this device's notifications along with the session.
     await disablePush().catch(() => {});
     setAppBadge(0);
-    const { redirect } = await api.logout();
-    qc.clear();
-    window.location.href = redirect;
+    // The copy goes first: even if the server doesn't answer, nothing stays here.
+    await forget();
+    try {
+      const { redirect } = await api.logout();
+      await forget();
+      qc.clear();
+      window.location.href = redirect;
+    } catch (e) {
+      push((e as Error).message, true);
+    }
   };
 
   const salvaPreferenze = (cambi: Partial<Preferences>) => {

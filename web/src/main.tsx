@@ -6,6 +6,8 @@ import { preparaLingua } from './language';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
 import { prendiApp } from './connectApp';
 import { prendiInvito } from './invitation';
+import { offlineOn } from './offline';
+import { fermaZoomPagina } from './pinch';
 import { applicaLarghezze } from './paneWidths';
 import { applicaDimensione } from './textSize';
 import './styles.css';
@@ -17,6 +19,7 @@ applicaDimensione();
 applicaLarghezze();
 applicaScala();
 seguiTastiera();
+fermaZoomPagina();
 
 // Opened for a mailto: link (?mailto=…): keep the link for this tab, so it survives a sign-in
 // round trip, and drop it from the URL so a reload doesn't open the composer again.
@@ -32,7 +35,8 @@ prendiApp();
 prendiInvito();
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
+  // With a copy on the device (offline.ts) lists are asked for even without a network: the copy answers.
+  defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1, networkMode: offlineOn() ? 'always' : 'online', refetchOnReconnect: true } },
 });
 
 // Texts first, then the interface. If they don't arrive we go on in Italian: better than an empty page.

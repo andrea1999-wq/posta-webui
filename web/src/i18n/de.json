@@ -1042,5 +1042,15 @@
   "Tolta dalle categorie.": "Aus den Kategorien entfernt.",
   "Mostra nel menu": "Im Menü zeigen",
   "Un’altra regola": "Noch eine Regel",
-  "Spostata nella categoria “{0}”.": "In die Kategorie „{0}“ verschoben."
+  "Spostata nella categoria “{0}”.": "In die Kategorie „{0}“ verschoben.",
+  "Senza collegamento": "Keine Verbindung",
+  "aggiornata {0}": "aktualisiert {0}",
+  "Copia salvata su questo dispositivo: il server non risponde.": "Auf diesem Gerät gespeicherte Kopie: Der Server antwortet nicht.",
+  "Leggi la posta anche senza server": "E-Mails auch ohne Server lesen",
+  "Tiene su questo dispositivo i messaggi degli ultimi giorni, protetti dal suo blocco. Si cancellano quando esci.": "Bewahrt die Nachrichten der letzten Tage auf diesem Gerät auf, geschützt durch dessen Sperre. Beim Abmelden werden sie gelöscht.",
+  "Se lo spazio finisce o non apri Posta per settimane, l’iPhone può cancellarli: si riscaricano da soli.": "Wenn der Speicher voll ist oder du Posta wochenlang nicht öffnest, kann das iPhone sie löschen: Sie werden dann von selbst neu geladen.",
+  "{0} giorni": "{0} Tage",
+  "Scarico i messaggi…": "Nachrichten werden geladen…",
+  "Occupa {0}.": "Belegt {0}.",
+  "Aggiornata: {0}.": "Aktualisiert: {0}."
 }

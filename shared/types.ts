@@ -447,6 +447,8 @@ export interface Me {
   twoFactor: boolean;
   /** Server version: the PC and Android apps come out together, with the same number. */
   version: string;
+  /** Hands out messages to keep on the device (GET /api/offline/message). */
+  offline?: boolean;
   /** Where one can sign in without a password: the server's manager decides. */
   oauth: OauthProvider[];
   /** Manages the server: it's the first who signed up. */

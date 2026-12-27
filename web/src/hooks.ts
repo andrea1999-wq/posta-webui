@@ -2,12 +2,15 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@t
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ClientEvent, MessageAction, MessageDetail, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../shared/types';
 import { api, SCADUTA, type MailboxSel } from './api';
+import { collect } from './offlineCollect';
 import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists, type ActionOutcome } from './messageActions';
 import { FUSO } from './calendar';
+import { lateMessages, useAway, useOffline } from './offline';
 import { closeNotifications } from './push';
 import { TEMI } from './themes';
 import { categoriaDi, usoUnica } from './routing';
 import { applyThemeColor } from './themeColor';
+import { refKey } from './util';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
 export const useAccounts = (enabled: boolean) => useQuery({ queryKey: ['accounts'], queryFn: api.accounts, enabled, staleTime: 60_000 });
@@ -127,6 +130,14 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
         withFolders = false;
       }, 400);
     };
+    // What just arrived goes on the device too, once the lists have been reloaded.
+    let news: number | null = null;
+    const newMail = () => {
+      news ??= window.setTimeout(() => {
+        news = null;
+        void collect('news');
+      }, 10_000);
+    };
     const sendPresence = () => {
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'presence', active: isActive() } satisfies ClientEvent));
     };
@@ -141,7 +152,10 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
       ws.onmessage = (e) => {
         const ev = JSON.parse(String(e.data)) as ServerEvent;
         if (ev.type === 'reset') void qc.resetQueries({ queryKey: ['messages'] });
-        else if (ev.type === 'mailbox' || ev.type === 'changed') refresh(true);
+        else if (ev.type === 'mailbox' || ev.type === 'changed') {
+          refresh(true);
+          if (ev.type === 'mailbox') newMail();
+        }
         else if (ev.type === 'readAll') {
           refresh(true);
           readAll.current?.(ev);
@@ -172,9 +186,51 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
       stopped = true;
       for (const ev of presenceEvents) window.removeEventListener(ev, sendPresence);
       if (retry) window.clearTimeout(retry);
+      if (news) window.clearTimeout(news);
       ws?.close();
     };
   }, [enabled, qc]);
+}
+
+/** The copy on this device: keeps it up to date, and notices when the server goes away and comes back. */
+export function useCopy(enabled: boolean): void {
+  const qc = useQueryClient();
+  const away = useAway();
+  const on = useOffline();
+  useEffect(() => {
+    if (!enabled || !on || away) return;
+    // After the first lists, so as not to slow them down.
+    const first = window.setTimeout(() => void collect(), 4_000);
+    const every = window.setInterval(() => void collect(), 10 * 60_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
+  }, [enabled, on, away]);
+  useEffect(() => {
+    const late = (r: MessageRef, d: MessageDetail) => qc.setQueryData(['message', refKey(r), 'auto'], d);
+    lateMessages.add(late);
+    return () => void lateMessages.delete(late);
+  }, [qc]);
+  const before = useRef(away);
+  useEffect(() => {
+    if (before.current !== away) {
+      before.current = away;
+      // Gone: the list starts again from the copy. Back: everything is asked again.
+      void qc.invalidateQueries(away ? { queryKey: ['messages'] } : undefined);
+    }
+    if (!away) return;
+    const knock = () => void api.knock().catch(() => {});
+    const seen = () => document.visibilityState === 'visible' && knock();
+    const every = window.setInterval(knock, 30_000);
+    window.addEventListener('online', knock);
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      window.clearInterval(every);
+      window.removeEventListener('online', knock);
+      document.removeEventListener('visibilitychange', seen);
+    };
+  }, [away, qc]);
 }
 
 export type ResolvedTheme = 'light' | 'dark';

@@ -158,7 +158,7 @@ html, body, #root { height: 100%; margin: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { overscroll-behavior: none; }
 /* The size of the whole interface (see uiSize.ts). In Chrome it enlarges dvh and vw too: hence "/ var(--scala-vista, 1)". */
-html { zoom: var(--scala, 1); }
+html { zoom: var(--scala, 1); touch-action: pan-x pan-y; }
 body {
   font-family: var(--font);
   font-size: 14.5px;
@@ -431,6 +431,8 @@ a.btn { text-decoration: none; }
 .banner.error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .banner:has(> .btn) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .banner .grow { flex: 1; min-width: 160px; }
+.banner.away { background: var(--fill); color: var(--text-2); padding: 8px 8px 8px 14px; }
+.banner.away .grow { min-width: 0; }
 .loading-message { gap: 10px; font-size: 13px; }
 
 /* ---- reader -------------------------------------------------------------- */
@@ -463,7 +465,17 @@ a.btn { text-decoration: none; }
 @media (min-width: 861px) { .msg-head { flex-wrap: wrap; justify-content: flex-end; } .msg-meta { flex-basis: 240px; } .msg-date { margin-left: auto; } }
 .msg-from { font-weight: 650; font-size: 15px; }
 .msg-from .addr { font-weight: 400; color: var(--muted); }
-.msg-from-toggle { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: text; user-select: text; }
+.msg-from-toggle { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; user-select: text; }
+.msg-from-toggle::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 5px 3px 8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.msg-from-toggle[aria-expanded='true']::after { margin-bottom: 0; transform: rotate(225deg); }
+.msg-head .msg-to { cursor: pointer; }
+.msg-head.open .msg-from { overflow-wrap: anywhere; }
+.dest-riga { display: flex; align-items: baseline; gap: 6px; margin-top: 5px; }
+.dest-nome { flex: none; width: 26px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.dest-elenco { display: flex; flex-wrap: wrap; gap: 3px 10px; min-width: 0; }
+.indirizzo { padding: 0; border: 0; background: none; font: inherit; font-weight: 400; color: var(--muted); text-align: left; overflow-wrap: anywhere; user-select: text; cursor: copy; }
+.indirizzo:hover, .indirizzo.copiato { color: var(--accent); }
+.indirizzo svg { vertical-align: -2px; }
 .msg-to { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
 .acct-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; vertical-align: 1px; }
 .msg-date { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
@@ -806,7 +818,6 @@ legend + * { clear: both; }
   .reader-body { padding: 8px 12px 14px; gap: 10px; }
   /* Sender header folds to just the name (plus a dot for the receiving account when there are
      several); tapping the name unfolds the address and recipients. */
-  .msg-from-toggle { cursor: pointer; }
   .msg-head:not(.open) .msg-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg-head:not(.open) .addr,
   .msg-head:not(.open) .msg-to:not(.has-account),
@@ -1034,7 +1045,12 @@ legend + * { clear: both; }
 .sidebar.rail .nav-account { justify-content: center; padding: 0; }
 /* The menu is a column like the list: same background, flush, separated by a line. */
 .sidebar { margin: 0; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); }
-.nav-item:not(.active, .alert) svg, .nav-account .logo-mono { color: var(--text-2); }
+/* Each mailbox in a box edged with its own colour, its service's logo in the same colour; the lists of all of them in a plain one. */
+.nav-section, .nav-gruppo.generali { padding: 4px; border-radius: 22px; background: color-mix(in srgb, var(--text) 3%, var(--surface)); box-shadow: inset 0 0 0 1px var(--border); }
+.nav-section { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--casella, var(--accent)) 65%, var(--surface)); }
+.nav-section + .nav-section, .nav-section + .generali, .generali + .nav-section, .generali + .generali { margin-top: 10px; }
+.nav-item:not(.active, .alert) svg { color: var(--text-2); }
+.nav-account .logo-mono { color: color-mix(in srgb, var(--casella, var(--accent)) 82%, var(--text)); }
 .logo-mono { flex: none; width: 18px; height: 18px; }
 .sidebar.rail .nav-heading .logo-mono { display: block; }
 .temi { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }

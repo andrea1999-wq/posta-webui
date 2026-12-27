@@ -7,6 +7,7 @@ import { api } from '../api';
 import { ATTESE, nomeAttesa } from '../sendDelay';
 import { useAccounts, useCalendars } from '../hooks';
 import { destinazione, scrivibili } from './Invite';
+import { IOS } from '../ios';
 import { handlerTemplate } from '../mailto';
 import { NOMI } from '../accountForm';
 import { AccessiServer } from './ServerSignIns';
@@ -23,6 +24,9 @@ import { TEMI, type Tema } from '../themes';
 import { SceltaColore } from './AccentColor';
 import { POSTI, type PostoMenu, scegliPosto, usePosto } from '../menuPlace';
 import { scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
+import { collect } from '../offlineCollect';
+import { canKeep, DAYS, setOfflineDays, turnOffline, updatedAt, useAway, useOffline, useOfflineDays } from '../offline';
+import { formatListDate, formatSize } from '../util';
 import { DIMENSIONI, type Dimensione, nomiDimensioni, scegliDimensione, useDimensione } from '../textSize';
 import { SCALA, scegliScala, useScala } from '../uiSize';
 
@@ -134,6 +138,59 @@ export function DimensioneTesto() {
         ))}
       </div>
       <div className="hint">{tr`Vale per tutte le schermate e i messaggi, solo su questo dispositivo.`}</div>
+    </div>
+  );
+}
+
+/** The mail of the last days kept on this device (offline.ts). */
+function WithoutServer() {
+  const qc = useQueryClient();
+  const on = useOffline();
+  const days = useOfflineDays();
+  const away = useAway();
+  const [working, setWorking] = useState(false);
+  const [size, setSize] = useState<number | null>(null);
+  useEffect(() => {
+    if (on) void navigator.storage?.estimate?.().then((e) => setSize(e.usage ?? null), () => {});
+  }, [on, working]);
+  const gather = async () => {
+    setWorking(true);
+    await collect('now');
+    setWorking(false);
+  };
+  const change = async (yes: boolean) => {
+    await turnOffline(yes);
+    qc.setDefaultOptions({ queries: { ...qc.getDefaultOptions().queries, networkMode: yes ? 'always' : 'online' } });
+    if (!yes) return;
+    // Asks the browser not to empty it on its own when space runs out.
+    void navigator.storage?.persist?.().catch(() => {});
+    await gather();
+  };
+  const at = updatedAt();
+  return (
+    <div>
+      <label className="check">
+        <input type="checkbox" checked={on} onChange={(e) => void change(e.target.checked)} />
+        {tr`Leggi la posta anche senza server`}
+      </label>
+      <div className="hint">
+        {tr`Tiene su questo dispositivo i messaggi degli ultimi giorni, protetti dal suo blocco. Si cancellano quando esci.`}
+        {IOS && ` ${tr`Se lo spazio finisce o non apri Posta per settimane, l’iPhone può cancellarli: si riscaricano da soli.`}`}
+      </div>
+      {on && (
+        <>
+          <div className="segmented wide" role="group" aria-label={tr`Leggi la posta anche senza server`} style={{ marginTop: 10 }}>
+            {DAYS.map((n) => (
+              <button type="button" key={n} className={days === n ? 'on' : ''} aria-pressed={days === n} onClick={() => { setOfflineDays(n); void gather(); }}>
+                {tr`${n} giorni`}
+              </button>
+            ))}
+          </div>
+          <div className="hint" role="status">
+            {working && !away ? tr`Scarico i messaggi…` : [size !== null && tr`Occupa ${formatSize(size)}.`, at > 0 && tr`Aggiornata: ${formatListDate(new Date(at).toISOString())}.`].filter(Boolean).join(' ')}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -417,6 +474,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 <input type="checkbox" checked={v.markReadOnOpen} onChange={(e) => void save({ ...v, markReadOnOpen: e.target.checked })} />
                 {tr`Segna come letti i messaggi aperti`}
               </label>
+              {canKeep() && !appAndroid(navigator.userAgent) && <WithoutServer />}
               <div>
                 <label className="label" htmlFor="attesa">{tr`Dopo “Invia” aspetta`}</label>
                 <select id="attesa" className="select" value={v.undoSendSeconds} onChange={(e) => void save({ ...v, undoSendSeconds: Number(e.target.value) })}>
