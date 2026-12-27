@@ -28,7 +28,7 @@ pub fn quale(k: &Chiavi, u: &str, r: &Riepilogo) -> Impronta {
 }
 pub fn mittente(k: &Chiavi, u: &str, r: &Riepilogo) -> Option<Impronta> { r.from.first().filter(|a| a.address.contains('@')).map(|a| impronta(k, u, &format!("da:{}", a.address.to_lowercase()))) }
 
-fn indizi(r: &Riepilogo) -> BTreeSet<String> {
+pub(crate) fn indizi(r: &Riepilogo) -> BTreeSet<String> {
     let mut o = BTreeSet::new();
     let parole = |s: &str| -> Vec<String> { s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|p| (3..=24).contains(&p.chars().count()) && !p.chars().all(|c| c.is_ascii_digit())).map(str::to_string).collect() };
     for p in parole(&r.subject) { o.insert(format!("o:{p}")); o.insert(p); }

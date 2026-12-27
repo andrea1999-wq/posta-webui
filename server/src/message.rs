@@ -87,7 +87,7 @@ pub fn riepilogo(intestazioni: &[u8], arrivo: Option<i64>, misura: u64, struttur
     let m = lettore().parse_headers(intestazioni).or_else(|| lettore().parse_headers(vuoto));
     let mut r = Riepilogo { account_id: String::new(), folder: String::new(), uid: 0, uid_validity: String::new(), filo: Filo::default(), subject: String::new(), from: vec![], to: vec![], date: String::new(),
         snippet: String::new(), seen: false, flagged: false, answered: false, draft: false, has_attachments: struttura.is_some_and(|s| parti(s).iter().any(Parte::vero_allegato)), size: misura,
-        category: Categoria::Person, snoozed_until: None, spam: None, rispondi_a: None, falso: false, arrivo: arrivo.unwrap_or(0) };
+        category: Categoria::Person, snoozed_until: None, spam: None, topic: None, rispondi_a: None, falso: false, arrivo: arrivo.unwrap_or(0) };
     if let Some(m) = &m {
         r.filo = filo(m);
         r.subject = m.subject().unwrap_or("").to_string();
@@ -211,6 +211,15 @@ pub fn testo(b: &[u8], charset: &str) -> String {
 /// Characters of text in a list row: enough for the five lines one can choose in the settings.
 const ANTEPRIMA: usize = 320;
 pub fn anteprima(b: &[u8], p: &Parte) -> String { testo_di(b, p).chars().take(ANTEPRIMA).collect() }
+/// The same from a whole message, already downloaded.
+pub fn anteprima_intera(m: &Letto) -> String {
+    let t = match (m.testo.as_deref().map(una_riga).filter(|t| !t.is_empty()), m.html.as_deref()) {
+        (Some(t), _) => t,
+        (None, Some(h)) => una_riga(&html_to_text(&h[..h.floor_char_boundary(200_000)])),
+        _ => String::new(),
+    };
+    t.chars().take(ANTEPRIMA).collect()
+}
 /// The readable text of a part, even cut in half, on one line and without quotes.
 pub fn testo_di(b: &[u8], p: &Parte) -> String {
     let mut t = testo(&decodifica(b, &p.codifica), &p.charset);
@@ -221,9 +230,18 @@ pub fn testo_di(b: &[u8], p: &Parte) -> String {
         if let Some(a) = b.rfind("<style") && !b[a..].contains("</style") { t.truncate(a) }
         t = html_to_text(&t);
     }
+    una_riga(&t)
+}
+/// On one line, without quotes and without the invisible fillers of newsletters, also when they come written out ("&zwnj;"):
+/// some senders put them in the plain text too, or encode them twice.
+pub fn una_riga(t: &str) -> String {
+    static ENTITA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)&(?:amp;)*(zwnj|zwj|nbsp|shy|lrm|rlm|ensp|emsp|thinsp|hairsp|numsp|wj|zerowidthspace|nobreak|#0*(?:160|173|847|6158|819[2-9]|820[0-7]|8288|65279)|#x0*(?:a0|ad|34f|180e|200[0-9a-f]|2060|feff));|&(?:#x?|z|zw|zwn|zwnj|zwj|nb|nbs|nbsp|s|sh|shy)?$").expect("regex"));
+    static SCRITTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&(amp|quot|apos|#39|#0*34|euro|rsquo|lsquo|rdquo|ldquo|hellip|ndash|mdash|agrave|egrave|eacute|igrave|ograve|ugrave);").expect("regex"));
     let t = t.lines().filter(|l| !l.trim_start().starts_with('>')).collect::<Vec<_>>().join(" ");
+    let t = ENTITA.replace_all(&t, " ");
+    let t = SCRITTE.replace_all(&t, |c: &regex::Captures| html_to_text(&c[0]));
     // The invisible fillers of newsletters say nothing.
-    t.split(|c: char| c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{34f}' | '\u{ad}' | '\u{feff}' | '\u{2060}' | '\u{fffd}')).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
+    t.split(|c: char| c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{34f}' | '\u{ad}' | '\u{feff}' | '\u{180e}' | '\u{2060}' | '\u{fffd}')).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// The one-time code in a message, if there is one.
@@ -446,6 +464,11 @@ mod prove {
         assert_eq!(anteprima(b"<style>a{}</style><p>Ciao <b>Anna</b></p><img src=\"x", &p("text/html")), "Ciao Anna");
         assert_eq!(anteprima("è ".repeat(900).as_bytes(), &p("text/plain")).chars().count(), 320);
         assert_eq!(anteprima(b"<p>Ciao</p><style>a{color:red", &p("text/html")), "Ciao");
+        // Fillers written out, in the plain text or encoded twice, and one cut in half at the end.
+        assert_eq!(anteprima("BBVA &zwnj; &zwnj;&nbsp;&#847; Buone feste &amp; auguri a te &zw".as_bytes(), &p("text/plain")), "BBVA Buone feste & auguri a te");
+        assert_eq!(anteprima(b"<p>BBVA &amp;zwnj; &zwnj; &#8204; Ciao</p>", &p("text/html")), "BBVA Ciao");
+        assert_eq!(anteprima(b"Tom & Zoe, R&D; 5 < 6", &p("text/plain")), "Tom & Zoe, R&D; 5 < 6");
+        assert_eq!(anteprima_intera(&leggi(b"Content-Type: text/html\r\n\r\n<style>a{color:red}</style><p>Ricevuta &zwnj;</p>")), "Ricevuta");
         assert_eq!(anteprima("Ok\u{200b}\u{200b} va\n> citato\nbene".as_bytes(), &p("text/plain")), "Ok va bene");
     }
     #[test]

@@ -30,6 +30,7 @@ Names in the code are Italian, as in the original project; comments are English.
 | `codes.rs` | one-time codes in messages, to copy with one tap |
 | `store.rs` | the mail kept on disk, encrypted: rows, whole messages, search |
 | `rules.rs` | rules that star arriving messages |
+| `topics.rs` | categories: clues, rules, a model that learns from the mail on disk and from corrections |
 | `drives.rs` | files too big for a message: upload in pieces to the user's Google Drive or OneDrive, then a read-only link (`/api/drives`, `/api/uploads`) |
 | `contacts.rs` | addresses suggested while writing, read in the background from the mail |
 | `calendar.rs`, `caldav.rs` | iCalendar format; online calendars |
@@ -85,6 +86,7 @@ I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono
 | `codes.rs` | codici monouso nei messaggi, da copiare con un tocco |
 | `store.rs` | le mail tenute su disco, cifrate: righe, messaggi interi, ricerca |
 | `rules.rs` | regole che contrassegnano le mail in arrivo |
+| `topics.rs` | categorie: indizi, regole, un modello che impara dalle mail su disco e dalle correzioni |
 | `drives.rs` | file troppo grandi per una mail: caricati a pezzi nel Google Drive o OneDrive dell'utente, poi un link di sola lettura (`/api/drives`, `/api/uploads`) |
 | `contacts.rs` | indirizzi suggeriti mentre si scrive, letti in background dalla posta |
 | `calendar.rs`, `caldav.rs` | formato iCalendar; calendari in rete |

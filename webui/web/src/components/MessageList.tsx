@@ -1,12 +1,13 @@
 import { AlarmClock, Archive, Bell, CalendarDays, Check, CheckCheck, ChevronDown, Eye, EyeOff, FolderInput, Mail, MailCheck, MailOpen, Menu, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, User, Users, X } from 'lucide-react';
 import { TastoColonne } from './ColumnsButton';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../shared/types';
 import { useStretto } from '../hooks';
 import { sectionTitle, type Section, type SectionId } from '../smart';
 import { formatSnoozeTime } from '../snooze';
 import type { Direction } from '../swipe';
+import { useArrivi } from '../arrivals';
 import { aperture } from '../openings';
 import { displayName, formatListDate, LINGUA, refKey } from '../util';
 import { Avatar } from './Avatar';
@@ -18,6 +19,8 @@ import { SwipeRow } from './SwipeRow';
 import { tr, trn } from '../language';
 
 interface Props {
+  /** Which list it is. */
+  vista: string;
   title: string;
   /** On a phone the title is just the folder: the mailbox is on the line below. */
   folderTitle: string;
@@ -93,6 +96,9 @@ export function MessageList(p: Props) {
   const [q, setQ] = useState(p.query);
   const [expanded, setExpanded] = useState<Set<SectionId>>(new Set());
   const sentinel = useRef<HTMLDivElement>(null);
+  const elenco = useRef<HTMLDivElement>(null);
+  const chiavi = useMemo(() => p.messages.map(refKey), [p.messages]);
+  useArrivi(elenco, p.vista, chiavi);
   const stretto = useStretto();
   const [cercaAperta, setCercaAperta] = useState(false);
   const [viste, setViste] = useState(false);
@@ -152,6 +158,7 @@ export function MessageList(p: Props) {
     return (
       <SwipeRow
         key={key}
+        riga={key}
         left={p.swipeLeft}
         right={p.swipeRight}
         seen={m.seen}
@@ -372,7 +379,7 @@ export function MessageList(p: Props) {
         </div>
       )}
 
-      <div className="rows">
+      <div className="rows" ref={elenco}>
         {stretto && (
           <div className="riga-account">
             <button className="riga-apri" onClick={p.onMenu}>

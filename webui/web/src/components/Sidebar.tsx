@@ -18,7 +18,7 @@ import {
   Palette,
   PenSquare,
   Send,
-  Settings,
+  Settings, Shapes, Plus,
   ShieldAlert,
   Star,
   Trash2,
@@ -26,10 +26,11 @@ import {
   Layers,
 } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouse, type ReactNode } from 'react';
-import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse } from '../../../shared/types';
+import type { AccentColor, AccountFolders, AccountView, FolderView, SpecialUse, TopicsResponse } from '../../../shared/types';
 import type { MailboxSel } from '../api';
 import { tr } from '../language';
-import { BOZZE, CESTINO, INVIATI, SPAM, STELLE, usoUnica } from '../routing';
+import { BOZZE, cartellaCategoria, CESTINO, INVIATI, SPAM, STELLE } from '../routing';
+import { IconaCategoria, visibili } from './Topics';
 import { useStretto } from '../hooks';
 import { SceltaColore, Segno } from './AccentColor';
 import { LogoMono } from './Logo';
@@ -82,6 +83,9 @@ interface Props {
   folders: AccountFolders[] | undefined;
   /** Starred messages still unread. */
   starredUnread: number;
+  /** The categories the mail is divided into; `onTopics` opens where they are changed. */
+  topics?: TopicsResponse;
+  onTopics?: () => void;
   sel: MailboxSel;
   onSelect: (sel: MailboxSel) => void;
   /** The calendar is being viewed: no folder is the open one. */
@@ -114,7 +118,10 @@ export function caselleChiuse(): Record<string, boolean> {
   }
 }
 
-export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
+/** Among the closed mailboxes, for the categories: no mailbox has this id. */
+const CATEGORIE = '\\Topics';
+
+export function Sidebar({ accounts, folders, starredUnread, topics, onTopics, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [tinte, setTinte] = useState(false);
   const stretto = useStretto();
   const [collapsed, setCollapsed] = useState(caselleChiuse);
@@ -154,7 +161,7 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
     <div className="nav-gruppo generali">
     {accounts.length > 1 && (
       <button
-        className={`nav-item ${!calendar && sel.accountId === null && !usoUnica(sel.folder) ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
+        className={`nav-item ${!calendar && sel.accountId === null && sel.folder === 'INBOX' ? 'active' : ''} ${totalUnread ? 'unread' : ''}`}
         onClick={() => onSelect({ accountId: null, folder: 'INBOX' })}
         onContextMenu={(e) => openMenu(e, { accountId: null, folder: 'INBOX' })}
         title={tr`Tutte le caselle`}
@@ -199,6 +206,38 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
     </div>
   );
 
+  const temi = visibili(topics);
+  const chiuse = collapsed[CATEGORIE] ?? false;
+  const categorie = temi.length > 0 && (!rail || stretto) && (
+    <div className="nav-gruppo generali categorie">
+      <div className="nav-heading">
+        <button className="nav-account" onClick={() => setCollapsed((c) => ({ ...c, [CATEGORIE]: !chiuse }))} aria-expanded={!chiuse} title={tr`Categorie`}>
+          <Shapes size={16} />
+          <span className="name">{tr`Categorie`}</span>
+        </button>
+        <button className="nav-apri name" title={tr`Aggiungi o cambia le categorie`} aria-label={tr`Aggiungi o cambia le categorie`} onClick={onTopics}>
+          <Plus size={16} />
+        </button>
+      </div>
+      {!chiuse && temi.map((t) => {
+        const folder = cartellaCategoria(t.id);
+        return (
+          <button
+            key={t.id}
+            className={`nav-item ${!calendar && sel.accountId === null && sel.folder === folder ? 'active' : ''} ${t.unread ? 'unread' : ''}`}
+            onClick={() => onSelect({ accountId: null, folder })}
+            onContextMenu={(e) => openMenu(e, { accountId: null, folder })}
+            title={t.name}
+          >
+            <IconaCategoria id={t.id} />
+            <span className="name">{t.name}</span>
+            {t.unread > 0 && <span className="count">{t.unread}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <aside className={`pane sidebar ${rail ? 'rail' : ''}`} onContextMenu={(e) => e.preventDefault()}>
       <div className="brand">
@@ -214,6 +253,7 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
       </button>
       <nav className="nav">
         {posto === 'sopra' && generali}
+        {posto === 'sopra' && categorie}
         {accounts.map((acc) => {
           const af = folders?.find((f) => f.accountId === acc.id);
           // On a phone, with several mailboxes, all accounts come first: folders only of the open one.
@@ -267,6 +307,7 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
             </div>
           );
         })}
+        {posto === 'sotto' && categorie}
         {posto === 'sotto' && generali}
       </nav>
       <div className="sidebar-footer">

@@ -133,6 +133,40 @@ impl Deposito {
         }
         Ok(l.into_iter().filter_map(|(u, (b, s, f))| Some((u, self.riga_da(&(casella.into(), cartella.into(), validita.into(), u), &b, s, f)?))).collect())
     }
+    /// Everything there is a row for in these mailboxes: number, arrival, UID and whether it was read.
+    pub fn indice(&self, caselle: &[String]) -> Esito<Vec<(i64, i64, u32, bool)>> {
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT n, arrived, uid, seen FROM messages WHERE account = ? AND summary IS NOT NULL")?;
+        let mut o = vec![];
+        for c in caselle { for x in q.query_map([c], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))? { o.push(x?) } }
+        Ok(o)
+    }
+    pub fn righe_n(&self, l: &[i64]) -> Esito<Vec<(i64, Riepilogo)>> {
+        let mut o = vec![];
+        {
+            let db = self.db();
+            let mut q = db.prepare_cached("SELECT account, folder, validity, uid, summary, seen, flagged FROM messages WHERE n = ? AND summary IS NOT NULL")?;
+            for &n in l { if let Some(x) = q.query_row([n], |r| Ok(((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?), r.get::<_, Vec<u8>>(4)?, r.get(5)?, r.get(6)?))).optional()? { o.push((n, x)) } }
+        }
+        Ok(o.into_iter().filter_map(|(n, (k, b, s, f))| Some((n, self.riga_da(&k, &b, s, f)?))).collect())
+    }
+    /// Previews that came out empty or full of written-out fillers, made again from the whole message. Tells how many.
+    pub fn rifai_anteprime(&self) -> Esito<usize> {
+        let tutti: Vec<i64> = self.db().prepare("SELECT n FROM messages WHERE summary IS NOT NULL")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let mut quante = 0;
+        for pezzo in tutti.chunks(100) {
+            let mut nuove = vec![];
+            for (_, mut r) in self.righe_n(pezzo)?.into_iter().filter(|(_, r)| r.snippet.is_empty() || r.snippet.contains('&')) {
+                let mut t = msg::una_riga(&r.snippet);
+                // Too little left: the rest of the message says more.
+                if t.chars().count() < 40 && let Some((b, _)) = self.corpo(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) { t = msg::anteprima_intera(&msg::leggi(&b)) }
+                if t != r.snippet { r.snippet = t; nuove.push(r) }
+            }
+            quante += nuove.len();
+            if !nuove.is_empty() { self.metti_righe(&nuove)? }
+        }
+        Ok(quante)
+    }
     pub fn metti_corpo(&self, k: &Quale, arrivo: Option<i64>, crudo: &[u8]) -> Esito<()> {
         let b = self.chiudi("corpo", k, crudo)?;
         let mut viste = HashSet::new();

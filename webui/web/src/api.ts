@@ -34,6 +34,7 @@ import type {
   MessageAction,
   MessageCheck,
   StarRule,
+  TopicsResponse,
   MessageDetail,
   MessageRef,
   OutboxItem,
@@ -47,7 +48,7 @@ import type {
   UndoInfo,
 } from '../../shared/types';
 import { LINGUA_ORA, tr } from './language';
-import { usoUnica } from './routing';
+import { categoriaDi, usoUnica } from './routing';
 
 export class ApiError extends Error {
   constructor(
@@ -195,7 +196,7 @@ export const api = {
     if (sel.accountId) {
       p.set('accountId', sel.accountId);
       p.set('folder', sel.folder);
-    } else if (usoUnica(sel.folder)) p.set('folder', sel.folder);
+    } else if (usoUnica(sel.folder) || categoriaDi(sel.folder)) p.set('folder', sel.folder);
     if (cursor) p.set('cursor', cursor);
     if (q) p.set('q', q);
     if (unread) p.set('unread', '1');
@@ -247,6 +248,14 @@ export const api = {
   starRules: () => request<StarRule[]>('GET', '/api/star-rules'),
   addStarRule: (r: Omit<StarRule, 'id'> & { existing: boolean }) => request<{ rules: StarRule[]; starred: number; unreachable: string[] }>('POST', '/api/star-rules', r, { timeoutMs: 95_000 }),
   removeStarRule: (id: string) => request<StarRule[]>('DELETE', `/api/star-rules/${encodeURIComponent(id)}`),
+  topics: () => request<TopicsResponse>('GET', '/api/topics'),
+  addTopic: (name: string, rules: Omit<StarRule, 'id'>[]) => request<TopicsResponse>('POST', '/api/topics', { name, rules }, { timeoutMs: 95_000 }),
+  changeTopic: (id: string, name: string, rules: Omit<StarRule, 'id'>[]) => request<TopicsResponse>('PUT', `/api/topics/${encodeURIComponent(id)}`, { name, rules }, { timeoutMs: 95_000 }),
+  deleteTopic: (id: string) => request<TopicsResponse>('DELETE', `/api/topics/${encodeURIComponent(id)}`),
+  topicsOn: (on: boolean) => request<TopicsResponse>('PUT', '/api/topics/settings', { on }),
+  topicDefaults: () => request<TopicsResponse>('POST', '/api/topics/defaults'),
+  /** The user puts messages in a category (null: none); `sender`: the sender's other ones too. */
+  setTopic: (messages: MessageRef[], topic: string | null, sender: boolean) => request<TopicsResponse>('POST', '/api/topics/said', { messages, topic, sender }),
   starredUnread: () => request<{ unread: number }>('GET', '/api/starred/unread'),
   pixelAllowed: () => request<string[]>('GET', '/api/pixel-allowed'),
   allowPixel: (who: string) => request<string[]>('POST', '/api/pixel-allowed', { who }),

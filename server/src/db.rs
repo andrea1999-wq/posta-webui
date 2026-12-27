@@ -150,6 +150,9 @@ CREATE TABLE contacts (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DE
 CREATE TABLE drives (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, email TEXT NOT NULL,
   token BLOB NOT NULL, created_at INTEGER NOT NULL, UNIQUE (user_id, kind, email));
+", "
+-- Categorie delle mail: quali ci sono, le loro regole e che cosa ha detto l'utente, tutto cifrato.
+CREATE TABLE topics (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL);
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -875,6 +878,15 @@ impl Archivio {
         self.elenco("SELECT DISTINCT s.user_id FROM push_subscriptions p JOIN sessions s ON s.id = p.session_id", [], |r| r.get(0))
     }
     // ---- rules that star messages (see rules.rs) ------------------------------------------
+    /// `None`: never touched, the initial ones apply.
+    pub fn argomenti(&self, utente: &str) -> Esito<Option<crate::topics::Scelte>> {
+        let b: Option<Vec<u8>> = self.db().query_row("SELECT data FROM topics WHERE user_id = ?", [utente], |r| r.get(0)).optional()?;
+        Ok(b.and_then(|b| serde_json::from_slice(&crypto::decifra(&self.chiavi.credenziali, &b, &format!("categorie:{utente}")).ok()?).ok()))
+    }
+    pub fn imposta_argomenti(&self, utente: &str, s: &crate::topics::Scelte) -> Esito<()> {
+        let b = crypto::cifra(&self.chiavi.credenziali, &serde_json::to_vec(s).unwrap_or_default(), &format!("categorie:{utente}"));
+        self.esegui("INSERT INTO topics VALUES (?,?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data", params![utente, b]).map(drop)
+    }
     pub fn regole(&self, utente: &str) -> Esito<Vec<crate::rules::Regola>> {
         let l = self.elenco("SELECT id, data FROM star_rules WHERE user_id = ? ORDER BY at, rowid", [utente], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?;
         Ok(l.into_iter().filter_map(|(id, b)| {

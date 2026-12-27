@@ -117,7 +117,10 @@ pub struct Posta {
     /// The unified inbox as last written to the store, per user: written again only when different.
     salvati: Mutex<HashMap<String, String>>,
     /// The mail kept on disk, unless turned off, and when each folder was last gone through from top to bottom.
-    deposito: Option<Arc<Deposito>>,
+    pub(crate) deposito: Option<Arc<Deposito>>,
+    /// The old previews on disk were already looked at, since the server started.
+    ripulite: std::sync::atomic::AtomicBool,
+    pub argomenti: Arc<crate::topics::Argomenti>,
     ripassate: Mutex<HashMap<(String, String), Instant>>,
 }
 
@@ -274,7 +277,7 @@ async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
 
 impl Posta {
     pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String, deposito: Option<Deposito>) -> Self {
-        Posta { deposito: deposito.map(Arc::new), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
+        Posta { ripulite: Default::default(), argomenti: Default::default(), deposito: deposito.map(Arc::new), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
     }
     fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
 
@@ -347,6 +350,18 @@ impl Posta {
     pub async fn aggiorna_deposito(&self, caselle: Vec<(String, String)>) {
         let Some(d) = &self.deposito else { return };
         if let Err(e) = d.solo_caselle(&caselle.iter().map(|c| c.1.clone()).collect()) { tracing::warn!(errore = %e, "archivio delle mail non ripulito") }
+        if !self.ripulite.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            let e = d.clone();
+            match tokio::task::spawn_blocking(move || e.rifai_anteprime()).await {
+                Ok(Ok(n)) if n > 0 => {
+                    tracing::info!(quante = n, "anteprime rifatte");
+                    blocca(&self.ricordi).voci.clear();
+                    for (_, c) in &caselle { self.scorda_pronti(c) }
+                }
+                Ok(Err(e)) => tracing::warn!(errore = %e, "anteprime non rifatte"),
+                _ => {}
+            }
+        }
         let da = match d.sfoltisci() { Ok(x) => x, Err(e) => { tracing::warn!(errore = %e, "archivio delle mail non sfoltito"); return } };
         futures::stream::iter(caselle).for_each_concurrent(2, |(u, c)| async move {
             if let Err(e) = self.aggiorna_casella(d, &u, &c, da).await { tracing::info!(casella = c, errore = %e, "mail non portate su disco") }
@@ -598,6 +613,15 @@ impl Posta {
                     Err(Errore::Server(_)) => {}
                     Err(e) => return Err(e),
                 }
+                // Some start with pages of styles: only for those it's worth reading further.
+                let vuote: Vec<u32> = l.iter().filter(|(u, x)| x.misura > 3072 && anteprime.get(u).is_some_and(String::is_empty)).map(|x| x.0).collect();
+                for u in vuote.chunks(20) {
+                    match i.prendi(&compatta(u), &format!("UID BODY.PEEK[{n}]<0.65536>"), true).await {
+                        Ok(t) => for t in t { if let (Some((_, x)), Some(b)) = (l.iter().find(|x| x.0 == t.uid), t.sezioni.first()) { anteprime.insert(t.uid, msg::anteprima(b, x)); } },
+                        Err(Errore::Server(_)) => {}
+                        Err(e) => return Err(e),
+                    }
+                }
             }
             let mut nuove = vec![];
             let mut r = blocca(&self.ricordi);
@@ -776,7 +800,7 @@ impl Posta {
     }
 
     /// Categories corrected by the user and snoozes: they live in the store, not in the mailbox.
-    fn rifinisci(&self, utente: &str, l: &mut [Riepilogo]) -> Esito<()> {
+    pub(crate) fn rifinisci(&self, utente: &str, l: &mut [Riepilogo]) -> Esito<()> {
         let corrette = self.db.categorie(utente)?;
         let mut sospesi: HashMap<(String, String, String), HashMap<u32, i64>> = HashMap::new();
         for r in l.iter_mut() {
@@ -785,6 +809,7 @@ impl Posta {
             if !sospesi.contains_key(&k) { sospesi.insert(k.clone(), self.db.posticipati(&k.0, &k.1, &k.2)?); }
             r.snoozed_until = sospesi[&k].get(&r.uid).map(|t| iso(*t));
         }
+        self.argomenti.segna(&self.db, utente, l);
         crate::spam::segna(&self.db, utente, l)
     }
     /// Why an incoming message looks like spam. Its row is usually in memory already; if we can't know, we keep quiet.

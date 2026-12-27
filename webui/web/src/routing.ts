@@ -6,6 +6,7 @@
  *   /spam                                 spam of all accounts
  *   /trash                                trash of all accounts
  *   /starred                              starred messages, whatever folder they are in (`in`: the open one's)
+ *   /category/<id>                        messages of a category, whatever folder they are in
  *   /mail/<accountId>/<folder>            a folder of one account (folder is URI-encoded)
  *   /calendar                             the calendar
  *   ...?q=<text>                          server-side search in that view
@@ -23,7 +24,7 @@ export interface OpenMessage {
   accountId: string;
   uidValidity: string;
   uid: number;
-  /** Only among starred messages, which come from any folder. */
+  /** Only among starred messages and in categories, which come from any folder. */
   folder?: string;
 }
 
@@ -54,6 +55,12 @@ export const CESTINO = '\\Trash';
 export const BOZZE = '\\Drafts';
 /** Starred messages of every folder: here each message has its own. */
 export const STELLE = '\\Flagged';
+/** The messages of a category: this and its id. Here too each message has its own folder. */
+const CATEGORIA = '\\Topic:';
+export const cartellaCategoria = (id: string): string => CATEGORIA + id;
+export const categoriaDi = (folder: string): string | undefined => (folder.startsWith(CATEGORIA) ? folder.slice(CATEGORIA.length) : undefined);
+/** Lists of messages from any folder. */
+const sparse = (folder: string): boolean => folder === STELLE || categoriaDi(folder) !== undefined;
 export type UsoUnica = 'sent' | 'drafts' | 'junk' | 'trash' | 'flagged';
 /** Folders of all mailboxes together: their address and what each mailbox's own is for. */
 const UNICHE: Record<string, { url: string; uso: UsoUnica }> = {
@@ -88,6 +95,10 @@ export function parseLocation(pathname: string, search: string): Route {
     const dove = (params.get('in') ?? '').slice(0, 1000);
     return { accountId: null, folder: unica, q, unread, open: unica !== STELLE ? open : open && dove ? { ...open, folder: dove } : null };
   }
+  if (parts[0] === 'category' && parts.length === 2 && ID_RE.test(parts[1]!)) {
+    const dove = (params.get('in') ?? '').slice(0, 1000);
+    return { accountId: null, folder: cartellaCategoria(parts[1]!), q, unread, open: open && dove ? { ...open, folder: dove } : null };
+  }
   if (parts[0] === 'mail' && parts.length >= 3) {
     const accountId = parts[1]!;
     let folder: string;
@@ -112,12 +123,13 @@ export const versoUscita = (search: string): boolean => new URLSearchParams(sear
 
 export function buildUrl(route: Route): string {
   if (route.calendar) return '/calendar';
-  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : (UNICHE[route.folder]?.url ?? '/');
+  const categoria = categoriaDi(route.folder);
+  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : categoria ? `/category/${categoria}` : (UNICHE[route.folder]?.url ?? '/');
   const params = new URLSearchParams();
   if (route.q) params.set('q', route.q);
   if (route.unread) params.set('unread', '1');
   if (route.open) params.set('open', `${route.open.accountId}.${route.open.uidValidity}.${route.open.uid}`);
-  if (route.open?.folder && route.folder === STELLE) params.set('in', route.open.folder);
+  if (route.open?.folder && !route.accountId && sparse(route.folder)) params.set('in', route.open.folder);
   const qs = params.toString();
   return qs ? `${path}?${qs}` : path;
 }
@@ -129,7 +141,7 @@ export function sameRoute(a: Route, b: Route): boolean {
 /** The folder an open message lives in, given the route it was opened from. `sua`: what an account calls its own sent, spam or trash folder; null until known. */
 export function openMessageFolder(route: Route, sua: (accountId: string, uso: UsoUnica) => string | undefined = () => undefined): string | null {
   if (route.accountId) return route.folder;
-  if (route.folder === STELLE) return route.open?.folder ?? null;
+  if (sparse(route.folder)) return route.open?.folder ?? null;
   const uso = usoUnica(route.folder);
   return uso ? ((route.open && sua(route.open.accountId, uso)) ?? null) : 'INBOX';
 }
@@ -149,7 +161,7 @@ export function readHistoryState(state: unknown): HistoryState | null {
 /** Identity of a list view (what the list shows, ignoring which message is open). */
 /** How the address names a message opened from `route`. */
 export const daAprire = (route: Route, m: { accountId: string; folder: string; uidValidity: string; uid: number }): OpenMessage => ({
-  accountId: m.accountId, uidValidity: m.uidValidity, uid: m.uid, ...(route.accountId === null && route.folder === STELLE ? { folder: m.folder } : {}),
+  accountId: m.accountId, uidValidity: m.uidValidity, uid: m.uid, ...(route.accountId === null && sparse(route.folder) ? { folder: m.folder } : {}),
 });
 
 export function viewKey(route: Route): string {

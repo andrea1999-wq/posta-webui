@@ -28,7 +28,7 @@ pub(crate) fn piana(s: &str) -> String {
     t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 /// At the beginning of a word: "fattur" finds "fatture", but "arte" doesn't find "partenza".
-fn contiene(t: &str, p: &str) -> bool {
+pub(crate) fn contiene(t: &str, p: &str) -> bool {
     let da_parola = p.chars().next().is_some_and(char::is_alphanumeric);
     !p.is_empty() && t.match_indices(p).any(|(i, _)| !da_parola || !t[..i].chars().next_back().is_some_and(char::is_alphanumeric))
 }
@@ -40,7 +40,7 @@ impl Regola {
         bene.then_some(self)
     }
     /// `None`: it depends on the text, not read yet.
-    fn vale(&self, r: &Riepilogo, testo: Option<&str>) -> Option<bool> {
+    pub(crate) fn vale(&self, r: &Riepilogo, testo: Option<&str>) -> Option<bool> {
         let esiti = self.conditions.iter().map(|c| {
             let p = piana(&c.words);
             let nel_testo = || testo.map(|t| contiene(t, &p));

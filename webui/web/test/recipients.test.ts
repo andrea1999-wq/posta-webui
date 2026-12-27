@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AddressInput, Destinatari } from '../src/components/Recipients';
+import { AddressInput, Destinatari, TestoDestinatario } from '../src/components/Recipients';
 import { chiusoDaSpazio, indirizzi, leggiIndirizzo, sembraValido } from '../src/recipients';
 
 const p = (name: string, address: string) => ({ name, address });
@@ -40,4 +40,10 @@ describe('destinatari', () => {
     for (const x of ['anna@example.com ', 'Anna Rossi <anna@example.com> ', ' anna@example.com\u00a0']) expect(chiusoDaSpazio(x), x).toBe(true);
     for (const x of ['anna@example.com', 'Anna ', 'Anna Rossi ', 'anna@ ', '"Rossi, Anna" ', ' ', '']) expect(chiusoDaSpazio(x), x).toBe(false);
   });
+});
+it('un riquadro mostra il nome oppure, toccato, l’indirizzo che nasconde', () => {
+  const testo = (a: { name: string; address: string }, aperto: boolean) => renderToStaticMarkup(createElement(TestoDestinatario, { a, aperto, onApri: () => {}, onCorreggi: () => {} }));
+  expect(testo(p('Anna', 'anna@example.com'), false)).toMatch(/class="dest-testo">Anna</);
+  expect(testo(p('Anna', 'anna@example.com'), true)).toMatch(/class="dest-testo">anna@example.com</);
+  expect(testo(p('', 'bruno@example.com'), true)).toContain('>bruno@example.com<');
 });

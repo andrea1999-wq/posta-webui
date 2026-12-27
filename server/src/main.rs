@@ -36,6 +36,7 @@ mod drives;
 mod compose;
 mod spam;
 mod store;
+mod topics;
 mod types;
 
 use std::{net::SocketAddr, process::ExitCode};

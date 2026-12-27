@@ -24,7 +24,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe, SpecialUse } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, Topic, MessageSummary, Unsubscribe, SpecialUse } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
@@ -162,6 +162,9 @@ interface Props {
   onReply: (kind: ReplyKind, detail: MessageDetail) => void;
   /** Present when the sender's group can be corrected (smart mail). */
   onCategory?: (address: string, category: Category | null) => void;
+  /** Categories, when they are on, and how to correct one. */
+  topics?: Topic[];
+  onTopic?: (m: MessageRef, id: string | null, mittente: boolean) => void;
   /** A mailto: link in a plain-text body was clicked. */
   onMailto: (mailto: string) => void;
   onBack: () => void;
@@ -171,7 +174,7 @@ interface Props {
 
 const retry = (n: number, err: Error) => !(err instanceof ApiError && err.status < 500) && n < 1;
 
-export function Reader({ openRef, conversation, account, multipleAccounts, miei, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onCategory, onMailto, onBack, onGone }: Props) {
+export function Reader({ openRef, conversation, account, multipleAccounts, miei, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, topics, onTopic, onCategory, onMailto, onBack, onGone }: Props) {
   const key = openRef ? refKey(openRef) : '';
   const due = useColonne() === 'due';
   const [busy, setBusy] = useState(false);
@@ -309,7 +312,12 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
     sender: onCategory && sender,
     category: conversation?.category,
     onCategory: onCategory && sender && ((c) => onCategory(sender.address, c)),
+    topics: isDrafts ? undefined : topics,
+    topic: conversation?.topic,
+    onTopic: onTopic && ((id, mittente) => onTopic(ref, id, mittente)),
   };
+  /** On phones the subject is next to "Back", on two lines at most until it is touched. */
+  const [intero, setIntero] = useState('');
   const nelMessaggio = !!d && isExpanded(primaryKey);
 
   return (
@@ -319,6 +327,12 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
         <button className="icon-btn mobile-only" onClick={onBack} title={tr`Indietro`}>
           <ArrowLeft size={20} />
         </button>
+        {subject !== undefined && (
+          <h2 className={`reader-oggetto ${intero === primaryKey ? 'intero' : ''}`} onClick={() => setIntero(intero === primaryKey ? '' : primaryKey)}>
+            {subject || tr`(senza oggetto)`}
+            {threaded && <span className="msg-count">{items.length}</span>}
+          </h2>
+        )}
         {isDrafts && (
           <button className="btn" disabled={!d} onClick={() => d && replyWith('editDraft', d)}>
             <PenSquare size={15} /> {tr`Modifica bozza`}

@@ -96,6 +96,9 @@ pub struct Riepilogo {
     /// Why it looks like spam, if it does (see spam.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spam: Option<Vec<String>>,
+    /// The category it belongs to (see topics.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
     #[serde(skip)]
     pub rispondi_a: Option<Indirizzo>,
     /// The sender check failed, and not because it went through a list.

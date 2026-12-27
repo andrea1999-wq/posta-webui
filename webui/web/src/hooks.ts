@@ -6,7 +6,7 @@ import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists,
 import { FUSO, giorniVista, giornoDi, periodo, vistaDiPrima } from './calendar';
 import { closeNotifications } from './push';
 import { TEMI } from './themes';
-import { usoUnica } from './routing';
+import { categoriaDi, usoUnica } from './routing';
 import { applyThemeColor } from './themeColor';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
@@ -17,6 +17,10 @@ export const useFolders = (enabled: boolean) =>
 /** Starred messages still unread. Under `folders`, so whatever refreshes the counts refreshes this one too. */
 export const useStarredUnread = (enabled: boolean) =>
   useQuery({ queryKey: ['folders', 'starred'], queryFn: api.starredUnread, enabled, staleTime: 30_000, refetchInterval: 120_000 }).data?.unread ?? 0;
+
+/** Categories and how many messages each has; asked again sooner while the server is still reading. */
+export const useTopics = (enabled: boolean) =>
+  useQuery({ queryKey: ['folders', 'topics'], queryFn: api.topics, enabled, staleTime: 30_000, refetchInterval: (q) => (q.state.data?.preparing ? 5_000 : 120_000) }).data;
 
 export const useCalendars = (enabled: boolean) => useQuery({ queryKey: ['calendars'], queryFn: api.calendars, enabled, staleTime: 5 * 60_000 });
 /** Nothing on screen yet: take what the server has ready, the current events follow right after. */
@@ -62,7 +66,7 @@ export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], 
 
 export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled: boolean) {
   const qc = useQueryClient();
-  const queryKey = ['messages', sel.accountId, sel.accountId || usoUnica(sel.folder) ? sel.folder : '', q, unread];
+  const queryKey = ['messages', sel.accountId, sel.accountId || usoUnica(sel.folder) || categoriaDi(sel.folder) ? sel.folder : '', q, unread];
   const list = useInfiniteQuery({
     queryKey,
     // Nothing on screen yet: take what the server remembers, the real list follows right after.

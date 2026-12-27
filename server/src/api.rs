@@ -32,6 +32,8 @@ pub fn rotte(a: App) -> Router {
         .route("/api/pixel-allowed", get(pixel_permessi).post(permetti_pixel)).route("/api/pixel-allowed/{chi}", delete(vieta_pixel))
         .route("/api/categories", post(categoria))
         .route("/api/star-rules", get(regole).post(aggiungi_regola)).route("/api/star-rules/{id}", delete(togli_regola)).route("/api/starred/unread", get(stelle_da_leggere))
+        .route("/api/topics", get(argomenti).post(argomento_nuovo)).route("/api/topics/settings", put(argomenti_accesi)).route("/api/topics/defaults", post(argomenti_di_serie))
+        .route("/api/topics/said", post(argomento_detto)).route("/api/topics/{id}", put(argomento_cambiato).delete(argomento_via))
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
         .route("/api/server/oauth", get(accessi_server)).route("/api/server/oauth/{chi}", put(accendi_accesso).delete(spegni_accesso))
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
@@ -170,6 +172,19 @@ async fn togli_regola(State(a): State<App>, io: Io, Path(id): Path<String>) -> R
     a.c.db.togli_regola(&io.u.id, &id)?;
     Ok(Json(json!(a.c.db.regole(&io.u.id)?)))
 }
+async fn argomenti(State(a): State<App>, io: Io) -> Risposta { Ok(Json(a.c.posta.argomenti_di(&io.u.id).await?)) }
+#[derive(Deserialize)]
+struct ArgomentoScritto { name: String, #[serde(default)] rules: Vec<crate::rules::Regola> }
+async fn argomento_nuovo(State(a): State<App>, io: Io, Corpo(x): Corpo<ArgomentoScritto>) -> Risposta { Ok(Json(a.c.posta.argomento_nuovo(&io.u.id, x.name, x.rules).await?)) }
+async fn argomento_cambiato(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(x): Corpo<ArgomentoScritto>) -> Risposta { Ok(Json(a.c.posta.argomento_cambiato(&io.u.id, &id, x.name, x.rules).await?)) }
+async fn argomento_via(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta { Ok(Json(a.c.posta.argomento_via(&io.u.id, &id).await?)) }
+#[derive(Deserialize)]
+struct Accesi { on: bool }
+async fn argomenti_accesi(State(a): State<App>, io: Io, Corpo(x): Corpo<Accesi>) -> Risposta { Ok(Json(a.c.posta.argomenti_accesi(&io.u.id, x.on).await?)) }
+async fn argomenti_di_serie(State(a): State<App>, io: Io) -> Risposta { Ok(Json(a.c.posta.argomenti_di_serie(&io.u.id).await?)) }
+#[derive(Deserialize)]
+struct Detto { messages: Vec<Rif>, topic: Option<String>, /** Everything from that sender, from now on. */ #[serde(default)] sender: bool }
+async fn argomento_detto(State(a): State<App>, io: Io, Corpo(x): Corpo<Detto>) -> Risposta { Ok(Json(a.c.posta.argomento_detto(&io.u.id, &x.messages, x.topic, x.sender).await?)) }
 async fn stelle_da_leggere(State(a): State<App>, io: Io) -> Risposta {
     let c: Vec<String> = a.c.db.caselle(&io.u.id)?.into_iter().map(|c| c.id).collect();
     Ok(Json(json!({"unread": a.c.posta.stelle_da_leggere(&io.u.id, &c).await})))
@@ -484,6 +499,10 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
     let u = &io.u.id;
     let testo = q.q.unwrap_or_default().trim().to_string();
     if testo.len() > 500 || q.folder.as_ref().is_some_and(|f| f.len() > 1000) || q.limit.is_some_and(|l| !(1..=200).contains(&l)) { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
+    if let Some(t) = q.folder.as_deref().and_then(|f| f.strip_prefix(crate::topics::CARTELLA)) {
+        let v = a.c.posta.di_argomento(u, t.into(), q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize), q.unread.as_deref() == Some("1"), &testo).await?;
+        return con_letture(&a, u, v)
+    }
     let s = match q.account_id.filter(|x| !x.is_empty()) {
         Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente::nuova(c, q.folder.filter(|f| !f.is_empty()).unwrap_or("INBOX".into()))] }
         None => tutte(&a, u, q.folder.as_deref()).await?,
@@ -762,6 +781,19 @@ struct TuttoLetto { account_id: Option<String>, folder: String }
 async fn tutto_letto(State(a): State<App>, io: Io, Corpo(x): Corpo<TuttoLetto>) -> Risposta {
     let u = &io.u.id;
     if x.folder.is_empty() || x.folder.len() > 1000 { return Err(Errore::Dati(tr!("Cartella non valida"))) }
+    if let Some(t) = x.folder.strip_prefix(crate::topics::CARTELLA) {
+        let l = a.c.posta.da_leggere_di(u, t.into()).await?;
+        if l.is_empty() { return Ok(Json(json!({"marked": [], "errors": []}))) }
+        let mut fatti: Vec<Value> = vec![];
+        for r in &l {
+            match fatti.iter_mut().find(|f| f["accountId"] == r.account_id && f["folder"] == r.folder && f["uidValidity"] == r.uid_validity) {
+                Some(f) => if let Some(u) = f["uids"].as_array_mut() { u.push(json!(r.uid)) },
+                None => fatti.push(json!({"accountId": r.account_id, "folder": r.folder, "uidValidity": r.uid_validity, "uids": [r.uid]})),
+            }
+        }
+        esegui_azioni(&a, u, l, &Azione::Seen { value: true }).await?;
+        return Ok(Json(json!({"marked": fatti, "errors": []})));
+    }
     let dove: Vec<Sorgente> = match x.account_id {
         Some(c) => { a.c.db.possiede(u, &c)?; vec![Sorgente::nuova(c, x.folder)] }
         None => tutte(&a, u, Some(&x.folder)).await?,

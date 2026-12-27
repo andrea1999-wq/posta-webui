@@ -181,7 +181,11 @@ impl Centro {
         tokio::spawn(async move {
             sleep(Duration::from_secs(c.cfg.archivio_dopo)).await;
             loop {
-                c.posta.aggiorna_deposito(c.db.tutte_le_caselle().unwrap_or_default()).await;
+                let l = c.db.tutte_le_caselle().unwrap_or_default();
+                let mut u: Vec<String> = l.iter().map(|x| x.0.clone()).collect();
+                u.dedup();
+                c.posta.aggiorna_deposito(l).await;
+                for u in u { c.posta.prepara_argomenti(&u).await }
                 sleep(GIRO).await;
             }
         });

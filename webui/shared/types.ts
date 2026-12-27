@@ -125,6 +125,8 @@ export interface MessageSummary {
   arrived: number;
   /** Smart mail group. */
   category: Category;
+  /** Id of the category it was put in, if any (see Topic). */
+  topic?: string;
   reads?: Reads;
   /** Why it looks like spam, if it does: only in the inbox, and the message stays where it is. */
   spam?: string[];
@@ -508,6 +510,29 @@ export interface StarRule {
   id: string;
   all: boolean;
   conditions: StarCondition[];
+}
+
+/** A category the received mail is divided into: a list of its own, whatever folder the messages are in. */
+export interface Topic {
+  id: string;
+  name: string;
+  builtin: boolean;
+  /** What always goes here. */
+  rules: StarRule[];
+  total: number;
+  unread: number;
+}
+export interface TopicsResponse {
+  on: boolean;
+  /** False if the server doesn't keep the mail on disk. */
+  available: boolean;
+  topics: Topic[];
+  /** Frequent senders in no category. */
+  suggestions: { name: string; words: string; count: number }[];
+  /** How many built-in ones were deleted. */
+  removed: number;
+  /** The mail is still being read: the numbers come later. */
+  preparing?: boolean;
 }
 
 /** Check of a message (POST /api/message/check): the most serious things first. */

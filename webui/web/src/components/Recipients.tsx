@@ -46,6 +46,17 @@ export function Destinatari({ to, cc, bcc = [], interi, prima }: { to: Address[]
     });
 }
 
+/** The name in a box: pressed, it shows the address it was hiding, and back. An address alone, or pressed twice in a row, goes back to being text to correct. */
+export function TestoDestinatario({ a, aperto, onApri, onCorreggi }: { a: Address; aperto: boolean; onApri: (si: boolean) => void; onCorreggi: () => void }) {
+  const nome = displayName(a);
+  const nasconde = nome !== a.address && sembraValido(a.address);
+  return (
+    <button type="button" className="dest-testo" onClick={() => (nasconde ? onApri(!aperto) : onCorreggi())} onDoubleClick={nasconde ? onCorreggi : undefined}>
+      {nasconde && aperto ? a.address : nome}
+    </button>
+  );
+}
+
 /**
  * A field for addresses: each one, once written, becomes a box with its own ×. `value` stays the plain text the
  * server reads ("Anna <anna@example.com>, bruno@example.com").
@@ -54,6 +65,8 @@ export function AddressInput({ label, value, onChange, extra }: { label: string;
   const [suggestions, setSuggestions] = useState<{ name: string; address: string }[]>([]);
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
+  /** Those showing the address in place of the name. */
+  const [aperti, setAperti] = useState<ReadonlySet<string>>(new Set());
   /** What is still being written: the last piece of `value`. */
   const [testo, setTesto] = useState('');
   const tutti = indirizzi(value);
@@ -103,10 +116,12 @@ export function AddressInput({ label, value, onChange, extra }: { label: string;
           const via = fatti.filter((_, n) => n !== i);
           return (
             <span className={`dest ${sembraValido(a.address) ? '' : 'sbagliato'}`} key={`${i} ${x}`} title={sembraValido(a.address) ? a.address : tr`Indirizzo da controllare: ${a.address}`}>
-              {/* Pressed, it goes back to being text to correct. */}
-              <button type="button" className="dest-testo" onClick={() => metti(token ? [...via, token] : via, x)}>
-                {displayName(a)}
-              </button>
+              <TestoDestinatario
+                a={a}
+                aperto={aperti.has(x)}
+                onApri={(si) => setAperti((l) => new Set(si ? [...l, x] : [...l].filter((y) => y !== x)))}
+                onCorreggi={() => metti(token ? [...via, token] : via, x)}
+              />
               <button type="button" className="dest-via" title={tr`Togli`} aria-label={tr`Togli ${a.address}`} onClick={() => metti(via, testo)}>
                 <X size={12} />
               </button>

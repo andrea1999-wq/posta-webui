@@ -41,6 +41,8 @@ interface Props {
   /** Last chance to cancel (e.g. confirm a permanent delete). */
   confirm: (dir: Direction) => Promise<boolean>;
   onSwipe: (dir: Direction) => void;
+  /** Which message it is, to follow it when the list moves. */
+  riga?: string;
   className: string;
   onClick: (e: React.MouseEvent) => void;
   children: ReactNode;
@@ -60,7 +62,7 @@ interface Gesture {
  * A list row that can be swiped left/right. The browser keeps vertical scrolling (touch-action:
  * pan-y); a gesture only becomes a swipe once horizontal movement clearly dominates.
  */
-export function SwipeRow({ left, right, seen, flagged, removes, confirm, onSwipe, className, onClick, children }: Props) {
+export function SwipeRow({ riga, left, right, seen, flagged, removes, confirm, onSwipe, className, onClick, children }: Props) {
   const outer = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const g = useRef<Gesture | null>(null);
@@ -113,6 +115,7 @@ export function SwipeRow({ left, right, seen, flagged, removes, confirm, onSwipe
     <div
       ref={outer}
       className="swipe"
+      data-riga={riga}
       onPointerDown={(e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (!enabled.left && !enabled.right) return;

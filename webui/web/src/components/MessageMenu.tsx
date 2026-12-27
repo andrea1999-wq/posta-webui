@@ -1,11 +1,12 @@
-import { AlignLeft, Archive, ArrowLeft, ChevronRight, AlarmClock, FileDown, FolderInput, Forward, Mail, MailOpen, PanelsTopLeft, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Tags, Trash2, type LucideIcon } from 'lucide-react';
+import { AlignLeft, Archive, ArrowLeft, ChevronRight, AlarmClock, FileDown, FolderInput, Forward, Mail, MailOpen, PanelsTopLeft, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Shapes, Tags, Trash2, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AccountFolders, Address, Category, MessageAction } from '../../../shared/types';
+import type { AccountFolders, Address, Category, MessageAction, Topic } from '../../../shared/types';
 import { tr } from '../language';
 import type { azioneSpam } from '../spam';
 import { CategoryChoices } from './CategoryMenu';
 import { MoveChoices } from './MoveMenu';
 import { SnoozeChoices } from './SnoozeMenu';
+import { ScelteCategoria } from './Topics';
 
 /** What can be done with the open conversation. */
 export interface Comandi {
@@ -22,8 +23,12 @@ export interface Comandi {
   sender?: Address;
   category?: Category;
   onCategory?: (c: Category | null) => void;
+  /** The categories, the message's own and how to correct it; absent when they are off. */
+  topics?: Topic[];
+  topic?: string;
+  onTopic?: (id: string | null, mittente: boolean) => void;
 }
-type Pannello = 'posticipa' | 'sposta' | 'gruppo';
+type Pannello = 'posticipa' | 'sposta' | 'gruppo' | 'categoria';
 
 /**
  * "More", next to the message: on top the version to show, then all the commands with their icons and printing.
@@ -92,6 +97,7 @@ export function MessageMenu({
     posticipa: () => <SnoozeChoices heading={tr`Posticipa a`} confirmLabel={tr`Posticipa`} onPick={(d) => poi(() => c!.fai({ type: 'snooze', until: d.toISOString() }))()} />,
     sposta: () => <MoveChoices account={c!.account} exclude={c!.cartella} onPick={(destination) => poi(() => c!.fai({ type: 'move', destination }))()} />,
     gruppo: () => <CategoryChoices sender={c!.sender!} current={c!.category} onPick={(g) => poi(() => c!.onCategory!(g))()} />,
+    categoria: () => <ScelteCategoria topics={c!.topics!} attuale={c!.topic} onPick={(t, m) => poi(() => c!.onTopic!(t, m))()} />,
   };
   return (
     <div className="menu-wrap" ref={ref} onClick={(e) => e.stopPropagation()}>
@@ -131,6 +137,7 @@ export function MessageMenu({
                   {voce(tr`Archivia`, Archive, () => c.fai({ type: 'archive' }))}
                   {voce(tr`Posticipa`, AlarmClock, () => setPannello('posticipa'), { apre: true })}
                   {voce(tr`Sposta in…`, FolderInput, () => setPannello('sposta'), { apre: true })}
+                  {!!c.topics?.length && c.onTopic && voce(tr`Categoria`, Shapes, () => setPannello('categoria'), { apre: true })}
                   {c.sender && c.onCategory && voce(tr`Gruppo del mittente`, Tags, () => setPannello('gruppo'), { apre: true })}
                   {c.spam && voce(c.spam.spam ? tr`È spam` : tr`Non è spam`, c.spam.spam ? ShieldAlert : ShieldCheck, () => c.fai(c.spam!.action))}
                   {voce(tr`Elimina`, Trash2, () => c.fai({ type: 'delete' }), { rosso: true })}
