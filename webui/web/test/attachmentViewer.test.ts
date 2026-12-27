@@ -37,7 +37,13 @@ describe('allegati che si leggono qui', () => {
     const voci = (h: string) => [...h.matchAll(/<span class="grow">(.*?)<\/span>/g)].map((m) => m[1]);
     const comandi = ['Inoltra', 'Segna da leggere', 'Contrassegna', 'Archivia', 'Posticipa', 'Sposta in…', 'Gruppo del mittente', 'È spam', 'Elimina'];
     expect(voci(menu({ comandi: c }))).toEqual([...comandi, 'Stampa', 'Esporta in PDF']);
-    expect(voci(menu({ comandi: c, testo: false, onTesto: () => {} }))).toEqual([...comandi, 'Stampa', 'Esporta in PDF', 'Versione HTML', 'Solo testo']);
+    const due = menu({ comandi: c, testo: false, onTesto: () => {} });
+    expect(voci(due)).toEqual([...comandi, 'Stampa', 'Esporta in PDF']);
+    // The two versions share one row, above everything else, with the current one marked.
+    const versioni = [...due.matchAll(/role="menuitemradio" aria-checked="(\w+)" aria-label="([^"]+)"[^>]*><svg/g)].map((m) => [m[2], m[1]]);
+    expect(versioni).toEqual([['Versione HTML', 'true'], ['Solo testo', 'false']]);
+    expect(due.lastIndexOf('menuitemradio')).toBeLessThan(due.indexOf('role="menuitem"'));
+    expect(menu({ comandi: c })).not.toContain('menuitemradio');
     // Every command keeps its icon.
     expect(menu({ comandi: c }).match(/role="menuitem"[^>]*><svg/g)).toHaveLength(11);
     expect(voci(menu({ comandi: { ...c, seen: false, flagged: true, onInoltra: undefined, spam: null, sender: undefined } })).slice(0, 6)).toEqual(['Segna letto', 'Togli il contrassegno', 'Archivia', 'Posticipa', 'Sposta in…', 'Elimina']);

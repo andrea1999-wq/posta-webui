@@ -32,7 +32,9 @@ fn indizi(r: &Riepilogo) -> BTreeSet<String> {
     let mut o = BTreeSet::new();
     let parole = |s: &str| -> Vec<String> { s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|p| (3..=24).contains(&p.chars().count()) && !p.chars().all(|c| c.is_ascii_digit())).map(str::to_string).collect() };
     for p in parole(&r.subject) { o.insert(format!("o:{p}")); o.insert(p); }
-    o.extend(parole(&r.snippet));
+    // As much text as it has always learned from, however long the preview in the list is: what it already knows must keep matching.
+    let testo: String = r.snippet.chars().take(180).collect();
+    o.extend(parole(&testo));
     if let Some(a) = r.from.first() {
         for p in parole(&a.name) { o.insert(format!("n:{p}")); }
         o.insert(format!("a:{}", a.address.to_lowercase()));
@@ -43,7 +45,7 @@ fn indizi(r: &Riepilogo) -> BTreeSet<String> {
     if r.has_attachments { o.insert("s:allegati".into()); }
     let (alte, lettere) = (r.subject.chars().filter(|c| c.is_uppercase()).count(), r.subject.chars().filter(|c| c.is_alphabetic()).count());
     if lettere >= 8 && alte * 10 >= lettere * 7 { o.insert("s:maiuscole".into()); }
-    if [&r.subject, &r.snippet].iter().any(|t| t.contains(['€', '$', '£', '₿'])) { o.insert("s:soldi".into()); }
+    if [&r.subject, &testo].iter().any(|t| t.contains(['€', '$', '£', '₿'])) { o.insert("s:soldi".into()); }
     if r.subject.contains('!') { o.insert("s:esclamativo".into()); }
     o
 }
@@ -136,6 +138,13 @@ mod prove {
         }
     }
 
+    #[test]
+    fn l_anteprima_lunga_non_cambia_gli_indizi() {
+        let r = |t: String| riga("Anna <a@example.com>", "Ciao", &t, "");
+        let corta = "parola ".repeat(25) + "fine!";
+        assert_eq!(corta.chars().count(), 180);
+        assert_eq!(indizi(&r(corta.clone())), indizi(&r(corta + " altro denaro 5€")));
+    }
     #[test]
     fn impara_e_distingue() {
         let (db, u) = archivio();

@@ -13,6 +13,7 @@ import { Composer, type ComposerInit } from './components/Composer';
 import { Login } from './components/Login';
 import { MessageList } from './components/MessageList';
 import { OpeningsDialog } from './components/OpeningsDialog';
+import { soloUno, useColonne } from './columns';
 import { Separatore } from './components/PaneDivider';
 import { OutboxDialog } from './components/OutboxDialog';
 import { quotableDetail, Reader, replyTarget, type ReplyKind } from './components/Reader';
@@ -117,6 +118,7 @@ export function App() {
     [route, openFolder],
   );
   const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' || overlay === 'openings' ? overlay : null;
+  const colonne = useColonne();
   const view = overlay === 'nav' ? 'nav' : route.calendar ? 'calendar' : open ? 'reader' : 'list';
 
   useEffect(() => {
@@ -720,7 +722,7 @@ export function App() {
   };
 
   return (
-    <div className="app" data-view={view}>
+    <div className="app" data-view={view} data-solo={soloUno(colonne, !!route.calendar, !!open)}>
       <Sidebar
         accounts={accounts}
         folders={folders.data}
@@ -843,6 +845,7 @@ export function App() {
             conversation={open ? rowOf(rows, open) : undefined}
             account={open ? accountMap.get(open.accountId) : undefined}
             multipleAccounts={accounts.length > 1}
+            miei={accounts.map((a) => a.email)}
             folders={open ? folders.data?.find((f) => f.accountId === open.accountId) : undefined}
             isDrafts={
               !!open &&

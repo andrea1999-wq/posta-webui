@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { groupConversations } from '../../shared/threads';
 import type { AccountView, MessageDetail, MessageSummary } from '../../shared/types';
 import { Codice, Disiscrivi, listedAttachments, LoadingMessage, Reader, replyTarget } from '../src/components/Reader';
+import { aTutti } from '../src/replies';
 import type { ResolvedTheme } from '../src/hooks';
 import { refKey } from '../src/util';
 
@@ -56,6 +57,7 @@ function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: Re
         openRef: ref,
         account,
         multipleAccounts: opts.multipleAccounts ?? false,
+        miei: ['me@example.com'],
         folders: undefined,
         isDrafts: false,
         theme: opts.theme ?? 'dark',
@@ -198,6 +200,7 @@ describe('conversation view', () => {
           conversation,
           account,
           multipleAccounts: false,
+          miei: ['me@example.com'],
           folders: undefined,
           isDrafts: false,
           theme: 'dark',
@@ -282,5 +285,23 @@ describe('codice monouso e newsletter', () => {
     const base = { msgRef: { accountId: 'a', folder: 'INBOX', uid: 1, uidValidity: '1' }, come: { kind: 'clic' as const, host: 'x.example' }, onMailto: () => {} };
     expect(vista(createElement(Disiscrivi, { ...base, onNonLista: () => {} }))).toContain('Non è una newsletter');
     expect(vista(createElement(Disiscrivi, base))).not.toContain('Non è una newsletter');
+  });
+});
+
+describe('rispondi a tutti', () => {
+  const ada = { name: 'Ada', address: 'ada@example.com' };
+  const io = { name: '', address: 'Me@example.com' };
+  const altro = { name: '', address: 'b@example.com' };
+  it('si propone solo se c’è più di un indirizzo, i miei non contano', () => {
+    expect(render(detail())).toContain('Rispondi (r)');
+    expect(render(detail())).not.toContain('Rispondi a tutti');
+    expect(render(detail({ cc: [altro] }))).toContain('Rispondi a tutti');
+    expect(aTutti({ from: [ada], to: [io, altro], cc: [], replyTo: [] }, ['me@example.com'])).toBe(true);
+    expect(aTutti({ from: [ada], to: [io, altro], cc: [ada], replyTo: [] }, ['me@example.com', 'b@example.com'])).toBe(false);
+  });
+  it('delle mail scritte da me contano i destinatari, e vale l’indirizzo per rispondere', () => {
+    expect(aTutti({ from: [io], to: [ada], cc: [], replyTo: [io] }, ['me@example.com'])).toBe(false);
+    expect(aTutti({ from: [io], to: [ada, altro], cc: [], replyTo: [] }, ['me@example.com'])).toBe(true);
+    expect(aTutti({ from: [ada], to: [], cc: [], replyTo: [altro] }, ['me@example.com'])).toBe(false);
   });
 });

@@ -5,12 +5,14 @@ import { preparaLingua } from './language';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
 import { prendiApp } from './connectApp';
 import { applicaLarghezze } from './paneWidths';
+import { applicaRighe } from './previewLines';
 import { applicaDimensione } from './textSize';
 import './styles.css';
 
 // Apply the system theme before the first render to avoid a flash.
 document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 applicaDimensione();
+applicaRighe();
 applicaLarghezze();
 
 // Opened for a mailto: link (?mailto=…): keep the link for this tab, so it survives a sign-in

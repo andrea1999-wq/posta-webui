@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, Check, ChevronRight, AlarmClock, FileDown, FolderInput, Forward, Mail, MailOpen, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Tags, Trash2, type LucideIcon } from 'lucide-react';
+import { AlignLeft, Archive, ArrowLeft, ChevronRight, AlarmClock, FileDown, FolderInput, Forward, Mail, MailOpen, PanelsTopLeft, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Tags, Trash2, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountFolders, Address, Category, MessageAction } from '../../../shared/types';
 import { tr } from '../language';
@@ -26,7 +26,7 @@ export interface Comandi {
 type Pannello = 'posticipa' | 'sposta' | 'gruppo';
 
 /**
- * "More", next to the message: all the commands with their icons, then printing and the version to show.
+ * "More", next to the message: on top the version to show, then all the commands with their icons and printing.
  * Snooze, move and group open in place of the list, with an arrow to go back.
  */
 export function MessageMenu({
@@ -110,6 +110,19 @@ export function MessageMenu({
             </>
           ) : (
             <>
+              {onTesto && (
+                <>
+                  <div className="segmented wide versioni" role="group" aria-label={tr`Versione del messaggio`}>
+                    {([[false, 'HTML', tr`Versione HTML`, PanelsTopLeft], [true, tr`Testo`, tr`Solo testo`, AlignLeft]] as const).map(([v, nome, intero, Icona]) => (
+                      <button key={nome} role="menuitemradio" aria-checked={testo === v} aria-label={intero} title={intero} className={testo === v ? 'on' : undefined} onClick={poi(() => onTesto(v))}>
+                        <Icona size={16} />
+                        <span>{nome}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {(c || onStampa || onPdf) && <hr />}
+                </>
+              )}
               {c && (
                 <>
                   {c.onInoltra && voce(tr`Inoltra`, Forward, c.onInoltra)}
@@ -126,14 +139,6 @@ export function MessageMenu({
               {c && onStampa && <hr />}
               {onStampa && voce(tr`Stampa`, Printer, onStampa)}
               {onPdf && voce(tr`Esporta in PDF`, FileDown, onPdf)}
-              {onTesto && <hr />}
-              {onTesto &&
-                ([[false, tr`Versione HTML`], [true, tr`Solo testo`]] as const).map(([v, nome]) => (
-                  <button key={nome} role="menuitemradio" aria-checked={testo === v} onClick={poi(() => onTesto(v))}>
-                    <span className="segno">{testo === v && <Check size={17} />}</span>
-                    <span className="grow">{nome}</span>
-                  </button>
-                ))}
             </>
           )}
         </div>

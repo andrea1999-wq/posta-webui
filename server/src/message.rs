@@ -208,7 +208,9 @@ pub fn testo(b: &[u8], charset: &str) -> String {
     let c = if charset.is_empty() || charset.eq_ignore_ascii_case("us-ascii") { "utf-8" } else { charset };
     mail_parser::decoders::charsets::decode(c.as_bytes(), b).into_owned()
 }
-pub fn anteprima(b: &[u8], p: &Parte) -> String { testo_di(b, p).chars().take(180).collect() }
+/// Characters of text in a list row: enough for the five lines one can choose in the settings.
+const ANTEPRIMA: usize = 320;
+pub fn anteprima(b: &[u8], p: &Parte) -> String { testo_di(b, p).chars().take(ANTEPRIMA).collect() }
 /// The readable text of a part, even cut in half, on one line and without quotes.
 pub fn testo_di(b: &[u8], p: &Parte) -> String {
     let mut t = testo(&decodifica(b, &p.codifica), &p.charset);
@@ -442,6 +444,7 @@ mod prove {
         assert_eq!(decodifica(b"citt=C3=A0 =\r\nx=C", "quoted-printable"), "città x".as_bytes().iter().copied().chain(*b"C").collect::<Vec<_>>());
         let p = |t: &str| Parte { numero: "1".into(), tipo: t.into(), nome: None, misura: 0, cid: None, disposizione: None, codifica: "7bit".into(), charset: "utf-8".into() };
         assert_eq!(anteprima(b"<style>a{}</style><p>Ciao <b>Anna</b></p><img src=\"x", &p("text/html")), "Ciao Anna");
+        assert_eq!(anteprima("è ".repeat(900).as_bytes(), &p("text/plain")).chars().count(), 320);
         assert_eq!(anteprima(b"<p>Ciao</p><style>a{color:red", &p("text/html")), "Ciao");
         assert_eq!(anteprima("Ok\u{200b}\u{200b} va\n> citato\nbene".as_bytes(), &p("text/plain")), "Ok va bene");
     }

@@ -36,12 +36,15 @@ import { MessageFrame } from './MessageFrame';
 import { MessageMenu, type Comandi } from './MessageMenu';
 import { Pixel } from './Pixel';
 import { QuickButton } from './QuickButton';
+import { useColonne } from '../columns';
+import { TastoColonne } from './ColumnsButton';
 import { Destinatari } from './Recipients';
 import { formatSnoozeTime } from '../snooze';
 import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
 import { appAndroid } from '../devices';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
+import { aTutti } from '../replies';
 import { fillInlineImages, htmlIntero, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
 import { tr } from '../language';
 import { esportaPdf, quantaPosta, stampa, type Stampabile } from '../print';
@@ -145,6 +148,8 @@ interface Props {
   account: AccountView | undefined;
   /** The user has more than one account, so which one received the message is worth showing. */
   multipleAccounts: boolean;
+  /** The addresses of all our mailboxes: they don't count as someone to reply to. */
+  miei: string[];
   folders: AccountFolders | undefined;
   isDrafts: boolean;
   theme: ResolvedTheme;
@@ -166,8 +171,9 @@ interface Props {
 
 const retry = (n: number, err: Error) => !(err instanceof ApiError && err.status < 500) && n < 1;
 
-export function Reader({ openRef, conversation, account, multipleAccounts, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onCategory, onMailto, onBack, onGone }: Props) {
+export function Reader({ openRef, conversation, account, multipleAccounts, miei, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onCategory, onMailto, onBack, onGone }: Props) {
   const key = openRef ? refKey(openRef) : '';
+  const due = useColonne() === 'due';
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   /** Messages the user expanded or collapsed by hand. */
@@ -324,12 +330,20 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
 
       <div className="reader-body">
         {localError && <div className="banner error">{localError}</div>}
-        {subject !== undefined && (
-          <h2 className="msg-subject">
-            {subject || tr`(senza oggetto)`}
-            {threaded && <span className="msg-count">{items.length}</span>}
-          </h2>
-        )}
+        <div className="msg-titolo">
+          {due && (
+            <button className="icon-btn solo-largo" onClick={onBack} title={tr`Chiudi il messaggio`} aria-label={tr`Chiudi il messaggio`}>
+              <ArrowLeft size={19} />
+            </button>
+          )}
+          {subject !== undefined && (
+            <h2 className="msg-subject">
+              {subject || tr`(senza oggetto)`}
+              {threaded && <span className="msg-count">{items.length}</span>}
+            </h2>
+          )}
+          <TastoColonne />
+        </div>
         {items.map((it) => {
           const k = refKey(it.ref);
           return (
@@ -362,7 +376,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
       </div>
       {!isDrafts && (
         <div className="reply-bar">
-          <QuickButton nome={tr`Rispondi a tutti (a)`} icona={<ReplyAll size={18} />} disabled={!d} onClick={() => d && replyWith('replyAll', d)} />
+          {d && aTutti(d, miei) && <QuickButton nome={tr`Rispondi a tutti (a)`} icona={<ReplyAll size={18} />} onClick={() => replyWith('replyAll', d)} />}
           <QuickButton nome={tr`Rispondi (r)`} icona={<Reply size={18} />} primo disabled={!d} onClick={() => d && replyWith('reply', d)} />
         </div>
       )}

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildSrcdoc } from '../../shared/srcdoc';
 import { scala } from '../scaleFonts';
+import { RIGHE, righeValide, TELEFONO } from '../src/previewLines';
 import { DIMENSIONI, valida } from '../src/textSize';
 
 const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
@@ -48,5 +49,18 @@ describe('dimensione del testo', () => {
     const f = (mode: 'light' | 'paper' | 'dark') => buildSrcdoc({ html: '<p>x</p>', css: 'body { background: navy; }', mode, palette: p });
     for (const m of ['light', 'paper'] as const) expect(f(m).indexOf('navy')).toBeGreaterThan(f(m).indexOf('background: #ffffff'));
     expect(f('dark').indexOf('navy')).toBeLessThan(f('dark').indexOf('html, body { background: #101010'));
+  });
+});
+
+describe('righe di anteprima', () => {
+  it('da nessuna a cinque; ciò che non si conosce vale come non scelto', () => {
+    expect(RIGHE.map((n) => righeValide(String(n)))).toEqual([...RIGHE]);
+    expect([null, '', '6', '-1', '2.5', 'tante'].map(righeValide)).toEqual([null, null, null, null, null, null]);
+  });
+  it('il foglio di stile le segue, e senza scelta sul telefono ne mostra due', () => {
+    expect(css).toMatch(/:root\[data-righe\] \.row-snippet \{[^}]*-webkit-line-clamp: var\(--righe\)/);
+    expect(css).toMatch(/:root\[data-righe="0"\] \.row-snippet \{ display: none; \}/);
+    const telefono = css.slice(css.lastIndexOf('@media', css.indexOf('-webkit-line-clamp: 2;')));
+    expect(telefono.startsWith(`@media ${TELEFONO}`)).toBe(true);
   });
 });

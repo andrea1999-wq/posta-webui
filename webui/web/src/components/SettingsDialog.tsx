@@ -18,6 +18,8 @@ import { currentEnvironment, currentSubscription, disablePush, enablePush, pushA
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
 import { TEMI, type Tema } from '../themes';
 import { SceltaColore } from './AccentColor';
+import { COLONNE, type Colonne, scegliColonne, useColonneDiSerie } from '../columns';
+import { RIGHE, scegliRighe, useRighe } from '../previewLines';
 import { POSTI, type PostoMenu, scegliPosto, usePosto } from '../menuPlace';
 import { scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
 import { DIMENSIONI, type Dimensione, NOMI_DIMENSIONI, scegliDimensione, useDimensione } from '../textSize';
@@ -99,6 +101,51 @@ export function DimensioneTesto() {
         ))}
       </div>
       <div className="hint">{tr`Vale per tutte le schermate e i messaggi, solo su questo dispositivo.`}</div>
+    </div>
+  );
+}
+
+/** Three columns or two, on wide screens. */
+export function Disposizione() {
+  const scelte = useColonneDiSerie();
+  return (
+    <div className="solo-largo">
+      <label className="label">{tr`Disposizione`}</label>
+      <div className="segmented wide" role="group" aria-label={tr`Disposizione`}>
+        {(Object.keys(COLONNE) as Colonne[]).map((c) => (
+          <button type="button" key={c} className={scelte === c ? 'on' : ''} aria-pressed={scelte === c} onClick={() => scegliColonne(c)}>
+            {COLONNE[c]}
+          </button>
+        ))}
+      </div>
+      <div className="hint">{tr`Con due colonne la mail aperta prende il posto dell'elenco: chiudendola torni lì. Con tre, un tasto accanto al titolo nasconde l'elenco per il momento. Solo su questo dispositivo.`}</div>
+    </div>
+  );
+}
+
+/** How much of each message the list lets one read. */
+export function RigheAnteprima() {
+  const scelte = useRighe();
+  return (
+    <div>
+      <label className="label">{tr`Righe di anteprima nell'elenco`}</label>
+      <div className="segmented wide" role="group" aria-label={tr`Righe di anteprima nell'elenco`}>
+        {RIGHE.map((n) => (
+          <button type="button" key={n} className={scelte === n ? 'on' : ''} aria-pressed={scelte === n} onClick={() => scegliRighe(n)}>
+            {n || tr`Nessuna`}
+          </button>
+        ))}
+      </div>
+      {/* The same classes as the real list: what the choice does shows at once. */}
+      <div className="prova-righe" aria-hidden="true">
+        <div className="row-top">
+          <span className="row-from">Anna Rossi</span>
+          <span className="row-date">09:41</span>
+        </div>
+        <div className="row-subject"><span>{tr`Cena di sabato`}</span></div>
+        <div className="row-snippet">{tr`Ciao, ti scrivo per la cena di sabato: pensavo di trovarci alle otto da me, così abbiamo tempo di cucinare insieme. Porta pure chi vuoi, basta che me lo dici entro venerdì. Se preferisci un altro giorno va bene lo stesso, per esempio domenica a pranzo. Fammi sapere anche se c’è qualcosa che non mangi.`}</div>
+      </div>
+      <div className="hint">{tr`Quanto testo di ogni mail si vede sotto l'oggetto, solo su questo dispositivo.`}</div>
     </div>
   );
 }
@@ -265,6 +312,8 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 <SceltaColore value={v.accent} onChange={(accent) => void save({ ...v, accent })} />
               </div>
               <DimensioneTesto />
+              <RigheAnteprima />
+              <Disposizione />
               <PostoDelMenu />
               <LarghezzaRiquadri />
               <div>

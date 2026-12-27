@@ -415,6 +415,10 @@ a.btn { text-decoration: none; }
 .row-subject .acct-dot { margin: 0; flex: none; }
 .row-subject span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-snippet { margin-top: 1px; font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Lines chosen in the settings (previewLines.ts). */
+:root[data-righe] .row-snippet { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--righe); }
+:root[data-righe="0"] .row-snippet { display: none; }
+.prova-righe { max-width: 380px; margin: 10px 0 2px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
 .row.unread .row-from, .row.unread .row-subject { color: var(--text); font-weight: 650; }
 .row.unread::after { content: ''; position: absolute; left: 6px; top: 30px; width: 8px; height: 8px; border-radius: 50%; background: var(--unread-dot); }
 .row .flag { color: var(--flag); }
@@ -751,6 +755,9 @@ legend + * { clear: both; }
 .menu hr { height: 1px; margin: 5px 13px; border: 0; background: var(--border); }
 .menu .segno { display: inline-grid; width: 17px; }
 .menu button.rosso { color: var(--danger); }
+.menu .versioni { gap: 10px; margin: 8px 12px 10px; padding: 0; border-radius: 0; background: none; }
+.menu .versioni button { justify-content: center; gap: 8px; min-height: 46px; padding: 8px 12px; border-radius: 14px; background: var(--fill); font-size: 14.5px; font-weight: 600; }
+.menu .versioni button.on, .menu .versioni button.on:hover { background: var(--accent-fill); color: #fff; box-shadow: none; }
 
 .mobile-only { display: none !important; }
 
@@ -1147,3 +1154,25 @@ legend + * { clear: both; }
 .carica-file { justify-self: start; position: relative; overflow: hidden; }
 .carica-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .prima-configurazione > .accesso-server { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+
+/* ---- two columns (columns.ts) ---------------------------------------------- */
+.msg-titolo { display: flex; align-items: flex-start; gap: 6px; }
+.msg-titolo .msg-subject { flex: 1; min-width: 0; }
+.msg-titolo > .solo-largo:last-child { margin-left: auto; }
+@media (min-width: 861px) {
+  .app[data-solo] { grid-template-columns: min(var(--larghezza-menu, 264px), 30vw) minmax(0, 1fr); }
+  .app[data-solo]:has(.sidebar.rail) { grid-template-columns: 74px minmax(0, 1fr); }
+  .app[data-solo] > .pane { grid-row: 1; }
+  .app[data-solo] > .list, .app[data-solo] > .reader { grid-column: 2; }
+  .app[data-solo] > .separatore.dopo-lista { display: none; }
+  /* Laid out all the same, so the list keeps its place while a message is open. */
+  .app[data-solo='messaggio'] > .list, .app[data-solo='elenco'] > .reader { visibility: hidden; pointer-events: none; }
+  /* A narrow message: the date goes on a line of its own, or it would end up over the sender. */
+  .reader-body { container: lettura / inline-size; }
+  @container lettura (max-width: 640px) {
+    .msg-head { flex-wrap: wrap; }
+    .msg-head .msg-date { order: 9; flex-basis: 100%; }
+    .msg-from { overflow-wrap: anywhere; }
+    .msg-from .addr { display: block; }
+  }
+}

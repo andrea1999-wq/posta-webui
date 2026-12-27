@@ -1,4 +1,5 @@
 import { AlarmClock, Archive, Bell, CalendarDays, Check, CheckCheck, ChevronDown, Eye, EyeOff, FolderInput, Mail, MailCheck, MailOpen, Menu, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, User, Users, X } from 'lucide-react';
+import { TastoColonne } from './ColumnsButton';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../shared/types';
@@ -327,6 +328,7 @@ export function MessageList(p: Props) {
             <button className="icon-btn" onClick={p.onRefresh} title={tr`Aggiorna`}>
               <RefreshCw size={17} />
             </button>
+            <TastoColonne />
           </div>
         </div>
         )}
