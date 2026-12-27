@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, FileDown, ImageOff, Mail, MailWarning, Printer, ShieldQuestion } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileDown, ImageOff, Mail, MailWarning, Printer, ReceiptText, ShieldQuestion } from 'lucide-react';
 import { useState } from 'react';
 import type { AttachmentView, EmlDetail, MessageRef, Pec } from '../../../shared/types';
 import { api, type AttachmentPlace } from '../api';
@@ -7,6 +7,7 @@ import type { ResolvedTheme } from '../hooks';
 import { tr } from '../language';
 import { exportPdf, print, printDocument, printTitle } from '../print';
 import { displayName, formatFullDate, refKey } from '../util';
+import { Invites } from './Invite';
 import { MessageFrame } from './MessageFrame';
 import { AttachmentChip, TextBody } from './Reader';
 
@@ -112,14 +113,15 @@ export function EmlView({ msgRef, a, inside, eml: { q, loadImages }, theme, pape
       <div className="eml-testa">
         <div className="grow">
           <div className="eml-oggetto">{d.subject || tr`(senza oggetto)`}</div>
-          <div>
+          {!d.invoice && <><div>
             {displayName(d.from[0]) || tr`(mittente sconosciuto)`} {d.from[0]?.name && <span className="muted">&lt;{d.from[0].address}&gt;</span>}
           </div>
           <div className="muted">
             {tr`a ${d.to.map(displayName).join(', ') || tr`(nascosti)`}`}
             {d.cc.length > 0 && ` · cc ${d.cc.map(displayName).join(', ')}`}
             {d.date && ` · ${formatFullDate(d.date)}`}
-          </div>
+          </div></>}
+          {d.invoice && <div className="muted">{tr`Mostrata com'è scritta nel file: conti, mittente e IBAN non sono verificati.`}</div>}
         </div>
         {stampa && <PrintButtons documento={() => printDocument(d)} titolo={printTitle(d)} />}
       </div>
@@ -166,15 +168,16 @@ export function Attachments({ msgRef, list, at, theme, paper, onMailto }: { msgR
           return (
             <span className="allegato" key={x.index}>
               <AttachmentChip url={api.attachmentUrl(msgRef, a, inside)} attachment={x} />
-              {isEml(x) && inside.length < FONDO && (
+              {(isEml(x) || x.invoice) && inside.length < FONDO && (
                 <button className="btn" aria-expanded={aperti.has(x.index)} onClick={() => gira(x.index)}>
-                  <Mail size={14} /> {aperti.has(x.index) ? tr`Chiudi` : tr`Leggi`} {aperti.has(x.index) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  {x.invoice ? <ReceiptText size={14} /> : <Mail size={14} />} {aperti.has(x.index) ? tr`Chiudi` : x.invoice ? tr`Leggi fattura` : tr`Leggi`} {aperti.has(x.index) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
               )}
             </span>
           );
         })}
       </div>
+      <Invites msgRef={msgRef} list={list} at={at} />
       {list.filter((x) => aperti.has(x.index)).map((x) => <Attached key={x.index} msgRef={msgRef} {...at(x)} theme={theme} paper={paper} onMailto={onMailto} />)}
     </>
   );

@@ -5,7 +5,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
 import { ATTESE, nomeAttesa } from '../sendDelay';
-import { useAccounts } from '../hooks';
+import { useAccounts, useCalendars } from '../hooks';
+import { destinazione, scrivibili } from './Invite';
 import { handlerTemplate } from '../mailto';
 import { NOMI } from '../accountForm';
 import { AccessiServer } from './ServerSignIns';
@@ -138,6 +139,29 @@ function LarghezzaRiquadri() {
       <label className="label">{tr`Larghezza dei riquadri`}</label>
       <div className="hint">{tr`Trascina il bordo fra menu, elenco e messaggio. Vale solo su questo dispositivo.`}</div>
       {scelte.length > 0 && <button type="button" className="btn" onClick={() => scelte.forEach((r) => scegliLarghezza(r, null))}>{tr`Rimetti le larghezze di serie`}</button>}
+    </div>
+  );
+}
+
+/** What to do with the appointments (.ics) received by mail. */
+function InvitiRicevuti({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
+  const calendari = scrivibili(useCalendars(true).data);
+  return (
+    <div>
+      <label className="label" htmlFor="inviti">{tr`Appuntamenti ricevuti per posta`}</label>
+      <select id="inviti" className="select" value={destinazione(prefs, calendari) ?? ''} onChange={(e) => void save({ ...prefs, inviteTarget: e.target.value })}>
+        <option value="">{tr`Chiedi ogni volta dove metterli`}</option>
+        {calendari.map((c) => (
+          <option key={c.id} value={c.id}>
+            {tr`Nel calendario ${c.name}`}
+          </option>
+        ))}
+        <option value="app">{tr`Aprili con un'altra app`}</option>
+      </select>
+      <div className="hint">
+        {tr`Vale per gli allegati .ics, come inviti e prenotazioni: li aggiungi con un tocco dal messaggio, e se cambiano si aggiornano lì. A chi li manda non parte nessuna risposta.`}
+        {!calendari.length && ` ${tr`Per salvarli in Posta collega prima un calendario in cui si può scrivere.`}`}
+      </div>
     </div>
   );
 }
@@ -357,6 +381,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                   {tr`Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.`}
                 </div>
               </div>
+              <InvitiRicevuti prefs={v} save={save} />
               {v.blockTrackers && <PixelPermessi />}
               <StarRules />
               <SpamSettings prefs={v} save={save} />

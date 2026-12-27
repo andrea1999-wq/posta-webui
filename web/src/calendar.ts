@@ -102,7 +102,7 @@ export function posti(l: CalendarEvent[], g: string): Posto[] {
 
 export const ora = (iso: string) => new Date(iso).toLocaleTimeString(LINGUA, ORA);
 export const nomeGiorno = (g: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => dataDi(g).toLocaleDateString(LINGUA, o);
-export function quando(e: CalendarEvent): string {
+export function quando(e: Pick<CalendarEvent, 'start' | 'end' | 'allDay'>): string {
   const [p, u] = giorniEvento(e);
   if (e.allDay) return p === u ? tr`Tutto il giorno` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })}`;
   return p === u ? `${ora(e.start)} – ${ora(e.end)}` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} ${ora(e.start)} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })} ${ora(e.end)}`;

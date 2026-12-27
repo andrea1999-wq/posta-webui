@@ -514,6 +514,19 @@ a.btn { text-decoration: none; }
 .codice { font: 700 17px/1.2 ui-monospace, monospace; letter-spacing: 0.06em; color: var(--text); margin-left: 6px; user-select: all; }
 .allegato { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .allegato .attachment { min-width: 0; }
+.invito { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; padding: 14px 16px; border-radius: 18px; background: var(--surface-2); font-size: 13.5px; }
+.invito > .grow { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.invito-icona { color: var(--accent); margin-top: 1px; }
+.invito-evento + .invito-evento { margin-top: 10px; }
+.invito-titolo { font-size: 15px; font-weight: 700; }
+.invito-titolo.annullato { text-decoration: line-through; opacity: 0.7; }
+.invito-nota { margin-top: 3px; font-weight: 600; }
+.invito-fatto { display: flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--success); font-weight: 600; }
+.invito > .grow > .error-text { margin-top: 6px; }
+.invito-azioni { display: flex; align-items: center; gap: 4px; }
+.invito-scelte { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.invito-scelte .btn { background: var(--surface); max-width: 100%; }
+.invito-colore { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .eml { flex: 1 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--border-strong); min-width: 0; }
 .eml .eml { padding: 12px; }
 .eml-testa { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; }
@@ -522,6 +535,7 @@ a.btn { text-decoration: none; }
 .eml-testa .check-btn { margin: 0; }
 .eml .msg-frame-wrap { margin: 0; min-height: 420px; }
 .menu .menu-stampa { width: 100%; }
+.foglio-pdf { position: fixed; left: -10000px; top: 0; height: 1000px; border: 0; visibility: hidden; }
 .foglio-stampa { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; visibility: hidden; }
 .empty-reader { display: grid; place-items: center; height: 100%; color: var(--muted); text-align: center; gap: 8px; }
 .empty-reader svg { opacity: 0.4; }

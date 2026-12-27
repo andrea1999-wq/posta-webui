@@ -175,6 +175,8 @@ export interface AttachmentView {
   size: number;
   inline: boolean;
   contentId: string | null;
+  /** An electronic invoice (or, from its name, probably one): it can be read here. */
+  invoice?: boolean;
 }
 
 export type HtmlStyle = 'simple' | 'designed';
@@ -191,6 +193,8 @@ export type Pec =
 /** The message inside an attached .eml. */
 export interface EmlDetail extends Pick<MessageDetail, 'subject' | 'from' | 'to' | 'cc' | 'text' | 'html' | 'css' | 'htmlStyle' | 'remoteContentBlocked' | 'remoteContentLoaded' | 'attachments'> {
   date: string | null;
+  /** Not a message but an electronic invoice turned into a page: no sender nor date. */
+  invoice?: boolean;
 }
 
 export interface MessageDetail {
@@ -416,6 +420,8 @@ export interface Preferences {
   signature: string;
   /** Different signatures for single mailboxes; empty = none. Where missing `signature` applies. */
   signatures: Record<string, string>;
+  /** Where appointments received by mail go: id of a calendar, `app` for another program, empty = ask. */
+  inviteTarget: string;
 }
 
 /** A browser's Web Push subscription, as produced by PushSubscription.toJSON(). */
@@ -549,6 +555,24 @@ export interface CalendarSource {
   host: string;
   user: string;
   calendars: CalendarView[];
+}
+
+/** The appointments of an .ics received by mail. */
+export interface Invite {
+  /** Whether every calendar said if it already has them. */
+  checked: boolean;
+  events: (Pick<CalendarEvent, 'uid' | 'title' | 'start' | 'end' | 'allDay' | 'location' | 'description' | 'recurring' | 'organizer'> & {
+    /** Whoever sent the invitation takes it back. */
+    cancelled: boolean;
+    /** Where it already is; `same`: nothing has changed since then. */
+    saved: { calendarId: string; calendar: string; start: string; end: string; allDay: boolean; same: boolean } | null;
+  })[];
+}
+
+export interface InviteResult {
+  added: number;
+  updated: number;
+  removed: number;
 }
 
 export interface CalendarSourceInput {

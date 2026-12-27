@@ -1,7 +1,9 @@
 import { buildSrcdoc, escapeHtml } from '../../shared/srcdoc';
 import type { Address, EmlDetail, MessageDetail } from '../../shared/types';
 import { conferma } from './dialogs';
+import { saveWithLink } from './download';
 import { tr } from './language';
+import { creaPdf } from './pdf';
 import { formatFullDate, formatSize } from './util';
 
 type Printable = Pick<MessageDetail | EmlDetail, 'subject' | 'from' | 'to' | 'cc' | 'date' | 'text' | 'html' | 'css' | 'htmlStyle' | 'attachments'>;
@@ -55,13 +57,15 @@ export function print(documento: string, titolo: string): void {
   document.body.append(f);
 }
 
-const SPIEGATO = 'posta-pdf-spiegato';
-
-/** A web page can't write a PDF by itself: the print window does. The first time we say where. */
+/** The PDF, straight among the downloads. Where the browser doesn't let us make it (Safari) there is still the print window. */
 export async function exportPdf(documento: string, titolo: string): Promise<void> {
-  if (!localStorage.getItem(SPIEGATO)) {
-    if (!(await conferma(tr`Esporta in PDF`, tr`Continua`, { testo: tr`Si apre la finestra di stampa: come stampante scegli “Salva come PDF”. Te lo dico solo questa volta.` }))) return;
-    localStorage.setItem(SPIEGATO, '1');
+  let pdf: Blob;
+  try {
+    pdf = await creaPdf(documento, titolo);
+  } catch (e) {
+    console.info('PDF', e);
+    if (await conferma(tr`Esporta in PDF`, tr`Continua`, { testo: tr`Questo browser non mi lascia creare il PDF da solo. Si apre la finestra di stampa: come stampante scegli “Salva come PDF”.` })) print(documento, titolo);
+    return;
   }
-  print(documento, titolo);
+  saveWithLink(pdf, `${titolo}.pdf`);
 }

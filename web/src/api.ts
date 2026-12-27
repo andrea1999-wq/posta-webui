@@ -27,6 +27,8 @@ import type {
   DomainName,
   DraftResult,
   EmlDetail,
+  Invite,
+  InviteResult,
   ListResponse,
   Me,
   MessageAction,
@@ -44,6 +46,7 @@ import type {
   TrackedMessage,
   UndoInfo,
 } from '../../shared/types';
+import { FUSO } from './calendar';
 import { LINGUA_ORA, tr } from './language';
 import { usoUnica } from './routing';
 
@@ -213,6 +216,11 @@ export const api = {
   /** The message in an attached .eml; `inside`: the way to one attached to that, one index per level. */
   eml: (r: MessageRef, a: AttachmentPlace, inside: number[], images: boolean) =>
     request<EmlDetail>('GET', `/api/eml?${refQuery(r)}&${place(a, inside)}${images ? '&remote=1' : ''}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  /** The appointments of an attached .ics; `saved`: also whether they are already in a calendar. */
+  invite: (r: MessageRef, a: AttachmentPlace, inside: number[], saved: boolean) =>
+    request<Invite>('GET', `/api/invite?${refQuery(r)}&${place(a, inside)}&tz=${encodeURIComponent(FUSO)}${saved ? '&saved=1' : ''}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  acceptInvite: (r: MessageRef, a: AttachmentPlace, inside: number[], calendarId: string) =>
+    request<InviteResult>('POST', '/api/invite', { calendarId, message: { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, ...(a.part ? { part: a.part } : { index: a.index }), inside: inside.join('.'), tz: FUSO } }, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   /** Messages sent with the reading pixel. */
   tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
