@@ -1,33 +1,25 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   AlarmClock,
-  Archive,
   ArrowLeft,
   Check,
   CircleAlert,
   Copy,
-  KeyRound,
   Download,
   Eye,
   EyeOff,
-  Star,
-  Sun,
-  FolderInput,
-  Forward,
   ImageOff,
-  MailX,
+  KeyRound,
   LoaderCircle,
   Mail,
-  MailOpen,
+  MailX,
   Moon,
-  MoreVertical,
   Paperclip,
   PenSquare,
   Reply,
   ReplyAll,
   ShieldAlert,
-  ShieldCheck,
-  Trash2,
+  Sun,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { conferma } from '../dialogs';
@@ -37,13 +29,14 @@ import { api, ApiError } from '../api';
 import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
+import { Attachments } from './AttachmentViewer';
 import { Avatar } from './Avatar';
-import { CategoryMenu } from './CategoryMenu';
 import { CheckButton, CheckResult, daMostrare } from './MessageCheck';
 import { MessageFrame } from './MessageFrame';
-import { MoveMenu } from './MoveMenu';
+import { MessageMenu, type Comandi } from './MessageMenu';
 import { Pixel } from './Pixel';
-import { SnoozeMenu } from './SnoozeMenu';
+import { QuickButton } from './QuickButton';
+import { Destinatari } from './Recipients';
 import { formatSnoozeTime } from '../snooze';
 import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
@@ -51,6 +44,7 @@ import { appAndroid } from '../devices';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
 import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
 import { tr } from '../language';
+import { esportaPdf, stampa, type Stampabile } from '../print';
 
 /** After this long, a message that is still loading says so (it gives up at MESSAGE_TIMEOUT_MS). */
 const SLOW_LOAD_MS = 8_000;
@@ -91,7 +85,7 @@ export function LoadingMessage({ slow }: { slow: boolean }) {
  * Plain-text body: React escapes everything; only http(s) URLs, mailto: links and email addresses
  * become links. Email links open the composer here instead of another mail program.
  */
-function TextBody({ text, onMailto }: { text: string; onMailto: (mailto: string) => void }) {
+export function TextBody({ text, onMailto }: { text: string; onMailto: (mailto: string) => void }) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   return (
     <div className="msg-text">
@@ -298,52 +292,34 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
     }
   };
 
+  const comandi: Comandi = {
+    seen,
+    flagged,
+    fai: (a) => onAction([ref], a),
+    onInoltra: isDrafts || !d ? undefined : () => replyWith('forward', d),
+    account: folders,
+    cartella: ref.folder,
+    spam,
+    sender: onCategory && sender,
+    category: conversation?.category,
+    onCategory: onCategory && sender && ((c) => onCategory(sender.address, c)),
+  };
+  const nelMessaggio = !!d && isExpanded(primaryKey);
+
   return (
     <section className="pane reader">
-      <div className="reader-toolbar">
+      {/* Back on phones, the draft button, and the commands until the message they hang from is there. */}
+      <div className={`reader-toolbar ${isDrafts || !nelMessaggio ? '' : 'vuota'}`}>
         <button className="icon-btn mobile-only" onClick={onBack} title={tr`Indietro`}>
           <ArrowLeft size={20} />
         </button>
-        {isDrafts ? (
+        {isDrafts && (
           <button className="btn" disabled={!d} onClick={() => d && replyWith('editDraft', d)}>
             <PenSquare size={15} /> {tr`Modifica bozza`}
           </button>
-        ) : (
-          <div className="gruppo desktop-only">
-            <button className="icon-btn" title={tr`Rispondi (r)`} disabled={!d} onClick={() => d && replyWith('reply', d)}>
-              <Reply size={17} />
-            </button>
-            <button className="icon-btn" title={tr`Rispondi a tutti (a)`} disabled={!d} onClick={() => d && replyWith('replyAll', d)}>
-              <ReplyAll size={17} />
-            </button>
-            <button className="icon-btn" title={tr`Inoltra (f)`} disabled={!d} onClick={() => d && replyWith('forward', d)}>
-              <Forward size={17} />
-            </button>
-          </div>
         )}
         <span className="spacer" />
-        <div className="gruppo">
-        <button className="icon-btn" title={seen ? tr`Segna da leggere (u)` : tr`Segna letto`} onClick={() => onAction([ref], { type: 'seen', value: !seen })}>
-          {seen ? <Mail size={17} /> : <MailOpen size={17} />}
-        </button>
-        <button className={`icon-btn ${flagged ? 'active' : ''}`} title={flagged ? tr`Togli il contrassegno` : tr`Contrassegna (s)`} onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
-          <Star size={17} fill={flagged ? 'currentColor' : 'none'} />
-        </button>
-        <button className="icon-btn" title={tr`Archivia (e)`} onClick={() => onAction([ref], { type: 'archive' })}>
-          <Archive size={17} />
-        </button>
-        <SnoozeMenu iconSize={17} openSignal={snoozeSignal} onSnooze={(until) => onAction([ref], { type: 'snooze', until: until.toISOString() })} />
-        <MoveMenu account={folders} exclude={ref.folder} icon={<FolderInput size={17} />} onMove={(destination) => onAction([ref], { type: 'move', destination })} />
-        {onCategory && sender && <CategoryMenu sender={sender} current={conversation?.category} onPick={(c) => onCategory(sender.address, c)} />}
-        {spam && (
-          <button className="icon-btn" title={spam.spam ? tr`È spam (!)` : tr`Non è spam (!)`} onClick={() => onAction([ref], spam.action)}>
-            {spam.spam ? <ShieldAlert size={17} /> : <ShieldCheck size={17} />}
-          </button>
-        )}
-        <button className="icon-btn" title={tr`Elimina (#)`} onClick={() => onAction([ref], { type: 'delete' })}>
-          <Trash2 size={17} />
-        </button>
-        </div>
+        {!nelMessaggio && <MessageMenu comandi={comandi} posticipa={snoozeSignal} />}
       </div>
 
       <div className="reader-body">
@@ -360,6 +336,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
             <MessageCard
               key={k}
               msgRef={it.ref}
+              comandi={comandi}
+              posticipa={k === primaryKey ? snoozeSignal : undefined}
               summary={it.summary}
               expanded={isExpanded(k)}
               onToggle={threaded ? () => toggle(k) : undefined}
@@ -382,16 +360,9 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
         })}
       </div>
       {!isDrafts && (
-        <div className="reply-bar mobile-only">
-          <button className="btn" disabled={!d} onClick={() => d && replyWith('reply', d)}>
-            <Reply size={16} /> {tr`Rispondi`}
-          </button>
-          <button className="btn" disabled={!d} onClick={() => d && replyWith('replyAll', d)}>
-            <ReplyAll size={16} /> {tr`Tutti`}
-          </button>
-          <button className="btn" disabled={!d} onClick={() => d && replyWith('forward', d)}>
-            <Forward size={16} /> {tr`Inoltra`}
-          </button>
+        <div className="reply-bar">
+          <QuickButton nome={tr`Rispondi a tutti (a)`} icona={<ReplyAll size={18} />} disabled={!d} onClick={() => d && replyWith('replyAll', d)} />
+          <QuickButton nome={tr`Rispondi (r)`} icona={<Reply size={18} />} primo disabled={!d} onClick={() => d && replyWith('reply', d)} />
         </div>
       )}
     </section>
@@ -402,7 +373,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
  * An attachment to download. The server first fetches the whole message from the mail server, so
  * the chip shows that it's working, then the progress, then that the file was saved (or why not).
  */
-export function AttachmentChip({ url, attachment: a, initialState = { status: 'idle' } }: { url: string; attachment: AttachmentView; initialState?: DownloadState }) {
+export function AttachmentChip({ url, attachment: a, initialState = { status: 'idle' }, onApri }: { url: string; attachment: AttachmentView; initialState?: DownloadState; /** It can be read here: the download becomes a button of its own. */ onApri?: () => void }) {
   const [state, setState] = useState<DownloadState>(initialState);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
@@ -419,12 +390,13 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
     });
   };
   const title = state.status === 'error' ? tr`${a.filename} non scaricato: ${state.message}` : active ? tr`Scarico ${a.filename}…` : `${a.filename} (${a.mimeType})`;
-  return (
+  const scarica = (
     <a
-      className={`attachment ${active ? 'downloading' : ''} ${state.status === 'done' ? 'saved' : ''} ${state.status === 'error' ? 'failed' : ''}`}
+      className={`attachment ${onApri ? 'solo-scarica ' : ''}${active ? 'downloading' : ''} ${state.status === 'done' ? 'saved' : ''} ${state.status === 'error' ? 'failed' : ''}`}
       href={url}
       download={a.filename}
-      title={title}
+      title={onApri && title.startsWith(a.filename) && state.status === 'idle' ? tr`Scarica` : title}
+      aria-label={onApri && tr`Scarica`}
       aria-busy={active}
       onClick={(e) => {
         // Modified clicks (new tab, save as…) keep the browser's own behaviour.
@@ -436,11 +408,17 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       }}
     >
       {pct !== null && <span className="attachment-progress" style={{ width: `${pct}%` }} />}
-      <Paperclip size={14} />
-      <span className="fname">{a.filename}</span>
-      <span className="fsize" aria-live="polite">
-        {label ?? formatSize(a.size)}
-      </span>
+      {!onApri && (
+        <>
+          <Paperclip size={14} />
+          <span className="fname">{a.filename}</span>
+        </>
+      )}
+      {(!onApri || label) && (
+        <span className="fsize" aria-live="polite">
+          {label ?? formatSize(a.size)}
+        </span>
+      )}
       {active ? (
         <LoaderCircle size={14} className="spin" />
       ) : state.status === 'done' ? (
@@ -451,6 +429,18 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
         <Download size={14} className="muted" />
       )}
     </a>
+  );
+  if (!onApri) return scarica;
+  return (
+    <span className="attachment-coppia">
+      <button className="attachment" onClick={onApri} title={tr`Apri ${a.filename}`}>
+        <Paperclip size={14} />
+        <span className="fname">{a.filename}</span>
+        <span className="fsize">{formatSize(a.size)}</span>
+        <Eye size={14} className="muted" />
+      </button>
+      {scarica}
+    </span>
   );
 }
 
@@ -525,54 +515,6 @@ export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; on
   );
 }
 
-/** Rarely needed choices about one message: HTML version or plain text. */
-function VersioneMenu({ testo, onTesto }: { testo: boolean; onTesto: (si: boolean) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc, true);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', esc, true);
-    };
-  }, [open]);
-  return (
-    <div className="menu-wrap" ref={ref} onClick={(e) => e.stopPropagation()}>
-      <button className="icon-btn check-btn" title={tr`Altro`} aria-label={tr`Altro`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <MoreVertical size={17} />
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          {([[false, tr`Versione HTML`], [true, tr`Solo testo`]] as const).map(([v, nome]) => (
-            <button
-              key={nome}
-              role="menuitemradio"
-              aria-checked={testo === v}
-              onClick={() => {
-                setOpen(false);
-                onTesto(v);
-              }}
-            >
-              <span className="grow">{nome}</span>
-              {testo === v && <Check size={16} />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 const MIE: SpecialUse[] = ['sent', 'drafts'];
 
 /** One message of the open conversation: just a summary line when collapsed. */
@@ -587,6 +529,8 @@ function MessageCard({
   contactPhotos,
   busy,
   controlla,
+  comandi,
+  posticipa,
   onAllowDomain,
   onPixel,
   onAction,
@@ -608,6 +552,9 @@ function MessageCard({
   busy: boolean;
   /** Checked by itself when opened: not what the user wrote. */
   controlla: boolean;
+  /** For the whole conversation, from any of its messages. */
+  comandi: Comandi;
+  posticipa?: number;
   onAllowDomain: (domain: string) => void;
   onPixel: (chi: string, si: boolean) => void;
   onAction: (refs: MessageRef[], action: MessageAction) => void;
@@ -650,6 +597,8 @@ function MessageCard({
     if (onGone && q.error instanceof ApiError && (q.error.stale || q.error.status === 404)) onGone(q.error.stale);
   }, [q.error, onGone]);
 
+  /** As it is shown now: with or without images, HTML or text. */
+  const daStampare = (m: MessageDetail): Stampabile => ({ ...m, html: showText ? null : html, attachments: listedAttachments(m, images) });
   const mode = theme === 'light' ? 'light' : (modeOverride ?? 'dark');
 
   if (!expanded && summary) {
@@ -696,11 +645,8 @@ function MessageCard({
                 </button>{' '}
                 {d.from[0]?.name && <span className="addr">&lt;{d.from[0].address}&gt;</span>}
               </div>
-              <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`} title={[...d.to, ...d.cc].map((a) => a.address).join(', ')}>
-                {tr`a ${d.to.map(displayName).join(', ') || tr`(nascosti)`}`}
-                {multipleAccounts && account && <span className="acct-dot" style={{ background: account.color }} title={account.name} />}
-                {d.cc.length > 0 && <span className="cc"> · cc {d.cc.map(displayName).join(', ')}</span>}
-                {multipleAccounts && account && <span className="muted acct-name"> · {account.name}</span>}
+              <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`}>
+                <Destinatari to={d.to} cc={d.cc} bcc={d.bcc} interi={headOpen} prima={multipleAccounts && account && <span className="acct-dot" style={{ background: account.color }} title={account.name} />} />
               </div>
             </div>
             <div className="msg-date">
@@ -730,7 +676,7 @@ function MessageCard({
               </button>
             )}
             <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
-            {d.html && d.text && <VersioneMenu testo={showText} onTesto={setShowText} />}
+            <MessageMenu comandi={comandi} posticipa={posticipa} testo={showText} onTesto={d.html && d.text ? setShowText : undefined} onStampa={() => stampa(daStampare(d))} onPdf={() => void esportaPdf(daStampare(d))} />
           </div>
 
           {mostra && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={chiudiControllo} onRetry={() => void check.refetch()} />}
@@ -782,13 +728,7 @@ function MessageCard({
           {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} onNonLista={d.from[0] && (() => onNonLista(d.from[0]!.address))} />}
           {d.code && <Codice codice={d.code} />}
 
-          {listedAttachments(d, images).length > 0 && (
-            <div className="attachments">
-              {listedAttachments(d, images).map((a) => (
-                <AttachmentChip key={a.index} url={api.attachmentUrl(msgRef, a)} attachment={a} />
-              ))}
-            </div>
-          )}
+          <Attachments msgRef={msgRef} list={listedAttachments(d, images)} theme={theme} onMailto={onMailto} />
 
           {html && !showText ? (
             <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : ''}`}>

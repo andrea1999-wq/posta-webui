@@ -323,6 +323,14 @@
     "This message doesn’t support one-click unsubscribe",
     "Diese Nachricht unterstützt keine Abmeldung mit einem Klick"
   ],
+  "Questo file non è un PDF leggibile. Puoi comunque scaricarlo.": [
+    "This file isn't a readable PDF. You can still download it.",
+    "Diese Datei ist kein lesbares PDF. Du kannst sie trotzdem herunterladen."
+  ],
+  "Questo allegato non è un messaggio": [
+    "This attachment isn't a message",
+    "Dieser Anhang ist keine Nachricht"
+  ],
   "Indica l'allegato": [
     "Specify the attachment",
     "Gib den Anhang an"
@@ -346,6 +354,10 @@
   "Gli allegati sono troppo grandi": [
     "The attachments are too large",
     "Die Anhänge sind zu groß"
+  ],
+  "Gli allegati pesano {0} MB: con questa casella possono pesare al massimo {1} MB in tutto": [
+    "The attachments weigh {0} MB: with this mailbox they can weigh {1} MB at most in total",
+    "Die Anhänge sind {0} MB groß: mit diesem Postfach dürfen sie zusammen höchstens {1} MB groß sein"
   ],
   "Gli allegati sono troppo grandi (al massimo {0} MB)": [
     "The attachments are too large ({0} MB at most)",

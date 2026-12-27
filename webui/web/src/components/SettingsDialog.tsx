@@ -341,6 +341,13 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               </div>
               <div>
                 <label className="check">
+                  <input type="checkbox" checked={v.askTracking} onChange={(e) => void save({ ...v, askTracking: e.target.checked })} />
+                  {tr`“Invia” chiede del pixel di lettura`}
+                </label>
+                <div className="hint">{tr`Se è spento il messaggio parte subito, senza pixel. Per metterlo c’è l’occhio in basso, accanto ad “Allega file”.`}</div>
+              </div>
+              <div>
+                <label className="check">
                   <input type="checkbox" checked={v.alwaysShowImages} onChange={(e) => void save({ ...v, alwaysShowImages: e.target.checked })} />
                   {tr`Mostra sempre le immagini`}
                 </label>

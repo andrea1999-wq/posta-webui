@@ -1079,6 +1079,22 @@ impl Posta {
         let b = sezione(&mut i, r.uid, &format!("[{parte}]<0.{}>", self.max_messaggio * 14 / 10 + 4096)).await?;
         Ok(crate::compose::File { nome: msg::nome_allegato(p.nome.as_deref(), &p.tipo, n), dati: msg::decodifica(&b, &p.codifica), tipo: p.tipo })
     }
+    /// What there is to read in an attached message. No tracking pixels, ever, and nobody to trust: whoever attached it could have written anything.
+    pub async fn messaggio_allegato(&self, utente: &str, crudo: &[u8], remoto: bool, immagini: &Immagini) -> Value {
+        let m = msg::leggi(crudo);
+        let fonti = |remoto, scaricate| Fonti { nostre: self.nostre.clone(), ..msg::fonti(&m, None, remoto, scaricate) };
+        let mut p = match &m.html { Some(h) => pulisci_a_parte(h, &fonti(false, HashMap::new())).await, None => None };
+        if remoto && let (Some(h), Some(prima)) = (&m.html, &p) {
+            let scaricate = immagini.scarica_tutte(utente, prima.remote.clone()).await;
+            p = pulisci_a_parte(h, &fonti(true, scaricate)).await;
+        }
+        let testo = m.testo.clone().or_else(|| (m.html.is_some() && p.is_none()).then(|| tr!("Questo messaggio non si può mostrare: è costruito in modo anomalo, forse apposta per bloccare i programmi di posta.")));
+        json!({
+            "subject": m.oggetto, "from": m.da, "to": m.a, "cc": m.cc, "date": m.data.map(iso), "text": testo,
+            "html": p.as_ref().map(|p| &p.html), "css": p.as_ref().map_or("", |p| &p.css), "htmlStyle": p.as_ref().map(|p| if p.elaborato { "designed" } else { "simple" }),
+            "remoteContentBlocked": p.as_ref().map_or(0, |p| p.bloccate), "remoteContentLoaded": remoto, "attachments": msg::allegati(&m, None, p.as_ref()),
+        })
+    }
 
     // ---- azioni --------------------------------------------------------------------------------------
 

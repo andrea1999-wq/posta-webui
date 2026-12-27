@@ -22,15 +22,10 @@ interface Props {
 /** Choosing a moment: quick suggestions plus date and time. */
 export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = tr`Posticipa (b)`, heading = tr`Posticipa a`, confirmLabel = tr`Posticipa`, icon, buttonClass = 'icon-btn', up }: Props) {
   const [open, setOpen] = useState(false);
-  const [custom, setCustom] = useState('');
-  const [now, setNow] = useState(() => new Date());
   const ref = useRef<HTMLDivElement>(null);
   const first = useRef(openSignal);
 
   const show = () => {
-    const n = new Date();
-    setNow(n);
-    setCustom(toLocalInput(defaultCustomTime(n)));
     setOpen(true);
   };
   useEffect(() => {
@@ -58,8 +53,6 @@ export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = t
     setOpen(false);
     onSnooze(d);
   };
-  const customDate = fromLocalInput(custom);
-  const customOk = !!customDate && customDate.getTime() > Date.now();
 
   return (
     <div className="menu-wrap" ref={ref}>
@@ -68,28 +61,41 @@ export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = t
       </button>
       {open && (
         <div className={`menu snooze-menu ${up ? 'up' : ''}`}>
-          <div className="menu-label">{heading}</div>
-          {snoozePresets(now).map((p) => (
-            <button type="button" key={p.id} onClick={() => pick(p.until)}>
-              <span className="grow">{p.label}</span>
-              <span className="muted">{formatSnoozeTime(p.until, now)}</span>
-            </button>
-          ))}
-          <form
-            className="snooze-custom"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (customOk) pick(customDate);
-            }}
-          >
-            <div className="menu-label">{tr`Scegli data e ora`}</div>
-            <input className="input" type="datetime-local" value={custom} min={toLocalInput(now)} onChange={(e) => setCustom(e.target.value)} aria-label={tr`Data e ora`} />
-            <button type="submit" className="btn primary" disabled={!customOk}>
-              {confirmLabel}
-            </button>
-          </form>
+          <SnoozeChoices heading={heading} confirmLabel={confirmLabel} onPick={pick} />
         </div>
       )}
     </div>
+  );
+}
+
+/** The moments to choose from, for any menu. */
+export function SnoozeChoices({ heading, confirmLabel, onPick }: { heading: string; confirmLabel: string; onPick: (d: Date) => void }) {
+  const [now] = useState(() => new Date());
+  const [custom, setCustom] = useState(() => toLocalInput(defaultCustomTime(now)));
+  const customDate = fromLocalInput(custom);
+  const customOk = !!customDate && customDate.getTime() > Date.now();
+  return (
+    <>
+      <div className="menu-label">{heading}</div>
+      {snoozePresets(now).map((p) => (
+        <button type="button" key={p.id} onClick={() => onPick(p.until)}>
+          <span className="grow">{p.label}</span>
+          <span className="muted">{formatSnoozeTime(p.until, now)}</span>
+        </button>
+      ))}
+      <form
+        className="snooze-custom"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (customOk) onPick(customDate);
+        }}
+      >
+        <div className="menu-label">{tr`Scegli data e ora`}</div>
+        <input className="input" type="datetime-local" value={custom} min={toLocalInput(now)} onChange={(e) => setCustom(e.target.value)} aria-label={tr`Data e ora`} />
+        <button type="submit" className="btn primary" disabled={!customOk}>
+          {confirmLabel}
+        </button>
+      </form>
+    </>
   );
 }

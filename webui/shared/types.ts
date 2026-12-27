@@ -179,6 +179,10 @@ export interface AttachmentView {
 
 export type HtmlStyle = 'simple' | 'designed';
 
+/** A message attached to another one (.eml), read without downloading it. */
+export interface AttachedMessage extends Pick<MessageDetail, 'subject' | 'from' | 'to' | 'cc' | 'text' | 'html' | 'css' | 'htmlStyle' | 'remoteContentBlocked' | 'remoteContentLoaded' | 'attachments'> {
+  date: string | null;
+}
 export interface MessageDetail {
   /** How to unsubscribe; only for newsletters, and missing if the sender turns out to be forged. */
   unsubscribe?: Unsubscribe;
@@ -397,6 +401,8 @@ export interface Preferences {
   smartInbox: boolean;
   /** No longer used here: asked at every send. Kept for the apps. */
   trackOpens: boolean;
+  /** "Send" asks about the reading pixel; otherwise a button in the composer turns it on. */
+  askTracking: boolean;
   /** Notifications only for messages written by people. */
   notifyPeopleOnly: boolean;
   /** Plain text signature, added to new messages and replies. */

@@ -37,7 +37,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
         .merge(crate::pages::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
-        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
+        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/send-limit", get(limite_invio)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/attachment/message", get(allegato_messaggio)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/spam", get(spam_quanti).delete(spam_dimentica)).route("/api/spam/learn", post(spam_dalla_posta)).route("/api/not-spam", post(non_spam))
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
@@ -85,8 +85,10 @@ async fn intestazioni(r: Request, avanti: Next, https: bool) -> Response {
     let html = x.headers().get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"text/html"));
     let ok = x.status().is_success();
     let h = x.headers_mut();
-    for (k, v) in [("x-content-type-options", "nosniff"), ("referrer-policy", "no-referrer"), ("x-frame-options", "DENY"), ("permissions-policy", "camera=(), microphone=(), geolocation=(), display-capture=(), midi=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()"), ("cross-origin-opener-policy", "same-origin"), ("cross-origin-resource-policy", "same-origin")] { h.insert(k, HeaderValue::from_static(v)); }
+    for (k, v) in [("x-content-type-options", "nosniff"), ("referrer-policy", "no-referrer"), ("permissions-policy", "camera=(), microphone=(), geolocation=(), display-capture=(), midi=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()"), ("cross-origin-opener-policy", "same-origin"), ("cross-origin-resource-policy", "same-origin")] { h.insert(k, HeaderValue::from_static(v)); }
     h.entry(header::CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static(CSP));
+    // Only the PDF reader sets its own, to be shown inside our page.
+    h.entry(header::X_FRAME_OPTIONS).or_insert(HeaderValue::from_static("DENY"));
     // Other webmails show it inside their own pages.
     if p.starts_with(openings::DOVE) { h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin")); }
     if https { h.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000")); }
@@ -517,7 +519,7 @@ async fn tracciati(State(a): State<App>, io: Io) -> Risposta {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Quale { account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, pixel: Option<String>, index: Option<usize>, part: Option<String> }
+struct Quale { account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, pixel: Option<String>, index: Option<usize>, part: Option<String>, inside: Option<String>, view: Option<String> }
 impl Quale { fn rif(&self) -> Esito<Rif> { let r = Rif { account_id: self.account_id.clone(), folder: self.folder.clone(), uid: self.uid, uid_validity: self.uid_validity.clone() }; rif_valido(&r).map(|_| r) } }
 async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
     let remoto = match q.remote.as_deref() { None => None, Some("1") => Some(true), Some("0") => Some(false), _ => return Err(Errore::Dati(tr!("Richiesta non valida"))) };
@@ -583,17 +585,48 @@ async fn cestina_lista(State(a): State<App>, io: Io, Corpo(x): Corpo<Lista>) -> 
     let undo = if n == 0 { json!([]) } else { esegui_azioni(&a, &io.u.id, l, &Azione::Delete).await?["undo"].take() };
     Ok(Json(json!({"undo": undo, "moved": n, "remaining": restano})))
 }
-async fn allegato(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Esito<Response> {
+/// The attachment asked for: also one inside an attached message (`inside`: the way down, "0" or "0.2").
+async fn trova_allegato(a: &App, u: &str, q: &Quale) -> Esito<compose::File> {
     let r = q.rif()?;
-    let f = match (q.index, &q.part) {
-        (Some(i), None) => a.c.posta.allegato(&io.u.id, &r, i).await?,
-        (None, Some(p)) => a.c.posta.allegato_parte(&io.u.id, &r, p).await?,
+    let mut f = match (q.index, &q.part) {
+        (Some(i), None) => a.c.posta.allegato(u, &r, i).await?,
+        (None, Some(p)) => a.c.posta.allegato_parte(u, &r, p).await?,
         _ => return Err(Errore::Dati(tr!("Indica l'allegato"))),
     };
+    let passi = q.inside.as_deref().unwrap_or("").split('.').filter(|s| !s.is_empty()).map(str::parse::<usize>).collect::<Result<Vec<_>, _>>().map_err(|_| Errore::Dati(tr!("Allegato non valido")))?;
+    if passi.len() > 8 { return Err(Errore::Dati(tr!("Allegato non valido"))) }
+    for i in passi {
+        if !msg::e_messaggio(&f.nome, &f.tipo) { return Err(Errore::Dati(tr!("Allegato non valido"))) }
+        let x = msg::leggi(&f.dati).allegati.into_iter().nth(i).ok_or_else(|| Errore::Assente(tr!("Allegato non trovato")))?;
+        f = compose::File { nome: msg::nome_allegato(x.nome.as_deref(), &x.tipo, i), tipo: x.tipo, dati: x.dati };
+    }
+    Ok(f)
+}
+async fn allegato(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Esito<Response> {
+    if q.view.as_deref() == Some("pdf") { return Ok(mostra_pdf(trova_allegato(&a, &io.u.id, &q).await)) }
+    let f = trova_allegato(&a, &io.u.id, &q).await?;
     let semplice: String = f.nome.chars().map(|c| if c.is_ascii_graphic() && !"\"\\".contains(c) || c == ' ' { c } else { '_' }).collect();
     let nome = percent_encoding::utf8_percent_encode(&f.nome, percent_encoding::NON_ALPHANUMERIC);
-    // Always as a download: an attachment never opens as a page of this site.
+    // Always as a download: apart from a PDF asked for as such, an attachment never opens as a page of this site.
     Ok(([(header::CONTENT_TYPE, "application/octet-stream".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{semplice}\"; filename*=UTF-8''{nome}")), (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".into())], f.dati).into_response())
+}
+/// A PDF to show in the browser's own reader, inside our page. Only what really is a PDF, whatever its name says; anything
+/// else, errors included, comes out as plain text: never as a page.
+fn mostra_pdf(f: Esito<compose::File>) -> Response {
+    let (stato, tipo, dati) = match f {
+        Ok(f) if f.dati[..f.dati.len().min(1024)].windows(5).any(|w| w == b"%PDF-") => (StatusCode::OK, "application/pdf", f.dati),
+        Ok(_) => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "text/plain; charset=utf-8", tr!("Questo file non è un PDF leggibile. Puoi comunque scaricarlo.").into_bytes()),
+        Err(e) => { let t = e.to_string(); (e.into_response().status(), "text/plain; charset=utf-8", t.into_bytes()) }
+    };
+    // No `sandbox` here: the browsers' readers don't start with it.
+    (stato, [(header::CONTENT_TYPE, tipo), (header::CONTENT_DISPOSITION, "inline"), (header::CONTENT_SECURITY_POLICY, "frame-ancestors 'self'"), (header::X_FRAME_OPTIONS, "SAMEORIGIN")], dati).into_response()
+}
+/// An attached message, to read without downloading it. Its remote images load only when asked.
+async fn allegato_messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
+    let f = trova_allegato(&a, &io.u.id, &q).await?;
+    if !msg::e_messaggio(&f.nome, &f.tipo) { return Err(Errore::Dati(tr!("Questo allegato non è un messaggio"))) }
+    let v = a.c.posta.messaggio_allegato(&io.u.id, &f.dati, q.remote.as_deref() == Some("1"), &a.c.immagini);
+    Ok(Json(tokio::time::timeout(Duration::from_secs(60), v).await.map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))?))
 }
 #[derive(Deserialize)]
 struct Indirizzo1 { email: String }
@@ -762,7 +795,7 @@ async fn segna_tutto(a: &App, u: &str, dove: Vec<Sorgente>) -> Esito<Value> {
 }
 #[derive(Deserialize)]
 struct Cerca { #[serde(default)] q: String }
-async fn destinatari(State(a): State<App>, io: Io, Domanda(q): Domanda<Cerca>) -> Esito<Json<Vec<Indirizzo>>> { Ok(Json(a.c.db.cerca_destinatari(&io.u.id, q.q.chars().take(200).collect::<String>().as_str())?)) }
+async fn destinatari(State(a): State<App>, io: Io, Domanda(q): Domanda<Cerca>) -> Esito<Json<Vec<Indirizzo>>> { Ok(Json(a.c.posta.suggerimenti(&io.u.id, q.q.chars().take(200).collect::<String>().trim())?)) }
 
 // ---- scrittura ----------------------------------------------------------------------------------------------------
 
@@ -794,11 +827,27 @@ async fn leggi_bozza(a: &App, u: &str, mut m: Multipart) -> Esito<(Bozza, Vec<Fi
     }
     Ok((b, file))
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DiCasella { account_id: String }
+/// How many bytes of attachments fit in a message sent from this mailbox.
+async fn limite_invio(State(a): State<App>, io: Io, Domanda(q): Domanda<DiCasella>) -> Risposta {
+    let c = a.c.db.casella(&io.u.id, &q.account_id)?;
+    Ok(Json(json!({"files": compose::limite_allegati(&c.smtp, a.c.cfg.max_allegati, a.c.posta.interni).await})))
+}
+/// Below this every mail server is fine with it: no need to ask.
+const LEGGERI: usize = 5 * 1024 * 1024;
 async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let u = &io.u.id;
     let (b, file) = leggi_bozza(&a, u, m).await?;
     let quando = b.send_at.as_deref().map(ora_futura).transpose()?;
     let casella = a.c.db.casella(u, &b.account_id)?;
+    let peso: usize = file.iter().map(|f| f.dati.len()).sum();
+    if peso > LEGGERI {
+        let max = compose::limite_allegati(&casella.smtp, a.c.cfg.max_allegati, a.c.posta.interni).await;
+        let mb = |n: usize| format!("{:.1}", n as f64 / 1048576.0);
+        if peso > max { return Err(Errore::Dati(tr!("Gli allegati pesano {0} MB: con questa casella possono pesare al massimo {1} MB in tutto", mb(peso), mb(max)))) }
+    }
     let (mut html, testo) = uscita_a_parte(&b.html).await?;
     let segno = b.track.then(openings::nuovo_segno);
     if segno.is_some() && b.track_notice { html += &openings::avviso() }

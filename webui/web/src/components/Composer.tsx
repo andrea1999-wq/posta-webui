@@ -21,10 +21,12 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
+import { conAllegati, entrano, troppo } from '../attachmentLimit';
 import { Autosalva, type StatoSalvataggio } from '../autosave';
 import { conferma, scegli, scrivi, type Scelta } from '../dialogs';
 import { cambiaFirma } from '../replies';
 import { formatAddress, formatSize, LINGUA } from '../util';
+import { AddressInput } from './Recipients';
 import { SnoozeMenu } from './SnoozeMenu';
 import { ORA, tr } from '../language';
 
@@ -45,79 +47,12 @@ export interface ComposerInit {
   autosave?: string;
 }
 
-const TRACCIA = (): Scelta<'no' | 'nascosto' | 'avviso'>[] => [
-  { valore: 'no', testo: tr`No, invia e basta`, nota: tr`Nessun tracciamento.`, icona: <Send size={18} /> },
+type Traccia = 'no' | 'nascosto' | 'avviso';
+const TRACCIA = (invia: boolean): Scelta<Traccia>[] => [
+  { valore: 'no', testo: invia ? tr`No, invia e basta` : tr`No, senza pixel`, nota: tr`Nessun tracciamento.`, icona: invia ? <Send size={18} /> : <EyeOff size={18} /> },
   { valore: 'nascosto', testo: tr`Sì, nascosto`, nota: tr`Chi riceve non viene avvisato, ma può scoprirlo.`, icona: <EyeOff size={18} /> },
   { valore: 'avviso', testo: tr`Sì, con un avviso`, nota: tr`Una riga in fondo al messaggio lo dice a chi riceve.`, icona: <Eye size={18} /> },
 ];
-
-function AddressInput({ label, value, onChange, extra }: { label: string; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
-  const [suggestions, setSuggestions] = useState<{ name: string; address: string }[]>([]);
-  const [active, setActive] = useState(0);
-  const [focused, setFocused] = useState(false);
-  const token = value.split(',').pop()!.trim();
-
-  useEffect(() => {
-    if (!focused || token.length < 2) {
-      setSuggestions([]);
-      return;
-    }
-    const t = window.setTimeout(() => {
-      api
-        .recipients(token)
-        .then((r) => {
-          setSuggestions(r);
-          setActive(0);
-        })
-        .catch(() => setSuggestions([]));
-    }, 150);
-    return () => window.clearTimeout(t);
-  }, [token, focused]);
-
-  const pick = (s: { name: string; address: string }) => {
-    const parts = value.split(',');
-    parts[parts.length - 1] = ` ${formatAddress(s)}`;
-    onChange(`${parts.join(',').replace(/^\s+/, '')}, `);
-    setSuggestions([]);
-  };
-
-  return (
-    <div className="field">
-      <label>{label}</label>
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => window.setTimeout(() => setFocused(false), 150)}
-        onKeyDown={(e) => {
-          if (!suggestions.length) return;
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setActive((a) => Math.min(a + 1, suggestions.length - 1));
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setActive((a) => Math.max(a - 1, 0));
-          } else if (e.key === 'Enter' || e.key === 'Tab') {
-            e.preventDefault();
-            pick(suggestions[active]!);
-          } else if (e.key === 'Escape') setSuggestions([]);
-        }}
-        autoComplete="off"
-        spellCheck={false}
-      />
-      {extra}
-      {focused && suggestions.length > 0 && (
-        <div className="suggestions">
-          {suggestions.map((s, i) => (
-            <button key={s.address} className={i === active ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)}>
-              {s.name ? `${s.name} <${s.address}>` : s.address}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function Tool({ title, cmd, arg, children, onRun }: { title: string; cmd?: string; arg?: string; children: ReactNode; onRun?: () => void }) {
   return (
@@ -146,16 +81,19 @@ interface Props {
   onToast: (msg: string, error?: boolean) => void;
   /** A draft changed: the lists must be read again. */
   onChanged: () => void;
-  onSent: (result: SendResult, answering: MessageRef | null) => void;
+  /** `allegati`: how the message leaves, "with 2 attachments (4.2 MB)". */
+  onSent: (result: SendResult, answering: MessageRef | null, allegati: string) => void;
   /** Seconds to cancel the send (from the settings). */
   undoSeconds: number;
+  /** Asks about the reading pixel at every send; otherwise there is a button for it. */
+  chiediPixel: boolean;
   /** Mirrors the unsaved-changes state, so browser Back can ask before discarding. */
   dirtyRef?: { current: boolean };
   /** For whoever closes from outside (Back button): throws away the autosave too. */
   discardRef?: { current: () => void };
 }
 
-export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, dirtyRef, discardRef }: Props) {
+export function Composer({ init, accounts, firma, onClose, onToast, onSent, onChanged, undoSeconds, chiediPixel, dirtyRef, discardRef }: Props) {
   const [accountId, setAccountId] = useState(init.accountId);
   const [to, setTo] = useState(init.to);
   const [cc, setCc] = useState(init.cc);
@@ -163,11 +101,15 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [showCc, setShowCc] = useState(!!(init.cc || init.bcc));
   const [subject, setSubject] = useState(init.subject);
   const [files, setFiles] = useState<File[]>([]);
+  /** Bytes the attachments can weigh in all; null: not known (yet), and the server has the last word. */
+  const [limite, setLimite] = useState<number | null>(null);
   const [fwd, setFwd] = useState<AttachmentView[]>(init.forwardAttachments);
   const [fwdSource, setFwdSource] = useState<MessageRef | null>(init.forwardFrom);
   const [draft, setDraft] = useState<MessageRef | null>(init.replaceDraft);
   const [busy, setBusy] = useState<'send' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Chosen with the button. Always off at the start: never by default. */
+  const [pixel, setPixel] = useState<Traccia>('no');
   const [maximized, setMaximized] = useState(false);
   // A resumed message isn't safe anywhere else yet.
   const [dirty, setDirty] = useState(!!init.autosave);
@@ -255,11 +197,22 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     autosave: autoId,
   });
 
+  const peso = [...files, ...fwd].reduce((n, f) => n + f.size, 0);
+  const allegati = conAllegati(files.length + fwd.length, peso);
+  useEffect(() => {
+    let vivo = true;
+    setLimite(null);
+    if (accountId) api.sendLimit(accountId).then((r) => vivo && setLimite(r.files), () => {});
+    return () => void (vivo = false);
+  }, [accountId]);
+  const domandaPixel = () => scegli(tr`Vuoi sapere se viene aperto?`, TRACCIA(chiediPixel), tr`Chi blocca le immagini non risulta. Nell'Unione Europea di regola serve il consenso di chi riceve.`);
   const send = async (at?: Date) => {
     if (busy) return;
     if (![to, cc, bcc].some((x) => x.trim())) return setError(tr`Aggiungi almeno un destinatario`);
-    // Asked every time, and without an answer nothing leaves.
-    const traccia = await scegli(tr`Vuoi sapere se viene aperto?`, TRACCIA(), tr`Chi blocca le immagini non risulta. Nell'Unione Europea di regola serve il consenso di chi riceve.`);
+    const pesano = troppo(peso, limite);
+    if (pesano) return setError(pesano);
+    // Asked every time, if so chosen: without an answer nothing leaves.
+    const traccia = chiediPixel ? await domandaPixel() : pixel;
     if (!traccia) return;
     setBusy('send');
     setError(null);
@@ -268,7 +221,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     try {
       const res = await api.send({ ...payload(), track: traccia !== 'no', trackNotice: traccia === 'avviso', undoSeconds, sendAt: at?.toISOString() ?? null }, files);
       onClose();
-      onSent(res, init.answering);
+      onSent(res, init.answering, allegati);
     } catch (err) {
       auto.riprendi(true);
       setError((err as Error).message);
@@ -453,6 +406,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
               </button>
             </span>
           ))}
+          {limite !== null && <span className={`peso ${peso > limite ? 'error-text' : 'muted'}`}>{tr`${formatSize(peso)} su ${formatSize(limite)}`}</span>}
         </div>
       )}
       <div className="composer-foot">
@@ -482,16 +436,28 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
           hidden
           onChange={(e) => {
             const picked = Array.from(e.target.files ?? []);
-            setFiles((f) => [...f, ...picked]);
+            const { dentro, errore } = entrano(picked, peso, limite);
+            setFiles((f) => [...f, ...dentro]);
+            setError(errore);
             e.target.value = '';
           }}
         />
         <button className="icon-btn" title={tr`Allega file`} onClick={() => fileInput.current?.click()}>
           <Paperclip size={17} />
         </button>
+        {!chiediPixel && (
+          <button
+            className={`icon-btn ${pixel === 'no' ? '' : 'active'}`}
+            title={pixel === 'no' ? tr`Pixel di lettura: spento` : pixel === 'avviso' ? tr`Pixel di lettura: acceso, con avviso` : tr`Pixel di lettura: acceso, nascosto`}
+            aria-pressed={pixel !== 'no'}
+            onClick={() => void domandaPixel().then((x) => x && setPixel(x))}
+          >
+            {pixel === 'no' ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button>
+        )}
         {error ? <span className="grow error-text">{error}</span> : (
           <span className={`grow ${salvataggio.tipo === 'errore' ? 'error-text' : 'muted'}`} role="status">
-            {salvataggio.tipo === 'salvato' ? tr`Salvato alle ${salvataggio.ora.toLocaleTimeString(LINGUA, ORA)}` : salvataggio.tipo === 'errore' ? tr`Non salvato, riprovo` : ''}
+            {busy === 'send' && allegati ? tr`Invio…` + ' ' + allegati : salvataggio.tipo === 'salvato' ? tr`Salvato alle ${salvataggio.ora.toLocaleTimeString(LINGUA, ORA)}` : salvataggio.tipo === 'errore' ? tr`Non salvato, riprovo` : ''}
           </span>
         )}
         <button className="icon-btn" title={tr`Butta via`} onClick={close}>

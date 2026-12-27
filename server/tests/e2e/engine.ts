@@ -138,7 +138,7 @@ export class Motore {
 }
 
 /** Fake SMTP server: keeps count of who is there at once, and answers at the end of the message after a while. */
-export async function smtpFinto(attesa: number, risposta = '250 preso') {
+export async function smtpFinto(attesa: number, risposta = '250 preso', /** Declared when greeting. */ misura = 0) {
   const o = { arrivati: 0, insieme: 0, massimo: 0, chiudi: () => void s.close(), porta: 0 };
   const s = net.createServer((k) => {
     let dati = false;
@@ -157,7 +157,7 @@ export async function smtpFinto(attesa: number, risposta = '250 preso') {
       }
       for (const r of t.split('\r\n').filter(Boolean)) {
         if (/^DATA/i.test(r)) dati = true;
-        k.write(/^EHLO/i.test(r) ? '250-finto\r\n250 AUTH PLAIN LOGIN\r\n' : /^AUTH/i.test(r) ? '235 ok\r\n' : dati ? '354 dimmi\r\n' : '250 ok\r\n');
+        k.write(/^EHLO/i.test(r) ? `250-finto\r\n${misura ? `250-SIZE ${misura}\r\n` : ''}250 AUTH PLAIN LOGIN\r\n` : /^AUTH/i.test(r) ? '235 ok\r\n' : dati ? '354 dimmi\r\n' : '250 ok\r\n');
       }
     });
   });

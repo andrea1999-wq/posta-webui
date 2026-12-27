@@ -142,6 +142,9 @@ CREATE TABLE habit_messages (
 -- Gli avvisi ora mostrano di serie il contenuto. Il primo utente l'ha chiesto anche per sé, che aveva già salvato le preferenze; agli altri resta la loro scelta.
 UPDATE users SET preferences = json_set(preferences, '$.notificationContent', 'preview')
   WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1) AND json_valid(preferences) AND json_extract(preferences, '$.notificationContent') = 'minimal';
+", "
+-- Chi scrive e a chi si scrive, per i suggerimenti: una rubrica cifrata per casella.
+CREATE TABLE contacts (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, data BLOB NOT NULL);
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -622,6 +625,24 @@ impl Archivio {
         let like = format!("%{}%", q.to_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
         self.elenco("SELECT name, address FROM recent_recipients WHERE user_id = ?1 AND (address LIKE ?2 ESCAPE '\\' OR lower(name) LIKE ?2 ESCAPE '\\') ORDER BY uses DESC, last_used DESC LIMIT 8",
             [utente, &like], |r| Ok(Indirizzo { name: r.get(0)?, address: r.get(1)? }))
+    }
+
+    // ---- address book read from the mail (see contacts.rs) -------------------------------------
+    pub fn rubrica(&self, casella: &str) -> Esito<Option<String>> {
+        let s = self.elenco("SELECT data FROM contacts WHERE account_id = ?", [casella], |r| r.get::<_, Vec<u8>>(0))?.pop();
+        Ok(s.and_then(|b| crypto::decifra(&self.chiavi.credenziali, &b, &format!("rubrica:{casella}")).ok()).and_then(|b| String::from_utf8(b).ok()))
+    }
+    pub fn rubriche(&self, utente: &str) -> Esito<Vec<String>> {
+        let l = self.elenco("SELECT c.account_id FROM contacts c JOIN accounts a ON a.id = c.account_id WHERE a.user_id = ?", [utente], |r| r.get::<_, String>(0))?;
+        l.iter().filter_map(|c| self.rubrica(c).transpose()).collect()
+    }
+    /// Nothing happens if the mailbox was removed meanwhile.
+    pub fn salva_rubrica(&self, casella: &str, v: &str) -> Esito<()> {
+        let s = crypto::cifra(&self.chiavi.credenziali, v.as_bytes(), &format!("rubrica:{casella}"));
+        self.esegui("INSERT INTO contacts SELECT id, ?2 FROM accounts WHERE id = ?1 ON CONFLICT(account_id) DO UPDATE SET data = excluded.data", params![casella, s]).map(drop)
+    }
+    pub fn miei_indirizzi(&self, utente: &str) -> Esito<std::collections::HashSet<String>> {
+        Ok(self.elenco("SELECT lower(email) FROM accounts WHERE user_id = ?", [utente], |r| r.get(0))?.into_iter().collect())
     }
 
     // ---- domains with allowed images, categories by sender ------------------------------------

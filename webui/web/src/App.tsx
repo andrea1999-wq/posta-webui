@@ -580,21 +580,21 @@ export function App() {
       startCompose({ ...composerFor('editDraft', d, account), answering });
       push(tr`Invio annullato`);
     });
-  const onSent = (res: SendResult, answering: MessageRef | null) => {
+  const onSent = (res: SendResult, answering: MessageRef | null, allegati: string) => {
     refreshMail();
     const q = res.queued;
-    if (!q) return push(res.warning ? tr`Inviato. ${res.warning}` : tr`Inviato`, !!res.warning);
+    if (!q) return push([res.warning ? tr`Inviato. ${res.warning}` : tr`Inviato`, allegati].filter(Boolean).join(' · '), !!res.warning);
     void qc.invalidateQueries({ queryKey: ['outbox'] });
     const from = composer?.accountId;
     const undo = () => {
       const item = qc.getQueryData<OutboxItem[]>(['outbox'])?.find((i) => i.id === q.id);
       void backToDraft(q.id, item?.accountId ?? from ?? accounts[0]!.id, answering);
     };
-    if (q.scheduled) push(tr`Parte ${formatSnoozeTime(q.sendAt)}`, false, { label: tr`Annulla§disfa`, run: undo });
+    if (q.scheduled) push([tr`Parte ${formatSnoozeTime(q.sendAt)}`, allegati].filter(Boolean).join(' · '), false, { label: tr`Annulla§disfa`, run: undo });
     else {
       // Never more than the chosen wait, even if the device's clock is behind.
       const ms = Math.min(Math.max(1000, new Date(q.sendAt).getTime() - Date.now()), me.data!.preferences.undoSendSeconds * 1000);
-      inPartenza.current.set(q.id, push('', false, { label: tr`Annulla§disfa`, run: undo }, ms, Date.now() + ms, { label: tr`Invia ora`, run: () => void outboxAction(() => api.sendNow(q.id)) }));
+      inPartenza.current.set(q.id, push(allegati, false, { label: tr`Annulla§disfa`, run: undo }, ms, Date.now() + ms, { label: tr`Invia ora`, run: () => void outboxAction(() => api.sendNow(q.id)) }));
     }
   };
 
@@ -870,6 +870,7 @@ export function App() {
           discardRef={scartaScrittura}
           onToast={push}
           undoSeconds={me.data!.preferences.undoSendSeconds}
+          chiediPixel={me.data!.preferences.askTracking}
           onChanged={refreshMail}
           onSent={onSent}
         />

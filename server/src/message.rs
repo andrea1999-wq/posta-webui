@@ -328,6 +328,8 @@ pub fn nome_allegato(nome: Option<&str>, tipo: &str, i: usize) -> String {
     let n = n.trim().trim_start_matches('.').to_string();
     if n.is_empty() { format!("allegato-{}{}", i + 1, if tipo == "message/rfc822" { ".eml" } else { "" }) } else { n }
 }
+/// A message saved or forwarded as a file.
+pub fn e_messaggio(nome: &str, tipo: &str) -> bool { tipo == "message/rfc822" || nome.to_lowercase().ends_with(".eml") }
 /// Images the message HTML can use.
 pub fn fonti(m: &Letto, da_dopo: Option<&[Parte]>, remote: bool, scaricate: HashMap<String, Option<String>>) -> Fonti {
     let mut cid = HashMap::new();

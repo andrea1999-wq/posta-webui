@@ -23,6 +23,9 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   Unread starred messages are counted in the menu and, on a phone, at the top. Rules work while a page is open or notifications are on;
   otherwise they catch up, on the latest 500 messages of each mailbox, the next time you open Posta.
 - **Undo send**: messages wait before leaving, up to 10 minutes as you choose (10 seconds by default, or not at all), with a countdown to stop them. **Scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
+- **Attachment size checked** as you add files, against the limit of the mailbox you send from
+- **Suggested addresses** while you write, learnt from the mail you receive and send
+- **Attachments to read here**: attached messages (`.eml`), even one inside another, and PDFs on computers. **Print** or export a message as a PDF from "More"
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
 - **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page lists who sends them to any of
@@ -56,7 +59,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   that check, a sender can try to write the result themselves, and this can't always be detected. The outcome is kept, encrypted,
   for each message and not for each sender: an address that was fine yesterday can be stolen or forged today.
 - **Data**: mailbox passwords, the 2FA secret and outgoing mail are encrypted (AES-256-GCM). The content of received
-  messages is never written to disk, with two exceptions: the check outcome, encrypted, which may mention attachment names and sites; and sender, subject and first words of the latest 30 messages of all mailboxes
+  messages is never written to disk, with three exceptions: names and addresses of whom you exchange mail with, encrypted, to suggest them while you write; the check outcome, encrypted, which may mention attachment names and sites; and sender, subject and first words of the latest 30 messages of all mailboxes
   together, encrypted, so the list is there at once even after a restart. The other lists are kept in memory only. Anyone who has both
   the data folder and the key can read everything: keep them apart.
 - **Messages**: every mail is treated as hostile. HTML is cleaned in a separate process, without keys and with time and
@@ -276,7 +279,7 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 
 ## Knowing whether a message was opened
 
-Posta asks at every send: no, yes but hidden, or yes with a line at the end of the message that tells the recipient. In Sent, an
+Posta asks at every send: no, yes but hidden, or yes with a line at the end of the message that tells the recipient. If you turn the question off in Settings, Mail, messages leave without it, and the eye at the bottom of the composer adds it to that message only. In Sent, an
 open eye means that the message was opened and a crossed-out one that no opening is known; inside the message you find when and how many times. **Read pixels**, in the menu, lists all the messages sent this way.
 
 **How it works.** The message carries an invisible 1×1 image (a "tracking pixel") with a random address of its own on your server,
@@ -377,6 +380,9 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   (Impostazioni → Posta). Quante sono da leggere si vede nel menu e, sul telefono, in alto. Le regole lavorano mentre una pagina è aperta
   o le notifiche sono accese; altrimenti recuperano alla prossima apertura, sulle ultime 500 mail di ogni casella.
 - **Annulla invio**: i messaggi aspettano prima di partire, fino a 10 minuti a scelta (di serie 10 secondi, oppure niente attesa), con un conto alla rovescia per fermarli. **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
+- **Peso degli allegati controllato** mentre li aggiungi, secondo il limite della casella da cui spedisci
+- **Indirizzi suggeriti** mentre scrivi, presi dalla posta che ricevi e che mandi
+- **Allegati da leggere qui**: messaggi allegati (`.eml`), anche uno dentro l'altro, e PDF sui computer. **Stampa** o esporta un messaggio in PDF da "Altro"
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
   impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto. La pagina **Iscrizioni** elenca chi ne manda in tutte le
@@ -410,7 +416,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   controllo, chi spedisce può provare a scriverlo da sé, e non sempre lo si riconosce. L'esito resta salvato, cifrato, per ogni
   messaggio e non per mittente: un indirizzo a posto ieri può essere rubato o falsificato oggi.
 - **Dati**: password delle caselle, segreto 2FA e posta in uscita sono cifrati (AES-256-GCM). Il contenuto dei
-  messaggi ricevuti non viene mai scritto su disco, con due eccezioni: l'esito del controllo, cifrato, che può citare nomi di allegati e siti; e mittente, oggetto e prime parole degli ultimi 30 messaggi di tutte
+  messaggi ricevuti non viene mai scritto su disco, con tre eccezioni: nomi e indirizzi delle persone con cui ti scrivi, cifrati, per suggerirli mentre scrivi; l'esito del controllo, cifrato, che può citare nomi di allegati e siti; e mittente, oggetto e prime parole degli ultimi 30 messaggi di tutte
   le caselle insieme, cifrati, così l'elenco c'è subito anche dopo un riavvio. Gli altri elenchi stanno solo in memoria. Chi ha sia la cartella dei dati sia la chiave può leggere tutto:
   vanno conservate separate.
 - **Messaggi**: ogni mail è considerata ostile. L'HTML viene ripulito in un processo a parte, senza chiavi e con
@@ -634,7 +640,7 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 
 ## Sapere se un messaggio è stato aperto
 
-Posta lo chiede a ogni invio: no, sì ma nascosto, oppure sì con una riga in fondo al messaggio che lo dice a chi riceve. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte. **Pixel di lettura**, nel menu, elenca tutti i messaggi mandati così.
+Posta lo chiede a ogni invio: no, sì ma nascosto, oppure sì con una riga in fondo al messaggio che lo dice a chi riceve. Se spegni la domanda in Impostazioni, Posta, i messaggi partono senza, e l'occhio in fondo a chi scrive lo mette solo a quel messaggio. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte. **Pixel di lettura**, nel menu, elenca tutti i messaggi mandati così.
 
 **Come funziona.** Il messaggio porta un'immagine invisibile di 1×1 (un "tracking pixel") con un indirizzo casuale tutto suo sul proprio
 server, `https://posta.example.com/i/….gif`. Quando il programma del destinatario mostra le immagini la chiede al server, e Posta segna l'ora.

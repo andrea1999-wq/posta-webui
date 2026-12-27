@@ -1,4 +1,5 @@
 import type {
+  AttachedMessage,
   AttachmentView,
   AccountFolders,
   ActionResult,
@@ -205,8 +206,12 @@ export const api = {
   /** `once`: the server doesn't check again what it has already checked. */
   checkMessage: (r: MessageRef) => request<MessageCheck>('POST', '/api/message/check', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, once: true }, { timeoutMs: 95_000 }),
   /** By part for messages that were opened without downloading them whole, else by index. */
-  attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>) =>
-    `/api/attachment?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}`,
+  /** `inside`: the way down to an attachment of an attached message, e.g. [0, 2]. */
+  attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>, inside: number[] = []) =>
+    `/api/attachment?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}${inside.length ? `&inside=${inside.join('.')}` : ''}`,
+  /** An attached message, to read here: `url` is the one to download it. */
+  attachedMessage: (url: string, images: boolean) =>
+    request<AttachedMessage>('GET', url.replace('/api/attachment?', '/api/attachment/message?') + (images ? '&remote=1' : ''), undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   /** Messages sent with the reading pixel. */
   tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
@@ -246,6 +251,8 @@ export const api = {
   removePushSubscription: (endpoint: string) => request<{ ok: true }>('DELETE', '/api/push/subscriptions', { endpoint }),
   testPush: () => request<{ delivered: number }>('POST', '/api/push/test'),
 
+  /** Bytes of attachments that fit in a message from this mailbox. */
+  sendLimit: (accountId: string) => request<{ files: number }>('GET', `/api/send-limit?accountId=${encodeURIComponent(accountId)}`),
   recipients: (q: string) => request<{ name: string; address: string }[]>('GET', `/api/recipients?q=${encodeURIComponent(q)}`),
 };
 

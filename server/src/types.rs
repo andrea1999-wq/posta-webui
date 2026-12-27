@@ -231,6 +231,8 @@ pub struct Preferenze {
     pub smart_inbox: bool,
     /// For new messages asks by default to know whether they are opened.
     pub track_opens: bool,
+    /// "Send" asks about the reading pixel; otherwise it's turned on with a button while writing.
+    pub ask_tracking: bool,
     /// Notifications only for messages written by people.
     pub notify_people_only: bool,
     pub signature: String,
@@ -243,7 +245,7 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "preview".into(), contact_photos: false, always_show_images: true, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
+            notification_content: "preview".into(), contact_photos: false, always_show_images: true, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
         }
     }
 }

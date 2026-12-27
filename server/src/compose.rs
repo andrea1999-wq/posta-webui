@@ -4,7 +4,7 @@ use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor, address::Envelo
 use mail_builder::{MessageBuilder, headers::{address::Address, message_id::MessageId}, mime::MimePart};
 use mail_parser::{MessageParser, DateTime};
 use regex::Regex;
-use std::{sync::LazyLock, time::Duration};
+use std::{collections::HashMap, sync::{LazyLock, Mutex}, time::{Duration, Instant}};
 
 pub struct File { pub nome: String, pub tipo: String, pub dati: Vec<u8> }
 
@@ -168,6 +168,49 @@ pub async fn prova_smtp(s: &Server, interni: bool) -> Esito<()> {
     let ok = trasporto(s, interni).await?.test_connection().await.map_err(|e| rifiutato(e, s, false))?;
     ok.then_some(()).ok_or_else(|| Errore::Rete(tr!("SMTP {0}: il server non risponde", s.host)))
 }
+/// Attachments grow by about a third inside a message (57 bytes become a line of 78), and the text needs some room.
+const TESTO: usize = 128 * 1024;
+const SENZA_LIMITE_DETTO: usize = 18 * 1024 * 1024;
+const LIMITE_OUTLOOK: usize = 20 * 1024 * 1024;
+/// How many bytes of files fit in a message, given what the mail server declares.
+fn spazio(host: &str, dichiarato: Option<usize>, nostro: usize) -> usize {
+    let h = host.to_lowercase();
+    // Outlook declares much more than what it then lets through.
+    let suo = if h.ends_with("outlook.com") || h.ends_with("office365.com") { LIMITE_OUTLOOK } else { usize::MAX };
+    dichiarato.map_or(SENZA_LIMITE_DETTO, |d| d.saturating_sub(TESTO) / 78 * 57).min(suo).min(nostro)
+}
+fn letto_size<'a>(mut righe: impl Iterator<Item = &'a str>) -> Option<usize> {
+    righe.find_map(|r| { let mut p = r.split_whitespace(); p.next().filter(|x| x.eq_ignore_ascii_case("SIZE")).and_then(|_| p.next()?.parse().ok()) }).filter(|n| *n > 0)
+}
+/// The maximum size the server declares when greeting (RFC 1870), without signing in.
+async fn dichiarato(s: &Server, interni: bool) -> Esito<Option<usize>> {
+    use lettre::transport::smtp::{client::AsyncSmtpConnection, commands::Ehlo, extension::ClientId};
+    let ind = network::risolvi(&s.host, s.port, interni).await?;
+    let ip = *ind.iter().find(|a| a.is_ipv4()).or(ind.first()).expect("almeno uno");
+    let e = |e| di_smtp(e, &s.host, false);
+    let par = || TlsParameters::new(s.host.clone()).map_err(e);
+    let io = ClientId::Domain("localhost".into());
+    let mut c = AsyncSmtpConnection::connect_tokio1(ip, Some(Duration::from_secs(5)), &io, if s.tls == Tls::Tls { Some(par()?) } else { None }, None).await.map_err(e)?;
+    if s.tls == Tls::Starttls { c.starttls(par()?, &io).await.map_err(e)?; }
+    let r = c.command(Ehlo::new(io)).await.map_err(e)?;
+    let n = letto_size(r.message());
+    c.abort().await;
+    Ok(n)
+}
+static LIMITI: LazyLock<Mutex<HashMap<String, (Instant, Option<usize>)>>> = LazyLock::new(Default::default);
+/// How much all the attachments of a message can weigh with this mailbox. Asked once a day per server; if it doesn't answer, a cautious value.
+pub async fn limite_allegati(s: &Server, nostro: usize, interni: bool) -> usize {
+    let k = format!("{}:{}", s.host, s.port);
+    let noto = LIMITI.lock().unwrap_or_else(|e| e.into_inner()).get(&k).filter(|(t, _)| t.elapsed() < Duration::from_secs(24 * 3600)).map(|x| x.1);
+    let d = match noto {
+        Some(d) => d,
+        None => match tokio::time::timeout(Duration::from_secs(8), dichiarato(s, interni)).await {
+            Ok(Ok(d)) => { LIMITI.lock().unwrap_or_else(|e| e.into_inner()).insert(k, (Instant::now(), d)); d }
+            _ => None,
+        },
+    };
+    spazio(&s.host, d, nostro)
+}
 /// Errore::Rete = can be retried: the message wasn't accepted.
 pub async fn spedisci(a: &Account, crudo: &[u8], quando: i64, interni: bool) -> Esito<Vec<u8>> {
     let ind = |s: &str| s.parse::<lettre::Address>().map_err(|_| Errore::Dati(tr!("Indirizzo non valido: {0}", s)));
@@ -188,6 +231,21 @@ mod prove {
     fn bozza() -> Bozza {
         Bozza { account_id: "1".into(), to: "Bruno \"B\" <b@y.it>, c@z.it".into(), cc: String::new(), bcc: "nascosto@w.it".into(), subject: "Città\r\nBcc: x@y.it".into(), html: "<p>Ciao</p><img src=\"data:image/png;base64,AAAA\">".into(),
             in_reply_to: Some("<1@x>".into()), references: vec!["<0@x>".into(), "rotto".into()], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None, track: false, track_notice: false }
+    }
+    #[test]
+    fn peso_degli_allegati() {
+        const MB: usize = 1024 * 1024;
+        assert_eq!(letto_size(["smtp.example.com at your service", "size 35882577", "8BITMIME"].into_iter()), Some(35_882_577));
+        // "SIZE" alone or 0: no limit declared.
+        assert_eq!((letto_size(["SIZE"].into_iter()), letto_size(["SIZE 0"].into_iter())), (None, None));
+        // What Gmail declares is its 25 MB of files.
+        assert_eq!(spazio("smtp.gmail.com", Some(35_882_577), 100 * MB) / MB, 24);
+        assert_eq!((spazio("x.example.com", None, 25 * MB), spazio("smtp-mail.outlook.com", Some(150 * MB), 25 * MB), spazio("x.example.com", Some(150 * MB), 25 * MB)), (18 * MB, 20 * MB, 25 * MB));
+        assert_eq!(spazio("x.example.com", Some(1000), 25 * MB), 0);
+        // A message as big as allowed really stays below what was declared.
+        let n = spazio("x.example.com", Some(3 * MB), 25 * MB);
+        let (p, _) = componi(&casella(), &bozza(), (String::new(), String::new()), &[File { nome: "a.bin".into(), tipo: "application/octet-stream".into(), dati: vec![7; n] }]).unwrap();
+        assert!(p.crudo.len() <= 3 * MB && p.crudo.len() > 2 * MB, "{}", p.crudo.len());
     }
     #[test]
     fn composizione() {

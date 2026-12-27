@@ -108,7 +108,11 @@ impl Posta {
             match self.db.tutte_le_caselle() {
                 Ok(l) => for (utente, casella) in l {
                     let r = language::qui(self.db.lingua(&utente), || self.avvia_liste(&utente, &casella, PERIODO));
-                    if let Some(r) = r { let _ = r.await; }
+                    if let Some(r) = r {
+                        let _ = r.await;
+                        // On the same connection, one job after the other.
+                        self.aggiorna_rubrica(&utente, &casella).await;
+                    }
                 },
                 Err(e) => tracing::warn!(errore = %e, "iscrizioni non preparate"),
             }

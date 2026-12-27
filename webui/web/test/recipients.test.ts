@@ -1,0 +1,39 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { AddressInput, Destinatari } from '../src/components/Recipients';
+import { indirizzi, leggiIndirizzo, sembraValido } from '../src/recipients';
+
+const p = (name: string, address: string) => ({ name, address });
+const caselle = (h: string) => [...h.matchAll(/<(?:span|button) class="dest"[^>]*>(.*?)<\/(?:span|button)>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ''));
+
+describe('destinatari', () => {
+  it('le virgole dentro nomi e parentesi non dividono', () => {
+    expect(indirizzi('"Rossi, Anna" <anna@example.com>, bruno@example.com; Carla <carla@example.com>,')).toEqual(['"Rossi, Anna" <anna@example.com>', 'bruno@example.com', 'Carla <carla@example.com>']);
+    expect(indirizzi(' , ')).toEqual([]);
+    expect(leggiIndirizzo('"Rossi, \\"Anna\\"" <anna@example.com>')).toEqual(p('Rossi, "Anna"', 'anna@example.com'));
+    expect(leggiIndirizzo(' bruno@example.com ')).toEqual(p('', 'bruno@example.com'));
+    expect([sembraValido('bruno@example.com'), sembraValido('bruno'), sembraValido('a b@example.com')]).toEqual([true, false, false]);
+  });
+  it('in lettura A, Cc e Ccn hanno ognuno la sua riga, solo se c’è qualcuno', () => {
+    const h = renderToStaticMarkup(createElement(Destinatari, { to: [p('Anna', 'anna@example.com')], cc: [p('', 'bruno@example.com')], bcc: [p('Carla', 'carla@example.com')] }));
+    expect([...h.matchAll(/class="dest-nome">(.*?)</g)].map((m) => m[1])).toEqual(['A', 'Cc', 'Ccn']);
+    expect(caselle(h)).toEqual(['Anna', 'bruno@example.com', 'Carla']);
+    const solo = renderToStaticMarkup(createElement(Destinatari, { to: [], cc: [] }));
+    expect([...solo.matchAll(/class="dest-nome">(.*?)</g)].map((m) => m[1])).toEqual(['A']);
+    expect(solo).toContain('(nascosti)');
+  });
+  it('di tanti destinatari ne mostra pochi, aperta li mostra tutti con l’indirizzo', () => {
+    const to = Array.from({ length: 8 }, (_, i) => p(`P${i}`, `p${i}@example.com`));
+    expect(caselle(renderToStaticMarkup(createElement(Destinatari, { to, cc: [] })))).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', '+3']);
+    const h = renderToStaticMarkup(createElement(Destinatari, { to, cc: [], interi: true }));
+    expect(h.match(/class="dest"/g)).toHaveLength(8);
+    expect(h).toContain(' p7@example.com');
+  });
+  it('in scrittura ogni indirizzo è un riquadro con la sua ×, e quello sbagliato si nota', () => {
+    const h = renderToStaticMarkup(createElement(AddressInput, { label: 'A', value: '"Rossi, Anna" <anna@example.com>, bruno', onChange: () => {} }));
+    expect([...h.matchAll(/class="dest-testo">(.*?)</g)].map((m) => m[1])).toEqual(['Rossi, Anna', 'bruno']);
+    expect(h.match(/class="dest-via"/g)).toHaveLength(2);
+    expect(h.match(/sbagliato/g)).toHaveLength(1);
+  });
+});

@@ -211,7 +211,7 @@ export interface Toast {
   action?: { label: string; run: () => void };
   /** A second button, before `action`. */
   also?: Toast['action'];
-  /** Time (in ms) the message leaves: the notice shows the countdown in place of `text`. */
+  /** Time (in ms) the message leaves: the notice shows the countdown, then `text`. */
   parte?: number;
 }
 

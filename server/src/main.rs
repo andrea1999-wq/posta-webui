@@ -10,6 +10,7 @@ mod habits;
 mod hub;
 mod crypto;
 mod config;
+mod contacts;
 mod check;
 mod codes;
 mod css;

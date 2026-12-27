@@ -20,7 +20,7 @@ pub struct Condizione { #[serde(rename = "in")] pub dove: Dove, pub words: Strin
 pub struct Regola { #[serde(default)] pub id: String, pub all: bool, pub conditions: Vec<Condizione> }
 
 /// Lowercase, without accents and with single spaces: "Perché" and "perche" are the same word.
-fn piana(s: &str) -> String {
+pub(crate) fn piana(s: &str) -> String {
     let t: String = s.to_lowercase().chars().map(|c| match c {
         'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a', 'è' | 'é' | 'ê' | 'ë' => 'e', 'ì' | 'í' | 'î' | 'ï' => 'i', 'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
         'ù' | 'ú' | 'û' | 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n', '’' | '‘' => '\'', c => c,

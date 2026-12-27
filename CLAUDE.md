@@ -82,7 +82,11 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - Colore delle caselle: 24 tonalità più una libera; a una casella nuova se ne propone uno lontano dagli altri, senza obbligo (`suggerisciColore` in `util.ts`, `AccountColor.tsx`).
 - Voce di menu "Pixel di lettura" (`/api/tracked`, `OpeningsDialog.tsx`): le mail inviate con il pixel e se sono state aperte. Oggetto e destinatari stanno cifrati in `tracked.detail`; quelle vecchie si ritrovano negli Inviati.
 - Larghezza di menu ed elenco da trascinare, diversa per ogni dispositivo (`paneWidths.ts`, `PaneDivider.tsx`).
-- Il pixel di lettura si chiede a ogni invio: no, nascosto, con avviso. Mai di serie.
+- Il pixel di lettura si chiede a ogni invio (no, nascosto, con avviso), oppure, spenta la scelta `askTracking` in Impostazioni, Posta, si mette con l'occhio in fondo a chi scrive. Mai di serie: ogni messaggio nuovo parte senza.
+- Comandi del messaggio (archivia, sposta, elimina, posticipa, stampa…) tutti in "Altro" (`MessageMenu.tsx`, `comandi()` in `Lettura.kt`); fuori restano solo "Rispondi" e "Rispondi a tutti", piccoli in basso a destra, con il nome tenendo premuto (`QuickButton.tsx`).
+- A, Cc e Ccn su righe separate, ogni indirizzo in un riquadro, sia in lettura sia in scrittura (`Recipients.tsx`, `recipients.ts`, `Destinatari.kt`). Al server arriva lo stesso testo separato da virgole di prima.
+- Peso degli allegati: si controlla quando si sceglie il file e di nuovo all'invio (`limite_allegati` in `compose.rs`, `/api/send-limit`, `attachmentLimit.ts`, `Peso.kt`). Il limite è quello che il server SMTP dichiara, tolto l'aumento della codifica; se non lo dichiara 18 MB, con Outlook 20, mai più di `POSTA_MAX_ALLEGATI_MB`. L'avviso d'invio dice "con 2 allegati (4.2 MB)".
+- Indirizzi suggeriti mentre si scrive (`contacts.rs`, `/api/recipients`): letti in background dalla posta in arrivo e dagli Inviati, dopo le liste delle iscrizioni e sullo stesso collegamento; prima chi riceve posta dall'utente. Rubrica cifrata in `contacts`, una per casella, senza newsletter.
 - Pixel in arrivo: icona con i dettagli e permesso per indirizzo o dominio (`pixel_allowed`).
 - Avvisi alle app uno per messaggio (`items` e `account` nel contenuto, `una_per_una` in `hub.rs`), così l'app li raggruppa per casella; ai browser ne arriva sempre uno solo, senza `items`.
 - Elenchi preparati prima del clic (`scalda` in `mailbox.rs`) e pagina dopo letta in anticipo mentre si scorre (`anticipa`).
@@ -96,6 +100,8 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - Classifica (`categoria` in `message.rs`): un indirizzo da programma (`updates@`, `no-reply@`) o un oggetto su ordini, pagamenti, scadenze e accessi non è una newsletter, nemmeno con `List-Unsubscribe`. Vale prima di tutto ciò che dice l'utente ("Non è una newsletter"). `unsubscribe` arriva solo per le newsletter.
 - Gli avvisi mostrano di serie mittente, oggetto e inizio del messaggio (`notificationContent` = `preview`); nella madre è `minimal`. La versione con privacy si sceglie in Impostazioni, Notifiche.
 - "Invia ora" accanto ad "Annulla" nell'avviso che conta i secondi prima dell'invio (`ToastView.tsx`).
+- Allegati `.eml` letti nella pagina e nell'app (`/api/attachment/message`, `messaggio_allegato` in `mailbox.rs`, `AttachmentViewer.tsx`, `Allegati.kt`): `inside=0.2` è la strada dentro un messaggio allegato. Immagini esterne solo a richiesta, pixel mai. I PDF si leggono solo sul sito e su schermi larghi (`view=pdf`, con il lettore del browser): è l'unica risposta che si può mostrare in un riquadro.
+- "Stampa" ed "Esporta in PDF" in "Altro" (`print.ts`, `Stampa.kt`): il PDF lo fa la finestra di stampa del browser o di Android.
 - Codici monouso (`codes.rs`): `code` nel dettaglio del messaggio e negli avvisi, mai con il contenuto "minimal". Si copiano con un tocco.
 - Menu stretto: solo le caselle, senza cartelle; allargato, ognuna torna aperta o chiusa come era (`caselleChiuse` in `Sidebar.tsx`, per dispositivo).
 - Nel menu ogni casella ha un riquadro con un velo del suo colore, su uno sfondo un po' diverso dall'elenco.

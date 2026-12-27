@@ -5,7 +5,7 @@ import { Conto } from './Countdown';
 export function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
   return (
     <div className={`toast ${toast.error ? 'error' : ''}`}>
-      <span>{toast.parte ? <Conto parte={toast.parte} /> : toast.text}</span>
+      <span>{toast.parte ? <><Conto parte={toast.parte} />{toast.text && ` · ${toast.text}`}</> : toast.text}</span>
       {[toast.also, toast.action].map(
         (a) =>
           a && (

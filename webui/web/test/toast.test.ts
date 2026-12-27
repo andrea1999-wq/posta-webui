@@ -8,8 +8,9 @@ const vista = (t: object) => renderToStaticMarkup(createElement(ToastView, { toa
 
 describe('avvisi in basso', () => {
   it('mentre il messaggio aspetta si può farlo partire subito o fermarlo', () => {
-    const html = vista({ parte: Date.now() + 14_500, also: { label: 'Invia ora', run }, action: { label: 'Annulla', run } });
+    const html = vista({ text: '', parte: Date.now() + 14_500, also: { label: 'Invia ora', run }, action: { label: 'Annulla', run } });
     expect(html).toContain('Parte fra 15 secondi');
+    expect(vista({ parte: Date.now() + 14_500, text: 'con 2 allegati (4.2 MB)' })).toMatch(/15 secondi.* · con 2 allegati \(4\.2 MB\)/);
     expect([...html.matchAll(/<button>(.*?)<\/button>/g)].map((m) => m[1])).toEqual(['Invia ora', 'Annulla']);
   });
   it('gli altri avvisi restano con un pulsante o nessuno', () => {

@@ -142,11 +142,12 @@ describe('message notices', () => {
     expect(html).not.toMatch(/Foglio|view-toggles|class="segmented"/);
   });
 
-  it('has no background icon in the light theme, nor the menu without a text version', () => {
+  it('has no background icon in the light theme, and always the menu with print', () => {
     const html = render(detail(), { theme: 'light' });
     expect(html).not.toContain('Messaggio su sfondo');
     expect(html).toContain('title="Altro"');
-    expect(render(detail({ text: null }))).not.toContain('title="Altro"');
+    // Printing is always there; the versions only when there are two.
+    expect(render(detail({ text: null }))).toContain('title="Altro"');
   });
 });
 

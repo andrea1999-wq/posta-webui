@@ -1,0 +1,167 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import type { Address } from '../../../shared/types';
+import { api } from '../api';
+import { tr } from '../language';
+import { dividi, indirizzi, leggiIndirizzo, sembraValido } from '../recipients';
+import { displayName, formatAddress } from '../util';
+
+const POCHI = 5;
+
+/** Who a message was sent to: To, Cc and Bcc each on its own line, every person in their own box. */
+export function Destinatari({ to, cc, bcc = [], interi, prima }: { to: Address[]; cc: Address[]; bcc?: Address[]; /** With addresses, and nobody left out. */ interi?: boolean; /** At the beginning of the first line. */ prima?: ReactNode }) {
+  const [tutti, setTutti] = useState(false);
+  const righe: [string, Address[]][] = [[tr`A`, to], ['Cc', cc], [tr`Ccn`, bcc]];
+  return righe
+    .filter(([, l], i) => i === 0 || l.length > 0)
+    .map(([nome, l], i) => {
+      const visti = interi || tutti ? l : l.slice(0, POCHI);
+      return (
+        <div className="dest-riga" key={nome}>
+          <span className="dest-nome">{nome}</span>
+          <span className="dest-elenco">
+            {i === 0 && prima}
+            {visti.map((a, n) => (
+              <span className="dest" key={n} title={a.address}>
+                {displayName(a)}
+                {interi && a.name && <span className="muted"> {a.address}</span>}
+              </span>
+            ))}
+            {l.length === 0 && <span className="muted">{tr`(nascosti)`}</span>}
+            {l.length > visti.length && (
+              <button
+                className="dest"
+                title={tr`Mostra tutti`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setTutti(true);
+                }}
+              >
+                +{l.length - visti.length}
+              </button>
+            )}
+          </span>
+        </div>
+      );
+    });
+}
+
+/**
+ * A field for addresses: each one, once written, becomes a box with its own ×. `value` stays the plain text the
+ * server reads ("Anna <anna@example.com>, bruno@example.com").
+ */
+export function AddressInput({ label, value, onChange, extra }: { label: string; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
+  const [suggestions, setSuggestions] = useState<{ name: string; address: string }[]>([]);
+  const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(false);
+  /** What is still being written: the last piece of `value`. */
+  const [testo, setTesto] = useState('');
+  const tutti = indirizzi(value);
+  const fatti = testo.trim() ? tutti.slice(0, -1) : tutti;
+  const token = testo.trim();
+
+  const metti = (chi: string[], resto: string) => {
+    setTesto(resto);
+    onChange([...chi, resto.trim()].filter(Boolean).join(', '));
+  };
+  const scrivi = (t: string) => {
+    const pezzi = dividi(t);
+    // A space after a whole address closes it too.
+    if (pezzi.length === 1 && /\s$/.test(t) && sembraValido(t.trim())) pezzi.push('');
+    const resto = pezzi.pop()!;
+    metti([...fatti, ...pezzi.map((x) => x.trim()).filter(Boolean)], resto.trimStart());
+  };
+  const chiudi = () => token && metti([...fatti, token], '');
+
+  useEffect(() => {
+    if (!focused || token.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      api
+        .recipients(token)
+        .then((r) => {
+          setSuggestions(r);
+          setActive(0);
+        })
+        .catch(() => setSuggestions([]));
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [token, focused]);
+
+  const pick = (s: { name: string; address: string }) => {
+    metti([...fatti, formatAddress(s)], '');
+    setSuggestions([]);
+  };
+
+  return (
+    <div className="field field-dest">
+      <label>{label}</label>
+      <div className="dest-scrivi" onMouseDown={(e) => e.target === e.currentTarget && (e.preventDefault(), e.currentTarget.querySelector('input')?.focus())}>
+        {fatti.map((x, i) => {
+          const a = leggiIndirizzo(x);
+          const via = fatti.filter((_, n) => n !== i);
+          return (
+            <span className={`dest ${sembraValido(a.address) ? '' : 'sbagliato'}`} key={`${i} ${x}`} title={sembraValido(a.address) ? a.address : tr`Indirizzo da controllare: ${a.address}`}>
+              {/* Pressed, it goes back to being text to correct. */}
+              <button type="button" className="dest-testo" onClick={() => metti(token ? [...via, token] : via, x)}>
+                {displayName(a)}
+              </button>
+              <button type="button" className="dest-via" title={tr`Togli`} aria-label={tr`Togli ${a.address}`} onClick={() => metti(via, testo)}>
+                <X size={12} />
+              </button>
+            </span>
+          );
+        })}
+        <input
+          value={testo}
+          aria-label={label}
+          inputMode="email"
+          onChange={(e) => scrivi(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            chiudi();
+            setFocused(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Backspace' && !testo && fatti.length) {
+              e.preventDefault();
+              metti(fatti.slice(0, -1), fatti[fatti.length - 1]!);
+              return;
+            }
+            if (!suggestions.length) {
+              if (e.key === 'Enter' && token) {
+                e.preventDefault();
+                chiudi();
+              }
+              return;
+            }
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setActive((a) => Math.min(a + 1, suggestions.length - 1));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setActive((a) => Math.max(a - 1, 0));
+            } else if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault();
+              pick(suggestions[active]!);
+            } else if (e.key === 'Escape') setSuggestions([]);
+          }}
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </div>
+      {extra}
+      {focused && suggestions.length > 0 && (
+        <div className="suggestions">
+          {suggestions.map((s, i) => (
+            <button key={s.address} className={i === active ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)}>
+              {s.name ? `${s.name} <${s.address}>` : s.address}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
