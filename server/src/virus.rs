@@ -279,6 +279,9 @@ impl Occhi<'_> {
 fn esamina(file: &[(String, Vec<u8>)], regole: Option<yara_x::Scanner>, impronte: Vec<u8>) -> Vec<Trovato> {
     let (mut o, mut out) = (Occhi { regole, impronte, resta: 60 << 20, visti: 0 }, vec![]);
     for (i, (n, b)) in file.iter().enumerate() { o.guarda(i, None, n, b, 3, &mut out) }
+    // An archive that isn't compressed shows what it holds: where it really is, is enough.
+    let dentro: Vec<(usize, Cosa)> = out.iter().filter(|t| t.dentro.is_some()).map(|t| (t.file, t.cosa.clone())).collect();
+    out.retain(|t| t.dentro.is_some() || !dentro.contains(&(t.file, t.cosa.clone())));
     out
 }
 /// `posta esamina <folder>`: reads the files from the input and writes what it found. Lists first, then the fence, then the files.
