@@ -483,9 +483,20 @@ a.btn { text-decoration: none; }
 .msg-from-toggle[aria-expanded='true']::after { margin-bottom: 0; transform: rotate(225deg); }
 .msg-to { font-size: 13px; color: var(--text-2); }
 .msg-head .msg-to { cursor: pointer; }
-/* Open, they are there to be read whole. */
-.msg-head.open .msg-from { overflow-wrap: anywhere; }
-.msg-head.open .dest { white-space: normal; overflow-wrap: anywhere; user-select: text; }
+/* Open, the lines below say it all: names with their address, whole date and mailbox. */
+.msg-head.open .addr, .msg-head.open .msg-to, .msg-head.open > .msg-date { display: none; }
+.msg-head.open { align-items: center; }
+.msg-dettagli { display: grid; gap: 9px; margin: 0; padding: 13px 16px; border-radius: 16px; background: var(--fill); font-size: 13.5px; line-height: 1.4; animation: appare 0.18s ease-out; }
+.msg-dettagli > div { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px; }
+.msg-dettagli dt { color: var(--muted); font-weight: 600; }
+.msg-dettagli dd { margin: 0; display: grid; gap: 5px; overflow-wrap: anywhere; user-select: text; }
+.msg-dettagli b { font-weight: 600; margin-right: 4px; }
+.det-persona > span { color: var(--text-2); }
+.msg-casella { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; }
+.msg-casella .acct-dot { margin: 0; flex: none; }
+.msg-casella-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-to > .msg-casella { margin-top: 6px; color: var(--muted); font-size: 12.5px; }
+@keyframes appare { from { opacity: 0; transform: translateY(-4px); } }
 /* To, Cc and Bcc on separate lines, each person in a box. */
 .dest-riga { display: flex; align-items: baseline; gap: 6px; margin-top: 5px; }
 .dest-nome { flex: none; width: 26px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -860,12 +871,24 @@ legend + * { clear: both; }
   .reply-bar .rapido { width: 56px; height: 56px; padding: 0; }
   .rapido-testo { display: none; }
   .reply-bar .rapido svg { width: 24px; height: 24px; }
-  /* Sender header folds to just the name (plus a dot for the receiving account when there are
-     several); tapping the name unfolds the address and recipients. */
+  /* Sender header folds to the name, plus the receiving mailbox when there are several, and who it was for if it
+     wasn't that mailbox; tapping the name unfolds everything. */
   .msg-head:not(.open) .msg-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg-head:not(.open) .addr,
   .msg-head:not(.open) .msg-to:not(.has-account) { display: none; }
-  .msg-head:not(.open) .dest-riga ~ .dest-riga, .msg-head:not(.open) .dest ~ .dest:not(button) { display: none; }
+  .msg-head:not(.open) .dest-riga ~ .dest-riga, .msg-head:not(.open) .dest ~ .dest:not(button), .msg-to.a-me .dest-riga { display: none; }
+  .msg-to .dest-riga { margin-top: 2px; color: var(--muted); }
+  .msg-to .dest-nome { width: auto; }
+  .msg-to .dest:not(button) { padding: 0; background: none; color: inherit; }
+  .msg-to > .msg-casella { margin-top: 2px; }
+  /* The lines under the name take the whole width: beside the buttons an address would be cut. */
+  .msg-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) repeat(5, auto); column-gap: 0; align-items: center; }
+  .msg-head > .avatar { grid-row: 1 / span 2; align-self: start; }
+  .msg-head.open > .avatar { grid-row: 1; }
+  .msg-meta { display: contents; }
+  .msg-from { grid-column: 2; grid-row: 1; padding-left: 12px; }
+  .msg-to { grid-column: 2 / -1; grid-row: 2; padding-left: 12px; margin-top: -9px; }
+  .det-persona > * { display: block; }
   .composer, .composer.maximized { inset: 0; width: auto; height: auto; border-radius: 0; animation: sale 0.32s var(--posa); }
   .composer-head { padding: 14px 12px 6px 20px; font-size: 22px; }
   .field { margin: 0 20px; }
@@ -914,10 +937,6 @@ legend + * { clear: both; }
   .composer-foot > .btn { padding: 0 14px; }
   .composer-foot > .grow:empty { flex: 1 0 0; }
   .composer-foot > .grow:not(:empty) { order: -1; flex: 1 0 100%; }
-  .msg-head.open .msg-date .mobile-only, .msg-head:not(.open) .msg-date .desktop-only { display: none !important; }
-  .msg-head.open .msg-date .desktop-only { display: inline !important; }
-  .msg-head.open { flex-wrap: wrap; }
-  .msg-head.open .msg-date { order: 9; flex-basis: 100%; }
   .overlay { padding: 0; place-items: end center; }
   .dialog, .dialog.settings { width: 100%; max-height: 94dvh; border-radius: 32px 32px 0 0; animation: foglio-su 0.36s var(--posa); }
   .dialog.settings, .dialog.iscrizioni { height: 94dvh; }

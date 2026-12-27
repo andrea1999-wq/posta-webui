@@ -9,22 +9,20 @@ import { displayName, formatAddress } from '../util';
 const POCHI = 5;
 
 /** Who a message was sent to: To, Cc and Bcc each on its own line, every person in their own box. */
-export function Destinatari({ to, cc, bcc = [], interi, prima }: { to: Address[]; cc: Address[]; bcc?: Address[]; /** With addresses, and nobody left out. */ interi?: boolean; /** At the beginning of the first line. */ prima?: ReactNode }) {
+export function Destinatari({ to, cc, bcc = [] }: { to: Address[]; cc: Address[]; bcc?: Address[] }) {
   const [tutti, setTutti] = useState(false);
   const righe: [string, Address[]][] = [[tr`A`, to], ['Cc', cc], [tr`Ccn`, bcc]];
   return righe
     .filter(([, l], i) => i === 0 || l.length > 0)
-    .map(([nome, l], i) => {
-      const visti = interi || tutti ? l : l.slice(0, POCHI);
+    .map(([nome, l]) => {
+      const visti = tutti ? l : l.slice(0, POCHI);
       return (
         <div className="dest-riga" key={nome}>
           <span className="dest-nome">{nome}</span>
           <span className="dest-elenco">
-            {i === 0 && prima}
             {visti.map((a, n) => (
               <span className="dest" key={n} title={a.address}>
                 {displayName(a)}
-                {interi && a.name && <span className="muted"> {a.address}</span>}
               </span>
             ))}
             {l.length === 0 && <span className="muted">{tr`(nascosti)`}</span>}
@@ -44,6 +42,53 @@ export function Destinatari({ to, cc, bcc = [], interi, prima }: { to: Address[]
         </div>
       );
     });
+}
+
+type Casella = { email: string; name: string; color: string };
+/** Which of one's own mailboxes the message is in. */
+export function CasellaDi({ c }: { c: Casella }) {
+  return (
+    <span className="msg-casella" title={tr`Casella`}>
+      <span className="acct-dot" style={{ background: c.color }} title={c.name} />
+      <span className="msg-casella-nome">{c.email}</span>
+    </span>
+  );
+}
+
+/** Everything the header leaves out, one thing per line: names with their address, the whole date, the mailbox. */
+export function Dettagli({ from, to, cc, bcc = [], data, casella }: { from: Address[]; to: Address[]; cc: Address[]; bcc?: Address[]; data: string; casella?: Casella }) {
+  const gente: [string, Address[]][] = [[tr`Da`, from], [tr`A`, to], ['Cc', cc], [tr`Ccn`, bcc]];
+  return (
+    <dl className="msg-dettagli">
+      {gente
+        .filter(([, l], i) => i < 2 || l.length > 0)
+        .map(([nome, l]) => (
+          <div key={nome}>
+            <dt>{nome}</dt>
+            <dd>
+              {l.map((a, n) => (
+                <span className="det-persona" key={n}>
+                  {a.name && <b>{displayName(a)}</b>} <span>{a.address}</span>
+                </span>
+              ))}
+              {l.length === 0 && tr`(nascosti)`}
+            </dd>
+          </div>
+        ))}
+      <div>
+        <dt>{tr`Data`}</dt>
+        <dd>{data}</dd>
+      </div>
+      {casella && (
+        <div>
+          <dt>{tr`Casella`}</dt>
+          <dd>
+            <CasellaDi c={casella} />
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
 }
 
 /** The name in a box: pressed, it shows the address it was hiding, and back. An address alone, or any box kept pressed or pressed twice in a row, goes back to being text to correct. */

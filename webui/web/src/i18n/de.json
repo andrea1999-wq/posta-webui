@@ -988,5 +988,6 @@
   "In una scheda nuova. Vale solo per questo browser.": "In einem neuen Tab. Gilt nur für diesen Browser.",
   "Allegato pericoloso": "Gefährlicher Anhang",
   "Scarica lo stesso": "Trotzdem herunterladen",
-  "L'antivirus ha bloccato {0}. Aprilo solo se sai per certo cos'è.": "Der Virenschutz hat {0} blockiert. Nur öffnen, wenn du genau weißt, was es ist."
+  "L'antivirus ha bloccato {0}. Aprilo solo se sai per certo cos'è.": "Der Virenschutz hat {0} blockiert. Nur öffnen, wenn du genau weißt, was es ist.",
+  "Data": "Datum"
 }

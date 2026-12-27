@@ -988,5 +988,6 @@
   "In una scheda nuova. Vale solo per questo browser.": "In a new tab. Only for this browser.",
   "Allegato pericoloso": "Dangerous attachment",
   "Scarica lo stesso": "Download anyway",
-  "L'antivirus ha bloccato {0}. Aprilo solo se sai per certo cos'è.": "The antivirus has blocked {0}. Open it only if you know for sure what it is."
+  "L'antivirus ha bloccato {0}. Aprilo solo se sai per certo cos'è.": "The antivirus has blocked {0}. Open it only if you know for sure what it is.",
+  "Data": "Date"
 }

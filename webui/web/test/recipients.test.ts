@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AddressInput, Destinatari, TestoDestinatario } from '../src/components/Recipients';
+import { AddressInput, Destinatari, Dettagli, TestoDestinatario } from '../src/components/Recipients';
 import { chiusoDaSpazio, indirizzi, leggiIndirizzo, sembraValido } from '../src/recipients';
 
 const p = (name: string, address: string) => ({ name, address });
@@ -26,9 +26,11 @@ describe('destinatari', () => {
   it('di tanti destinatari ne mostra pochi, aperta li mostra tutti con l’indirizzo', () => {
     const to = Array.from({ length: 8 }, (_, i) => p(`P${i}`, `p${i}@example.com`));
     expect(caselle(renderToStaticMarkup(createElement(Destinatari, { to, cc: [] })))).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', '+3']);
-    const h = renderToStaticMarkup(createElement(Destinatari, { to, cc: [], interi: true }));
-    expect(h.match(/class="dest"/g)).toHaveLength(8);
-    expect(h).toContain(' p7@example.com');
+    const h = renderToStaticMarkup(createElement(Dettagli, { from: [p('Ada', 'ada@example.com')], to, cc: [], data: 'oggi', casella: { email: 'io@example.com', name: 'Io', color: '#112233' } }));
+    expect(h.match(/class="det-persona"/g)).toHaveLength(9);
+    expect([...h.matchAll(/<dt>(.*?)</g)].map((m) => m[1])).toEqual(['Da', 'A', 'Data', 'Casella']);
+    expect(h).toContain('p7@example.com');
+    expect(h).toContain('io@example.com');
   });
   it('in scrittura ogni indirizzo è un riquadro con la sua ×, e quello sbagliato si nota', () => {
     const h = renderToStaticMarkup(createElement(AddressInput, { label: 'A', value: '"Rossi, Anna" <anna@example.com>, bruno', onChange: () => {} }));

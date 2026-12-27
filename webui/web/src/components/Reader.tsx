@@ -39,7 +39,7 @@ import { Pixel } from './Pixel';
 import { QuickButton } from './QuickButton';
 import { useColonne } from '../columns';
 import { TastoColonne } from './ColumnsButton';
-import { Destinatari } from './Recipients';
+import { CasellaDi, Destinatari, Dettagli } from './Recipients';
 import { formatSnoozeTime } from '../snooze';
 import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
@@ -612,6 +612,8 @@ function MessageCard({
   const [showText, setShowText] = useState(false);
   const [headOpen, setHeadOpen] = useState(false);
   /** The names, sender or recipients, open the addresses; in a conversation they must not fold the message. Whoever is selecting an address to copy it doesn't close them. */
+  /** Worth saying only to whoever has more than one. */
+  const sua = multipleAccounts ? account : undefined;
   const mostraIndirizzi = (e: ReactMouse) => {
     e.stopPropagation();
     if (window.getSelection()?.isCollapsed !== false) setHeadOpen((o) => !o);
@@ -672,6 +674,7 @@ function MessageCard({
       setCarta({ errore: (err as Error).message });
     }
   };
+  const aMe = sua && d?.to.some((a) => a.address.toLowerCase() === sua.email.toLowerCase());
   // Against the theme too: on white with a dark one, on dark with a light one.
   const mode = theme === 'light' ? (modeOverride === 'dark' ? 'dark' : 'light') : (modeOverride ?? 'dark');
 
@@ -716,8 +719,9 @@ function MessageCard({
                 </button>{' '}
                 {d.from[0]?.name && <span className="addr">&lt;{d.from[0].address}&gt;</span>}
               </div>
-              <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`} onClick={mostraIndirizzi}>
-                <Destinatari to={d.to} cc={d.cc} bcc={d.bcc} interi={headOpen} prima={multipleAccounts && account && <span className="acct-dot" style={{ background: account.color }} title={account.name} />} />
+              <div className={`msg-to ${sua ? 'has-account' : ''}${aMe ? ' a-me' : ''}`} onClick={mostraIndirizzi}>
+                <Destinatari to={d.to} cc={d.cc} bcc={d.bcc} />
+                {sua && <CasellaDi c={sua} />}
               </div>
             </div>
             <div className="msg-date">
@@ -749,6 +753,7 @@ function MessageCard({
             <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
             <MessageMenu comandi={comandi} posticipa={posticipa} testo={showText} onTesto={d.html && d.text ? setShowText : undefined} onStampa={() => void suCarta(false)} onPdf={() => void suCarta(true)} />
           </div>
+          {headOpen && <Dettagli from={d.from} to={d.to} cc={d.cc} bcc={d.bcc} data={formatFullDate(d.date)} casella={sua} />}
 
           {carta && (
             <div className="notice" role="status">

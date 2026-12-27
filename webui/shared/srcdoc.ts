@@ -61,6 +61,8 @@ function baseCss(p: RenderPalette): string {
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; padding: 20px 24px; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   word-wrap: break-word; overflow-wrap: anywhere; }
+/* A narrow column must stay as wide as its longest word: "anywhere" would leave it one letter per line. */
+th, td { overflow-wrap: break-word; }
 img { max-width: 100%; height: auto; }
 /* Images that were blocked or couldn't be loaded keep their size as a neutral placeholder. */
 img:not([src]) { display: inline-block; min-width: 1px; min-height: 1px; background: rgba(128, 128, 128, 0.12); }

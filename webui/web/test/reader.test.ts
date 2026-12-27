@@ -18,7 +18,7 @@ beforeAll(() => {
   g.getComputedStyle ??= () => ({ getPropertyValue: () => '' });
 });
 
-const account = { id: 'a1', name: 'Work', color: '#3b82f6' } as AccountView;
+const account = { id: 'a1', name: 'Work', email: 'work@example.com', color: '#3b82f6' } as AccountView;
 const ref = { accountId: 'a1', folder: 'INBOX', uid: 7, uidValidity: '1' };
 const noop = () => {};
 
@@ -122,9 +122,7 @@ describe('message header', () => {
     expect(render(detail({ html: '<p>x</p>' }))).toContain('html::after');
   });
 
-  it('shows the addresses whole once open, never cut', () => {
-    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/\.msg-head\.open \.dest \{[^}]*white-space: normal/);
+  it('opens from the sender and from the recipients', () => {
     // Sender and recipients share the same click, which must not fold the message.
     const src = readFileSync(new URL('../src/components/Reader.tsx', import.meta.url), 'utf8');
     expect(src.match(/onClick=\{mostraIndirizzi\}/g)).toHaveLength(2);
@@ -137,10 +135,17 @@ describe('message header', () => {
     expect(html).toMatch(/class="msg-to "/);
   });
 
-  it('shows a dot in the account colour next to the recipient when the user has several accounts', () => {
+  it('says it by its address, and does not repeat the recipient when it is the same', () => {
+    const html = render(detail({ to: [{ name: 'Io', address: 'Work@Example.com' }] }), { multipleAccounts: true });
+    expect(html).toContain('class="msg-to has-account a-me"');
+    expect(html).toContain('<span class="msg-casella-nome">work@example.com</span>');
+    expect(render(detail({ to: [{ name: '', address: 'altri@example.com' }] }), { multipleAccounts: true })).not.toContain('a-me');
+  });
+
+  it('says which mailbox it is in when the user has several accounts', () => {
     const html = render(detail(), { multipleAccounts: true });
     expect(html).toMatch(/class="msg-to has-account"/);
-    expect(html).toMatch(/<span class="acct-dot" style="background:#3b82f6" title="Work">/);
+    expect(html).toMatch(/<span class="acct-dot" style="background:#3b82f6" title="Work"><\/span><span class="msg-casella-nome">[^<]+@/);
   });
 });
 
