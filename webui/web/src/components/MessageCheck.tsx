@@ -8,8 +8,8 @@ const TITOLO = { ok: tr`Non ho trovato niente di sospetto`, warning: tr`Fai atte
 const SCUDO = { ok: ShieldCheck, warning: ShieldAlert, danger: ShieldX };
 const SEGNO = { ok: CircleCheck, info: Info, warning: CircleAlert, danger: CircleAlert };
 
-/** Opened by itself only for what is really dangerous; everything else is behind the shield button. */
-export const daMostrare = (chiesto: boolean, chiuso: boolean, check?: Pick<MessageCheck, 'verdict'>): boolean => chiesto || (!chiuso && check?.verdict === 'danger');
+/** Opened by itself whenever the shield is orange or red; a good outcome stays behind the button. */
+export const daMostrare = (chiesto: boolean, chiuso: boolean, check?: Pick<MessageCheck, 'verdict'>): boolean => chiesto || (!chiuso && !!check && check.verdict !== 'ok');
 
 /** True if these attachments can be opened: no virus, or the user wants them all the same. */
 export async function chiediSeBloccato(check: Pick<MessageCheck, 'blocked'> | undefined, nomi: string[]): Promise<boolean> {

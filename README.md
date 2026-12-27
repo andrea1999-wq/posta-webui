@@ -80,7 +80,7 @@ It speaks English, German and Italian and follows the language of the device. Co
   (Outlook and others) read-only.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
 - **Check**: every message is checked by itself, once, when you open it: viruses (an antivirus is built in, and it can use your own ClamAV too) and signs of fraud.
-  You only see a warning if it is dangerous; the shield button is green, yellow or red like the outcome, and shows the details.
+  When the shield is orange or red the warning opens by itself, with the reasons; when it is green, touch it for the details.
 - **Fingerprint or face**: passkeys in the browser, app lock on Android, Windows Hello on Windows.
 - Windows, Linux and Android apps, with notifications taken directly from your own server.
 - The same settings everywhere: they live on the server. Your mail stays in its original mailbox.
@@ -475,7 +475,7 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
   iCal (Outlook e altri) in sola lettura.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
 - **Controlla**: ogni messaggio si controlla da solo, una volta, quando lo apri: virus (un antivirus è integrato, e può usare anche un ClamAV proprio) e segni di truffa.
-  L'avviso compare solo se è pericoloso; lo scudo è verde, giallo o rosso come l'esito, e mostra i dettagli.
+  Se lo scudo è arancione o rosso l'avviso si apre da solo, con i motivi; se è verde i dettagli si vedono toccandolo.
 - **Impronta o volto**: passkey nel browser, blocco dell'app su Android, Windows Hello su Windows.
 - App per Windows, Linux e Android, con avvisi presi direttamente dal proprio server.
 - Le stesse impostazioni ovunque: stanno sul server. La posta resta nella casella di origine.
