@@ -64,6 +64,8 @@ It speaks English, German and Italian and follows the language of the device. Co
 - **Attachment size checked** as you add files, against the limit of the mailbox you send from
 - **Files too big for a message** go to your own Google Drive or OneDrive, and the message carries a read-only link. Posta says so and asks before uploading
 - **Suggested addresses** while you write, learnt from the mail you receive and send
+- **Electronic invoices** read as a page, not as code: FatturaPA (also signed, `.p7m`), Peppol and XRechnung (UBL), Factur-X and ZUGFeRD (CII, also inside a PDF), Facturae, KSeF, ebInterface, Finvoice, ISDOC, NAV and e-arve. The server only shows what is written: it doesn't verify the signature
+- **Download all** the attachments as a `.zip`, in a folder named after the message; PDFs can open as soon as they are downloaded
 - **Attachments to read here**: attached messages (`.eml`), even one inside another, and PDFs on computers. **Print** or download as a PDF a message, or its whole conversation, from "More"
 - **Know if a message was opened**, if you ask for it: for a single message (the eye next to "Attach files") or always, in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
@@ -448,6 +450,8 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
 - **Peso degli allegati controllato** mentre li aggiungi, secondo il limite della casella da cui spedisci
 - **File troppo grandi per una mail**: vanno nel tuo Google Drive o OneDrive e nella mail resta un link di sola lettura. Posta lo spiega e lo chiede prima di caricare
 - **Indirizzi suggeriti** mentre scrivi, presi dalla posta che ricevi e che mandi
+- **Fatture elettroniche** da leggere come una pagina, non come codice: FatturaPA (anche firmata, `.p7m`), Peppol e XRechnung (UBL), Factur-X e ZUGFeRD (CII, anche dentro un PDF), Facturae, KSeF, ebInterface, Finvoice, ISDOC, NAV ed e-arve. Il server mostra solo ciò che c'è scritto: non controlla la firma
+- **Scarica tutti** gli allegati in un `.zip`, in una cartella con l'oggetto della mail; i PDF possono aprirsi appena scaricati
 - **Allegati da leggere qui**: messaggi allegati (`.eml`), anche uno dentro l'altro, e PDF sui computer. **Stampa** o scarica in PDF un messaggio, o tutta la conversazione, da "Altro"
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: per un solo messaggio (l'occhio accanto a "Allega file") o sempre, nelle
   impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
