@@ -8,11 +8,13 @@ import { prendiApp } from './connectApp';
 import { applicaLarghezze } from './paneWidths';
 import { applicaDimensione } from './textSize';
 import './styles.css';
+import { applicaScala } from './uiSize';
 
 // Apply the system theme before the first render to avoid a flash.
 document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 applicaDimensione();
 applicaLarghezze();
+applicaScala();
 seguiTastiera();
 
 // Opened for a mailto: link (?mailto=…): keep the link for this tab, so it survives a sign-in

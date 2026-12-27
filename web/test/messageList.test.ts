@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -13,10 +14,10 @@ const riga = (accountId: string, uid: number) => {
   return { ...m, thread: [m] } as unknown as ConversationRow;
 };
 const mostra = (unified: boolean) =>
-  renderToStaticMarkup(createElement(MessageList, {
+  renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(MessageList, {
     title: '', folderTitle: '', accountTitle: '', query: '', unified, accounts: conti, messages: [riga('g', 1), riga('o', 2), riga('x', 3)],
     sections: null, errors: [], pending: [], checked: new Set<string>(), openKey: null, lastOpenKey: null, swipeLeft: 'none', swipeRight: 'none',
-  } as unknown as Parameters<typeof MessageList>[0]));
+  } as unknown as Parameters<typeof MessageList>[0])));
 
 describe('elenco dei messaggi', () => {
   it('in "Tutte le caselle" ogni riga ha il logo del suo servizio, nel colore della casella', () => {

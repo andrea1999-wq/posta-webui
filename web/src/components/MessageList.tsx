@@ -12,6 +12,7 @@ import { Avatar } from './Avatar';
 import { LogoMono } from './Logo';
 import { azioneSpam } from '../spam';
 import { MoveMenu } from './MoveMenu';
+import { SearchBox } from './SearchBox';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SwipeRow } from './SwipeRow';
 import { tr, trn } from '../language';
@@ -87,7 +88,6 @@ const SECTION_ICON: Record<SectionId, ReactNode> = {
 };
 
 export function MessageList(p: Props) {
-  const [q, setQ] = useState(p.query);
   const [expanded, setExpanded] = useState<Set<SectionId>>(new Set());
   const sentinel = useRef<HTMLDivElement>(null);
   const stretto = useStretto();
@@ -114,8 +114,6 @@ export function MessageList(p: Props) {
   // Well before the end, so the next page is usually there already. Not when searching: that costs the mail server a lot.
   const ahead = p.query ? 300 : 6000;
 
-  useEffect(() => setQ(p.query), [p.query]);
-
   useEffect(() => {
     const el = sentinel.current;
     if (!el) return;
@@ -138,7 +136,7 @@ export function MessageList(p: Props) {
     const me = acc?.email.toLowerCase();
     const who = p.isSentLike
       ? tr`A: ${m.to.map(displayName).join(', ') || tr`(nessun destinatario)`}`
-      : participants(m.thread, (a) => a.toLowerCase() === me) || displayName(m.from[0]) || tr`(mittente sconosciuto)`;
+      : participants(m.thread, (a) => a.toLowerCase() === me, 3, tr`io`) || displayName(m.from[0]) || tr`(mittente sconosciuto)`;
     // The open message may be any message of the conversation, not just the one on the row.
     const has = (k: string | null) => k !== null && (k === key || m.thread.some((x) => refKey(x) === k));
     const isOpen = has(p.openKey);
@@ -226,36 +224,7 @@ export function MessageList(p: Props) {
     );
   };
 
-  const cerca = (
-    <form
-      className="search"
-      onSubmit={(e) => {
-        e.preventDefault();
-        p.onQuery(q.trim());
-      }}
-    >
-      <Search size={16} />
-      <input
-        className="input"
-        type="search"
-        autoFocus={stretto && !p.query}
-        enterKeyHint="search"
-        placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`}
-        aria-label={tr`Cerca`}
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          if (!e.target.value) p.onQuery('');
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setQ('');
-            p.onQuery('');
-          }
-        }}
-      />
-    </form>
-  );
+  const cerca = <SearchBox query={p.query} onQuery={p.onQuery} placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`} schermo={stretto} onChiudi={() => setCercaAperta(false)} />;
 
   return (
     <section className="pane list">
@@ -302,7 +271,6 @@ export function MessageList(p: Props) {
               aria-expanded={cercaAperta || !!p.query}
               onClick={() => {
                 if (p.query) p.onQuery('');
-                setQ('');
                 setCercaAperta(!(cercaAperta || p.query));
               }}
             >

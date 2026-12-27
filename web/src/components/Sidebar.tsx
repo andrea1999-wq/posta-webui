@@ -32,6 +32,7 @@ import { CESTINO, INVIATI, SPAM, STELLE, usoUnica } from '../routing';
 import { useStretto } from '../hooks';
 import { SceltaColore, Segno } from './AccentColor';
 import { LogoMono } from './Logo';
+import { daSchermo } from '../uiSize';
 
 const SPECIAL_ICON: Record<SpecialUse, ReactNode> = {
   inbox: <Inbox size={16} />,
@@ -113,7 +114,7 @@ export function Sidebar({ accounts, folders, starredUnread, sel, onSelect, calen
   const openMenu = (e: ReactMouse, sel: MailboxSel) => {
     e.preventDefault();
     e.stopPropagation();
-    setMenu({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 60), sel });
+    setMenu({ x: Math.min(daSchermo(e.clientX), daSchermo(window.innerWidth) - 230), y: Math.min(daSchermo(e.clientY), daSchermo(window.innerHeight) - 60), sel });
   };
   useEffect(() => {
     if (!menu) return;

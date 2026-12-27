@@ -1,4 +1,5 @@
 import { currentEnvironment } from './push';
+import { daSchermo } from './uiSize';
 
 /** What iPhones and iPads do differently from the other browsers. */
 const { ios, standalone, app } = typeof window === 'undefined' ? { ios: false, standalone: false, app: false } : currentEnvironment();
@@ -32,8 +33,8 @@ export function seguiTastiera(w: Window = window) {
     e.toggleAttribute('data-tastiera', !!x);
     e.toggleAttribute('data-stretta', !!x && x.alta < STRETTA);
     if (!x) return;
-    e.style.setProperty('--vista-alta', `${x.alta}px`);
-    e.style.setProperty('--vista-su', `${x.su}px`);
+    e.style.setProperty('--vista-alta', `${daSchermo(x.alta)}px`);
+    e.style.setProperty('--vista-su', `${daSchermo(x.su)}px`);
   };
   v.addEventListener('resize', giro);
   v.addEventListener('scroll', giro);

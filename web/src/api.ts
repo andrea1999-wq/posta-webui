@@ -268,6 +268,11 @@ export const api = {
   removePushSubscription: (endpoint: string) => request<{ ok: true }>('DELETE', '/api/push/subscriptions', { endpoint }),
   testPush: () => request<{ delivered: number }>('POST', '/api/push/test'),
 
+  /** Latest searches, newest first, the same on every device. */
+  searches: () => request<string[]>('GET', '/api/searches'),
+  rememberSearch: (q: string) => request<string[]>('POST', '/api/searches', { q }),
+  /** Without one, all of them. */
+  forgetSearch: (q?: string) => request<string[]>('POST', '/api/searches/remove', { q }),
   recipients: (q: string) => request<{ name: string; address: string }[]>('GET', `/api/recipients?q=${encodeURIComponent(q)}`),
 };
 

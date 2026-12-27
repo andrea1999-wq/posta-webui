@@ -22,6 +22,7 @@ import { SceltaColore } from './AccentColor';
 import { POSTI, type PostoMenu, scegliPosto, usePosto } from '../menuPlace';
 import { scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
 import { DIMENSIONI, type Dimensione, NOMI_DIMENSIONI, scegliDimensione, useDimensione } from '../textSize';
+import { SCALA, scegliScala, useScala } from '../uiSize';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['none', tr`Niente`],
@@ -100,6 +101,30 @@ export function DimensioneTesto() {
         ))}
       </div>
       <div className="hint">{tr`Vale per tutte le schermate e i messaggi, solo su questo dispositivo.`}</div>
+    </div>
+  );
+}
+
+/** Everything bigger or smaller together. It changes only when the slider is let go, or it would run away from the finger. */
+export function DimensioneInterfaccia() {
+  const ora = useScala();
+  const [prova, setProva] = useState<number | null>(null);
+  const lascia = () => {
+    if (prova !== null) scegliScala(prova);
+    setProva(null);
+  };
+  return (
+    <div>
+      <label className="label" htmlFor="scala">
+        {tr`Dimensione dell’interfaccia`}: {prova ?? ora}%
+      </label>
+      <input id="scala" type="range" style={{ width: '100%', accentColor: 'var(--accent-fill)' }} min={SCALA.min} max={SCALA.max} step={SCALA.passo} value={prova ?? ora} onChange={(e) => setProva(Number(e.target.value))} onPointerUp={lascia} onKeyUp={lascia} onBlur={lascia} />
+      {ora !== 100 && (
+        <button type="button" className="btn" onClick={() => scegliScala(100)}>
+          {tr`Torna alla dimensione normale`}
+        </button>
+      )}
+      <div className="hint">{tr`Rimpicciolisce o ingrandisce tutto insieme: icone, spazi e testo. Solo su questo dispositivo.`}</div>
     </div>
   );
 }
@@ -289,6 +314,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 <SceltaColore value={v.accent} onChange={(accent) => void save({ ...v, accent })} />
               </div>
               <DimensioneTesto />
+              <DimensioneInterfaccia />
               <PostoDelMenu />
               <LarghezzaRiquadri />
               <div>

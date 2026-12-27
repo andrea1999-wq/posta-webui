@@ -960,5 +960,18 @@
   "Caricamento non riuscito: controlla la rete e riprova.": "Upload failed: check your connection and try again.",
   "Posta come app": "Posta as an app",
   "Tocca Condividi e “Aggiungi alla schermata Home”: si apre a tutto schermo e arrivano le notifiche.": "Tap Share and “Add to Home Screen”: it opens full screen and notifications arrive.",
-  "Se lo scaricamento non parte, apri Posta da Safari.": "If the download doesn’t start, open Posta in Safari."
+  "Se lo scaricamento non parte, apri Posta da Safari.": "If the download doesn’t start, open Posta in Safari.",
+  "Cancella tutto": "Clear all",
+  "Togli dalle ricerche recenti": "Remove from recent searches",
+  "Filtri": "Filters",
+  "Con allegati": "With attachments",
+  "Dal": "From date",
+  "Prima del": "Before",
+  "Ricerche recenti": "Recent searches",
+  "Contatti": "Contacts",
+  "Le tue ricerche compariranno qui, su tutti i dispositivi. Puoi anche scrivere i filtri, per esempio {0}": "Your searches will appear here, on all your devices. You can also type filters, for example {0}",
+  "Dimensione dell’interfaccia": "Interface size",
+  "Torna alla dimensione normale": "Back to normal size",
+  "Rimpicciolisce o ingrandisce tutto insieme: icone, spazi e testo. Solo su questo dispositivo.": "Makes everything smaller or larger together: icons, spacing and text. Only on this device.",
+  "io": "me"
 }

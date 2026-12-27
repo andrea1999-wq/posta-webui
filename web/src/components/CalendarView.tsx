@@ -7,6 +7,7 @@ import { api } from '../api';
 import { bersaglio, conInizio, daModulo, eventiDelGiorno, FUSO, giorniMese, giorniSettimana, giornoDi, moduloDi, moduloNuovo, nomeGiorno, ora, piuGiorni, piuMesi, posti, quando, dataDi, type Modulo } from '../calendar';
 import { useCalendars, useEvents } from '../hooks';
 import { tr } from '../language';
+import { daSchermo } from '../uiSize';
 
 type Vista = 'mese' | 'settimana' | 'elenco';
 const VISTE: [Vista, string][] = [['mese', tr`Mese`], ['settimana', tr`Settimana`], ['elenco', tr`Elenco`]];
@@ -228,7 +229,7 @@ function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onA
       <div className="sett-ore" style={{ height: 24 * ALTEZZA_ORA }}>
         <div className="ore">{Array.from({ length: 23 }, (_, i) => <span key={i} style={{ top: (i + 1) * ALTEZZA_ORA }}>{i + 1}:00</span>)}</div>
         {giorni.map((g) => (
-          <div key={g} className="colonna" onDoubleClick={(e) => e.target === e.currentTarget && onNuovo(g, Math.floor((e.clientY - e.currentTarget.getBoundingClientRect().top) / ALTEZZA_ORA))}>
+          <div key={g} className="colonna" onDoubleClick={(e) => e.target === e.currentTarget && onNuovo(g, Math.floor(daSchermo(e.clientY - e.currentTarget.getBoundingClientRect().top) / ALTEZZA_ORA))}>
             {posti(lista, g).map((p) => (
               <button
                 key={p.evento.calendarId + p.evento.href + p.evento.start}

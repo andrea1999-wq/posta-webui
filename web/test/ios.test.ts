@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { dalBordo, salvaConFoglio, seguiTastiera, sopraTastiera } from '../src/ios';
 
+vi.stubGlobal('localStorage', { getItem: () => null });
+
 describe('iPhone e iPad', () => {
   it('capisce quando la tastiera copre la pagina', () => {
     expect(sopraTastiera(800, { height: 800, offsetTop: 0, scale: 1 })).toBeNull();
