@@ -282,6 +282,11 @@ export const api = {
   cancelUpload: (id: string) => request<{ ok: true }>('DELETE', `/api/uploads/${encodeURIComponent(id)}`),
   /** Bytes of attachments that fit in a message from this mailbox. */
   sendLimit: (accountId: string) => request<{ files: number }>('GET', `/api/send-limit?accountId=${encodeURIComponent(accountId)}`),
+  /** Latest searches, newest first, the same on every device. */
+  searches: () => request<string[]>('GET', '/api/searches'),
+  rememberSearch: (q: string) => request<string[]>('POST', '/api/searches', { q }),
+  /** Without one, all of them. */
+  forgetSearch: (q?: string) => request<string[]>('POST', '/api/searches/remove', { q }),
   recipients: (q: string) => request<{ name: string; address: string }[]>('GET', `/api/recipients?q=${encodeURIComponent(q)}`),
 };
 

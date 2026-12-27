@@ -970,5 +970,14 @@
   "Dimensione dell’interfaccia": "Interface size",
   "Torna alla dimensione normale": "Back to normal size",
   "Rimpicciolisce o ingrandisce tutto insieme: icone, spazi e testo. Solo su questo dispositivo.": "Makes everything smaller or larger together: icons, spacing and text. Only on this device.",
-  "Sto cercando…": "Searching…"
+  "Sto cercando…": "Searching…",
+  "Cancella tutto": "Clear all",
+  "Togli dalle ricerche recenti": "Remove from recent searches",
+  "Con allegati": "With attachments",
+  "Dal": "From date",
+  "Prima del": "Before",
+  "Ricerche recenti": "Recent searches",
+  "Contatti": "Contacts",
+  "Filtri": "Filters",
+  "Le tue ricerche compariranno qui, su tutti i dispositivi. Puoi anche scrivere i filtri, per esempio {0}": "Your searches will appear here, on all your devices. You can also type filters, for example {0}"
 }

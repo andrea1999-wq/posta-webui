@@ -15,6 +15,7 @@ import { LogoMono } from './Logo';
 import { azioneSpam } from '../spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
+import { SearchBox } from './SearchBox';
 import { SwipeRow } from './SwipeRow';
 import { tr, trn } from '../language';
 
@@ -93,7 +94,6 @@ const SECTION_ICON: Record<SectionId, ReactNode> = {
 };
 
 export function MessageList(p: Props) {
-  const [q, setQ] = useState(p.query);
   const [expanded, setExpanded] = useState<Set<SectionId>>(new Set());
   const sentinel = useRef<HTMLDivElement>(null);
   const elenco = useRef<HTMLDivElement>(null);
@@ -123,7 +123,6 @@ export function MessageList(p: Props) {
   // Well before the end, so the next page is usually there already. Not when searching: that costs the mail server a lot.
   const ahead = p.query ? 300 : 6000;
 
-  useEffect(() => setQ(p.query), [p.query]);
 
   useEffect(() => {
     const el = sentinel.current;
@@ -236,36 +235,7 @@ export function MessageList(p: Props) {
     );
   };
 
-  const cerca = (
-    <form
-      className="search"
-      onSubmit={(e) => {
-        e.preventDefault();
-        p.onQuery(q.trim());
-      }}
-    >
-      <Search size={16} />
-      <input
-        className="input"
-        type="search"
-        autoFocus={stretto && !p.query}
-        enterKeyHint="search"
-        placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`}
-        aria-label={tr`Cerca`}
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          if (!e.target.value) p.onQuery('');
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setQ('');
-            p.onQuery('');
-          }
-        }}
-      />
-    </form>
-  );
+  const cerca = <SearchBox query={p.query} onQuery={p.onQuery} placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`} schermo={stretto} onChiudi={() => setCercaAperta(false)} />;
 
   return (
     <section className="pane list">
@@ -312,7 +282,6 @@ export function MessageList(p: Props) {
               aria-expanded={cercaAperta || !!p.query}
               onClick={() => {
                 if (p.query) p.onQuery('');
-                setQ('');
                 setCercaAperta(!(cercaAperta || p.query));
               }}
             >

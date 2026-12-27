@@ -31,6 +31,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))
         .route("/api/pixel-allowed", get(pixel_permessi).post(permetti_pixel)).route("/api/pixel-allowed/{chi}", delete(vieta_pixel))
         .route("/api/categories", post(categoria))
+        .route("/api/searches", get(ricerche).post(ricorda_ricerca)).route("/api/searches/remove", post(togli_ricerca))
         .route("/api/star-rules", get(regole).post(aggiungi_regola)).route("/api/star-rules/{id}", delete(togli_regola)).route("/api/starred/unread", get(stelle_da_leggere))
         .route("/api/topics", get(argomenti).post(argomento_nuovo)).route("/api/topics/settings", put(argomenti_accesi)).route("/api/topics/defaults", post(argomenti_di_serie))
         .route("/api/topics/said", post(argomento_detto)).route("/api/topics/{id}", put(argomento_cambiato).delete(argomento_via)).route("/api/topics/{id}/menu", put(argomento_nel_menu))
@@ -170,6 +171,12 @@ async fn categoria(State(a): State<App>, io: Io, Corpo(c): Corpo<Correzione>) ->
 
 // ---- starred messages ---------------------------------------------------------------------------------------
 
+async fn ricerche(State(a): State<App>, io: Io) -> Risposta { Ok(Json(json!(a.c.db.ricerche(&io.u.id)?))) }
+#[derive(Deserialize)]
+struct Ricerca { #[serde(default)] q: Option<String> }
+async fn ricorda_ricerca(State(a): State<App>, io: Io, Corpo(x): Corpo<Ricerca>) -> Risposta { Ok(Json(json!(a.c.db.ricorda_ricerca(&io.u.id, x.q.as_deref().unwrap_or_default())?))) }
+/// Without `q`, all of them.
+async fn togli_ricerca(State(a): State<App>, io: Io, Corpo(x): Corpo<Ricerca>) -> Risposta { Ok(Json(json!(a.c.db.togli_ricerca(&io.u.id, x.q.as_deref())?))) }
 async fn regole(State(a): State<App>, io: Io) -> Risposta { Ok(Json(json!(a.c.db.regole(&io.u.id)?))) }
 #[derive(Deserialize)]
 struct RegolaNuova { #[serde(flatten)] regola: crate::rules::Regola, /** Also on the latest messages already there. */ #[serde(default)] existing: bool }

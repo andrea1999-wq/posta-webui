@@ -363,6 +363,8 @@ impl Posta {
     /// What a search finds on disk, at once: whoever shows it asks the mail servers right after (`stale`). Nothing if there is nothing.
     pub async fn trovate_su_disco(&self, utente: &str, sorgenti: &[Sorgente], limite: usize, f: &Filtro) -> Esito<Option<Value>> {
         let Some(d) = self.deposito.clone() else { return Ok(None) };
+        // There words are looked up, not who wrote or when.
+        if !crate::query::leggi(&f.testo).filtri.is_empty() { return Ok(None) }
         for s in sorgenti { self.db.possiede(utente, &s.casella)? }
         let (l, f) = (sorgenti.to_vec(), f.clone());
         let mut m = match tokio::task::spawn_blocking(move || d.cerca(&l, &f.testo, f.non_letti, limite)).await {
@@ -1531,18 +1533,27 @@ async fn cerca_con_ripieghi(i: &mut Imap, f: &Filtro, stella: &str, sotto: Optio
     if f.non_letti { a += "UNSEEN " }
     a += stella;
     if f.testo.is_empty() { return i.cerca(&[P::C(a.trim_end())], true).await }
-    let q = || P::S(&f.testo);
+    let d = crate::query::leggi(&f.testo);
+    let gmail = i.sa("X-GM-EXT-1");
+    if d.testo.is_empty() {
+        let mut c = con_filtri(&a, &d, gmail, vec![]);
+        c.pop();
+        return i.cerca(&c, true).await;
+    }
+    let q = || P::S(&d.testo);
     let mut rifiuto = None;
     for c in [
-        vec![P::C(&a), P::C("OR OR SUBJECT "), q(), P::C(" FROM "), q(), P::C(" OR TO "), q(), P::C(" BODY "), q()],
-        vec![P::C(&a), P::C("TEXT "), q()],
-        vec![P::C(&a), P::C("SUBJECT "), q()],
+        con_filtri(&a, &d, gmail, vec![P::C("OR OR SUBJECT "), q(), P::C(" FROM "), q(), P::C(" OR TO "), q(), P::C(" BODY "), q()]),
+        con_filtri(&a, &d, gmail, vec![P::C("TEXT "), q()]),
+        con_filtri(&a, &d, gmail, vec![P::C("SUBJECT "), q()]),
     ] {
         match i.cerca(&c, true).await { Err(e @ Errore::Server(_)) => rifiuto = Some(e), r => return r }
     }
     // All refused: saying "no results" would suggest the message doesn't exist.
     Err(rifiuto.unwrap_or_else(|| Errore::Server(tr!("ricerca rifiutata"))))
 }
+/// Filters first, then the free words, if any.
+fn con_filtri<'a>(a: &'a str, d: &'a crate::query::Domanda, gmail: bool, poi: Vec<P<'a>>) -> Vec<P<'a>> { let mut c = vec![P::C(a)]; c.extend(d.criteri(gmail)); c.extend(poi); c }
 
 #[cfg(test)]
 mod prove {

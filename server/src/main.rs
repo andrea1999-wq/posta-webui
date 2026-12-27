@@ -30,6 +30,7 @@ mod passkey;
 mod mailbox;
 mod sanitize;
 mod push;
+mod query;
 mod rules;
 mod network;
 mod discover;

@@ -153,6 +153,9 @@ CREATE TABLE drives (
 ", "
 -- Categorie delle mail: quali ci sono, le loro regole e che cosa ha detto l'utente, tutto cifrato.
 CREATE TABLE topics (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL);
+", "
+-- Ultime ricerche, uguali su tutti i dispositivi: un elenco cifrato per utente.
+CREATE TABLE searches (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL);
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -166,6 +169,7 @@ const MAX_EVENTI_ASSISTENTI: i64 = 1000;
 /// Messages waiting to leave per user.
 const MAX_IN_USCITA: i64 = 200;
 const MAX_ISCRIZIONI: i64 = 20;
+const MAX_RICERCHE: usize = 50;
 /// Unfinished messages per user, and how long they are kept.
 const MAX_SALVATI: i64 = 20;
 const DURATA_SALVATI: i64 = 30 * 86_400_000;
@@ -885,6 +889,29 @@ impl Archivio {
         let b = crypto::cifra(&self.chiavi.credenziali, &serde_json::to_vec(s).unwrap_or_default(), &format!("categorie:{utente}"));
         self.esegui("INSERT INTO topics VALUES (?,?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data", params![utente, b]).map(drop)
     }
+    /// Latest searches, newest first.
+    pub fn ricerche(&self, utente: &str) -> Esito<Vec<String>> { self.ricerche_in(&self.db(), utente) }
+    fn ricerche_in(&self, db: &Connection, utente: &str) -> Esito<Vec<String>> {
+        let b: Option<Vec<u8>> = db.query_row("SELECT data FROM searches WHERE user_id = ?", [utente], |r| r.get(0)).optional()?;
+        Ok(b.and_then(|b| serde_json::from_slice(&crypto::decifra(&self.chiavi.credenziali, &b, &format!("ricerche:{utente}")).ok()?).ok()).unwrap_or_default())
+    }
+    /// `cambia` works on the list as it is now, with nobody else in between: two devices may search at the same moment.
+    fn cambia_ricerche(&self, utente: &str, cambia: impl FnOnce(&mut Vec<String>)) -> Esito<Vec<String>> {
+        let db = self.db();
+        let mut l = self.ricerche_in(&db, utente)?;
+        cambia(&mut l);
+        let b = crypto::cifra(&self.chiavi.credenziali, &serde_json::to_vec(&l).unwrap_or_default(), &format!("ricerche:{utente}"));
+        db.execute("INSERT INTO searches VALUES (?,?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data", params![utente, b])?;
+        Ok(l)
+    }
+    /// Done again, a search goes back to the top instead of being there twice.
+    pub fn ricorda_ricerca(&self, utente: &str, q: &str) -> Esito<Vec<String>> {
+        let q: String = q.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+        if q.is_empty() { return self.ricerche(utente) }
+        self.cambia_ricerche(utente, |l| { l.retain(|x| x.to_lowercase() != q.to_lowercase()); l.insert(0, q); l.truncate(MAX_RICERCHE) })
+    }
+    /// One, or all of them.
+    pub fn togli_ricerca(&self, utente: &str, q: Option<&str>) -> Esito<Vec<String>> { self.cambia_ricerche(utente, |l| match q { Some(q) => l.retain(|x| x != q), None => l.clear() }) }
     pub fn regole(&self, utente: &str) -> Esito<Vec<crate::rules::Regola>> {
         let l = self.elenco("SELECT id, data FROM star_rules WHERE user_id = ? ORDER BY at, rowid", [utente], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?;
         Ok(l.into_iter().filter_map(|(id, b)| {
@@ -1353,6 +1380,21 @@ mod prove {
         drop(a);
         assert_eq!(di(&apri(), "a").notification_content, "minimal");
         std::fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    fn ultime_ricerche() {
+        let db = Archivio::apri(Path::new(":memory:"), Arc::new(Chiavi::nuove(&"k".repeat(40)))).unwrap();
+        let (u, altro) = (db.crea_utente("anna", None).unwrap().unwrap(), db.crea_utente("bruno", None).unwrap().unwrap());
+        for q in ["fattura", "  treno   roma ", "Fattura", "   "] { db.ricorda_ricerca(&u, q).unwrap(); }
+        assert_eq!(db.ricerche(&u).unwrap(), ["Fattura", "treno roma"]);
+        assert!(db.ricerche(&altro).unwrap().is_empty());
+        let grezzo: Vec<u8> = db.db().query_row("SELECT data FROM searches WHERE user_id = ?", [&u], |r| r.get(0)).unwrap();
+        assert!(!grezzo.windows(5).any(|w| w == b"treno"));
+        assert_eq!(db.togli_ricerca(&u, Some("treno roma")).unwrap(), ["Fattura"]);
+        for i in 0..60 { db.ricorda_ricerca(&u, &format!("n{i}")).unwrap(); }
+        let l = db.ricerche(&u).unwrap();
+        assert!(l.len() == MAX_RICERCHE && l[0] == "n59");
+        assert!(db.togli_ricerca(&u, None).unwrap().is_empty());
     }
     #[test]
     fn immagini_accese_una_volta() {

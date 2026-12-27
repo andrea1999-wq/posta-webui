@@ -970,5 +970,14 @@
   "Dimensione dell’interfaccia": "Größe der Oberfläche",
   "Torna alla dimensione normale": "Zurück zur normalen Größe",
   "Rimpicciolisce o ingrandisce tutto insieme: icone, spazi e testo. Solo su questo dispositivo.": "Verkleinert oder vergrößert alles zusammen: Symbole, Abstände und Text. Nur auf diesem Gerät.",
-  "Sto cercando…": "Suche läuft…"
+  "Sto cercando…": "Suche läuft…",
+  "Cancella tutto": "Alles löschen",
+  "Togli dalle ricerche recenti": "Aus den letzten Suchen entfernen",
+  "Con allegati": "Mit Anhang",
+  "Dal": "Ab dem",
+  "Prima del": "Vor dem",
+  "Ricerche recenti": "Letzte Suchen",
+  "Contatti": "Kontakte",
+  "Filtri": "Filter",
+  "Le tue ricerche compariranno qui, su tutti i dispositivi. Puoi anche scrivere i filtri, per esempio {0}": "Deine Suchen erscheinen hier, auf allen Geräten. Du kannst auch Filter eintippen, zum Beispiel {0}"
 }

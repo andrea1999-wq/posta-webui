@@ -19,6 +19,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 - **One-time codes** in a message can be copied with one tap.
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes, for starred messages, sent mail, drafts, spam and trash too, menu and list as wide as you drag them, two or three columns, preview lines as you like, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
+- **Search**: latest searches, the same on every device, and contacts while you type. Filters as buttons or typed: `from:anna@example.com subject:hello has:attachment is:unread after:1/12/2026`, in English, Italian and German together
 - **Categories**: work, orders, bank, bills, payslips, travel and more, in the menu. The server sorts the mail by itself, learning from what you receive
   and from your corrections; add your own with exact rules, delete the ones you don't need or turn it all off (Settings → Mail).
 - **Starred by themselves**: words in the subject, in the text or in the sender, alone or combined, star arriving mail (Settings → Mail).
@@ -386,6 +387,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 - **Codici monouso**: quelli scritti in un messaggio si copiano con un tocco.
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle, anche per contrassegnate, inviati, bozze, spam e cestino, larghezza di menu ed elenco da trascinare, due o tre colonne, righe di anteprima a scelta, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
+- **Ricerca**: le ultime ricerche, uguali su tutti i dispositivi, e i contatti mentre scrivi. Filtri con i tasti o scritti: `da:anna@example.com oggetto:ciao ha:allegato è:nonletto dopo:1/12/2026`, in italiano, inglese e tedesco insieme
 - **Categorie**: lavoro, acquisti, banca, bollette, busta paga, viaggi e altre, nel menu. Il server divide le mail da solo, imparando da quelle che ricevi
   e dalle tue correzioni; se ne aggiungono altre con regole precise, si eliminano quelle che non servono o si spegne tutto (Impostazioni, Posta).
 - **Contrassegnate da sole**: parole nell'oggetto, nel testo o nel mittente, da sole o combinate, contrassegnano le mail in arrivo
