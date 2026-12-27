@@ -1,6 +1,6 @@
 [package]
 name = "posta"
-version = "1.14.0"
+version = "1.15.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Posta: server della webmail personale"
@@ -50,6 +50,8 @@ unicode-normalization = "0.1"
 url = "2"
 webpki-roots = "1"
 roxmltree = "0.21.3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "ico", "bmp"] }
+resvg = { version = "0.51", default-features = false }
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
 seccompiler = "0.5.0"
 libc = "0.2.192"

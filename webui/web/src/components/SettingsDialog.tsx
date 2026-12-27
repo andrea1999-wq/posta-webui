@@ -363,7 +363,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                   {tr`Foto dei mittenti`}
                 </label>
                 <div className="hint">
-                  {tr`Il server le cerca su Gravatar, Libravatar o sul sito del mittente: quei servizi vedono di chi si chiede la foto, mai il tuo indirizzo IP. Spenta, si vedono le iniziali.`}
+                  {tr`Il server le cerca su Gravatar, Libravatar, DuckDuckGo o sul sito del mittente: quei servizi vedono di chi si chiede la foto, mai il tuo indirizzo IP. Spenta, si vedono le iniziali.`}
                 </div>
               </div>
               <div className="grid2">

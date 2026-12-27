@@ -32,7 +32,7 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <h2>Che cosa esce dal server</h2>
 <ul>
 <li>Niente viene venduto, usato per la pubblicità o per addestrare modelli di intelligenza artificiale.</li>
-<li>Per la foto di un mittente il server chiede a Gravatar e Libravatar con un'impronta del suo indirizzo, oppure prende il logo pubblicato dal suo dominio o l'icona del suo sito.</li>
+<li>Per la foto di un mittente il server chiede a Gravatar e Libravatar con un'impronta del suo indirizzo, oppure prende il logo pubblicato dal suo dominio o l'icona del suo sito. Se il sito non la dà, la chiede a DuckDuckGo, che vede solo il nome del sito.</li>
 <li>Le immagini esterne di un messaggio le scarica il server, se lo permetti: chi le ha mandate può sapere che sono state aperte.</li>
 <li>Nei messaggi che spedisci chiedendo di sapere se vengono aperti c'è un'immagine invisibile, presa da questo server quando il messaggio si apre. Di chi lo apre Posta non conserva né l'indirizzo di rete né il programma.</li>
 <li>Gli avvisi sul browser passano, cifrati, dal servizio di chi lo produce.</li>
@@ -48,7 +48,7 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <h2>What leaves the server</h2>
 <ul>
 <li>Nothing is sold, used for advertising or used to train artificial intelligence models.</li>
-<li>For a sender's picture the server asks Gravatar and Libravatar using a hash of the address, or fetches the logo published by the sender's domain or its website icon.</li>
+<li>For a sender's picture the server asks Gravatar and Libravatar using a hash of the address, or fetches the logo published by the sender's domain or its website icon. If the site doesn't give it, the server asks DuckDuckGo, which only sees the name of the site.</li>
 <li>External images in a message are downloaded by the server, if you allow it: whoever sent them may learn that they were opened.</li>
 <li>Messages you send asking to know whether they are opened contain an invisible image, fetched from this server when the message is opened. Posta stores neither the network address nor the program of whoever opens it.</li>
 <li>Browser notifications travel, encrypted, through the service of the browser's maker.</li>
@@ -64,7 +64,7 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <h2>Was den Server verlässt</h2>
 <ul>
 <li>Nichts wird verkauft, für Werbung oder zum Trainieren von Modellen künstlicher Intelligenz verwendet.</li>
-<li>Für das Bild eines Absenders fragt der Server bei Gravatar und Libravatar mit einem Hashwert der Adresse an oder holt das von der Domain veröffentlichte Logo oder das Symbol ihrer Website.</li>
+<li>Für das Bild eines Absenders fragt der Server bei Gravatar und Libravatar mit einem Hashwert der Adresse an oder holt das von der Domain veröffentlichte Logo oder das Symbol ihrer Website. Gibt die Website es nicht her, fragt er DuckDuckGo, das nur den Namen der Website sieht.</li>
 <li>Externe Bilder einer Nachricht lädt der Server herunter, wenn du es erlaubst: Wer sie geschickt hat, kann erfahren, dass sie geöffnet wurden.</li>
 <li>Nachrichten, bei denen du wissen möchtest, ob sie geöffnet werden, enthalten ein unsichtbares Bild, das beim Öffnen von diesem Server geladen wird. Von der Person, die sie öffnet, speichert Posta weder die Netzwerkadresse noch das Programm.</li>
 <li>Benachrichtigungen im Browser laufen verschlüsselt über den Dienst des Browser-Herstellers.</li>

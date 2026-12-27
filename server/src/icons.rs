@@ -6,7 +6,8 @@ use hmac::{Hmac, KeyInit, Mac};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{collections::HashMap, path::Path, sync::{Mutex, MutexGuard}};
 
-const VERSIONE: i64 = 1;
+/// 2: always PNG, and more places to look in.
+const VERSIONE: i64 = 2;
 /// A picture is looked up again after a month; "there isn't one" after three days, in case it was the network's fault.
 const VALE: i64 = 30 * 86_400_000;
 const VALE_NESSUNA: i64 = 3 * 86_400_000;

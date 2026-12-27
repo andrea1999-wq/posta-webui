@@ -31,6 +31,8 @@ fn svg_innocuo(b: &[u8]) -> bool {
     let Ok(t) = std::str::from_utf8(b) else { return false };
     let Ok(d) = roxmltree::Document::parse(t.trim_start_matches('\u{feff}').trim_start()) else { return false }; // refuses DTDs
     const SVG: &str = "http://www.w3.org/2000/svg";
+    // Copies of copies grow out of measure when drawn.
+    if d.descendants().filter(|n| n.tag_name().name() == "use").count() > 24 { return false }
     d.root_element().tag_name().name() == "svg" && d.root_element().tag_name().namespace() == Some(SVG)
         && d.descendants().filter(|n| n.is_element()).all(|n| {
             !["script", "foreignobject", "iframe", "object", "embed", "handler", "listener"].contains(&n.tag_name().name().to_lowercase().as_str())
@@ -55,9 +57,36 @@ fn tipo(b: &[u8]) -> Option<&'static str> {
     })
 }
 
+const LATO: u32 = 128;
+/// A sender's picture as a small PNG: not everything that shows it can draw SVG or ICO. Nothing if it can't be read.
+fn normale(i: Immagine) -> Option<Immagine> {
+    let d = if i.tipo == "image/svg+xml" {
+        let t = resvg::usvg::Tree::from_data(&i.dati, &Default::default(), &Default::default()).ok()?;
+        let (l, a) = (t.size().width(), t.size().height());
+        let k = LATO as f32 / l.max(a);
+        let lato = |x: f32| ((x * k).round() as u32).clamp(1, LATO);
+        let mut p = resvg::tiny_skia::Pixmap::new(lato(l), lato(a))?;
+        resvg::render(&t, resvg::tiny_skia::Transform::from_scale(k, k), &mut p.as_mut());
+        let punti = p.pixels().iter().flat_map(|c| { let c = c.demultiply(); [c.red(), c.green(), c.blue(), c.alpha()] }).collect();
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(p.width(), p.height(), punti)?)
+    } else {
+        let mut r = image::ImageReader::new(std::io::Cursor::new(&i.dati)).with_guessed_format().ok()?;
+        let mut limiti = image::Limits::default();
+        (limiti.max_image_width, limiti.max_image_height, limiti.max_alloc) = (Some(4096), Some(4096), Some(64 * 1024 * 1024));
+        r.limits(limiti);
+        r.decode().ok()?
+    };
+    let d = if d.width().max(d.height()) > LATO { d.thumbnail(LATO, LATO) } else { d };
+    let mut o = std::io::Cursor::new(vec![]);
+    d.write_to(&mut o, image::ImageFormat::Png).ok()?;
+    Some(Immagine { tipo: "image/png".into(), dati: o.into_inner() })
+}
+
 /// A picture that no longer exists isn't asked for at every opening, with whoever reads waiting for it; one that failed for a
 /// moment comes back soon.
 fn riprova_fra(volte: u32) -> Duration { Duration::from_secs(match volte { 0 | 1 => 60, 2 => 600, 3 => 2 * 3600, _ => 12 * 3600 }) }
+
+async fn pronta(i: Immagine) -> Option<Immagine> { tokio::task::spawn_blocking(move || normale(i)).await.ok()? }
 
 impl Immagini {
     pub fn nuove(finte: Option<Url>, disco: Option<Icone>) -> Self { Immagini { http: network::client_http(), finte, disco, cache: None, memoria: Default::default(), mancate: Default::default() } }
@@ -91,7 +120,7 @@ impl Immagini {
         let r = tokio::time::timeout(Duration::from_secs(5), dns.txt_lookup(format!("default._bimi.{dominio}."))).await.ok()?.ok()?;
         let u = r.answers().iter().find_map(|r| if let RData::TXT(t) = &r.data { logo_bimi(&t.txt_data.iter().map(|p| String::from_utf8_lossy(p)).collect::<String>()) } else { None })?;
         let dati = self.scarica(u, MAX_LOGO).await.filter(|d| svg_innocuo(d))?;
-        Some(Immagine { tipo: "image/svg+xml".into(), dati })
+        pronta(Immagine { tipo: "image/svg+xml".into(), dati }).await
     }
     async fn scarica(&self, u: Url, max: usize) -> Option<Vec<u8>> {
         let mut u = u;
@@ -168,8 +197,8 @@ impl Immagini {
             (u, d)
         }).collect()
     }
-    async fn icona(&self, u: &str) -> Option<Immagine> { self.chiedi(Url::parse(u).ok()?).await.filter(|i| i.dati.len() <= 512 * 1024) }
-    /// Photo of a sender: Gravatar, Libravatar, official logo (BIMI) or icon of their domain (not for public mail services).
+    async fn icona(&self, u: &str) -> Option<Immagine> { pronta(self.chiedi(Url::parse(u).ok()?).await.filter(|i| i.dati.len() <= 512 * 1024)?).await }
+    /// Photo of a sender: Gravatar, Libravatar, official logo (BIMI) or icon of their domain (not for public mail services), asked of the site and then of DuckDuckGo.
     pub async fn foto(&self, utente: &str, indirizzo: &str) -> Option<Immagine> {
         let email = indirizzo.trim().to_lowercase();
         let k = (utente.to_string(), format!("foto:{email}"));
@@ -193,8 +222,8 @@ impl Immagini {
             let del_sito = format!("@{sito}");
             if let Some(x) = self.dal_disco(utente, &del_sito) { i = x } else {
                 i = self.logo(&sito).await;
-                // Some sites only answer with "www.".
-                for u in [format!("https://{sito}/favicon.ico"), format!("https://www.{sito}/favicon.ico")] {
+                // Some sites only answer with "www.", and others only to browsers: DuckDuckGo keeps the icons of those. It's told the site, never the address.
+                for u in [format!("https://{sito}/favicon.ico"), format!("https://www.{sito}/favicon.ico"), format!("https://icons.duckduckgo.com/ip3/{sito}.ico"), format!("https://icons.duckduckgo.com/ip3/www.{sito}.ico")] {
                     if i.is_some() { break }
                     i = self.icona(&u).await;
                 }
@@ -235,6 +264,21 @@ mod prove {
         assert!(s("<title>A</title><path d=\"M0 0h1\"/><use xlink:href=\"#a\"/>"));
         for x in ["<script>1</script>", "<a><SCRIPT/></a>", "<foreignObject/>", "<g onload=\"x()\"/>", "<image href=\"https://example.com/x.png\"/>", "<use xlink:href=\"javascript:1\"/>"] { assert!(!s(x), "{x}") }
         assert!(!svg_innocuo(b"<html/>") && !svg_innocuo(b"<!DOCTYPE svg [<!ENTITY a \"b\">]><svg xmlns=\"http://www.w3.org/2000/svg\"/>"));
+    }
+    #[test]
+    fn le_foto_diventano_png() {
+        let i = |tipo: &str, dati: Vec<u8>| normale(Immagine { tipo: tipo.into(), dati });
+        let misure = |x: &Immagine| { let d = image::load_from_memory(&x.dati).unwrap(); (x.tipo.clone(), d.width(), d.height()) };
+        let s = i("image/svg+xml", br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect width="10" height="5" fill="#f00"/></svg>"##.to_vec()).unwrap();
+        assert_eq!(misure(&s), ("image/png".into(), 128, 64));
+        assert_eq!(image::load_from_memory(&s.dati).unwrap().to_rgba8().get_pixel(60, 30).0, [255, 0, 0, 255]);
+        let disegno = |l: u32, a: u32, f| { let mut o = std::io::Cursor::new(vec![]); image::DynamicImage::new_rgba8(l, a).write_to(&mut o, f).unwrap(); o.into_inner() };
+        let ico = disegno(32, 32, image::ImageFormat::Ico);
+        assert_eq!(tipo(&ico), Some("image/x-icon"));
+        assert_eq!(misure(&i("image/x-icon", ico).unwrap()), ("image/png".into(), 32, 32));
+        assert_eq!(misure(&i("image/png", disegno(512, 256, image::ImageFormat::Png)).unwrap()), ("image/png".into(), 128, 64));
+        for (t, d) in [("image/png", b"\x89PNG rotta".to_vec()), ("image/svg+xml", b"<svg".to_vec()), ("image/png", disegno(5000, 1, image::ImageFormat::Png))] { assert!(i(t, d).is_none(), "{t}") }
+        assert!(!svg_innocuo(format!("<svg xmlns=\"http://www.w3.org/2000/svg\">{}</svg>", "<use href=\"#a\"/>".repeat(25)).as_bytes()));
     }
     /// With the real Internet: `cargo test loghi_veri -- --ignored --nocapture`.
     #[tokio::test]
