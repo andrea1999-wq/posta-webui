@@ -1,47 +1,25 @@
-import { Check, Tags } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import type { Address, Category } from '../../../shared/types';
 import { CATEGORIES, CATEGORY_LABEL } from '../smart';
 import { displayName } from '../util';
 import { tr } from '../language';
 
-/** Corrects the group a sender's mail ends up in. */
-export function CategoryMenu({ sender, current, onPick }: { sender: Address; current: Category | undefined; onPick: (c: Category | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
-  const pick = (c: Category | null) => {
-    setOpen(false);
-    onPick(c);
-  };
+/** The groups a sender's mail can end up in. */
+export function CategoryChoices({ sender, current, onPick }: { sender: Address; current: Category | undefined; onPick: (c: Category | null) => void }) {
   return (
-    <div className="menu-wrap" ref={ref}>
-      <button className="icon-btn" title={tr`Gruppo del mittente`} onClick={() => setOpen((o) => !o)}>
-        <Tags size={17} />
+    <>
+      <div className="menu-label">{tr`Metti ${displayName(sender)} in`}</div>
+      {CATEGORIES.map((c) => (
+        <button key={c} onClick={() => onPick(c)}>
+          <span className={`cat-dot ${c}`} />
+          <span className="grow">{CATEGORY_LABEL[c]}</span>
+          {current === c && <Check size={15} />}
+        </button>
+      ))}
+      <button onClick={() => onPick(null)}>
+        <span className="cat-dot" />
+        <span className="grow">{tr`Decidi da solo`}</span>
       </button>
-      {open && (
-        <div className="menu">
-          <div className="menu-label">{tr`Metti ${displayName(sender)} in`}</div>
-          {CATEGORIES.map((c) => (
-            <button key={c} onClick={() => pick(c)}>
-              <span className={`cat-dot ${c}`} />
-              <span className="grow">{CATEGORY_LABEL[c]}</span>
-              {current === c && <Check size={15} />}
-            </button>
-          ))}
-          <button onClick={() => pick(null)}>
-            <span className="cat-dot" />
-            <span className="grow">{tr`Decidi da solo`}</span>
-          </button>
-        </div>
-      )}
-    </div>
+    </>
   );
 }

@@ -11,12 +11,48 @@ const DOVE: [StarCondition['in'], string][] = [
   ['text', tr`Testo`],
   ['from', tr`Mittente`],
 ];
-const VUOTA: StarCondition = { in: 'any', words: '' };
+export const VUOTA: StarCondition = { in: 'any', words: '' };
 const MAX = 10;
 
 /** A rule in one line: "Subject: invoice and Sender: @example.com". */
 export const descrivi = (r: Pick<StarRule, 'all' | 'conditions'>): string =>
   r.conditions.map((c) => `${DOVE.find(([d]) => d === c.in)![1]}: “${c.words}”`).join(r.all ? tr` e ` : tr` oppure `);
+
+/** The words of a rule and where to look for them. */
+export function Condizioni({ righe, onRighe, all, onAll }: { righe: StarCondition[]; onRighe: (r: StarCondition[]) => void; all: boolean; onAll: (all: boolean) => void }) {
+  const cambia = (i: number, c: Partial<StarCondition>) => onRighe(righe.map((r, j) => (j === i ? { ...r, ...c } : r)));
+  return (
+    <>
+      {righe.map((c, i) => (
+        <div className="regola-riga" key={i}>
+          <select className="select" value={c.in} aria-label={tr`Dove cercare`} onChange={(e) => cambia(i, { in: e.target.value as StarCondition['in'] })}>
+            {DOVE.map(([d, nome]) => (
+              <option key={d} value={d}>
+                {nome}
+              </option>
+            ))}
+          </select>
+          <input className="input" value={c.words} maxLength={100} aria-label={tr`Parola o frase`} placeholder={c.in === 'from' ? '@example.com' : tr`Parola o frase`} onChange={(e) => cambia(i, { words: e.target.value })} />
+          {righe.length > 1 && (
+            <button type="button" className="icon-btn" title={tr`Togli questa parola`} aria-label={tr`Togli questa parola`} onClick={() => onRighe(righe.filter((_, j) => j !== i))}>
+              <X size={15} />
+            </button>
+          )}
+        </div>
+      ))}
+      {righe.length > 1 && (
+        <div className="segmented">
+          <button type="button" className={all ? 'on' : ''} aria-pressed={all} onClick={() => onAll(true)}>
+            {tr`Ci sono tutte`}
+          </button>
+          <button type="button" className={all ? '' : 'on'} aria-pressed={!all} onClick={() => onAll(false)}>
+            {tr`Ne basta una`}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 
 /** Words that star a message by themselves when it arrives. */
 export function StarRules() {
@@ -28,7 +64,6 @@ export function StarRules() {
   const [busy, setBusy] = useState(false);
   const [esito, setEsito] = useState<{ testo: string; errore?: boolean } | null>(null);
   const piene = righe.filter((c) => c.words.trim());
-  const cambia = (i: number, c: Partial<StarCondition>) => setRighe(righe.map((r, j) => (j === i ? { ...r, ...c } : r)));
 
   const fai = async (cosa: () => Promise<void>) => {
     setBusy(true);
@@ -73,33 +108,7 @@ export function StarRules() {
           if (piene.length) void aggiungi();
         }}
       >
-        {righe.map((c, i) => (
-          <div className="regola-riga" key={i}>
-            <select className="select" value={c.in} aria-label={tr`Dove cercare`} onChange={(e) => cambia(i, { in: e.target.value as StarCondition['in'] })}>
-              {DOVE.map(([d, nome]) => (
-                <option key={d} value={d}>
-                  {nome}
-                </option>
-              ))}
-            </select>
-            <input className="input" value={c.words} maxLength={100} aria-label={tr`Parola o frase`} placeholder={c.in === 'from' ? '@example.com' : tr`Parola o frase`} onChange={(e) => cambia(i, { words: e.target.value })} />
-            {righe.length > 1 && (
-              <button type="button" className="icon-btn" title={tr`Togli questa parola`} aria-label={tr`Togli questa parola`} onClick={() => setRighe(righe.filter((_, j) => j !== i))}>
-                <X size={15} />
-              </button>
-            )}
-          </div>
-        ))}
-        {righe.length > 1 && (
-          <div className="segmented">
-            <button type="button" className={all ? 'on' : ''} aria-pressed={all} onClick={() => setAll(true)}>
-              {tr`Ci sono tutte`}
-            </button>
-            <button type="button" className={all ? '' : 'on'} aria-pressed={!all} onClick={() => setAll(false)}>
-              {tr`Ne basta una`}
-            </button>
-          </div>
-        )}
+        <Condizioni righe={righe} onRighe={setRighe} all={all} onAll={setAll} />
         <label className="check">
           <input type="checkbox" checked={existing} onChange={(e) => setExisting(e.target.checked)} />
           {tr`Vale anche per le ultime 500 mail di ogni casella`}

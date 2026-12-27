@@ -42,6 +42,9 @@ export const saveWithLink: SaveFile = (blob, filename) => {
   if (IOS_HOME) void salvaConFoglio(blob, filename, () => conCollegamento(blob, filename));
   else conCollegamento(blob, filename);
 };
+/** Asked of the PC app through the name of the file, the only thing that surely arrives with it: open it, ask where, unpack the ZIP. */
+export type PerApp = 'apri' | 'salva' | 'cartella';
+export const perApp = (cosa: PerApp, filename: string): string => `posta-${cosa}=${filename}`;
 const conCollegamento: SaveFile = (blob, filename) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

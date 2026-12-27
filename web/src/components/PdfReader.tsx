@@ -14,7 +14,7 @@ interface Pronto { motore: Motore; pdf: PDFDocumentProxy; misure: { w: number; h
 const SPAZIO = 12;
 
 /** Reads an attached PDF inside Posta, over everything else. */
-export function PdfReader({ url, nome, onMailto, onClose }: { url: string; nome: string; onMailto: (mailto: string) => void; onClose: () => void }) {
+export function PdfReader({ url, nome, gia, onMailto, onClose }: { url: string; nome: string; /** Just downloaded: no need to ask for it again. */ gia?: Blob; onMailto: (mailto: string) => void; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
   const corpo = useRef<HTMLDivElement>(null);
   const [file, setFile] = useState<Blob | null>(null);
@@ -67,8 +67,8 @@ export function PdfReader({ url, nome, onMailto, onClose }: { url: string; nome:
       const motore = import('../pdfDocument');
       motore.catch(() => undefined);
       let guasto = '';
-      let b: Blob | undefined;
-      await downloadFile(url, nome, (s) => s.status === 'error' && (guasto = s.message), { signal: stop.signal, save: (x) => (b = x) });
+      let b: Blob | undefined = gia;
+      if (!b) await downloadFile(url, nome, (s) => s.status === 'error' && (guasto = s.message), { signal: stop.signal, save: (x) => (b = x) });
       if (stop.signal.aborted) return;
       if (!b) throw new Error(guasto);
       setFile(b);
@@ -87,7 +87,7 @@ export function PdfReader({ url, nome, onMailto, onClose }: { url: string; nome:
       stop.abort();
       void lavoro?.destroy();
     };
-  }, [url, nome]);
+  }, [url, nome, gia]);
 
   useLayoutEffect(() => {
     const c = corpo.current!;

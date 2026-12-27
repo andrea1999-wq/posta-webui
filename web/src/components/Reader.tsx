@@ -3,55 +3,50 @@ import {
   AlarmClock,
   Archive,
   ArrowLeft,
+  BookOpen,
   Check,
   CircleAlert,
   Copy,
   Download,
   Eye,
-  FileDown,
   EyeOff,
-  Star,
   Sun,
-  FolderInput,
   KeyRound,
   Forward,
   ImageOff,
   MailX,
   LoaderCircle,
   Mail,
-  MailOpen,
   Moon,
-  MoreVertical,
   Paperclip,
   PenSquare,
-  Printer,
   Reply,
   ReplyAll,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
+  FolderDown,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
-import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Unsubscribe, SpecialUse } from '../../../shared/types';
+import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, MessageSummary, Topic, Unsubscribe, SpecialUse } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { aperture } from '../openings';
 import type { ResolvedTheme } from '../hooks';
 import { displayName, formatFullDate, formatListDate, formatSize, refKey, toRef } from '../util';
 import { Avatar } from './Avatar';
-import { CategoryMenu } from './CategoryMenu';
 import { CheckButton, CheckResult, daMostrare } from './MessageCheck';
 import { Attachments, EmlView, PecNotice, pecOriginal, PrintButtons, useEml } from './Eml';
 import { MessageFrame } from './MessageFrame';
-import { MoveMenu } from './MoveMenu';
+import { MessageMenu, type Comandi } from './MessageMenu';
 import { Pixel } from './Pixel';
-import { SnoozeMenu } from './SnoozeMenu';
 import { formatSnoozeTime } from '../snooze';
 import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
-import { appAndroid } from '../devices';
-import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
+import { appAndroid, appSalva } from '../devices';
+import { daSchermo } from '../uiSize';
+import { createPortal } from 'react-dom';
+import { downloadFile, downloadLabel, downloadPercent, type DownloadState, perApp, type PerApp, saveWithLink } from '../download';
 import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
 import { exportPdf, print, printDocument, printTitle } from '../print';
 import { tr } from '../language';
@@ -167,6 +162,9 @@ interface Props {
   onReply: (kind: ReplyKind, detail: MessageDetail) => void;
   /** Present when the sender's group can be corrected (smart mail). */
   onCategory?: (address: string, category: Category | null) => void;
+  /** The categories, if they are on, and how to correct a message's own. */
+  topics?: Topic[];
+  onTopic?: (m: MessageRef, id: string | null, mittente: boolean) => void;
   /** A mailto: link in a plain-text body was clicked. */
   onMailto: (mailto: string) => void;
   onBack: () => void;
@@ -176,7 +174,7 @@ interface Props {
 
 const retry = (n: number, err: Error) => !(err instanceof ApiError && err.status < 500) && n < 1;
 
-export function Reader({ openRef, conversation, account, multipleAccounts, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onCategory, onMailto, onBack, onGone }: Props) {
+export function Reader({ openRef, conversation, account, multipleAccounts, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onCategory, topics, onTopic, onMailto, onBack, onGone }: Props) {
   const key = openRef ? refKey(openRef) : '';
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -291,6 +289,23 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
     }
   };
 
+  /** What can be done with the conversation, in the "More" menu of the newest message. */
+  const comandi: Comandi = {
+    seen,
+    flagged,
+    fai: (a) => onAction([ref], a),
+    onInoltra: !isDrafts && d ? () => replyWith('forward', d) : undefined,
+    account: folders,
+    cartella: ref.folder,
+    spam,
+    sender,
+    category: conversation?.category,
+    onCategory: onCategory && sender && ((c) => onCategory(sender.address, c)),
+    topics: isDrafts ? undefined : topics,
+    topic: conversation?.topic,
+    onTopic: onTopic && ((id, mittente) => onTopic(ref, id, mittente)),
+  };
+
   return (
     <section className="pane reader">
       <div className="reader-toolbar">
@@ -316,23 +331,9 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
         )}
         <span className="spacer" />
         <div className="gruppo">
-        <button className="icon-btn" title={seen ? tr`Segna da leggere (u)` : tr`Segna letto`} onClick={() => onAction([ref], { type: 'seen', value: !seen })}>
-          {seen ? <Mail size={17} /> : <MailOpen size={17} />}
-        </button>
-        <button className={`icon-btn ${flagged ? 'active' : ''}`} title={flagged ? tr`Togli il contrassegno` : tr`Contrassegna (s)`} onClick={() => onAction([ref], { type: 'flagged', value: !flagged })}>
-          <Star size={17} fill={flagged ? 'currentColor' : 'none'} />
-        </button>
         <button className="icon-btn" title={tr`Archivia (e)`} onClick={() => onAction([ref], { type: 'archive' })}>
           <Archive size={17} />
         </button>
-        <SnoozeMenu iconSize={17} openSignal={snoozeSignal} onSnooze={(until) => onAction([ref], { type: 'snooze', until: until.toISOString() })} />
-        <MoveMenu account={folders} exclude={ref.folder} icon={<FolderInput size={17} />} onMove={(destination) => onAction([ref], { type: 'move', destination })} />
-        {onCategory && sender && <CategoryMenu sender={sender} current={conversation?.category} onPick={(c) => onCategory(sender.address, c)} />}
-        {spam && (
-          <button className="icon-btn" title={spam.spam ? tr`È spam (!)` : tr`Non è spam (!)`} onClick={() => onAction([ref], spam.action)}>
-            {spam.spam ? <ShieldAlert size={17} /> : <ShieldCheck size={17} />}
-          </button>
-        )}
         <button className="icon-btn" title={tr`Elimina (#)`} onClick={() => onAction([ref], { type: 'delete' })}>
           <Trash2 size={17} />
         </button>
@@ -368,6 +369,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
               onMailto={onMailto}
               onSpam={spam?.spam ? () => onAction([it.ref], spam.action) : undefined}
               onNotSpam={() => nonSpam(it.ref)}
+              comandi={k === primaryKey ? comandi : undefined}
+              posticipa={k === primaryKey ? snoozeSignal : undefined}
               onGone={k === key ? onGone : undefined}
             />
           );
@@ -393,25 +396,56 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
 /**
  * An attachment to download. The server first fetches the whole message from the mail server, so
  * the chip shows that it's working, then the progress, then that the file was saved (or why not).
+ * With `onOpen` (what can be read here) a click on the name opens it, as on Android, and the arrow beside it downloads.
  */
-export function AttachmentChip({ url, attachment: a, initialState = { status: 'idle' } }: { url: string; attachment: AttachmentView; initialState?: DownloadState }) {
+export function AttachmentChip({ url, attachment: a, onOpen, onSaved, initialState = { status: 'idle' } }: { url: string; attachment: AttachmentView; onOpen?: () => void; /** Once it is downloaded, here in the browser. */ onSaved?: (file: Blob) => void; initialState?: DownloadState }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [state, setState] = useState<DownloadState>(initialState);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
   const active = state.status === 'preparing' || state.status === 'receiving';
   const label = downloadLabel(state);
   const pct = downloadPercent(state);
-  const start = () => {
+  const start = (cosa?: PerApp) => {
     if (active) return;
     clearTimeout(resetTimer.current);
-    void downloadFile(url, a.filename, (s) => {
-      setState(s);
-      // "Saved" and errors fade back to the normal chip after a while.
-      if (s.status === 'done' || s.status === 'error') resetTimer.current = setTimeout(() => setState({ status: 'idle' }), s.status === 'done' ? 4000 : 8000);
-    });
+    void downloadFile(
+      url,
+      cosa ? perApp(cosa, a.filename) : a.filename,
+      (s) => {
+        // Where it goes is still to be said: "saved" comes from the app, afterwards.
+        if (s.status === 'done' && cosa === 'salva') return setState({ status: 'idle' });
+        setState(s);
+        // "Saved" and errors fade back to the normal chip after a while.
+        if (s.status === 'done' || s.status === 'error') resetTimer.current = setTimeout(() => setState({ status: 'idle' }), s.status === 'done' ? 4000 : 8000);
+      },
+      {
+        save: (b, n) => {
+          saveWithLink(b, n);
+          if (!cosa) onSaved?.(b);
+        },
+      },
+    );
   };
   const title = state.status === 'error' ? tr`${a.filename} non scaricato: ${state.message}` : active ? tr`Scarico ${a.filename}…` : `${a.filename} (${a.mimeType})`;
-  return (
+  // Modified clicks (new tab, save as…) keep the browser's own behaviour.
+  const semplice = (e: ReactMouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+  const scarica = (e: ReactMouseEvent) => {
+    // The Android app downloads from the link: a file created in the page can't be saved there.
+    if (appAndroid(navigator.userAgent) || !semplice(e)) return;
+    e.preventDefault();
+    start();
+  };
+  const segno = active ? (
+    <LoaderCircle size={14} className="spin" />
+  ) : state.status === 'done' ? (
+    <Check size={14} className="ok" />
+  ) : state.status === 'error' ? (
+    <CircleAlert size={14} className="err" />
+  ) : (
+    <Download size={14} className="muted" />
+  );
+  const nome = (
     <a
       className={`attachment ${active ? 'downloading' : ''} ${state.status === 'done' ? 'saved' : ''} ${state.status === 'error' ? 'failed' : ''}`}
       href={url}
@@ -419,12 +453,10 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       title={title}
       aria-busy={active}
       onClick={(e) => {
-        // Modified clicks (new tab, save as…) keep the browser's own behaviour.
-        // The Android app downloads from the link: a file created in the page can't be saved there.
-        if (appAndroid(navigator.userAgent)) return;
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (!onOpen) return scarica(e);
+        if (!semplice(e)) return;
         e.preventDefault();
-        start();
+        onOpen();
       }}
     >
       {pct !== null && <span className="attachment-progress" style={{ width: `${pct}%` }} />}
@@ -433,16 +465,57 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       <span className="fsize" aria-live="polite">
         {label ?? formatSize(a.size)}
       </span>
-      {active ? (
-        <LoaderCircle size={14} className="spin" />
-      ) : state.status === 'done' ? (
-        <Check size={14} className="ok" />
-      ) : state.status === 'error' ? (
-        <CircleAlert size={14} className="err" />
-      ) : (
-        <Download size={14} className="muted" />
-      )}
+      {onOpen ? <BookOpen size={14} className="muted" /> : segno}
     </a>
+  );
+  // Only in the Windows app: elsewhere a right click belongs to the browser, and only the app can ask where to save.
+  const destro = typeof navigator !== 'undefined' && appSalva(navigator.userAgent) && /Windows/.test(navigator.userAgent);
+  if (!onOpen && !destro) return nome;
+  const pezzi = (
+    <>
+      {nome}
+      {onOpen && <a className="attachment solo-scarica" href={url} download={a.filename} title={tr`Scarica`} aria-label={`${tr`Scarica`} ${a.filename}`} onClick={scarica}>
+        {segno}
+      </a>}
+      {menu && (
+        <AttachmentMenu {...menu} onClose={() => setMenu(null)}>
+          <button autoFocus onClick={onOpen ?? (() => start('apri'))}><BookOpen size={16} /> {tr`Apri`}</button>
+          <button onClick={() => start()}><Download size={16} /> {tr`Scarica`}</button>
+          <button onClick={() => start('salva')}><FolderDown size={16} /> {tr`Salva con nome…`}</button>
+        </AttachmentMenu>
+      )}
+    </>
+  );
+  if (!destro) return pezzi;
+  return (
+    <span
+      className="allegato"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenu({ x: Math.max(8, Math.min(daSchermo(e.clientX), daSchermo(window.innerWidth) - 230)), y: Math.max(8, Math.min(daSchermo(e.clientY), daSchermo(window.innerHeight) - 150)) });
+      }}
+    >
+      {pezzi}
+    </span>
+  );
+}
+/** Where the pointer is, over everything; any choice closes it, like a click elsewhere. */
+function AttachmentMenu({ x, y, onClose, children }: { x: number; y: number; onClose: () => void; children: ReactNode }) {
+  const chiudi = useRef(onClose);
+  chiudi.current = onClose;
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest?.('.attachment-menu')) chiudi.current();
+    };
+    const kinds = ['mousedown', 'touchstart', 'keydown', 'scroll', 'resize', 'blur'];
+    for (const k of kinds) window.addEventListener(k, close, true);
+    return () => kinds.forEach((k) => window.removeEventListener(k, close, true));
+  }, []);
+  return createPortal(
+    <div className="menu folder-menu attachment-menu" style={{ left: x, top: y }} onClick={onClose} onContextMenu={(e) => e.preventDefault()}>
+      {children}
+    </div>,
+    document.body,
   );
 }
 
@@ -517,62 +590,6 @@ export function SembraSpam({ motivi, onSpam, onNotSpam }: { motivi: string[]; on
   );
 }
 
-/** Rarely needed choices about one message: HTML version or plain text, if it has both. On phones also printing, which elsewhere has its buttons. */
-function VersioneMenu({ testo, onTesto, versioni, documento, titolo }: { testo: boolean; onTesto: (si: boolean) => void; versioni: boolean; documento: () => string; titolo: string }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc, true);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', esc, true);
-    };
-  }, [open]);
-  return (
-    <div className={`menu-wrap ${versioni ? '' : 'mobile-only'}`} ref={ref} onClick={(e) => e.stopPropagation()}>
-      <button className="icon-btn check-btn" title={tr`Altro`} aria-label={tr`Altro`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <MoreVertical size={17} />
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          <div className="mobile-only menu-stampa">
-            <button role="menuitem" onClick={() => { setOpen(false); print(documento(), titolo); }}>
-              <Printer size={16} /> <span className="grow">{tr`Stampa`}</span>
-            </button>
-            <button role="menuitem" onClick={() => { setOpen(false); void exportPdf(documento(), titolo); }}>
-              <FileDown size={16} /> <span className="grow">{tr`Esporta in PDF`}</span>
-            </button>
-          </div>
-          {versioni && ([[false, tr`Versione HTML`], [true, tr`Solo testo`]] as const).map(([v, nome]) => (
-            <button
-              key={nome}
-              role="menuitemradio"
-              aria-checked={testo === v}
-              onClick={() => {
-                setOpen(false);
-                onTesto(v);
-              }}
-            >
-              <span className="grow">{nome}</span>
-              {testo === v && <Check size={16} />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 const MIE: SpecialUse[] = ['sent', 'drafts'];
 
 /** One message of the open conversation: just a summary line when collapsed. */
@@ -593,6 +610,8 @@ function MessageCard({
   onMailto,
   onSpam,
   onNotSpam,
+  comandi,
+  posticipa,
   onGone,
 }: {
   msgRef: MessageRef;
@@ -614,6 +633,9 @@ function MessageCard({
   /** Absent if the mailbox has no Spam folder. */
   onSpam?: () => void;
   onNotSpam: () => Promise<void>;
+  /** Only for the newest message: what can be done with the conversation. */
+  comandi?: Comandi;
+  posticipa?: number;
   /** Only for the open message: it is gone or its folder changed. */
   onGone?: (stale: boolean) => void;
 }) {
@@ -740,7 +762,14 @@ function MessageCard({
             )}
             {foglio && <PrintButtons className="desktop-only" {...foglio} />}
             <Pixel d={d} busy={busy} onOra={() => setRemote('pixel')} onPermetti={onPixel} />
-            {foglio && <VersioneMenu testo={showText} onTesto={setShowText} versioni={busta && !!d.html && !!d.text} {...foglio} />}
+            <MessageMenu
+              comandi={comandi}
+              posticipa={posticipa}
+              testo={showText}
+              onTesto={busta && d.html && d.text ? setShowText : undefined}
+              onStampa={foglio ? () => print(foglio.documento(), foglio.titolo) : undefined}
+              onPdf={foglio ? () => void exportPdf(foglio.documento(), foglio.titolo) : undefined}
+            />
           </div>
 
           {mostra && <CheckResult check={check.data} loading={check.isFetching} error={check.error as Error | null} onClose={chiudiControllo} onRetry={() => void check.refetch()} />}
@@ -795,7 +824,7 @@ function MessageCard({
 
           {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} forged={d.unsubscribeForged} onMailto={onMailto} />}
 
-          {busta && <Attachments msgRef={msgRef} list={listedAttachments(d, images)} at={(a) => ({ a, inside: [] })} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
+          {busta && <Attachments msgRef={msgRef} subject={d.subject} list={listedAttachments(d, images)} at={(a) => ({ a, inside: [] })} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
 
           {!busta ? null : html && !showText ? (
             <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : ''}`}>

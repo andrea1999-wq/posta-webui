@@ -1,4 +1,4 @@
-import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../devices';
+import { appAndroid, appSalva, cercaDaQui, piuNuova, versioneApp } from '../devices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Bot, CalendarDays, KeyRound, Layers, Mail, Palette, ShieldCheck, Star, TriangleAlert, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -15,6 +15,7 @@ import { UserSettings } from './UserSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { SpamSettings } from './SpamSettings';
 import { StarRules } from './StarRules';
+import { Categorie } from './Topics';
 import { TransferSettings } from './TransferSettings';
 import { currentEnvironment, currentSubscription, disablePush, enablePush, pushAvailability, type PushAvailability } from '../push';
 import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
@@ -86,6 +87,36 @@ function AvvioConIlPc() {
         {/Windows/.test(navigator.userAgent) ? tr`Avvia all'avvio di Windows` : tr`Avvia insieme al PC`}
       </label>
       <div className="hint">{tr`Posta parte da sola quando accedi al PC e resta vicino all'orologio.`}</div>
+    </div>
+  );
+}
+
+/** Only in the PC app, which tells the folder with `window.postaCartella`: empty is the ordinary downloads folder. */
+function CartellaScaricati() {
+  const leggi = () => (window as { postaCartella?: string }).postaCartella;
+  const [cartella, setCartella] = useState(leggi);
+  useEffect(() => {
+    const f = () => setCartella(leggi());
+    f();
+    window.addEventListener('posta-cartella', f);
+    return () => window.removeEventListener('posta-cartella', f);
+  }, []);
+  if (cartella === undefined || !appSalva(navigator.userAgent)) return null;
+  return (
+    <div>
+      <label className="label">{tr`Dove salvare i file scaricati`}</label>
+      <div className="notify-row">
+        <span className="hint grow percorso">{cartella || tr`Nella cartella Download`}</span>
+        {cartella && (
+          <a className="btn" href="posta-app:cartella-download">
+            {tr`Usa Download`}
+          </a>
+        )}
+        <a className="btn" href="posta-app:cartella-scegli">
+          {tr`Cambia`}
+        </a>
+      </div>
+      <div className="hint">{tr`Vale per gli allegati e per tutto ciò che scarichi, solo su questo dispositivo.`}</div>
     </div>
   );
 }
@@ -370,6 +401,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                   ))}
                 </select>
               </div>
+              <CartellaScaricati />
               <AvvioConIlPc />
               <VersioneApp server={version} />
               <div className="hint">
@@ -416,6 +448,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               </div>
               <InvitiRicevuti prefs={v} save={save} />
               {v.blockTrackers && <PixelPermessi />}
+              <Categorie />
               <StarRules />
               <SpamSettings prefs={v} save={save} />
               <Firme prefs={v} save={save} />

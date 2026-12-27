@@ -21,14 +21,14 @@ import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDi
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { Conto } from './components/Countdown';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
-import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
+import { useAccounts, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTopics, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
 import { IOS_DA_INSTALLARE } from './ios';
 import { InstallHint } from './components/InstallHint';
 import { disablePush, notificationTarget, registerServiceWorker, setAppBadge, syncPush } from './push';
-import { CALENDAR, daAprire, HOME, listRoute, usoUnica, type UsoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route, STELLE } from './routing';
+import { CALENDAR, categoriaDi, daAprire, HOME, listRoute, usoUnica, type UsoUnica, openMessageFolder, parseLocation, versoSicurezza, versoUscita, viewKey, type Route, STELLE } from './routing';
 import { updateSticky, withSticky } from './sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from './swipe';
 import { versioneApp } from './devices';
@@ -63,6 +63,16 @@ export function App() {
     window.addEventListener(SCADUTA, on);
     return () => window.removeEventListener(SCADUTA, on);
   }, [qc, loggedIn]);
+
+  // The PC app says where it put a file: its window has no downloads bar of its own.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { nome, dove, ok } = (e as CustomEvent<{ nome: string; dove: string; ok: boolean }>).detail;
+      push(ok ? tr`${nome} salvato in ${dove}` : tr`Non riesco a salvare ${nome}. Controlla lo spazio e la cartella scelta nelle impostazioni.`, !ok);
+    };
+    window.addEventListener('posta-scaricato', on);
+    return () => window.removeEventListener('posta-scaricato', on);
+  }, [push]);
 
   const [invito, setInvito] = useState(invitoInAttesa);
   const [daCollegare, setDaCollegare] = useState(() => appInAttesa() !== null);
@@ -142,7 +152,7 @@ export function App() {
       if (sel.accountId !== null || accounts.length !== 1) return sel;
       const uso = usoUnica(sel.folder);
       // Starred messages are in several folders even in one mailbox.
-      if (uso === 'flagged') return sel;
+      if (uso === 'flagged' || categoriaDi(sel.folder)) return sel;
       const folder = uso ? suaCartella(accounts[0]!.id, uso) : 'INBOX';
       return folder ? { accountId: accounts[0]!.id, folder } : sel;
     },
@@ -171,6 +181,9 @@ export function App() {
   const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
   const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
   const unica = effectiveSel.accountId === null ? usoUnica(effectiveSel.folder) : undefined;
+  const topics = useTopics(loggedIn && accounts.length > 0);
+  const categoria = effectiveSel.accountId === null ? categoriaDi(effectiveSel.folder) : undefined;
+  const tema = categoria ? topics?.topics.find((t) => t.id === categoria) : undefined;
   const isSentLike = unica === 'sent' || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
   const inSnoozed = folderInfo?.specialUse === 'snoozed';
   const inDrafts = folderInfo?.specialUse === 'drafts';
@@ -339,10 +352,10 @@ export function App() {
 
   const folderTitle = effectiveSel.accountId
     ? ((folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder))
-    : unica ? FOLDER_LABEL[unica]! : tr`Posta in arrivo`;
+    : unica ? FOLDER_LABEL[unica]! : categoria ? (tema?.name ?? tr`Categoria`) : tr`Posta in arrivo`;
   const title = effectiveSel.accountId
     ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
-    : unica ? FOLDER_LABEL[unica]! : tr`Tutte le caselle`;
+    : unica ? FOLDER_LABEL[unica]! : categoria ? (tema?.name ?? tr`Categoria`) : tr`Tutte le caselle`;
 
   /** Opening a message pushes an entry; switching to another one while open replaces it. */
   const openMessage = (m: MessageSummary) => {
@@ -411,7 +424,9 @@ export function App() {
   /** Marks as read everything unread in a folder (or in every inbox), even if it isn't in the list. */
   const readAll = async (where: MailboxSel) => {
     // Asked twice, wherever it was touched: it can change tens of thousands of messages.
-    const dove = where.accountId ? accountMap.get(where.accountId)?.name : tr`Tutte le caselle`;
+    const uso = where.accountId ? undefined : usoUnica(where.folder);
+    const id = where.accountId ? undefined : categoriaDi(where.folder);
+    const dove = where.accountId ? accountMap.get(where.accountId)?.name : uso ? FOLDER_LABEL[uso] : id ? topics?.topics.find((t) => t.id === id)?.name : tr`Tutte le caselle`;
     if (!(await conferma(tr`Segnare tutto come letto?`, tr`Segna letti`, { testo: dove }))) return;
     if (!(await conferma(tr`Confermi di nuovo?`, tr`Sì, segna tutto`, { testo: tr`Vale anche per le mail che non vedi nell'elenco. Se sono migliaia può volerci qualche minuto, e allora non si può annullare.`, pericolo: true }))) return;
     push(tr`Segno tutto come letto: ti avviso quando ho finito`);
@@ -616,6 +631,24 @@ export function App() {
     }
   };
 
+  /** Settings, at one of the sections of the mail page. */
+  const versoImpostazioni = (sezione: string) => {
+    openSettings('posta');
+    window.setTimeout(() => document.getElementById(sezione)?.scrollIntoView({ block: 'start' }), 350);
+  };
+
+  const setTopic = async (m: MessageRef, id: string | null, mittente: boolean) => {
+    try {
+      const t = await api.setTopic([m], id, mittente);
+      qc.setQueryData(['folders', 'topics'], t);
+      const nome = t.topics.find((x) => x.id === id)?.name;
+      push(nome ? tr`Spostata nella categoria “${nome}”.` : tr`Tolta dalle categorie.`);
+      await qc.invalidateQueries({ queryKey: ['messages'] });
+    } catch (err) {
+      push((err as Error).message, true);
+    }
+  };
+
   // The open message is gone (deleted elsewhere) or its folder's UIDVALIDITY changed: fall back to
   // the list with a quiet notice.
   const onGone = useCallback(
@@ -733,6 +766,8 @@ export function App() {
         accounts={accounts}
         folders={folders.data}
         starredUnread={starredUnread}
+        topics={topics}
+        onTopics={() => versoImpostazioni('categorie')}
         sel={effectiveSel}
         onSelect={(s) => {
           setChecked(new Set());
@@ -773,11 +808,11 @@ export function App() {
             onMenu={() => openOverlay('nav')}
             starredUnread={unica === 'flagged' ? 0 : starredUnread}
             onStarred={() => go({ ...HOME, folder: STELLE })}
-            onStarRules={unica === 'flagged' ? () => { openSettings('posta'); window.setTimeout(() => document.getElementById('regole-stelle')?.scrollIntoView({ block: 'start' }), 350); } : undefined}
+            onStarRules={unica === 'flagged' ? () => versoImpostazioni('regole-stelle') : undefined}
             onCalendar={() => go(CALENDAR)}
             smartOn={me.data!.preferences.smartInbox}
             onSmart={(smartInbox) => salvaPreferenze({ smartInbox })}
-            unread={unica === 'flagged' ? starredUnread : isSentLike || unica ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
+            unread={unica === 'flagged' ? starredUnread : categoria ? tema?.unread : isSentLike || unica ? undefined : effectiveSel.accountId ? (folderInfo?.unread ?? undefined) : folders.data && inboxUnread(folders.data)}
             unified={effectiveSel.accountId === null}
             isSentLike={isSentLike}
             accounts={accountMap}
@@ -859,6 +894,8 @@ export function App() {
             markReadOnOpen={me.data!.preferences.markReadOnOpen}
             contactPhotos={me.data!.preferences.contactPhotos}
             onAction={(refs, a) => void actAsked(refs, a)}
+            topics={topics?.on ? topics.topics : undefined}
+            onTopic={(m, id, mittente) => void setTopic(m, id, mittente)}
             onCategory={smart ? (address, category) => void setCategory(address, category) : undefined}
             snoozeSignal={snoozeSignal}
             onReply={reply}

@@ -160,6 +160,7 @@ export function MessageList(p: Props) {
           else p.onOpen(m);
         }}
       >
+        {acc && <i className="acct-barra" style={{ background: acc.color }} title={acc.name} />}
         <label className="row-check" title={tr`Scegli`} onClick={(e) => e.stopPropagation()}>
           <input type="checkbox" checked={p.checked.has(key)} onChange={(e) => p.onCheck(m, e.target.checked)} aria-label={tr`Scegli`} />
           <Avatar address={p.isSentLike ? m.to[0] : m.from[0]} photos={p.contactPhotos} />
@@ -170,7 +171,6 @@ export function MessageList(p: Props) {
         <div className="row-main">
           <div className="row-top">
             <span className="row-from">
-              {acc && !p.unified && <i className="acct-barra" style={{ background: acc.color }} title={acc.name} />}
               {m.draft && <span style={{ color: 'var(--danger)', fontWeight: 600 }}>{tr`Bozza`} </span>}
               {who}
               {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}

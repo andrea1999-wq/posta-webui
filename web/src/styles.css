@@ -419,7 +419,7 @@ a.btn { text-decoration: none; }
 .row-subject span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-snippet { margin-top: 1px; font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.unread .row-from, .row.unread .row-subject { color: var(--text); font-weight: 650; }
-.row.unread::after { content: ''; position: absolute; left: 6px; top: 30px; width: 8px; height: 8px; border-radius: 50%; background: var(--unread-dot); }
+.row.unread::after { content: ''; position: absolute; left: 11px; top: 30px; width: 8px; height: 8px; border-radius: 50%; background: var(--unread-dot); }
 .row .flag { color: var(--flag); }
 .row .ind { color: var(--muted); }
 .row-spam { flex: none; padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-size: 12px; font-weight: 600; }
@@ -460,7 +460,7 @@ a.btn { text-decoration: none; }
 .avatar.small { width: 32px; height: 32px; font-size: 12.5px; }
 .msg-meta { flex: 1; min-width: 0; }
 /* In a narrow column (an iPad on its side) date and buttons go below, instead of squeezing sender and address. */
-@media (min-width: 861px) { .msg-head { flex-wrap: wrap; } .msg-meta { flex-basis: 240px; } .msg-date { margin-left: auto; } }
+@media (min-width: 861px) { .msg-head { flex-wrap: wrap; justify-content: flex-end; } .msg-meta { flex-basis: 240px; } .msg-date { margin-left: auto; } }
 .msg-from { font-weight: 650; font-size: 15px; }
 .msg-from .addr { font-weight: 400; color: var(--muted); }
 .msg-from-toggle { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: text; user-select: text; }
@@ -521,6 +521,10 @@ a.btn { text-decoration: none; }
 .codice { font: 700 17px/1.2 ui-monospace, monospace; letter-spacing: 0.06em; color: var(--text); margin-left: 6px; user-select: all; }
 .allegato { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .allegato .attachment { min-width: 0; }
+.scarica-tutti { align-self: center; }
+.errore-scarico { align-self: center; color: var(--danger); }
+.percorso { overflow-wrap: anywhere; }
+.allegato .attachment.solo-scarica { flex: none; padding-inline: 10px; align-self: stretch; }
 .invito { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; padding: 14px 16px; border-radius: 18px; background: var(--surface-2); font-size: 13.5px; }
 .invito > .grow { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
 .invito-icona { color: var(--accent); margin-top: 1px; }
@@ -541,7 +545,6 @@ a.btn { text-decoration: none; }
 .eml-oggetto { font-size: 16px; font-weight: 700; margin-bottom: 3px; }
 .eml-testa .check-btn { margin: 0; }
 .eml .msg-frame-wrap { margin: 0; min-height: 420px; }
-.menu .menu-stampa { width: 100%; }
 .foglio-pdf { position: fixed; left: -10000px; top: 0; height: 1000px; border: 0; visibility: hidden; }
 .foglio-stampa { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; visibility: hidden; }
 .empty-reader { display: grid; place-items: center; height: 100%; color: var(--muted); text-align: center; gap: 8px; }
@@ -570,6 +573,20 @@ a.btn { text-decoration: none; }
 .menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 13px; border: 0; background: none; text-align: left; border-radius: 15px; cursor: pointer; }
 .menu button:hover { background: var(--hover); }
 .menu .menu-label { padding: 8px 13px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.menu.message-menu { min-width: 236px; }
+.menu hr { height: 1px; margin: 5px 13px; border: 0; background: var(--border); }
+.menu .segno { display: inline-grid; width: 17px; }
+.menu button.rosso { color: var(--danger); }
+.menu .versioni { gap: 10px; margin: 8px 12px 10px; padding: 0; border-radius: 0; background: none; }
+.menu .versioni button { justify-content: center; gap: 8px; min-height: 46px; padding: 8px 12px; border-radius: 14px; background: var(--fill); font-size: 14.5px; font-weight: 600; }
+.menu .versioni button.on, .menu .versioni button.on:hover { background: var(--accent-fill); color: #fff; box-shadow: none; }
+.domain-list.categorie { max-height: none; }
+.domain-list.categorie li { justify-content: flex-start; min-height: 40px; }
+.domain-list.categorie li > svg { flex: none; color: var(--muted); }
+.domain-list.categorie .regola { flex: 1; min-width: 0; margin: 8px 6px 8px 0; }
+#categorie .proposte { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#categorie .regola .domain-list span, #regole-stelle .domain-list span { padding: 6px 0; white-space: normal; overflow-wrap: anywhere; }
+.nav-gruppo.categorie .nav-account svg { flex: none; }
 .overlay { position: fixed; inset: 0; z-index: 40; background: rgba(10, 12, 20, 0.42); display: grid; place-items: center; padding: 16px; animation: sfuma 0.2s ease-out; }
 .dialog { width: min(640px, 100%); max-height: calc((100dvh / var(--scala-vista, 1)) - 32px); display: flex; flex-direction: column; background: var(--surface); border-radius: 30px; box-shadow: var(--shadow-lg); overflow: hidden; animation: apre 0.28s var(--posa); }
 .dialog.settings { width: min(820px, 100%); height: min(720px, calc((100dvh / var(--scala-vista, 1)) - 32px)); }
@@ -1005,7 +1022,9 @@ legend + * { clear: both; }
 /* All mailboxes together: whose service it is, in the colour of the mailbox. */
 .row-subject .acct-logo { flex: none; display: inline-flex; overflow: visible; }
 .acct-logo .logo-mono { width: 1em; height: 1em; }
-.acct-barra { display: inline-block; width: 4px; height: 1em; margin-right: 7px; border-radius: 2px; vertical-align: -0.13em; }
+/* The colour of its mailbox, along the left edge of each row. */
+.domain-list.categorie .grow { flex: 1; min-width: 0; }
+.acct-barra { position: absolute; left: 3px; top: 10px; bottom: 10px; width: 4px; border-radius: 2px; }
 .nav-heading { cursor: default; padding: 0; gap: 0; }
 .nav-account { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--text); font-weight: 650; text-align: left; cursor: pointer; }
 .nav-account:hover, .nav-apri:hover { background: var(--hover); }

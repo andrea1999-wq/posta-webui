@@ -1,12 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, ChevronDown, ChevronUp, FileDown, ImageOff, Mail, MailWarning, Printer, ReceiptText, ShieldQuestion } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, FileDown, FolderDown, ImageOff, LoaderCircle, Mail, MailWarning, Printer, ReceiptText, ShieldQuestion } from 'lucide-react';
 import { useState } from 'react';
 import type { AttachmentView, EmlDetail, MessageRef, Pec } from '../../../shared/types';
 import { api, type AttachmentPlace } from '../api';
+import { appAndroid, appSalva } from '../devices';
+import { downloadFile, perApp, saveWithLink } from '../download';
 import type { ResolvedTheme } from '../hooks';
+import { IOS_HOME } from '../ios';
 import { tr } from '../language';
 import { exportPdf, print, printDocument, printTitle } from '../print';
 import { displayName, formatFullDate, refKey } from '../util';
+import { creaZip, nomeSicuro, nomiDiversi } from '../zip';
 import { Invites } from './Invite';
 import { MessageFrame } from './MessageFrame';
 import { isPdf, PdfReader } from './PdfReader';
@@ -135,7 +139,7 @@ export function EmlView({ msgRef, a, inside, eml: { q, loadImages }, theme, pape
           </button>
         </div>
       )}
-      <Attachments msgRef={msgRef} list={allegati} at={(x) => ({ a, inside: [...inside, x.index] })} theme={theme} paper={paper} onMailto={onMailto} />
+      <Attachments msgRef={msgRef} subject={d.subject} list={allegati} at={(x) => ({ a, inside: [...inside, x.index] })} theme={theme} paper={paper} onMailto={onMailto} />
       {d.html ? (
         <div className={`msg-frame-wrap ${paper ? 'paper' : ''}`}>
           <MessageFrame html={d.html} css={d.css} mode={theme === 'light' ? 'light' : paper ? 'paper' : 'dark'} designed={d.htmlStyle === 'designed'} themeKey={theme} />
@@ -151,10 +155,48 @@ function Attached(p: Omit<ViewProps, 'eml' | 'stampa'>) {
   return <EmlView {...p} eml={useEml(p.msgRef, p.a, p.inside)} stampa />;
 }
 
+/**
+ * All of them in a folder named after the message. The PC app makes it where files go; a browser can't make folders,
+ * so there it is inside a ZIP. One that doesn't arrive stops everything: nobody would notice a missing file.
+ */
+function DownloadAll({ subject, files }: { subject: string; files: { url: string; nome: string }[] }) {
+  const [stato, setStato] = useState<{ fatti: number } | 'fatto' | { errore: string } | null>(null);
+  const lavora = !!stato && stato !== 'fatto' && 'fatti' in stato;
+  const parti = async () => {
+    if (lavora) return;
+    const cartella = nomeSicuro(subject) || tr`Allegati`;
+    const nomi = nomiDiversi(files.map((f) => f.nome), tr`allegato`);
+    const dati: Uint8Array<ArrayBuffer>[] = [];
+    for (const [i, f] of files.entries()) {
+      setStato({ fatti: i });
+      let errore = '';
+      let b: Blob | undefined;
+      await downloadFile(f.url, f.nome, (s) => s.status === 'error' && (errore = s.message), { save: (x) => (b = x) });
+      if (!b) return setStato({ errore: tr`${f.nome} non scaricato: ${errore}` });
+      dati.push(new Uint8Array(await b.arrayBuffer()));
+    }
+    const zip = `${cartella}.zip`;
+    saveWithLink(creaZip(dati.map((d, i) => ({ nome: `${cartella}/${nomi[i]!}`, dati: d }))), appSalva(navigator.userAgent) ? perApp('cartella', zip) : zip);
+    setStato('fatto');
+    setTimeout(() => setStato((s) => (s === 'fatto' ? null : s)), 4000);
+  };
+  return (
+    <>
+      <button className="btn scarica-tutti" aria-busy={lavora} onClick={() => void parti()}>
+        {lavora ? <LoaderCircle size={14} className="spin" /> : stato === 'fatto' ? <Check size={14} /> : <FolderDown size={14} />}{' '}
+        <span aria-live="polite">{lavora ? tr`Scarico ${stato.fatti + 1} di ${files.length}…` : stato === 'fatto' ? tr`Salvati` : tr`Scarica tutti (${files.length})`}</span>
+      </button>
+      {stato && stato !== 'fatto' && 'errore' in stato && <span className="hint errore-scarico" role="alert">{stato.errore}</span>}
+    </>
+  );
+}
+
 /** The attachments of a message, also of one attached to it. Those that are messages can be read here. */
-export function Attachments({ msgRef, list, at, theme, paper, onMailto }: { msgRef: MessageRef; list: AttachmentView[]; at: (a: AttachmentView) => Omit<EmlPlace, 'msgRef'>; theme: ResolvedTheme; paper: boolean; onMailto: (mailto: string) => void }) {
+export function Attachments({ msgRef, subject, list, at, theme, paper, onMailto }: { msgRef: MessageRef; subject: string; list: AttachmentView[]; at: (a: AttachmentView) => Omit<EmlPlace, 'msgRef'>; theme: ResolvedTheme; paper: boolean; onMailto: (mailto: string) => void }) {
   const [aperti, setAperti] = useState<ReadonlySet<number>>(new Set());
-  const [pdf, setPdf] = useState<{ url: string; nome: string } | null>(null);
+  const [pdf, setPdf] = useState<{ url: string; nome: string; gia?: Blob } | null>(null);
+  // The apps open it with the reader of the device; an iPhone asks what to do with it.
+  const daSe = !IOS_HOME && !appSalva(navigator.userAgent) && !appAndroid(navigator.userAgent);
   if (!list.length) return null;
   const gira = (i: number) =>
     setAperti((s) => {
@@ -167,22 +209,23 @@ export function Attachments({ msgRef, list, at, theme, paper, onMailto }: { msgR
       <div className="attachments">
         {list.map((x) => {
           const { a, inside } = at(x);
+          const url = api.attachmentUrl(msgRef, a, inside);
+          const dentro = (isEml(x) || x.invoice) && inside.length < FONDO;
+          const apri = isPdf(x) ? () => setPdf({ url, nome: x.filename }) : dentro ? () => gira(x.index) : undefined;
           return (
             <span className="allegato" key={x.index}>
-              <AttachmentChip url={api.attachmentUrl(msgRef, a, inside)} attachment={x} />
-              {(isEml(x) || x.invoice) && inside.length < FONDO && (
+              <AttachmentChip url={url} attachment={x} onOpen={apri} onSaved={isPdf(x) && daSe ? (gia) => setPdf({ url, nome: x.filename, gia }) : undefined} />
+              {dentro && (
                 <button className="btn" aria-expanded={aperti.has(x.index)} onClick={() => gira(x.index)}>
                   {x.invoice ? <ReceiptText size={14} /> : <Mail size={14} />} {aperti.has(x.index) ? tr`Chiudi` : x.invoice ? tr`Leggi fattura` : tr`Leggi`} {aperti.has(x.index) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                </button>
-              )}
-              {isPdf(x) && (
-                <button className="btn" onClick={() => setPdf({ url: api.attachmentUrl(msgRef, a, inside), nome: x.filename })}>
-                  <BookOpen size={14} /> {tr`Leggi`}
                 </button>
               )}
             </span>
           );
         })}
+        {list.length > 1 && !appAndroid(navigator.userAgent) && (
+          <DownloadAll subject={subject} files={list.map((x) => { const { a, inside } = at(x); return { url: api.attachmentUrl(msgRef, a, inside), nome: x.filename }; })} />
+        )}
       </div>
       {pdf && <PdfReader {...pdf} onMailto={(m) => { setPdf(null); onMailto(m); }} onClose={() => setPdf(null)} />}
       <Invites msgRef={msgRef} list={list} at={at} />

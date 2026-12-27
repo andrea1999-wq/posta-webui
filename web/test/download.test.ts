@@ -91,6 +91,13 @@ describe('the attachment chip', () => {
     expect(html).toContain('spin');
   });
 
+  it('downloads from the arrow beside the name when the name opens the file', () => {
+    const chipApri = renderToStaticMarkup(createElement(AttachmentChip, { url: '/api/attachment?i=0', attachment: att, onOpen: () => undefined }));
+    expect(chipApri.match(/<a /g)).toHaveLength(2);
+    expect(chipApri).toContain('aria-label="Scarica report.pdf"');
+    expect(chip()).not.toContain('solo-scarica');
+  });
+
   it('fills a progress bar as the file arrives', () => {
     const html = chip({ status: 'receiving', received: 512, total: 2048 });
     expect(html).toContain('25%');

@@ -144,13 +144,11 @@ describe('message notices', () => {
     expect(html).not.toMatch(/Foglio|view-toggles|class="segmented"/);
   });
 
-  it('has no background icon in the light theme, nor the menu without a text version', () => {
+  it('has no background icon in the light theme, and the menu even without a text version', () => {
     const html = render(detail(), { theme: 'light' });
     expect(html).not.toContain('Messaggio su sfondo');
     expect(html).toContain('title="Altro"');
-    // Without a choice of version the menu is only for phones, where it holds printing.
-    expect(html).not.toContain('menu-wrap mobile-only');
-    expect(render(detail({ text: null }))).toContain('menu-wrap mobile-only');
+    expect(render(detail({ text: null }))).toContain('title="Altro"');
   });
 });
 

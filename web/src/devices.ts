@@ -14,6 +14,15 @@ export function piuNuova(a: string, b: string): boolean {
 /** From this version on the apps open the update search from here. */
 export const cercaDaQui = (versione: string): boolean => !piuNuova('0.3.2', versione);
 
+/**
+ * From this version on the PC app saves files by itself: in the folder chosen there, opening a PDF with the PC's reader.
+ * What to do beyond that is written in front of the name (see `perApp` in download.ts).
+ */
+export const appSalva = (ua: string): boolean => {
+  const v = versioneApp(ua);
+  return !!v && !/Android/.test(ua) && !piuNuova('0.34.0', v);
+};
+
 /** "Chrome on Android" from a User-Agent: enough to recognise one's own devices. */
 export function nomeDispositivo(ua: string): string {
   const browser = /\bPostaApp\//.test(ua) ? 'App' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null;
