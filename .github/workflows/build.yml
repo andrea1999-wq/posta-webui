@@ -47,13 +47,13 @@ jobs:
       - name: Build the image
         env: { CACHED: "${{ steps.layers.outputs.cache-hit }}" }
         run: |
-          V=$(node -p 'require("./package.json").version')
+          V=$(node -p 'require("./package.json").version.split(".").slice(0, 2).join(".")')
           docker buildx create --use --driver docker-container
           if [ "$CACHED" = true ]; then C=(--cache-from type=local,src=/tmp/layers); else C=(--cache-to type=local,dest=/tmp/layers,mode=max); fi
           docker buildx build --progress plain --load "${C[@]}" -t "posta-webui:$V" .
       - name: Start it and check it
         run: |
-          V=$(node -p 'require("./package.json").version')
+          V=$(node -p 'require("./package.json").version.split(".").slice(0, 2).join(".")')
           mkdir -p dati segreti; head -c 48 /dev/urandom | base64 > segreti/chiave
           sudo chown -R 10001:10001 dati segreti; sudo chmod 400 segreti/chiave
           docker run -d --name posta --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8090:8080 \

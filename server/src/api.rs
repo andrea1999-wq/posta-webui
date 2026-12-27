@@ -137,7 +137,7 @@ async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
     if let Some(l) = Lingua::detta(&h).filter(|l| *l != io.u.lingua) { a.c.db.salva_lingua(&io.u.id, l)?; }
     let accesi = a.c.db.accesi();
     let s = |porta: u16, tls: &str| json!({"host": "", "port": porta, "tls": tls, "user": ""});
-    Ok(Json(json!({"id": io.u.id, "name": io.u.username, "email": "", "preferences": io.u.preferenze, "hasPassword": a.c.db.hash_utente(&io.u.id)?.is_some(), "twoFactor": io.u.totp, "version": env!("CARGO_PKG_VERSION"),
+    Ok(Json(json!({"id": io.u.id, "name": io.u.username, "email": "", "preferences": io.u.preferenze, "hasPassword": a.c.db.hash_utente(&io.u.id)?.is_some(), "twoFactor": io.u.totp, "version": concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR")),
         "oauth": Vec::from_iter([Chi::Google, Chi::Microsoft].into_iter().filter(|c| accesi.contains_key(c))), "manager": a.c.db.gestore()?.as_ref() == Some(&io.u.id),
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }

@@ -73,6 +73,9 @@ fn dichiarazione(d: &str, cambia: &mut Cambia) -> Option<String> {
             None => { perso = true; String::new() }
         }
     }).into_owned();
+    // Without its picture a background keeps the colour: white text on it would vanish on a white sheet.
+    let resto = nuovo.trim();
+    if perso && p.eq_ignore_ascii_case("background") && !resto.is_empty() && !resto.to_lowercase().contains("url") { return Some(format!("{p}: {resto}")) }
     // A "url" that survived the replacement was badly written: discard it.
     (!perso && !URL.replace_all(&nuovo, "").to_lowercase().contains("url")).then(|| format!("{p}: {nuovo}"))
 }
@@ -168,6 +171,7 @@ mod prove {
         assert_eq!(in_linea("position:fixed; POSITION : absolute; color: red", &mut no), "color: red");
         assert_eq!(in_linea("color: red; padding : 4px", &mut no), "color: red; padding: 4px");
         assert_eq!(in_linea("background-image: url(cid:a)", &mut |_| Some("data:image/png;base64,AAAA".into())), "background-image: url(\"data:image/png;base64,AAAA\")");
+        assert_eq!(in_linea("background: #0a1b2c url(https://x.example.com/a.png)", &mut no), "background: #0a1b2c");
         assert_eq!(in_linea("background-image: url(cid:a)", &mut |_| Some("https://x.example.com".into())), "");
     }
     #[test]

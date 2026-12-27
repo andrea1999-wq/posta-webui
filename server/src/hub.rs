@@ -371,7 +371,7 @@ impl Centro {
     // ---- notifiche -----------------------------------------------------------------------------------
 
     async fn avvisa(self: &Arc<Self>, utente: &str, casella: &str, l: Vec<Novita>, ritorno: bool) {
-        if l.is_empty() || self.davanti(utente) { return }
+        if l.is_empty() { return }
         let (Ok(Some(u)), Ok(caselle)) = (self.db.utente(utente), self.db.caselle(utente)) else { return };
         let Some(a) = caselle.iter().find(|a| a.id == casella) else { return };
         let mut v = language::qui(u.lingua, || notifica(a, &l, u.preferenze.notification_content != "minimal", ritorno));
@@ -379,7 +379,7 @@ impl Centro {
         let singole = una_per_una(a, &l, u.preferenze.notification_content != "minimal", ritorno);
         if !singole.is_empty() { v["items"] = singole.clone().into() }
         if let Some(n) = self.posta.da_leggere(utente).await { v["badge"] = n.into() }
-        if self.spingi(utente, &v, DURATA_NOTIFICA, true).await == 0 { return }
+        if self.spingi_altrove(utente, &v).await == 0 { return }
         let tag = v["tag"].as_str().unwrap_or("").to_string();
         let mut m = b(&self.mostrate);
         let per = m.entry(utente.into()).or_default();
@@ -435,6 +435,13 @@ impl Centro {
         self.spingi(utente, &v, DURATA_NOTIFICA, false).await;
     }
     pub async fn spingi(&self, utente: &str, v: &Value, durata: u32, urgente: bool) -> usize { self.manda(utente, self.imbusta(utente, v), durata, urgente).await }
+    /// With the page open in front of the user, browsers stay quiet: it's already there. The phone in a pocket doesn't
+    /// know that, so the apps are always told; what gets read meanwhile closes by itself.
+    async fn spingi_altrove(&self, utente: &str, v: &Value) -> usize {
+        let mut busta = self.imbusta(utente, v);
+        if self.davanti(utente) { busta.1.clear() }
+        self.manda(utente, busta, DURATA_NOTIFICA, true).await
+    }
     /// First half of `spingi`: delivers to the apps and picks recipients right away, before the caller disconnects them.
     pub fn imbusta(&self, utente: &str, v: &Value) -> (Value, Vec<Iscrizione>, usize) {
         let mut v = v.clone();
@@ -568,7 +575,7 @@ impl Centro {
             Err(e) => {
                 let _ = self.insisti(|db| db.stato_uscita(&u.id, "sending", "failed", None, Some(&e.to_string()))).await;
                 self.evento(&u.user_id, json!({"type": "outbox", "failed": u.id, "error": e.to_string()}));
-                if !self.davanti(&u.user_id) { self.spingi(&u.user_id, &json!({"title": tr!("Messaggio non inviato"), "body": tr!("Apri Posta per vedere il motivo e riprovare."), "tag": format!("uscita:{}", u.id), "url": "/"}), DURATA_NOTIFICA, true).await; }
+                self.spingi_altrove(&u.user_id, &json!({"title": tr!("Messaggio non inviato"), "body": tr!("Apri Posta per vedere il motivo e riprovare."), "tag": format!("uscita:{}", u.id), "url": "/"})).await;
             }
         }
     }

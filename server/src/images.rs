@@ -119,7 +119,10 @@ impl Immagini {
             let k = (utente.to_string(), u.clone());
             if let Some(i) = self.ricordata(&k) { return (u, i) }
             let Some(x) = immagine_remota(&u).filter(|_| Instant::now() < entro) else { return (u, None) };
+            let host = x.host_str().unwrap_or("").to_string();
             let i = self.chiedi(x).await;
+            // Only the server's name: the whole address can say who the reader is.
+            if i.is_none() { tracing::info!(host, "immagine remota non caricata") }
             self.ricorda(k, i.clone(), Duration::from_secs(if i.is_some() { 600 } else { 60 }));
             (u, i)
         }).buffered(6).collect().await;

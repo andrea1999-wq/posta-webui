@@ -32,4 +32,10 @@ describe('dimensione del testo', () => {
     expect(f(1)).toBe(f());
     expect(f()).not.toContain('zoom');
   });
+  it('su foglio chiaro lo sfondo del messaggio vince sul nostro, al buio vince il nostro', () => {
+    const p = { background: '#101010', text: '#eee', muted: '#666', link: '#00f', border: '#ccc' };
+    const f = (mode: 'light' | 'paper' | 'dark') => buildSrcdoc({ html: '<p>x</p>', css: 'body { background: navy; }', mode, palette: p });
+    for (const m of ['light', 'paper'] as const) expect(f(m).indexOf('navy')).toBeGreaterThan(f(m).indexOf('background: #ffffff'));
+    expect(f('dark').indexOf('navy')).toBeLessThan(f('dark').indexOf('html, body { background: #101010'));
+  });
 });

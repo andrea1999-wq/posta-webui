@@ -97,14 +97,16 @@ export function buildSrcdoc(input: SrcdocInput): string {
   const tinte = { fondo: palette.background, testo: palette.text };
   const html = adatta ? scurisciHtml(input.html, tinte) : input.html;
   const css = adatta ? scurisciCss(input.css, tinte) : input.css;
-  // Message styles first, viewer styles last so the dark override wins where intended.
+  // In the dark the viewer's colours come last and win. On a light sheet they come first: a message with its own
+  // background keeps it, or its white text would vanish.
+  const nostri = mode === 'dark' ? '' : modeCss(mode, palette);
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${escapeAttr(contentSecurityPolicy())}">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="${mode === 'dark' ? 'dark' : 'light'}">
-<style>${baseCss(palette)}${adatta ? designedDarkCss(palette) : ''}</style>
+<style>${baseCss(palette)}${nostri}${adatta ? designedDarkCss(palette) : ''}</style>
 <style>${css}</style>
-<style>${adatta ? `html, body { background: ${color(palette.background)}; color: ${color(palette.text)}; color-scheme: dark; }` : modeCss(mode, palette)}${input.scala && input.scala !== 1 ? `body { zoom: ${Number(input.scala)}; }` : ''}</style>
+<style>${adatta ? `html, body { background: ${color(palette.background)}; color: ${color(palette.text)}; color-scheme: dark; }` : mode === 'dark' ? modeCss(mode, palette) : ''}${input.scala && input.scala !== 1 ? `body { zoom: ${Number(input.scala)}; }` : ''}</style>
 </head><body>${html}</body></html>`;
 }
 

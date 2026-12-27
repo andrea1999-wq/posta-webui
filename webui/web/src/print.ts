@@ -16,7 +16,7 @@ const chi = (l: Address[]) => l.map((a) => (a.name ? `${a.name} <${a.address}>` 
 export function paginaDaStampare(m: Stampabile): string {
   const riga = (nome: string, valore: string) => (valore ? `<div style="margin:2px 0"><b>${escapeHtml(nome)}</b> ${escapeHtml(valore)}</div>` : '');
   // `all: initial`: the message's own styles must not reach our heading.
-  const testa = `<div style="all:initial;display:block;font:13px/1.5 system-ui,sans-serif;color:#1d1f23;padding-bottom:12px;margin-bottom:16px;border-bottom:1px solid #c9cdd4;overflow-wrap:anywhere">
+  const testa = `<div style="all:initial;display:block;background:#fff;font:13px/1.5 system-ui,sans-serif;color:#1d1f23;padding-bottom:12px;margin-bottom:16px;border-bottom:1px solid #c9cdd4;overflow-wrap:anywhere">
 <div style="font-size:20px;font-weight:700;margin-bottom:8px">${escapeHtml(m.subject || tr`(senza oggetto)`)}</div>
 ${riga(tr`Da:`, chi(m.from))}${riga(tr`A:`, chi(m.to))}${riga(tr`Cc:`, chi(m.cc))}${riga(tr`Data:`, m.date ? formatFullDate(m.date) : '')}${riga(tr`Allegati:`, m.attachments.map((a) => `${a.filename} (${formatSize(a.size)})`).join(', '))}</div>`;
   const corpo = m.html ?? `<div style="white-space:pre-wrap">${escapeHtml(m.text ?? '')}</div>`;

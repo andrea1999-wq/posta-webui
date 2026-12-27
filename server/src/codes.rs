@@ -7,12 +7,14 @@ const MAX_TESTO: usize = 8000;
 /// How far from the word "code", in bytes, the code itself can be: after it, or before ("123456 is your code").
 const DOPO: usize = 160;
 const PRIMA: usize = 60;
+/// How far around the word "code" the message must talk about signing in: a long advert always mentions "access" or "security" somewhere.
+const INTORNO: usize = 120;
 
 /// What the message must talk about, or a number next to the word "code" is something else.
-static CONTESTO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)verif|\botp\b|\b2fa\b|one[- ]time|passcode|monouso|temporane|einmal|authenticat|autentic|authentifi|bestätig|anmeld|log[- ]?in|sign[- ]?(in|up)|accedere|accesso|access code|sicurezza|security|sicherheit|confirm|conferma|registra|two-(factor|step)|due (fattori|passaggi)").unwrap());
+static CONTESTO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)verif|\botp\b|\b2fa\b|one[- ]time|passcode|monouso|temporane|einmal|authenticat|autentic|authentifi|bestätig|anmeld|log[- ]?in|sign[- ]?(in|up)|accedere|accesso|access code|sicurezza|security|sicherheit|confirm|conferma|registra(ti|rti|zione)\b|two-(factor|step)|due (fattori|passaggi)").unwrap());
 static PAROLA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[\p{L}-]*(codice|code|kode|\botp|\bpin)\b(\s+[\p{L}]+)?").unwrap());
 /// Codes that are not for signing in.
-static ALTRO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)barcode|postcode|postleit|qr-?code|gutschein|rabatt|aktions|(codice|code|kode)\s+(sconto|promo\w*|fiscale|postale|ordine|cliente|articolo|prodotto|prenotazione|tributo|iban|coupon|of)\b").unwrap());
+static ALTRO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)barcode|postcode|postleit|qr-?code|gutschein|rabatt|aktions|(codice|code|kode)\s+(sconto|promo\w*|swift|bic|abi|cab|lei|univoco|destinatario|societario|identificativo|fiscale|postale|ordine|cliente|articolo|prodotto|prenotazione|tributo|iban|fi|coupon|of)\b").unwrap());
 static PRIMA_ALTRO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(promo\w*|discount|coupon|voucher|zip|postal|qr|bar|source|order|tracking|booking|referral|gift|country|area|product|error|status|dress)[\s-]+$").unwrap());
 static CANDIDATO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d(?:[ \x{a0}]\d){5}|\d{3}[ \x{a0}-]\d{3}|G-\d{6}|\d{4,8}|[A-Z0-9]{3,4}-[A-Z0-9]{3,4}|[A-Z0-9]{5,8}").unwrap());
 
@@ -37,15 +39,23 @@ fn valido(c: &str) -> bool {
     cifre >= 4 && lettere == 0 && !anno || cifre > 0 && lettere > 0
 }
 
+/// "Registration number" is in every company's legal notes: a code next to it is the company's.
+static NUMERO_REGISTRO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(numero|n[.°]|nr\.?) (di )?registrazione").unwrap());
+/// The nearest place, going back, where the text can be cut.
+fn confine(t: &str, i: usize) -> usize { (0..=i.min(t.len())).rev().find(|i| t.is_char_boundary(*i)).unwrap_or(0) }
+
 pub fn trova(oggetto: &str, testo: &str) -> Option<String> {
     let t: String = format!("{oggetto}\n{}", testo.chars().take(MAX_TESTO).collect::<String>());
     if !CONTESTO.is_match(&t) { return None }
     let candidati: Vec<(usize, usize)> = CANDIDATO.find_iter(&t).filter(|m| valido(m.as_str()) && isolato(&t, m.start(), m.end())).map(|m| (m.start(), m.end())).collect();
     if candidati.is_empty() { return None }
+    let nel_soggetto = CONTESTO.is_match(oggetto);
     let mut migliore: Option<(usize, usize, usize)> = None;
     for p in PAROLA.captures_iter(&t) {
         let (tutto, nome) = (p.get(0)?, p.get(1)?);
         if ALTRO.is_match(tutto.as_str()) || PRIMA_ALTRO.is_match(&t[..tutto.start()]) { continue }
+        let intorno = &t[confine(&t, tutto.start().saturating_sub(INTORNO))..confine(&t, tutto.end() + INTORNO)];
+        if !nel_soggetto && (NUMERO_REGISTRO.is_match(intorno) || !CONTESTO.is_match(intorno)) { continue }
         for &(da, a) in &candidati {
             // Before the word it weighs more: usually it's the one after.
             let lontano = if da >= nome.end() { da - nome.end() } else if a <= nome.start() && nome.start() - a <= PRIMA { nome.start() - a + 20 } else { continue };
@@ -85,6 +95,10 @@ mod prove {
             ("Riunione", "Il codice del progetto è 482913"),
             ("Verifica", "Apri https://example.com/v?code=482913 per confermare"),
             ("Accesso", "Nuovo accesso il 24/12/2026. Il codice fiscale resta 123456"),
+            ("Il tuo conto ti aspetta", concat!("Più sicurezza e accesso da ogni luogo.\n", "Passa al conto italiano. Scopri tutti i vantaggi, senza costi di apertura e con assistenza a ogni ora del giorno. Leggi i termini completi sul sito.\n", "Banca registrata in Lituania con codice 70700.")),
+            ("Il tuo conto ti aspetta", "Più sicurezza. Banca Esempio, sede legale in Via Prova 1, numero di registrazione 304580000, codice FI 70700. È autorizzata dalla banca centrale."),
+            ("Il tuo conto ti aspetta", "Più sicurezza. Banca Esempio, numero di registrazione 304580000, codice 70700."),
+            ("Il tuo conto", "Accesso facile. Il codice ABI 70700 della banca."),
             ("Security update 2026", "The source code was released in 2026."),
         ] { assert_eq!(trova(o, t), None, "{o}") }
     }

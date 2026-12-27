@@ -112,6 +112,17 @@ describe('avvisi per le app', () => {
     a.chiudi(); c.chiudi();
   });
 
+  it('avvisa il telefono anche con la pagina aperta davanti sul computer', async () => {
+    const ws = await ctx.injectWS('/api/ws', { headers: { cookie, origin: ctx.base } });
+    ws.send(JSON.stringify({ type: 'presence', active: true }));
+    await new Promise((r) => setTimeout(r, 300));
+    const a = await app();
+    await arriva('Con il sito aperto');
+    expect(await finche(() => a.avvisi.some((x) => x.data.body?.includes('Con il sito aperto')))).toBe(true);
+    a.chiudi();
+    ws.close();
+  });
+
   it('annuncia anche ciò che è arrivato mentre nessuna app era collegata', async () => {
     const a = await app();
     expect(await finche(segno)).toBe(true);
