@@ -116,7 +116,49 @@ fn corpo_in_blocco(html: &str) -> Cow<'_, str> {
     })
 }
 
+/// The HTML reader compares every attribute with all the previous ones of its tag: with 100,000 it means
+/// billions of comparisons. No real message has a thousand, so the ones after that are dropped here.
+/// It follows the states of the HTML standard but not comments and raw text: whoever gets around it only
+/// finds the limits of the separate process.
+const MAX_ATTRIBUTI: usize = 1000;
+fn pochi_attributi(html: &str) -> Cow<'_, str> {
+    #[derive(Clone, Copy)]
+    enum S { Testo, Tag, Prima, Nome, Dopo, Uguale, Virgolette(u8), Valore }
+    let b = html.as_bytes();
+    let (mut s, mut n, mut preso, mut taglio, mut out) = (S::Testo, 0, 0, None, String::new());
+    for (i, &c) in b.iter().enumerate() {
+        let vuoto = matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 12);
+        let nuovo = match s {
+            S::Testo => {
+                let j = if b.get(i + 1) == Some(&b'/') { i + 2 } else { i + 1 };
+                if c == b'<' && b.get(j).is_some_and(u8::is_ascii_alphabetic) { n = 0; s = S::Tag }
+                continue
+            }
+            S::Virgolette(q) => { if c == q { s = S::Prima } continue }
+            _ if c == b'>' => {
+                // Both ends of the cut are next to an ASCII character, so never inside a letter.
+                if let Some(t) = taglio.take() { out.push_str(&html[preso..t]); preso = i }
+                s = S::Testo;
+                continue
+            }
+            S::Tag => { if vuoto || (c == b'/' && b[i - 1] != b'<') { s = S::Prima } false }
+            S::Prima => !vuoto && c != b'/',
+            S::Nome | S::Dopo if c == b'/' => { s = S::Prima; false }
+            S::Nome | S::Dopo if c == b'=' => { s = S::Uguale; false }
+            S::Nome => { if vuoto { s = S::Dopo } false }
+            S::Dopo => !vuoto,
+            S::Uguale => { if !vuoto { s = if c == b'"' || c == b'\'' { S::Virgolette(c) } else { S::Valore } } false }
+            S::Valore => { if vuoto { s = S::Prima } false }
+        };
+        if nuovo { n += 1; s = S::Nome; if n > MAX_ATTRIBUTI && taglio.is_none() { taglio = Some(i) } }
+    }
+    if preso == 0 && taglio.is_none() { return html.into() }
+    out.push_str(&html[preso..taglio.unwrap_or(html.len())]);
+    out.into()
+}
+
 pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
+    let html = &*pochi_attributi(html);
     let stili = fogli(html);
     let conto = RefCell::new(Conto { trovate: trackers::cerca(html, &stili), ..Default::default() });
     let css = stili.iter().map(|s| css::foglio(s, &mut |u| solo_dati(risorsa(u, &f, &mut conto.borrow_mut())))).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
@@ -180,6 +222,7 @@ pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
 
 /// HTML written by the user in the editor: this is cleaned too before leaving.
 pub fn pulisci_in_uscita(html: &str) -> String {
+    let html = &*pochi_attributi(html);
     let mut p = ammonia::Builder::empty();
     p.tags(["a", "b", "blockquote", "br", "code", "div", "em", "h1", "h2", "h3", "h4", "hr", "i", "img", "li", "ol", "p", "pre", "s", "span", "strike", "strong", "sub", "sup", "table", "tbody", "td", "th", "thead", "tr", "u", "ul", "font", "center"].into())
         .clean_content_tags(VIA_CON_CONTENUTO.iter().copied().collect())
@@ -395,6 +438,24 @@ mod prove {
         assert_eq!((dopo.pixel, dopo.passati.join(",")), (0, "negozio.example.com".into()));
         let nostro = pulisci(r#"<img src="https://posta.example.com/i/a.gif" width="1" height="1">"#, Fonti { nostre: "https://posta.example.com/i/".into(), ..Default::default() }.into());
         assert_eq!((nostro.pixel, nostro.bloccate), (0, 0));
+    }
+    #[test]
+    fn attributi_a_migliaia() {
+        let tanti = |sep: &str| (0..100_000).map(|i| format!("a{i}{sep}")).collect::<String>();
+        for sep in [" ", "=1 ", "/", "=\"à > b\"", " = 'x' ", "\n"] {
+            let h = format!("<b>à</b><p title=\"è\" {}>dopo</p {}><i>fine</i>", tanti(sep), tanti(sep));
+            let c = pochi_attributi(&h);
+            assert!(c.len() < 40_000 && c.starts_with("<b>à</b><p title=\"è\" a0") && c.contains(">dopo</p ") && c.ends_with("><i>fine</i>"), "{sep:?} {}", c.len());
+        }
+        // Never closed: the tag is cut, not the server's time.
+        assert!(pochi_attributi(&format!("<p {}", tanti(" "))).len() < 10_000);
+        // Ordinary messages pass untouched, also with many words in the text and in the values.
+        let parole = "una parola = ' \" / ".repeat(3000);
+        for h in [format!("<p class=x title='{}'>a < b</p>", "parola ".repeat(3000)), format!("<p>{parole}</p>"), "<br/><td a=1 b = \"2\"c='3'>".repeat(2000), String::new()] {
+            assert!(matches!(pochi_attributi(&h), Cow::Borrowed(x) if x == h));
+        }
+        let p = pulisci(&format!("<p style=\"color:red\" {}>ciao</p>", tanti("=1 ")), Default::default());
+        assert!(p.html.contains("color") && p.html.contains("ciao"), "{}", p.html);
     }
     #[test]
     fn semplici_ed_elaborati() {
