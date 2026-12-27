@@ -1,6 +1,6 @@
 //! Which messages the user is likely to open, so they can be downloaded before the click. A small Bayesian classifier
 //! learns from two things: what was opened, and what stayed unread in the list for a day. It looks at the same clues as
-//! the spam filter (sender, subject, preview) and keeps keyed fingerprints, never words. The messages stay in memory only.
+//! the spam filter (sender, subject, preview) and keeps keyed fingerprints, never words.
 use crate::{db::Archivio, error::Esito, spam, types::{Categoria, Riepilogo}};
 use std::collections::{HashMap, HashSet, VecDeque};
 

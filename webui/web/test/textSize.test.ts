@@ -32,6 +32,16 @@ describe('dimensione del testo', () => {
     expect(f(1)).toBe(f());
     expect(f()).not.toContain('zoom');
   });
+  it('su foglio chiaro le regole per il tema scuro della mail non valgono, al buio sì', () => {
+    const p = { background: '#101010', text: '#eee', muted: '#666', link: '#00f', border: '#ccc' };
+    const css = '@media (prefers-color-scheme: dark) { p { color: white !important } } @media screen and ( Prefers-Color-Scheme:LIGHT ) { p { margin: 0 } }';
+    const f = (mode: 'light' | 'paper' | 'dark') => buildSrcdoc({ html: '<p>x</p>', css, mode, palette: p });
+    for (const m of ['light', 'paper'] as const) {
+      expect(f(m)).toContain('@media (max-width: 0px) { p { color: white');
+      expect(f(m)).toContain('@media screen and (min-width: 0px) { p { margin');
+    }
+    expect(f('dark')).toContain('prefers-color-scheme: dark');
+  });
   it('su foglio chiaro lo sfondo del messaggio vince sul nostro, al buio vince il nostro', () => {
     const p = { background: '#101010', text: '#eee', muted: '#666', link: '#00f', border: '#ccc' };
     const f = (mode: 'light' | 'paper' | 'dark') => buildSrcdoc({ html: '<p>x</p>', css: 'body { background: navy; }', mode, palette: p });

@@ -59,9 +59,10 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
   tricks: a good result is no guarantee. Whether the sender is genuine is reported by the mailbox; if the mailbox doesn't do
   that check, a sender can try to write the result themselves, and this can't always be detected. The outcome is kept, encrypted,
   for each message and not for each sender: an address that was fine yesterday can be stolen or forged today.
-- **Data**: mailbox passwords, the 2FA secret and outgoing mail are encrypted (AES-256-GCM). The content of received
-  messages is never written to disk, with three exceptions: names and addresses of whom you exchange mail with, encrypted, to suggest them while you write; the check outcome, encrypted, which may mention attachment names and sites; and sender, subject and first words of the latest 30 messages of all mailboxes
-  together, encrypted, so the list is there at once even after a restart. The other lists are kept in memory only. Anyone who has both
+- **Data**: mailbox passwords, the 2FA secret and outgoing mail are encrypted (AES-256-GCM). The mail itself is kept too, in `mail.db`: list rows and whole messages
+  up to 2 MB each, compressed and encrypted, so after a restart they open and are found at once. It's a copy that fills up by itself, a little every ten minutes, newest first; it stays under
+  `POSTA_ARCHIVIO_MB` (the oldest go first), drops what is deleted from the mailbox and is not part of the backups. Words are searched through keyed fingerprints, never written. Also encrypted: names and addresses of whom you
+  exchange mail with, to suggest them while you write, and the check outcome, which may mention attachment names and sites. Anyone who has both
   the data folder and the key can read everything: keep them apart.
 - **Messages**: every mail is treated as hostile. HTML is cleaned in a separate process, without keys and with time and
   memory limits; that process can't open files, use the network or start programs (seccomp). The result is shown in an
@@ -69,7 +70,7 @@ Use it in the browser or install it as an app; it works with any IMAP/SMTP mailb
 - **Remote images** are blocked; Settings → Mail can show them always, except in spam, in the trash and when the sender looks forged. If you want them, the server downloads them: the sender doesn't see your address or your
   device, but can still tell that the message was opened, because an image can be made for a single recipient.
 - **Ready before the click**: Posta learns which messages you usually open (sender, subject and preview, like the spam warning) and downloads the most likely new ones ahead,
-  up to 15 at a time and 24 MB in all, in memory only. Nothing is marked as read and no image is requested. What it learned is kept on disk as keyed fingerprints, separately for each user.
+  up to 15 at a time and 24 MB in all. Nothing is marked as read and no image is requested. What it learned is kept on disk as keyed fingerprints, separately for each user.
 - **Spam warning**: a message in the inbox that looks like spam says so, with the reason; it is never moved. Posta looks at failed sender
   checks and disguised senders, and learns from what you mark as "It's spam" and "Not spam" (what you archive counts as good mail). It works
   on sender, subject and preview only, separately for each user, and nothing leaves the server. What it learned is kept on disk as keyed
@@ -275,6 +276,7 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 | `POSTA_ANTIVIRUS` | `clamd` socket; without it, the check only looks for signs of fraud | none |
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | turn on [sign-in with Google and Microsoft](#google-and-microsoft-sign-in-optional) | off |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
+| `POSTA_ARCHIVIO_MB` | room for the mail kept on disk, in MB; 0 turns it off and deletes it | 2048 |
 | `POSTA_PUSH_CONTATTO` | contact given to the browsers' push services, `https://…` or `mailto:…` | the public address |
 | `POSTA_DIARIO` | `debug` for a more detailed log | normal |
 
@@ -420,9 +422,10 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
   comuni: un esito buono non è una garanzia. Che il mittente sia vero lo dice la casella; se la casella non fa questo
   controllo, chi spedisce può provare a scriverlo da sé, e non sempre lo si riconosce. L'esito resta salvato, cifrato, per ogni
   messaggio e non per mittente: un indirizzo a posto ieri può essere rubato o falsificato oggi.
-- **Dati**: password delle caselle, segreto 2FA e posta in uscita sono cifrati (AES-256-GCM). Il contenuto dei
-  messaggi ricevuti non viene mai scritto su disco, con tre eccezioni: nomi e indirizzi delle persone con cui ti scrivi, cifrati, per suggerirli mentre scrivi; l'esito del controllo, cifrato, che può citare nomi di allegati e siti; e mittente, oggetto e prime parole degli ultimi 30 messaggi di tutte
-  le caselle insieme, cifrati, così l'elenco c'è subito anche dopo un riavvio. Gli altri elenchi stanno solo in memoria. Chi ha sia la cartella dei dati sia la chiave può leggere tutto:
+- **Dati**: password delle caselle, segreto 2FA e posta in uscita sono cifrati (AES-256-GCM). Anche le mail restano sul server, in `mail.db`: righe degli elenchi e
+  messaggi interi fino a 2 MB l'uno, compressi e cifrati, così dopo un riavvio si aprono e si trovano subito. È una copia che si riempie da sola, un po' ogni dieci minuti, dalle più recenti; resta sotto
+  `POSTA_ARCHIVIO_MB` (vanno via prima le più vecchie), perde quello che si cancella dalla casella e non entra nelle copie di riserva. Le parole si cercano con impronte con chiave, mai scritte. Cifrati anche nomi e indirizzi delle
+  persone con cui ti scrivi, per suggerirli mentre scrivi, e l'esito del controllo, che può citare nomi di allegati e siti. Chi ha sia la cartella dei dati sia la chiave può leggere tutto:
   vanno conservate separate.
 - **Messaggi**: ogni mail è considerata ostile. L'HTML viene ripulito in un processo a parte, senza chiavi e con
   limiti di tempo e memoria; quel processo non può aprire file, usare la rete o avviare programmi (seccomp). Il risultato
@@ -430,7 +433,7 @@ Si usa dal browser o si installa come app; funziona con qualsiasi casella IMAP/S
 - **Immagini remote** bloccate; da Impostazioni → Posta si possono mostrare sempre, tranne nello spam, nel cestino e quando il mittente sembra falso. Se le si vuole, le scarica il server: il mittente non vede indirizzo né dispositivo, ma può
   capire lo stesso che il messaggio è stato aperto, perché un'immagine può essere fatta apposta per un solo destinatario.
 - **Pronte prima del clic**: Posta impara quali messaggi apri di solito (mittente, oggetto e anteprima, come l'avviso di spam) e scarica prima i nuovi più probabili,
-  al massimo 15 per volta e 24 MB in tutto, solo in memoria. Niente viene segnato come letto e nessuna immagine viene chiesta. Quello che ha imparato resta su disco come impronte con chiave, separate per ogni utente.
+  al massimo 15 per volta e 24 MB in tutto. Niente viene segnato come letto e nessuna immagine viene chiesta. Quello che ha imparato resta su disco come impronte con chiave, separate per ogni utente.
 - **Avviso di spam**: un messaggio in arrivo che sembra spam lo dice, con il motivo; non viene mai spostato. Posta guarda i controlli del
   mittente falliti e i mittenti travestiti, e impara da ciò che segni con "È spam" e "Non è spam" (quello che archivi vale come posta buona).
   Usa solo mittente, oggetto e anteprima, separatamente per ogni utente, e niente esce dal server. Quello che ha imparato resta su disco come
@@ -640,6 +643,7 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 | `POSTA_ANTIVIRUS` | socket di `clamd`; senza, il controllo guarda solo i segni di truffa | nessuno |
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | accendono [l'accesso con Google e Microsoft](#accesso-con-google-e-microsoft-facoltativo) | spento |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | misure massime | 50, 25 |
+| `POSTA_ARCHIVIO_MB` | spazio per le mail tenute su disco, in MB; 0 lo spegne e le cancella | 2048 |
 | `POSTA_PUSH_CONTATTO` | contatto dato ai servizi di notifica dei browser, `https://…` o `mailto:…` | l'indirizzo pubblico |
 | `POSTA_DIARIO` | `debug` per un registro più dettagliato | normale |
 

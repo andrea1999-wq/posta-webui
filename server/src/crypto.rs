@@ -16,6 +16,8 @@ pub struct Chiavi {
     pub vapid: [u8; 32],
     pub sfide: [u8; 32],
     pub spam: [u8; 32],
+    /// The mail kept on disk (see store.rs).
+    pub archivio: [u8; 32],
 }
 impl Chiavi {
     pub fn nuove(principale: &str) -> Self {
@@ -25,7 +27,7 @@ impl Chiavi {
             hk.expand(scopo.as_bytes(), &mut k).expect("32 byte sono sempre ammessi");
             k
         };
-        Chiavi { credenziali: ricava("credenziali-v1"), uscita: ricava("posta-in-uscita-v1"), bozze: ricava("bozze-v1"), vapid: ricava("web-push-vapid-v1"), sfide: ricava("sfide-passkey-v1"), spam: ricava("parole-spam-v1") }
+        Chiavi { credenziali: ricava("credenziali-v1"), uscita: ricava("posta-in-uscita-v1"), bozze: ricava("bozze-v1"), vapid: ricava("web-push-vapid-v1"), sfide: ricava("sfide-passkey-v1"), spam: ricava("parole-spam-v1"), archivio: ricava("archivio-mail-v1") }
     }
 }
 

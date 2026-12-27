@@ -72,7 +72,7 @@ export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled
       // Slow mailboxes may come later only in pages being added: when reloading, their messages
       // would disappear from the screen for a moment.
       const adding = first || !!(state.fetchMeta as { fetchMore?: unknown } | null)?.fetchMore;
-      return fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && !q && first, adding));
+      return fetchMessageList(qc, () => api.messages(sel, pageParam, q, unread, pageParam === null && first, adding));
     },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.cursor,

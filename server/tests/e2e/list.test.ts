@@ -263,8 +263,11 @@ describe('elenco svelto', () => {
     expect([oggetti(q.messages), oggetti(q.related)]).toEqual([['Altro', 'Domanda'], ['Re: Domanda']]);
     expect(comandi).toEqual([]);
     expect(collegati).toBe(prima);
-    // With a search, a filter or another page memory has no part.
-    for (const x of ['&quick=1&q=Domanda', '&quick=1&limit=1']) expect((await elenco(a, x)).stale, x).toBeUndefined();
+    // A search answers from what is on disk, without asking the mail server.
+    const c = await elenco(a, '&quick=1&q=Domanda');
+    expect([c.stale, oggetti(c.messages), comandi]).toEqual([true, ['Domanda'], []]);
+    // Without `quick`, or with another page size, memory has no part.
+    for (const x of ['&q=Domanda', '&quick=1&limit=1']) expect((await elenco(a, x)).stale, x).toBeUndefined();
     const [d, x] = [q.messages.find((m) => m.subject === 'Domanda')!, q.messages.find((m) => m.subject === 'Altro')!];
     const azione = (m: typeof d, action: unknown) => ctx.inject({ method: 'POST', url: '/api/messages/actions', headers: { ...H, cookie }, payload: JSON.stringify({ messages: [{ accountId: a, folder: 'INBOX', uid: m.uid, uidValidity: m.uidValidity }], action }) });
     expect((await azione(d, { type: 'seen', value: true })).statusCode).toBe(200);
@@ -274,6 +277,7 @@ describe('elenco svelto', () => {
     expect(dopo.messages.map((m) => [m.subject, m.seen])).toEqual([['Domanda', true]]);
     const altro = await ctx.entra('estraneo');
     expect((await ctx.inject({ method: 'GET', url: `/api/messages?accountId=${a}&folder=INBOX&quick=1`, headers: { ...H, cookie: altro } })).statusCode).toBe(404);
+    expect((await ctx.inject({ method: 'GET', url: `/api/messages?accountId=${a}&folder=INBOX&quick=1&q=Domanda`, headers: { ...H, cookie: altro } })).statusCode).toBe(404);
     // Once the mailbox is removed, nothing stays in memory either.
     expect((await ctx.inject({ method: 'DELETE', url: `/api/accounts/${a}`, headers: { ...H, cookie } })).statusCode).toBe(200);
     expect((await ctx.inject({ method: 'GET', url: `/api/messages?accountId=${a}&folder=INBOX&quick=1`, headers: { ...H, cookie } })).statusCode).toBe(404);

@@ -91,12 +91,17 @@ a { color: ${color(p.link)}; }
 img[src^="data:image/png"], img[src^="data:image/gif"], img[src^="data:image/webp"], img[src^="data:image/svg"] { filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.75)); }`;
 }
 
+/** On a light sheet the message must not notice that the device is dark: it would write in white on white. */
+export function senzaBuio(css: string): string {
+  return css.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, c: string) => (c.toLowerCase() === 'dark' ? '(max-width: 0px)' : '(min-width: 0px)'));
+}
+
 export function buildSrcdoc(input: SrcdocInput): string {
   const { mode, palette } = input;
   const adatta = mode === 'dark' && !!input.designed;
   const tinte = { fondo: palette.background, testo: palette.text };
   const html = adatta ? scurisciHtml(input.html, tinte) : input.html;
-  const css = adatta ? scurisciCss(input.css, tinte) : input.css;
+  const css = adatta ? scurisciCss(input.css, tinte) : mode === 'dark' ? input.css : senzaBuio(input.css);
   // In the dark the viewer's colours come last and win. On a light sheet they come first: a message with its own
   // background keeps it, or its white text would vanish.
   const nostri = mode === 'dark' ? '' : modeCss(mode, palette);

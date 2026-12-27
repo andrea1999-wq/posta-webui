@@ -1,7 +1,7 @@
 //! Everything done on a mailbox: folders, unified lists, conversations, reading, actions.
 //! Each mailbox has a single connection, reused and closed when nobody uses it.
-//! List rows stay in memory, with the few messages most likely to be opened (see habits.rs).
-use crate::{db::Archivio, error::{Errore, Esito}, imap::{Aperta, Imap, P, Preso, VoceLista, values::compatta}, images::Immagini, message::{self as msg, Letto, Parte}, sanitize::{Fonti, pulisci_a_parte}, types::*};
+//! List rows stay in memory, with the few messages most likely to be opened (see habits.rs); on disk, encrypted, the rest (see store.rs).
+use crate::{db::Archivio, error::{Errore, Esito}, imap::{Aperta, Imap, P, Preso, VoceLista, values::compatta}, images::Immagini, message::{self as msg, Letto, Parte}, sanitize::{Fonti, pulisci_a_parte}, store::Deposito, types::*};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use futures::{StreamExt, stream::FuturesUnordered};
 use serde_json::{Value, json};
@@ -79,6 +79,13 @@ const CERCA_INVIATI: Duration = Duration::from_secs(8);
 const MAX_SCALDATE: usize = 25;
 const ANCORA_CALDO: Duration = Duration::from_secs(10 * 60);
 const MAX_RIEPILOGHI: usize = 8000;
+/// Mail kept on disk: how many messages of a folder at most, how many are looked at when little time has passed since they
+/// all were, and how long that is good for.
+const DEPOSITO_MASSIMO: u32 = 20_000;
+const DEPOSITO_RECENTI: u32 = 300;
+const DEPOSITO_BUONO: Duration = Duration::from_secs(3 * 3600);
+/// How long a mailbox may take at each round: with a lot of old mail the rest comes at the next ones.
+const DEPOSITO_TURNO: Duration = Duration::from_secs(4 * 60);
 
 #[derive(Default)]
 struct Ricordi { voci: HashMap<(String, String, String, u32), (u64, Riepilogo)>, giro: u64 }
@@ -109,6 +116,9 @@ pub struct Posta {
     segnando: Mutex<HashMap<String, usize>>,
     /// The unified inbox as last written to the store, per user: written again only when different.
     salvati: Mutex<HashMap<String, String>>,
+    /// The mail kept on disk, unless turned off, and when each folder was last gone through from top to bottom.
+    deposito: Option<Arc<Deposito>>,
+    ripassate: Mutex<HashMap<(String, String), Instant>>,
 }
 
 /// Servers close idle connections whenever they like: readers retry once with a new one.
@@ -263,8 +273,8 @@ async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
 }
 
 impl Posta {
-    pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String) -> Self {
-        Posta { db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
+    pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String, deposito: Option<Deposito>) -> Self {
+        Posta { deposito: deposito.map(Arc::new), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
     }
     fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
 
@@ -296,6 +306,102 @@ impl Posta {
         blocca(&self.scorta).togli(|k| k.0 == casella);
         blocca(&self.ricordi).voci.retain(|k, _| k.0 != casella);
         blocca(&self.indice).retain(|k, _| k.0 != casella);
+    }
+    /// Deleted, or it became another one: its mail doesn't stay here.
+    pub fn svuota_deposito(&self, casella: &str) {
+        blocca(&self.ripassate).retain(|k, _| k.0 != casella);
+        if let Some(d) = &self.deposito && let Err(e) = d.solo_cartelle(casella, &HashSet::new()) { tracing::warn!(errore = %e, "mail della casella non cancellate dal disco") }
+    }
+    /// Rows wanted and not in memory: back from the disk, if they are there.
+    fn righe_dal_disco(&self, s: &Sorgente, validita: &str, uids: &[u32]) {
+        let Some(d) = &self.deposito else { return };
+        let k = |u: u32| (s.casella.clone(), s.cartella.clone(), validita.to_string(), u);
+        let mancano: Vec<u32> = { let r = blocca(&self.ricordi); uids.iter().copied().filter(|&u| !r.voci.contains_key(&k(u))).collect() };
+        if mancano.is_empty() { return }
+        match d.righe(&s.casella, &s.cartella, validita, &mancano) {
+            Ok(l) => { let mut r = blocca(&self.ricordi); let g = r.giro; for (u, x) in l { r.voci.entry(k(u)).or_insert((g, x)); } }
+            Err(e) => tracing::warn!(errore = %e, "righe non lette dal disco"),
+        }
+    }
+    fn corpo_dal_disco(&self, r: &Rif) -> Option<(Vec<u8>, Option<i64>)> { self.deposito.as_ref()?.corpo(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) }
+    /// Just downloaded whole: next time it comes from the disk.
+    fn tieni_corpo(&self, r: &Rif, arrivo: Option<i64>, b: &[u8]) {
+        if b.len() as u64 > msg::LEGGERO { return }
+        if let Some(d) = &self.deposito && let Err(e) = d.metti_corpo(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid), arrivo, b) { tracing::warn!(errore = %e, "messaggio non tenuto su disco") }
+    }
+    /// What a search finds on disk, at once: whoever shows it asks the mail servers right after (`stale`). Nothing if there is nothing.
+    pub async fn trovate_su_disco(&self, utente: &str, sorgenti: &[Sorgente], limite: usize, f: &Filtro) -> Esito<Option<Value>> {
+        let Some(d) = self.deposito.clone() else { return Ok(None) };
+        for s in sorgenti { self.db.possiede(utente, &s.casella)? }
+        let (l, f) = (sorgenti.to_vec(), f.clone());
+        let mut m = match tokio::task::spawn_blocking(move || d.cerca(&l, &f.testo, f.non_letti, limite)).await {
+            Ok(Ok(m)) => m,
+            Ok(Err(e)) => { tracing::warn!(errore = %e, "ricerca su disco non riuscita"); return Ok(None) }
+            Err(e) => return Err(Errore::Interno(e.to_string())),
+        };
+        if m.is_empty() { return Ok(None) }
+        self.rifinisci(utente, &mut m)?;
+        Ok(Some(json!({"messages": m, "related": [], "cursor": null, "errors": [], "reset": false, "stale": true})))
+    }
+    /// Brings the mail on disk up to date: two mailboxes at a time, so the others keep answering.
+    pub async fn aggiorna_deposito(&self, caselle: Vec<(String, String)>) {
+        let Some(d) = &self.deposito else { return };
+        if let Err(e) = d.solo_caselle(&caselle.iter().map(|c| c.1.clone()).collect()) { tracing::warn!(errore = %e, "archivio delle mail non ripulito") }
+        let da = match d.sfoltisci() { Ok(x) => x, Err(e) => { tracing::warn!(errore = %e, "archivio delle mail non sfoltito"); return } };
+        futures::stream::iter(caselle).for_each_concurrent(2, |(u, c)| async move {
+            if let Err(e) = self.aggiorna_casella(d, &u, &c, da).await { tracing::info!(casella = c, errore = %e, "mail non portate su disco") }
+        }).await;
+        if let Err(e) = d.sfoltisci() { tracing::warn!(errore = %e, "archivio delle mail non sfoltito") }
+    }
+    /// `da`: there is no more room for messages older than this.
+    async fn aggiorna_casella(&self, d: &Deposito, utente: &str, casella: &str, da: Option<i64>) -> Esito<()> {
+        let fine = Instant::now() + DEPOSITO_TURNO;
+        let v = self.voci(utente, casella, false).await?;
+        d.solo_cartelle(casella, &v.iter().map(|x| x.path.clone()).collect())?;
+        // Inbox and sent mail first. Not what is about to be thrown away, drafts, or Gmail's "All mail", which repeats the others.
+        let mut cartelle: Vec<(u8, &str)> = v.iter().filter(|x| apribile(x) && sospetta(&v, &x.path) != Some(true)).filter_map(|x| Some((match uso_di(&v, x) {
+            Some(Uso::Inbox) => 0, Some(Uso::Sent) => 1, None | Some(Uso::Archive) => 2, _ => return None,
+        }, x.path.as_str()))).collect();
+        cartelle.sort_unstable();
+        for (_, cartella) in cartelle {
+            let (s, chi) = (Sorgente::nuova(casella, cartella), (casella.to_string(), cartella.to_string()));
+            let tutta = blocca(&self.ripassate).get(&chi).is_none_or(|t| t.elapsed() > DEPOSITO_BUONO);
+            let mut i = self.presa_su(utente, casella, &linea_fondo(casella)).await?;
+            let a = i.apri(cartella).await?;
+            let ha = d.presenti(casella, cartella, &a.validita)?;
+            let prima = a.esistono.saturating_sub(if tutta { DEPOSITO_MASSIMO } else { DEPOSITO_RECENTI } - 1).max(1);
+            let l = if a.esistono == 0 { vec![] } else { i.prendi(&format!("{prima}:*"), "UID FLAGS INTERNALDATE", false).await? };
+            drop(i);
+            let ci: HashSet<u32> = l.iter().map(|m| m.uid).collect();
+            let minimo = if prima == 1 { 0 } else { ci.iter().copied().min().unwrap_or(0) };
+            // Deleted or moved elsewhere. Below the first one looked at nothing is known.
+            d.togli(casella, cartella, &ha.keys().copied().filter(|u| *u >= minimo && !ci.contains(u)).collect::<Vec<_>>())?;
+            d.segna(casella, cartella, &l.iter().map(|m| (m.uid, m.flag.contains("\\seen"), m.flag.contains("\\flagged"))).collect::<Vec<_>>())?;
+            let mut mancano: Vec<u32> = l.iter().filter(|m| ha.get(&m.uid) != Some(&true) && da.is_none_or(|d| m.arrivo.unwrap_or(0) > d)).map(|m| m.uid).collect();
+            mancano.sort_unstable_by(|a, b| b.cmp(a));
+            for uids in mancano.chunks(20) {
+                if Instant::now() > fine { return Ok(()) }
+                let mut i = self.presa_su(utente, casella, &linea_fondo(casella)).await?;
+                apri_valida(&mut i, cartella, &a.validita).await?;
+                let righe = self.righe(&mut i, &s, &a.validita, uids).await?;
+                let leggeri: Vec<u32> = righe.values().filter(|r| r.size <= msg::LEGGERO).map(|r| r.uid).collect();
+                // At most a few MB at a time in memory.
+                let (mut pezzo, mut peso) = (vec![], 0);
+                for (n, u) in leggeri.iter().enumerate() {
+                    pezzo.push(*u);
+                    peso += righe[u].size;
+                    if peso < 4 * 1024 * 1024 && n + 1 < leggeri.len() { continue }
+                    for m in i.prendi(&compatta(&pezzo), "UID INTERNALDATE BODY.PEEK[]", true).await? {
+                        if let Some(b) = m.sezioni.first() { d.metti_corpo(&(casella.into(), cartella.into(), a.validita.clone(), m.uid), m.arrivo, b)? }
+                    }
+                    (pezzo, peso) = (vec![], 0);
+                }
+                drop(i);
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            if tutta { blocca(&self.ripassate).insert(chi, Instant::now()); }
+        }
+        Ok(())
     }
     /// Ready lists containing this mailbox are no longer valid.
     pub fn scorda_pronti(&self, casella: &str) { blocca(&self.pronti).retain(|_, p| p.sorgenti.iter().all(|s| s.casella != casella)); self.scorda_salvati(casella) }
@@ -335,6 +441,7 @@ impl Posta {
     }
     /// One of our actions applies right away to what is remembered too.
     fn corregge(&self, casella: &str, cartella: &str, uids: &[u32], c: Cambio) {
+        if let Some(d) = &self.deposito && let Err(e) = match c { Cambio::Letto(v) => d.cambia(casella, cartella, uids, false, v), Cambio::Stella(v) => d.cambia(casella, cartella, uids, true, v), Cambio::Via => d.togli(casella, cartella, uids) } { tracing::warn!(errore = %e, "mail su disco non aggiornate") }
         let u: HashSet<u32> = uids.iter().copied().collect();
         // False if the message must be removed.
         let resta = |m: &mut Riepilogo| {
@@ -470,6 +577,7 @@ impl Posta {
     async fn righe(&self, i: &mut Imap, s: &Sorgente, validita: &str, uids: &[u32]) -> Esito<HashMap<u32, Riepilogo>> {
         let k = |u: u32| (s.casella.clone(), s.cartella.clone(), validita.to_string(), u);
         let mut out = HashMap::new();
+        self.righe_dal_disco(s, validita, uids);
         {
             let mut r = blocca(&self.ricordi);
             r.giro += 1;
@@ -491,12 +599,15 @@ impl Posta {
                     Err(e) => return Err(e),
                 }
             }
+            let mut nuove = vec![];
             let mut r = blocca(&self.ricordi);
             let g = r.giro;
             for p in presi {
                 let mut x = msg::riepilogo(p.sezioni.first().map_or(&[][..], |b| b), p.arrivo, p.misura, p.struttura.as_ref());
                 (x.account_id, x.folder, x.uid, x.uid_validity) = (s.casella.clone(), s.cartella.clone(), p.uid, validita.into());
                 x.snippet = anteprime.remove(&p.uid).unwrap_or_default();
+                con_flag(&mut x, &p.flag);
+                nuove.push(x.clone());
                 r.voci.insert(k(p.uid), (g, x.clone()));
                 out.insert(p.uid, x);
             }
@@ -506,6 +617,8 @@ impl Posta {
                 let soglia = eta[eta.len() / 2];
                 r.voci.retain(|_, v| v.0 > soglia || v.0 == g);
             }
+            drop(r);
+            if let Some(d) = &self.deposito && let Err(e) = d.metti_righe(&nuove) { tracing::warn!(errore = %e, "righe non tenute su disco") }
         }
         Ok(out)
     }
@@ -638,7 +751,8 @@ impl Posta {
     }
 
     async fn righe_di(&self, utente: &str, s: &Sorgente, validita: &str, uid: &[u32], fondo: bool) -> Esito<HashMap<u32, Riepilogo>> {
-        // All in memory already: no queue.
+        // All in memory, or on disk, already: no queue.
+        self.righe_dal_disco(s, validita, uid);
         {
             let mut r = blocca(&self.ricordi);
             r.giro += 1;
@@ -934,7 +1048,11 @@ impl Posta {
         let mut i = self.presa_su(utente, &r.account_id, linea).await?;
         apri_valida(&mut i, &r.folder, &r.uid_validity).await?;
         self.troppo_grande(uno(&mut i, r.uid, "UID RFC822.SIZE").await?.misura)?;
-        sezione(&mut i, r.uid, "[]").await
+        if let Some((b, _)) = self.corpo_dal_disco(r) { return Ok(b) }
+        let b = sezione(&mut i, r.uid, "[]").await?;
+        drop(i);
+        self.tieni_corpo(r, None, &b);
+        Ok(b)
     }
     /// The inbox rows on the lists kept ready, once each, as they were last time.
     fn in_arrivo(&self, utente: &str) -> Vec<Riepilogo> {
@@ -966,6 +1084,14 @@ impl Posta {
                 if !s.ha(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) { per_casella.entry((r.account_id.clone(), r.uid_validity.clone())).or_default().push(r.uid) }
             }
         }
+        // Already on disk: no need for the network.
+        for ((casella, validita), uids) in &mut per_casella {
+            uids.retain(|&uid| match self.corpo_dal_disco(&Rif { account_id: casella.clone(), folder: "INBOX".into(), uid, uid_validity: validita.clone() }) {
+                Some((b, a)) => { blocca(&self.scorta).metti((casella.clone(), "INBOX".into(), validita.clone(), uid), b, a); false }
+                None => true,
+            });
+        }
+        per_casella.retain(|_, u| !u.is_empty());
         futures::future::join_all(per_casella.into_iter().map(|((casella, validita), uids)| async move {
             let scarica = async {
                 // A few at a time, letting others pass in between.
@@ -990,8 +1116,10 @@ impl Posta {
     /// Already downloaded, if it's still on a list: the flags are those of the list, which is always up to date.
     fn dalla_scorta(&self, utente: &str, r: &Rif) -> Esito<Option<(Letto, HashSet<String>, Option<i64>)>> {
         self.db.possiede(utente, &r.account_id)?;
-        let Some((b, arrivo)) = blocca(&self.scorta).prendi(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid)) else { return Ok(None) };
-        Ok(self.riga_nota(utente, r).map(|m| {
+        let Some(m) = self.riga_nota(utente, r) else { return Ok(None) };
+        let k = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid);
+        let pronto = blocca(&self.scorta).prendi(&k);
+        Ok(pronto.or_else(|| self.corpo_dal_disco(r)).map(|(b, arrivo)| {
             let flag = [(m.seen, "\\seen"), (m.flagged, "\\flagged")].into_iter().filter(|x| x.0).map(|x| x.1.to_string()).collect();
             (msg::leggi(&b), flag, arrivo)
         }))
@@ -1004,7 +1132,7 @@ impl Posta {
         let m = uno(&mut i, r.uid, "UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE").await?;
         let Some(s) = m.struttura.as_ref().filter(|_| m.misura > msg::LEGGERO) else {
             self.troppo_grande(m.misura)?;
-            let b = sezione(&mut i, r.uid, "[]").await?;
+            let b = match self.corpo_dal_disco(r) { Some((b, _)) => b, None => { let b = sezione(&mut i, r.uid, "[]").await?; self.tieni_corpo(r, m.arrivo, &b); b } };
             drop(i);
             return Ok((msg::leggi(&b), m.flag, m.arrivo, None));
         };

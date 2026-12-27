@@ -103,25 +103,6 @@ pub fn fogli(html: &str) -> Vec<&str> {
     out
 }
 
-/// How light a colour is, 0 to 1. Only the forms messages use for text: `#rgb`, `#rrggbb` and white or black.
-fn chiarezza(c: &str) -> Option<f32> {
-    let c = c.trim().to_lowercase();
-    let h = match c.as_str() { "white" => "ffffff", "black" => "000000", _ => c.strip_prefix('#')? };
-    let h: String = if h.len() == 3 { h.chars().flat_map(|x| [x, x]).collect() } else { h.into() };
-    if h.len() != 6 { return None }
-    let n = u32::from_str_radix(&h, 16).ok()?;
-    Some((0.299 * (n >> 16 & 255) as f32 + 0.587 * (n >> 8 & 255) as f32 + 0.114 * (n & 255) as f32) / 255.)
-}
-/// Almost all the text is light and nothing light is behind it: written for a dark sheet that didn't reach us.
-/// On our white one it would be there but nobody could see it.
-fn vuole_buio(html: &str) -> bool {
-    static TESTI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)[\s;"]color:\s*(#[0-9a-f]{3,6}|white|black)\b"#).unwrap());
-    static FONDI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)(?:background(?:-color)?:\s*|bgcolor=")(#[0-9a-f]{3,6}|white|black)\b"#).unwrap());
-    let testi: Vec<f32> = TESTI.captures_iter(html).filter_map(|c| chiarezza(&c[1])).collect();
-    let chiari = testi.iter().filter(|x| **x > 0.6).count();
-    chiari >= 3 && chiari * 10 >= testi.len() * 7 && !FONDI.captures_iter(html).filter_map(|c| chiarezza(&c[1])).any(|x| x > 0.7)
-}
-
 /// `<body>` can't go inside our page: it becomes a block, so its colours still wrap the message.
 fn corpo_in_blocco(html: &str) -> Cow<'_, str> {
     static CORPO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)<body\b((?:"[^"]*"|'[^']*'|[^"'>])*)>"#).unwrap());
@@ -191,7 +172,6 @@ pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
     let mut c = std::mem::take(&mut *conto.lock().unwrap_or_else(|e| e.into_inner()));
     if c.immagini >= 3 { c.segnali += 1 }
     if c.tabelle >= 2 { c.segnali += 1 }
-    let out = if vuole_buio(&out) { format!("<div style=\"background-color: #121212; color: #f3f4f8\">{out}</div>") } else { out };
     let da_dopo = Regex::new(&format!(r#" src="{}([0-9.]+)""#, regex::escape(&segno))).expect("espressione valida");
     c.viste.sort();
     c.viste.dedup();
@@ -370,14 +350,6 @@ mod prove {
             let grande = "<table><tr><td style='color:red'>x</td></tr></table>".repeat(20_000);
             assert!(giro(&grande, false, None).html.contains("color") && pulisci_in_uscita("<p>a</p>").contains("a") && testo_da_html("<p>a</p>").contains('a'));
         }).join().unwrap();
-    }
-    #[test]
-    fn testo_chiaro_senza_sfondo() {
-        let riga = |c: &str| format!(r#"<p style="font-size: 14px; color: {c}">Ciao</p>"#);
-        let foglio = |h: &str| giro(h, false, None).html.starts_with(r#"<div style="background-color: #121212"#);
-        let chiaro = format!("{}{}{}", riga("#f3f4f8"), riga("#fff"), riga("#bfc0c4"));
-        assert!(foglio(&chiaro) && foglio(&format!(r##"{chiaro}<table><tr><td bgcolor="#191C1F">x</td></tr></table>"##)));
-        for h in [format!("{chiaro}{}{}", riga("#111111"), riga("#222")), riga("#ffffff"), format!(r##"<div style="background-color: #ffffff">{chiaro}</div>"##), format!(r##"<table bgcolor="#FAFAFA"><tr><td>{chiaro}</td></tr></table>"##), riga("#333").repeat(5)] { assert!(!foglio(&h), "{h}") }
     }
     #[test]
     fn sfondo_del_corpo() {

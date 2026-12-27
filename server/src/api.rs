@@ -305,6 +305,8 @@ async fn cambia_casella(State(a): State<App>, io: Io, Path(id): Path<String>, Co
     verifica(&a, &mut n, Some(&v)).await?;
     n.id = id;
     let n = a.c.db.salva_casella(&io.u.id, &n)?;
+    // Another mailbox under the same name: what was kept isn't its mail.
+    if (&n.imap.host, &n.imap.user) != (&v.imap.host, &v.imap.user) { a.c.posta.svuota_deposito(&n.id) }
     a.c.casella_cambiata(&io.u.id, &n.id);
     Ok(Json(n))
 }
@@ -424,6 +426,7 @@ async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> E
         .or(caselle.iter().find(|x| x.oauth.is_none() && x.imap.host.eq_ignore_ascii_case(&imap.host) && [&g.email, &g.utente].iter().any(|e| x.email.eq_ignore_ascii_case(e)))).cloned();
     if vecchia.is_none() && caselle.len() >= 50 { return Err(Errore::Dati(tr!("Al massimo 50 caselle"))) }
     let gia = vecchia.as_ref().is_some_and(|v| v.oauth == Some(chi));
+    let prima = vecchia.as_ref().map(|v| (v.imap.host.clone(), v.imap.user.clone()));
     let mut n = vecchia.unwrap_or(Account { id: String::new(), name: g.email.clone(), display_name: r.nome.clone(), email: g.email.clone(), color: r.colore.clone(), imap: imap.clone(), smtp: smtp.clone(), append_sent: false, oauth: Some(chi) });
     // Gmail and Outlook.com put sent messages in Sent by themselves, Microsoft 365 doesn't.
     if !gia { n.append_sent = chi == Chi::Microsoft && !g.personale }
@@ -434,6 +437,7 @@ async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> E
     let avviso = match compose::prova_smtp(&n.smtp, a.c.cfg.host_interni).await { Ok(()) => None, Err(e @ Errore::Interno(_)) => return Err(e), Err(e) => Some(tr!("per ora si può solo leggere, l'invio non funziona ({0})", e)) };
     let nuova = n.id.is_empty();
     let n = a.c.db.salva_casella(&r.utente, &n)?;
+    if prima.is_some_and(|p| p != (n.imap.host.clone(), n.imap.user.clone())) { a.c.posta.svuota_deposito(&n.id) }
     if nuova { a.c.guardie(&r.utente) } else { a.c.casella_cambiata(&r.utente, &n.id) }
     Ok((n.id, n.email, avviso))
 }
@@ -448,6 +452,7 @@ async fn elimina_casella(State(a): State<App>, io: Io, Path(id): Path<String>) -
         })
     }
     a.c.casella_cambiata(&io.u.id, &id);
+    a.c.posta.svuota_deposito(&id);
     // The permission must not outlive the mailbox. If Google doesn't answer it is removed on its site: the token is gone from here.
     if let Some((v, c)) = v.as_ref().and_then(|v| Some((v, v.imap.oauth.as_ref()?))) {
         oauth::scorda(&v.imap);
@@ -485,7 +490,11 @@ async fn elenco(State(a): State<App>, io: Io, Domanda(q): Domanda<Elenco>) -> Ri
     };
     let f = Filtro { testo, non_letti: q.unread.as_deref() == Some("1"), ..Default::default() };
     let (cursore, limite) = (q.cursor.as_deref().filter(|c| !c.is_empty()), q.limit.unwrap_or(io.u.preferenze.page_size as usize));
-    if q.quick.as_deref() == Some("1") && cursore.is_none() && f.testo.is_empty() && let Some(v) = a.c.posta.pronto(u, &s, limite, f.non_letti)? { return con_letture(&a, u, v) }
+    if q.quick.as_deref() == Some("1") && cursore.is_none() {
+        // Searching: what is found on disk, while the mail servers look everywhere.
+        let v = if f.testo.is_empty() { a.c.posta.pronto(u, &s, limite, f.non_letti)? } else { a.c.posta.trovate_su_disco(u, &s, limite, &f).await? };
+        if let Some(v) = v { return con_letture(&a, u, v) }
+    }
     let v = a.c.posta.elenca(u, &s, cursore, limite, &f, true, q.fast.as_deref() == Some("1")).await?;
     // Not when searching, which costs the mail server a lot, nor with late mailboxes: there the next page is asked for right away.
     if f.testo.is_empty() && v["pending"].as_array().is_none_or(Vec::is_empty) && let Some(c) = v["cursor"].as_str() { a.c.posta.anticipa(u, &s, c, limite, f.non_letti) }

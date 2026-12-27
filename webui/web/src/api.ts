@@ -189,7 +189,7 @@ export const api = {
     freshUntil = Date.now() + 5000;
   },
 
-  /** quick: whatever the server remembers of the first page, at once (`stale`), if it does. */
+  /** quick: whatever the server already has of the first page or of the search, at once (`stale`), if anything. */
   messages: (sel: MailboxSel, cursor: string | null, q: string, unread: boolean, quick = false, fast = false) => {
     const p = new URLSearchParams();
     if (sel.accountId) {

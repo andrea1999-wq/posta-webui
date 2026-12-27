@@ -111,8 +111,10 @@ impl Centro {
         let db = Archivio::apri(&cfg.dati.join("posta.db"), chiavi.clone())?;
         db.accendi(cfg.oauth.clone())?;
         let db = Arc::new(db);
+        // Without it everything works as before, asking the mail servers.
+        let deposito = if cfg.archivio_mb == 0 { crate::store::Deposito::cancella(&cfg.dati.join("mail.db")); None } else { crate::store::Deposito::apri(&cfg.dati.join("mail.db"), &chiavi, cfg.archivio_mb).map_err(|e| tracing::warn!(errore = %e, "archivio delle mail spento")).ok() };
         let c = Arc::new(Centro {
-            posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, openings::prefisso(&cfg.base))), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
+            posta: Arc::new(Posta::nuova(db.clone(), cfg.host_interni, cfg.max_messaggio, openings::prefisso(&cfg.base), deposito)), immagini: Immagini::nuove(cfg.immagini_finte.clone()), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
             presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
             prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
@@ -171,6 +173,15 @@ impl Centro {
                     if let Err(e) = c.posta.completa_tracciati(&u).await { tracing::info!(errore = %e, "pixel non preparati") }
                     c.calendari.ripassa(&u).await;
                 }
+                sleep(GIRO).await;
+            }
+        });
+        // The mail kept on disk: what arrived, what changed, and a bit more of the old mail at every round.
+        let c = self.clone();
+        tokio::spawn(async move {
+            sleep(Duration::from_secs(c.cfg.archivio_dopo)).await;
+            loop {
+                c.posta.aggiorna_deposito(c.db.tutte_le_caselle().unwrap_or_default()).await;
                 sleep(GIRO).await;
             }
         });
