@@ -50,7 +50,7 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <li>Nothing is sold, used for advertising or used to train artificial intelligence models.</li>
 <li>For a sender's picture the server asks Gravatar and Libravatar using a hash of the address, or fetches the logo published by the sender's domain or its website icon. If the site doesn't give it, the server asks DuckDuckGo, which only sees the name of the site.</li>
 <li>External images in a message are downloaded by the server, if you allow it: whoever sent them may learn that they were opened.</li>
-<li>Messages you send asking to know whether they are opened contain an invisible image, fetched from this server when the message is opened. Posta stores neither the network address nor the program of whoever opens it.</li>
+<li>Messages you send asking to know whether they are opened contain an invisible image, fetched from this server when the message is opened. Posta looks at the network address and the program only at that moment, to leave out automatic checks, and stores neither.</li>
 <li>Browser notifications travel, encrypted, through the service of the browser's maker.</li>
 <li>An external assistant can read your mail and calendars only if you connect it yourself, with the permissions you choose and until you remove them.</li>
 </ul>

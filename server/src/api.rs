@@ -988,7 +988,7 @@ async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     let attesa = b.undo_seconds.min(MAX_ATTESA);
     let parte = quando.unwrap_or(adesso() + attesa as i64 * 1000);
     if let Some(s) = &segno {
-        a.c.db.traccia(u, &casella.id, s, &p.id)?;
+        a.c.db.traccia(u, &casella.id, s, &p.id, parte)?;
         a.c.db.descrivi_traccia(u, &casella.id, &p.id, &json!({"subject": b.subject, "to": dest.iter().take(20).collect::<Vec<_>>(), "sentAt": iso(parte)}))?;
     }
     let mut out = json!({"messageId": p.id, "savedToSent": false, "warning": null});

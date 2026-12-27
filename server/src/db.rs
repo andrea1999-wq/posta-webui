@@ -166,6 +166,13 @@ CREATE TABLE topic_links (
   topic INTEGER NOT NULL, sender INTEGER NOT NULL, how INTEGER NOT NULL, again INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (place, uid)) WITHOUT ROWID;
 CREATE INDEX topic_links_topic ON topic_links(topic, arrived, place, uid, seen) WHERE topic <> 0;
 CREATE TABLE topic_learned (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data BLOB NOT NULL);
+", "
+-- Per distinguere chi legge dai programmi che controllano la posta: quando è partita, l'ultima apertura contata (e quella prima, per tornare indietro) e quando qualcuno ha seguito l'esca.
+ALTER TABLE tracked ADD COLUMN left_at INTEGER;
+ALTER TABLE tracked ADD COLUMN counted_at INTEGER;
+ALTER TABLE tracked ADD COLUMN prev_open INTEGER;
+ALTER TABLE tracked ADD COLUMN trap_at INTEGER;
+UPDATE tracked SET left_at = created_at;
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -188,6 +195,8 @@ const MAX_TRACCIATI: i64 = 5000;
 const DURATA_TRACCIATI: i64 = 365 * 86_400_000;
 /// The same program may request the image several times in a row: within this time it's a single opening.
 const STESSA_APERTURA: i64 = 60_000;
+/// How close to the bait an opening has to be to come from the same program.
+const DOPO_ESCA: i64 = 120_000;
 /// Message check outcomes remembered, per mailbox.
 const MAX_CONTROLLI: i64 = 5000;
 /// How much the spam filter remembers, per user. Beyond that, words seen only once and the oldest messages are dropped.
@@ -833,14 +842,18 @@ impl Archivio {
     }
 
     // ---- openings of sent messages --------------------------------------------------------------
-    pub fn traccia(&self, utente: &str, casella: &str, segno: &str, messaggio: &str) -> Esito<()> {
-        self.esegui("INSERT INTO tracked (token, user_id, account_id, message_id, created_at) VALUES (?,?,?,?,?)", params![segno, utente, casella, messaggio, adesso()])?;
+    /// `parte`: when it should leave; `partito` says when it really does.
+    pub fn traccia(&self, utente: &str, casella: &str, segno: &str, messaggio: &str, parte: i64) -> Esito<()> {
+        self.esegui("INSERT INTO tracked (token, user_id, account_id, message_id, created_at, left_at) VALUES (?,?,?,?,?,?)", params![segno, utente, casella, messaggio, adesso(), parte])?;
         self.esegui("DELETE FROM tracked WHERE created_at < ?1 OR (user_id = ?2 AND token NOT IN (SELECT token FROM tracked WHERE user_id = ?2 ORDER BY created_at DESC LIMIT ?3))", params![adesso() - DURATA_TRACCIATI, utente, MAX_TRACCIATI]).map(drop)
     }
     /// Subject and recipients of a followed message, to list it without asking the mail server.
     pub fn descrivi_traccia(&self, utente: &str, casella: &str, messaggio: &str, v: &serde_json::Value) -> Esito<()> {
         let s = crypto::cifra(&self.chiavi.credenziali, v.to_string().as_bytes(), &format!("tracciato:{casella}:{messaggio}"));
         self.esegui("UPDATE tracked SET detail = ? WHERE user_id = ? AND account_id = ? AND message_id = ?", params![s, utente, casella, messaggio]).map(drop)
+    }
+    pub fn partito(&self, utente: &str, casella: &str, messaggio: &str) -> Esito<()> {
+        self.esegui("UPDATE tracked SET left_at = ? WHERE user_id = ? AND account_id = ? AND message_id = ?", params![adesso(), utente, casella, messaggio]).map(drop)
     }
     /// It never left: the choice is remembered, but there's nothing to wait for.
     pub fn ritira_traccia(&self, utente: &str, casella: &str, messaggio: &str) -> Esito<()> {
@@ -858,11 +871,21 @@ impl Archivio {
     pub fn dimentica_tracciato(&self, utente: &str, casella: &str, messaggio: &str) -> Esito<bool> {
         Ok(self.esegui("DELETE FROM tracked WHERE user_id = ? AND account_id = ? AND message_id = ?", [utente, casella, messaggio])? > 0)
     }
-    /// Whose message it is: user, mailbox, Message-ID. `da_solo`: requested by a program that does so even when nobody reads.
-    pub fn segna_apertura(&self, segno: &str, da_solo: bool) -> Esito<Option<(String, String, String)>> {
-        let sql = if da_solo { "UPDATE tracked SET auto_opens = auto_opens + 1 WHERE token = ?1 AND ?2 > 0 AND ?3 > 0 RETURNING user_id, account_id, message_id" }
-            else { "UPDATE tracked SET opens = opens + (last_open IS NULL OR last_open < ?2 - ?3), first_open = coalesce(first_open, ?2), last_open = ?2 WHERE token = ?1 RETURNING user_id, account_id, message_id" };
-        Ok(self.elenco(sql, params![segno, adesso(), STESSA_APERTURA], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.pop())
+    /// Whose message it is: user, mailbox, Message-ID. `da_solo`: whether, that long after leaving, a program asked and not a person.
+    pub fn segna_apertura(&self, segno: &str, da_solo: impl Fn(i64) -> bool) -> Esito<Option<(String, String, String)>> {
+        let ora = adesso();
+        let Some((partito, esca)) = self.elenco("SELECT coalesce(left_at, created_at), trap_at FROM tracked WHERE token = ?", [segno], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?)))?.pop() else { return Ok(None) };
+        let sql = if da_solo(ora - partito) || esca.is_some_and(|t| ora - t < DOPO_ESCA) { "UPDATE tracked SET auto_opens = auto_opens + 1 WHERE token = ?1 AND ?2 > 0 AND ?3 > 0 RETURNING user_id, account_id, message_id" }
+            // On the right of the "=" there are the values of before.
+            else { "UPDATE tracked SET opens = opens + (last_open IS NULL OR last_open < ?2 - ?3), counted_at = iif(last_open IS NULL OR last_open < ?2 - ?3, ?2, counted_at), prev_open = iif(last_open IS NULL OR last_open < ?2 - ?3, last_open, prev_open),
+                first_open = coalesce(first_open, ?2), last_open = ?2 WHERE token = ?1 RETURNING user_id, account_id, message_id" };
+        Ok(self.elenco(sql, params![segno, ora, STESSA_APERTURA], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.pop())
+    }
+    /// Something followed the link nobody can press: a program is looking at the message, and the opening it has just caused wasn't one.
+    pub fn segna_esca(&self, segno: &str) -> Esito<Option<(String, String, String)>> {
+        Ok(self.elenco("UPDATE tracked SET trap_at = ?2, auto_opens = auto_opens + 1, counted_at = NULL, opens = opens - (coalesce(counted_at, 0) > ?2 - ?3),
+                first_open = iif(coalesce(counted_at, 0) > ?2 - ?3 AND opens <= 1, NULL, first_open), last_open = iif(coalesce(counted_at, 0) > ?2 - ?3, prev_open, last_open)
+                WHERE token = ?1 RETURNING user_id, account_id, message_id", params![segno, adesso(), DOPO_ESCA], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.pop())
     }
     /// Nothing if it wasn't asked for on that message.
     pub fn lettura(&self, utente: &str, casella: &str, messaggio: &str) -> Esito<Option<serde_json::Value>> {
@@ -1219,17 +1242,27 @@ mod prove {
         let a = nuovo();
         let (u, v) = (a.crea_utente("anna", None).unwrap().unwrap(), a.crea_utente("bruno", None).unwrap().unwrap());
         a.db().execute("INSERT INTO accounts (id, user_id, name, display_name, email, color, imap, imap_password, smtp, smtp_password, append_sent, position, created_at) VALUES ('c', ?1, '', '', 'a@x.it', '', '', x'', '', x'', 1, 0, 1)", [&u]).unwrap();
-        a.traccia(&u, "c", "segno", "<1@x>").unwrap();
+        a.traccia(&u, "c", "segno", "<1@x>", adesso() - 5000).unwrap();
         let l = |a: &Archivio| a.lettura(&u, "c", "<1@x>").unwrap().unwrap();
         assert_eq!(l(&a), serde_json::json!({"opens": 0, "first": null, "last": null, "auto": false}));
-        assert!(a.segna_apertura("altro", false).unwrap().is_none() && a.lettura(&v, "c", "<1@x>").unwrap().is_none() && a.lettura(&u, "d", "<1@x>").unwrap().is_none());
-        a.segna_apertura("segno", true).unwrap().unwrap();
+        assert!(a.segna_apertura("altro", |_| false).unwrap().is_none() && a.lettura(&v, "c", "<1@x>").unwrap().is_none() && a.lettura(&u, "d", "<1@x>").unwrap().is_none());
+        a.segna_apertura("segno", |t| (5000..60_000).contains(&t)).unwrap().unwrap();
         assert!(l(&a)["opens"] == 0 && l(&a)["auto"] == true && l(&a)["first"].is_null());
-        for _ in 0..3 { assert_eq!(a.segna_apertura("segno", false).unwrap().unwrap(), (u.clone(), "c".into(), "<1@x>".into())) }
+        for _ in 0..3 { assert_eq!(a.segna_apertura("segno", |_| false).unwrap().unwrap(), (u.clone(), "c".into(), "<1@x>".into())) }
         assert_eq!(l(&a)["opens"], 1, "richieste di fila: un'apertura sola");
         a.esegui("UPDATE tracked SET first_open = 1000, last_open = 1000", []).unwrap();
-        a.segna_apertura("segno", false).unwrap();
+        a.segna_apertura("segno", |_| false).unwrap();
         assert!(l(&a)["opens"] == 2 && l(&a)["first"] == iso(1000) && l(&a)["last"] != iso(1000));
+        // The bait takes back the opening just counted, and only that; what comes right after doesn't count either.
+        a.segna_esca("segno").unwrap().unwrap();
+        assert!(l(&a)["opens"] == 1 && l(&a)["first"] == iso(1000) && l(&a)["last"] == iso(1000));
+        a.segna_esca("segno").unwrap(); a.segna_apertura("segno", |_| false).unwrap();
+        assert!(l(&a)["opens"] == 1 && a.segna_esca("altro").unwrap().is_none());
+        a.esegui("UPDATE tracked SET trap_at = 1, opens = 0, first_open = NULL, last_open = NULL", []).unwrap();
+        a.segna_apertura("segno", |_| false).unwrap(); assert_eq!(l(&a)["opens"], 1);
+        a.segna_esca("segno").unwrap(); assert!(l(&a)["opens"] == 0 && l(&a)["first"].is_null() && l(&a)["last"].is_null() && l(&a)["auto"] == true);
+        a.partito(&u, "c", "<1@x>").unwrap(); a.segna_apertura("segno", |t| { assert!((0..5000).contains(&t)); true }).unwrap();
+        a.esegui("UPDATE tracked SET opens = 2", []).unwrap();
         // In the list with subject and recipients, unreadable in the database; gone if it never left.
         assert!(matches!(&a.tracciati(&u).unwrap()[..], [(c, m, _, None, l)] if c == "c" && m == "<1@x>" && l["opens"] == 2));
         a.descrivi_traccia(&u, "c", "<1@x>", &serde_json::json!({"subject": "Riservato"})).unwrap();
@@ -1239,7 +1272,7 @@ mod prove {
         a.ritira_traccia(&u, "c", "<1@x>").unwrap();
         assert!(a.tracciati(&u).unwrap().is_empty() && a.lettura(&u, "c", "<1@x>").unwrap().is_some());
         a.esegui("UPDATE tracked SET created_at = 1", []).unwrap();
-        a.traccia(&u, "c", "nuovo", "<2@x>").unwrap();
+        a.traccia(&u, "c", "nuovo", "<2@x>", adesso()).unwrap();
         assert!(a.lettura(&u, "c", "<1@x>").unwrap().is_none() && a.lettura(&u, "c", "<2@x>").unwrap().is_some());
     }
     #[test]

@@ -187,9 +187,15 @@ fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) -> bool {
         _ if nostra && msg::esito_verifica(m, "dkim", &d).as_deref() == Some("pass") => out.push(n(Info, tr!("Il messaggio è firmato, ma il dominio del mittente non dice come riconoscere i falsi."))),
         _ => out.push(n(Info, tr!("Non si può dire se arrivi davvero da {0}: la casella non riporta il controllo del mittente.", chi))),
     }
-    out.extend(inganni(&m.da[0], &d, m.rispondi_a.first()).into_iter().map(|(l, t)| n(l, t)));
-    nostra && dmarc.as_deref() == Some("pass")
+    // Google Calendar writes for whoever organises the event, and replies go to them: it's how it works. But anyone can send an
+    // invitation this way, so we say who it comes from.
+    let vera = nostra && dmarc.as_deref() == Some("pass");
+    let invito = m.rispondi_a.first().filter(|_| vera && calendario_google(&m.da[0].address));
+    if let Some(r) = invito { out.push(n(Info, tr!("È un avviso di Google Calendar per un evento di {0}: Google garantisce l'invio, non chi ha organizzato l'evento.", corto(&r.address)))) }
+    out.extend(inganni(&m.da[0], &d, m.rispondi_a.first().filter(|_| invito.is_none())).into_iter().map(|(l, t)| n(l, t)));
+    vera
 }
+pub fn calendario_google(da: &str) -> bool { ["calendar-notification@google.com", "calendar-invite@google.com"].contains(&da.trim().to_lowercase().as_str()) }
 /// Signs of a sender posing as another, from what it declares. `d`: the domain of `da`.
 pub fn inganni(da: &Indirizzo, d: &str, rispondi_a: Option<&Indirizzo>) -> Vec<(Livello, String)> {
     let (nome, chi, mut out) = (da.name.trim(), leggibile(d), vec![]);
@@ -339,7 +345,7 @@ fn allegati(m: &Letto, out: &mut Vec<Nota>) {
 // ---- insieme ------------------------------------------------------------------------------------------------------------------
 
 /// Changes when the rules do: messages already checked are checked again.
-pub const VERSIONE: u32 = 2;
+pub const VERSIONE: u32 = 3;
 #[derive(Serialize, serde::Deserialize)]
 pub struct Referto { pub verdict: Livello, pub notes: Vec<Nota>, /** Nothing was left out: it needn't be done again. */ #[serde(skip)] pub completo: bool }
 /// Serious things first; the outcome is that of the worst.
@@ -401,6 +407,9 @@ mod prove {
         assert!(ha(&html("\"info@banca.it\" <x@offerte.example>", "dmarc=none", ""), Danger, "Il nome mostra"));
         assert!(!html("Mela Rossi <m@applicando.it>", "dmarc=pass", "").iter().any(|x| x.level > Info));
         assert!(ha(&note("From: Ditta <a@ditta.it>\nReply-To: b@gmail.com\n\nx"), Warning, "casella gratuita"));
+        // Google Calendar: replies go to the organiser. Only if it's really Google.
+        let evento = |esito: &str| note(&format!("Authentication-Results: mx.x.it; dmarc={esito} header.from=google.com\nFrom: Google Calendar <calendar-notification@google.com>\nReply-To: anna@gmail.com\n\nx"));
+        assert!(!evento("pass").iter().any(|x| x.level > Info) && ha(&evento("pass"), Info, "anna@gmail.com") && ha(&evento("none"), Warning, "casella gratuita"));
         // A genuine signature from another domain doesn't vouch for this sender.
         assert!(!ha(&html("A <a@banca.it>", "dmarc=pass header.from=altro.it", ""), Bene, "verificato"));
     }

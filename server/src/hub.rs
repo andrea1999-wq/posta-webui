@@ -615,6 +615,8 @@ impl Centro {
     /// it's saved; `id` is its row.
     pub async fn dopo_invio(&self, utente: &str, a: &Account, via: &[u8], answering: Option<&Rif>, id: &str) -> (bool, Option<String>) {
         let (mut salvato, mut avviso) = (false, None);
+        // Whether it is followed or not: from now on somebody may open it.
+        if let Some(m) = msg::leggi(via).filo.message_id && let Err(e) = self.db.partito(utente, &a.id, &m) { tracing::warn!(errore = %e, "partenza non segnata") }
         if a.append_sent {
             let busta = serde_json::to_vec(&Busta { crudo: crypto::b64(via), answering: None, assistente: None }).unwrap_or_default();
             let scritto = self.insisti(|db| db.spedito(id, &busta)).await;

@@ -839,6 +839,10 @@
     "It presents itself as {0}, but writes from {1}.",
     "Gibt sich als {0} aus, schreibt aber von {1}."
   ],
+  "È un avviso di Google Calendar per un evento di {0}: Google garantisce l'invio, non chi ha organizzato l'evento.": [
+    "This is a Google Calendar notice for an event by {0}: Google vouches for the sending, not for whoever organised the event.",
+    "Das ist ein Hinweis von Google Kalender zu einem Termin von {0}: Google bürgt für den Versand, nicht für den Veranstalter."
+  ],
   "Le risposte non vanno a {0} ma a una casella gratuita: {1}.": [
     "Replies don’t go to {0} but to a free mailbox: {1}.",
     "Antworten gehen nicht an {0}, sondern an ein kostenloses Postfach: {1}."

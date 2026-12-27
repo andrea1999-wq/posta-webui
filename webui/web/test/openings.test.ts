@@ -25,7 +25,7 @@ describe('pixel di lettura', () => {
     expect(html).toContain('Oggetto 1');
     expect(html).toContain('A: Anna');
     expect(html).toContain('2 volte');
-    expect([...html.matchAll(/apertura-esito[^>]*>([^<]*)</g)].map((x) => x[1])).toEqual(['Aperta', 'Non aperta', 'Forse aperta', 'Non aperta', 'Deve partire']);
+    expect([...html.matchAll(/apertura-esito[^>]*>([^<]*)</g)].map((x) => x[1])).toEqual(['Probabilmente letta', 'Non risulta aperta', 'Scaricata in automatico, forse non letta', 'Non risulta aperta', 'Deve partire']);
     expect(html).toContain('(non è più negli inviati)');
   });
   it('senza niente spiega da dove si comincia', () => expect(disegna([])).toContain('Posta ti chiede se vuoi sapere'));

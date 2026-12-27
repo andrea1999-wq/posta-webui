@@ -6,9 +6,9 @@ import { formatFullDate } from './util';
 export function aperture(r: Reads, piu: boolean): string {
   if (r.opens && r.first) {
     const quando = formatFullDate(r.first);
-    const prima = piu ? tr`Aperto da almeno un destinatario: ${quando}` : tr`Aperto: ${quando}`;
+    const prima = piu ? tr`Probabilmente letto da almeno un destinatario: ${quando}` : tr`Probabilmente letto: ${quando}`;
     return r.opens > 1 && r.last ? `${prima} · ${tr`${r.opens} volte, l'ultima ${formatFullDate(r.last)}`}` : prima;
   }
-  if (r.auto) return tr`Forse aperto: il programma del destinatario scarica le immagini da solo, quindi non si può dire.`;
+  if (r.auto) return tr`Scaricato in automatico da un programma: forse non è stato letto.`;
   return tr`Non risulta aperto. Se il destinatario blocca le immagini, non si può sapere.`;
 }

@@ -193,7 +193,10 @@ pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
             }
             "bgcolor" => { c.segnali += 1; v.chars().all(|x| x.is_ascii_alphanumeric() || "# (),.%".contains(x)).then(|| v.into()) }
             "background" => { c.segnali += 1; solo_dati(risorsa(v, &f, &mut c)).map(Cow::Owned) }
-            "href" => { let h = v.trim(); (tag == "a" && COLLEGAMENTO.is_match(h)).then(|| h.to_string().into()) }
+            "href" => { let h = v.trim(); 
+                // The bait around our own read pixel (openings.rs): whoever rereads or quotes the message must not follow it.
+                let nostro = !f.nostre.is_empty() && h.to_lowercase().starts_with(&f.nostre);
+                (tag == "a" && !nostro && COLLEGAMENTO.is_match(h)).then(|| h.to_string().into()) }
             "src" => {
                 c.immagini += 1;
                 match risorsa(v, &f, &mut c)? {
@@ -443,6 +446,8 @@ mod prove {
         assert_eq!((dopo.pixel, dopo.passati.join(",")), (0, "negozio.example.com".into()));
         let nostro = pulisci(r#"<img src="https://posta.example.com/i/a.gif" width="1" height="1">"#, Fonti { nostre: "https://posta.example.com/i/".into(), ..Default::default() }.into());
         assert_eq!((nostro.pixel, nostro.bloccate), (0, 0));
+        let esca = pulisci(&crate::openings::immagine("https://posta.example.com/i/", "a"), Fonti { nostre: "https://posta.example.com/i/".into(), ..Default::default() }.into());
+        assert!(!esca.html.contains("/i/"), "{}", esca.html);
     }
     #[test]
     fn attributi_a_migliaia() {

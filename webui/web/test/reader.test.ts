@@ -95,8 +95,8 @@ describe('messaggio spedito chiedendo di sapere se viene aperto', () => {
   it('dice solo ciò che si sa', () => {
     expect(render(detail())).not.toMatch(/apert[oa]/i);
     expect(render(detail({ reads: niente }))).toContain('Non risulta aperto');
-    expect(render(detail({ reads: { ...niente, auto: true } }))).toContain('Forse aperto');
-    expect(render(detail({ reads: una }))).toContain('Aperto: ');
+    expect(render(detail({ reads: { ...niente, auto: true } }))).toContain('Scaricato in automatico');
+    expect(render(detail({ reads: una }))).toContain('Probabilmente letto: ');
     expect(render(detail({ reads: una }))).not.toContain('volte');
     expect(render(detail({ reads: { ...una, opens: 3 } }))).toContain('3 volte');
     expect(render(detail({ reads: una, cc: [{ name: '', address: 'b@example.com' }] }))).toContain('almeno un destinatario');

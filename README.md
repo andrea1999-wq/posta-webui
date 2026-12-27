@@ -342,7 +342,9 @@ whoever uses the feature is responsible for it.
 **What it can't tell you.** It is a hint, not proof:
 
 - people who block images don't show up, even if they read the message;
-- Apple Mail can download images without anyone opening the message: when Posta recognises this it says "Maybe opened";
+- programs download images too: Apple Mail as soon as the message arrives, and the filters that check mail for viruses. What comes in the first
+  two minutes (20 seconds for Gmail), from data centres and mail filters (`server/src/networks.txt`), or from something that also follows a link
+  nobody can press, doesn't count: Posta says "Downloaded automatically, maybe not read". Otherwise it says "Probably read", never more;
 - there is one image per message: with several recipients you know that somebody opened it, not who;
 - reading your own copy in Posta doesn't count, but in another program (Gmail, Spark…) it does;
 - Posta blocks these images for its own users: a message read in a mailbox on the same server never shows as opened.
@@ -351,7 +353,7 @@ whoever uses the feature is responsible for it.
 others download images from their own servers, which are often elsewhere. Nothing else is served there, and a made-up address gets the same
 empty image. In Caddy, inside the matcher that shuts the others out:
 
-    not path_regexp ^/i/[A-Za-z0-9_-]{22}\.gif$
+    not path_regexp ^/i/[A-Za-z0-9_-]{22}\.(gif|htm)$
 
 **Be fair.** The recipient doesn't see the image but can find it. For business mail, the law may require you to tell them or to have
 their consent first (in the EU, for example): in doubt, leave it off.
@@ -731,7 +733,9 @@ chi usa la funzione ne risponde.
 **Che cosa non può dire.** È un indizio, non una prova:
 
 - chi blocca le immagini non risulta, anche se ha letto;
-- Apple Mail può scaricare le immagini senza che nessuno apra il messaggio: quando Posta lo riconosce dice "Forse aperto";
+- anche i programmi scaricano le immagini: Apple Mail appena arriva il messaggio, e i filtri che controllano la posta. Quello che arriva nei primi
+  due minuti (20 secondi per Gmail), dai data center e dai filtri di posta (`server/src/networks.txt`), o da chi segue anche un collegamento che
+  nessuno può premere, non conta: Posta dice "Scaricata in automatico, forse non letta". Altrimenti dice "Probabilmente letta", mai di più;
 - l'immagine è una per messaggio: con più destinatari si sa che qualcuno ha aperto, non chi;
 - rileggere la propria copia in Posta non conta, in un altro programma (Gmail, Spark…) sì;
 - Posta blocca queste immagini per chi la usa: un messaggio letto in una casella dello stesso server non risulta mai aperto.
@@ -740,7 +744,7 @@ chi usa la funzione ne risponde.
 Gmail e altri scaricano le immagini dai loro server, che spesso stanno altrove. Lì non c'è altro, e un indirizzo inventato riceve la stessa
 immagine vuota. In Caddy, dentro il filtro che lascia fuori gli altri:
 
-    not path_regexp ^/i/[A-Za-z0-9_-]{22}\.gif$
+    not path_regexp ^/i/[A-Za-z0-9_-]{22}\.(gif|htm)$
 
 **Correttezza.** Il destinatario non vede l'immagine ma può scoprirla. Per la posta di lavoro la legge può chiedere di dirglielo o di avere
 prima il suo consenso (nell'Unione europea, per esempio): nel dubbio, lasciarlo spento.

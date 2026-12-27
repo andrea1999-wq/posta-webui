@@ -11,7 +11,7 @@ import { formatFullDate, formatListDate } from '../util';
 export type Quali = 'tutte' | 'aperte' | 'chiuse';
 export const scegliTracciate = (l: TrackedMessage[], quali: Quali): TrackedMessage[] => (quali === 'tutte' ? l : l.filter((m) => m.reads.opens > 0 === (quali === 'aperte')));
 
-const esito = (m: TrackedMessage) => (m.reads.opens ? tr`Aperta` : Date.parse(m.sentAt) > Date.now() ? tr`Deve partire` : m.reads.auto ? tr`Forse aperta` : tr`Non aperta`);
+const esito = (m: TrackedMessage) => (m.reads.opens ? tr`Probabilmente letta` : Date.parse(m.sentAt) > Date.now() ? tr`Deve partire` : m.reads.auto ? tr`Scaricata in automatico, forse non letta` : tr`Non risulta aperta`);
 
 /** The messages sent asking to know whether they get opened, and what is known. */
 export function OpeningsDialog({ accounts, onShow, onClose }: { accounts: Map<string, AccountView>; onShow: (m: TrackedMessage) => void; onClose: () => void }) {

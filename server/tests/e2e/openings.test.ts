@@ -43,6 +43,8 @@ async function immagine(subject: string) {
   const piano = crudo.replace(/=\r\n/g, '').replace(/=3D/g, '=') + [...crudo.matchAll(/base64\r\n(?:[^\r\n]+\r\n)*\r\n([A-Za-z0-9+/=\r\n]+)/g)].map((x) => Buffer.from(x[1]!, 'base64').toString()).join('');
   return /src="http:\/\/localhost:\d+(\/i\/[\w-]{22}\.gif)"/.exec(piano)?.[1];
 }
+/** As if it had left an hour ago: right after, whoever asks is a filter. */
+const passaUnOra = () => ctx.scrivi('UPDATE tracked SET left_at = left_at - 3600000');
 const chiedi = (url: string, ua?: string, method = 'GET') => ctx.inject({ method, url, headers: { 'user-agent': ua ?? BROWSER, 'sec-fetch-site': 'cross-site' } });
 
 beforeAll(async () => {
@@ -86,6 +88,10 @@ describe('aperture dei messaggi spediti', () => {
     expect(await avviso).toMatchObject({ accountId: ida, messageId: m.messageId, reads: { opens: 0, auto: true } });
     ws.close();
 
+    // Just delivered: the checks of whoever receives it, even if they call themselves a browser.
+    await chiedi(url);
+    expect((await apri(m)).reads).toEqual({ ...niente, auto: true });
+    passaUnOra();
     const r = await chiedi(url);
     expect(r.statusCode).toBe(200);
     expect(r.headers).toMatchObject({ 'content-type': 'image/gif', 'cache-control': 'private, no-store, max-age=0', 'cross-origin-resource-policy': 'cross-origin' });
@@ -94,6 +100,24 @@ describe('aperture dei messaggi spediti', () => {
     expect(letto).toMatchObject({ opens: 1, auto: true });
     expect(Math.abs(Date.now() - Date.parse(letto.first!))).toBeLessThan(60_000);
     expect(JSON.stringify(ctx.righe('SELECT * FROM tracked'))).not.toMatch(/127\.0\.0\.1|Firefox/);
+  });
+
+  it('chi segue l’esca è un programma: la sua apertura non conta', async () => {
+    await invia('Esca', { track: true });
+    passaUnOra();
+    const url = (await immagine('Esca'))!;
+    const letture = async () => (await trova(ida, 'Sent', 'Esca')).reads!;
+    await chiedi(url);
+    expect(await letture()).toMatchObject({ opens: 1, auto: false });
+    const r = await chiedi(url.replace('.gif', '.htm'));
+    expect([r.statusCode, r.rawPayload.length]).toEqual([204, 0]);
+    expect(await letture()).toEqual({ opens: 0, first: null, last: null, auto: true });
+    await chiedi(url);
+    expect((await letture()).opens).toBe(0);
+    await ctx.scrivi("UPDATE tracked SET trap_at = 1");
+    await chiedi(url);
+    expect((await letture()).opens).toBe(1);
+    await api('POST', '/api/tracked/forget', { accountId: ida, messageId: (await trova(ida, 'Sent', 'Esca')).messageId });
   });
 
   it('rileggere la propria copia, anche con le immagini, non è un’apertura né un contenuto bloccato', async () => {
