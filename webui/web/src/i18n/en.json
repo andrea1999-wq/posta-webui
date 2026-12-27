@@ -979,5 +979,10 @@
   "Ricerche recenti": "Recent searches",
   "Contatti": "Contacts",
   "Filtri": "Filters",
-  "Le tue ricerche compariranno qui, su tutti i dispositivi. Puoi anche scrivere i filtri, per esempio {0}": "Your searches will appear here, on all your devices. You can also type filters, for example {0}"
+  "Le tue ricerche compariranno qui, su tutti i dispositivi. Puoi anche scrivere i filtri, per esempio {0}": "Your searches will appear here, on all your devices. You can also type filters, for example {0}",
+  "Firmata (firma non verificata)": "Signed (signature not verified)",
+  "Vedi la fattura": "View the invoice",
+  "Scarica tutti": "Download all",
+  "Apri i PDF appena scaricati": "Open PDFs as soon as they are downloaded",
+  "In una scheda nuova. Vale solo per questo browser.": "In a new tab. Only for this browser."
 }

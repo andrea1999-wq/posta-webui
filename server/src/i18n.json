@@ -1566,5 +1566,181 @@
   "Mette fretta su un account, un pagamento o un pacco.": [
     "It rushes you about an account, a payment or a parcel.",
     "Die Nachricht drängt wegen eines Kontos, einer Zahlung oder eines Pakets."
+  ],
+  "mesi": [
+    "months",
+    "Monate"
+  ],
+  "giorni": [
+    "days",
+    "Tage"
+  ],
+  "Fattura": [
+    "Invoice",
+    "Rechnung"
+  ],
+  "Nota di credito": [
+    "Credit note",
+    "Gutschrift"
+  ],
+  "Nota di debito": [
+    "Debit note",
+    "Belastungsanzeige"
+  ],
+  "Parcella": [
+    "Fee note",
+    "Honorarnote"
+  ],
+  "Fattura rettificativa": [
+    "Corrected invoice",
+    "Korrekturrechnung"
+  ],
+  "Partita IVA": [
+    "VAT number",
+    "USt-IdNr."
+  ],
+  "Codice fiscale o registro": [
+    "Tax or company number",
+    "Steuer- oder Registernummer"
+  ],
+  "Nome": [
+    "Name",
+    "Name"
+  ],
+  "Indirizzo": [
+    "Address",
+    "Adresse"
+  ],
+  "Contatti": [
+    "Contacts",
+    "Kontakt"
+  ],
+  "su {0}": [
+    "on {0}",
+    "auf {0}"
+  ],
+  "IVA {0}": [
+    "VAT {0}",
+    "USt {0}"
+  ],
+  "IVA": [
+    "VAT",
+    "USt"
+  ],
+  "Importo": [
+    "Amount",
+    "Betrag"
+  ],
+  "Altro": [
+    "Other",
+    "Sonstiges"
+  ],
+  "Totali": [
+    "Totals",
+    "Summen"
+  ],
+  "Totale": [
+    "Total",
+    "Gesamt"
+  ],
+  "Da pagare": [
+    "To pay",
+    "Zu zahlen"
+  ],
+  "Imponibile": [
+    "Taxable amount",
+    "Nettobetrag"
+  ],
+  "Cassa previdenziale": [
+    "Pension fund",
+    "Rentenkasse"
+  ],
+  "Bollo": [
+    "Stamp duty",
+    "Stempelsteuer"
+  ],
+  "Ritenuta": [
+    "Withholding tax",
+    "Einbehaltene Steuer"
+  ],
+  "Questo allegato non è una fattura elettronica che so leggere: scaricalo.": [
+    "This attachment isn't an electronic invoice I can read: download it.",
+    "Dieser Anhang ist keine elektronische Rechnung, die ich lesen kann: Lade ihn herunter."
+  ],
+  "Entro il {0}": [
+    "By {0}",
+    "Bis {0}"
+  ],
+  "Rata": [
+    "Instalment",
+    "Rate"
+  ],
+  "Scadenza": [
+    "Due date",
+    "Fällig am"
+  ],
+  "Modo": [
+    "Method",
+    "Zahlungsart"
+  ],
+  "Carta": [
+    "Card",
+    "Karte"
+  ],
+  "Contanti": [
+    "Cash",
+    "Bar"
+  ],
+  "Assegno": [
+    "Cheque",
+    "Scheck"
+  ],
+  "Bonifico": [
+    "Bank transfer",
+    "Überweisung"
+  ],
+  "Bollettino postale": [
+    "Postal payment slip",
+    "Postzahlschein"
+  ],
+  "Addebito sul conto": [
+    "Direct debit",
+    "Lastschrift"
+  ],
+  "Conto (IBAN)": [
+    "Account (IBAN)",
+    "Konto (IBAN)"
+  ],
+  "Chi vende": [
+    "Seller",
+    "Verkäufer"
+  ],
+  "Chi compra": [
+    "Buyer",
+    "Käufer"
+  ],
+  "Voci": [
+    "Items",
+    "Positionen"
+  ],
+  "Imposte": [
+    "Taxes",
+    "Steuern"
+  ],
+  "Pagamento": [
+    "Payment",
+    "Zahlung"
+  ],
+  "Nota": [
+    "Note",
+    "Hinweis"
+  ],
+  "Ordine o riferimento": [
+    "Order or reference",
+    "Bestellung oder Referenz"
+  ],
+  "Posta mostra che cosa c'è scritto nel file: non controlla la firma né se la fattura è vera.": [
+    "Posta shows what is written in the file: it doesn't check the signature or whether the invoice is genuine.",
+    "Posta zeigt, was in der Datei steht: Weder die Signatur noch die Echtheit der Rechnung wird geprüft."
   ]
 }

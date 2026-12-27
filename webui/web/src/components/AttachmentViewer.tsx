@@ -1,24 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Download, ImageOff, Printer, X } from 'lucide-react';
+import { ArrowLeft, Download, ImageOff, Printer, ReceiptText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AttachmentView, MessageRef } from '../../../shared/types';
 import { api } from '../api';
 import { useStretto, type ResolvedTheme } from '../hooks';
 import { tr } from '../language';
-import { stampa } from '../print';
+import { ePdf } from '../openAfter';
+import { nomeStampa, stampa } from '../print';
 import { displayName, formatFullDate, refKey } from '../util';
+import { FatturaAllegata } from './InvoiceView';
 import { MessageFrame } from './MessageFrame';
 import { AttachmentChip, TextBody } from './Reader';
 import { Destinatari } from './Recipients';
 
-export type Lettore = 'eml' | 'pdf';
+export type Lettore = 'eml' | 'pdf' | 'fattura';
 
 /** Which attachments open here. PDFs need the browser's own reader, and room: on phones they are downloaded as before. */
-export function lettorePer(a: Pick<AttachmentView, 'filename' | 'mimeType'>, stretto: boolean, leggePdf = globalThis.navigator?.pdfViewerEnabled !== false): Lettore | null {
+export function lettorePer(a: Pick<AttachmentView, 'filename' | 'mimeType' | 'invoice'>, stretto: boolean, leggePdf = globalThis.navigator?.pdfViewerEnabled !== false): Lettore | null {
   if (a.mimeType === 'message/rfc822' || /\.eml$/i.test(a.filename)) return 'eml';
-  if (a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.filename)) return leggePdf && !stretto ? 'pdf' : null;
-  return null;
+  if (ePdf(a) && leggePdf && !stretto) return 'pdf';
+  return a.invoice ? 'fattura' : null;
 }
 
 interface Aperto {
@@ -28,18 +30,18 @@ interface Aperto {
 }
 
 /** The attachments under a message: a click reads messages and PDFs here, the rest is downloaded. */
-export function Attachments({ msgRef, list, theme, onMailto }: { msgRef: MessageRef; list: AttachmentView[]; theme: ResolvedTheme; onMailto: (mailto: string) => void }) {
+export function Attachments({ msgRef, list, subject, theme, onMailto }: { msgRef: MessageRef; list: AttachmentView[]; subject: string; theme: ResolvedTheme; onMailto: (mailto: string) => void }) {
   const [aperto, setAperto] = useState<{ radice: AttachmentView; tipo: Lettore } | null>(null);
   if (!list.length) return null;
   return (
     <>
-      <Elenco list={list} url={(a) => api.attachmentUrl(msgRef, a)} onApri={(radice, tipo) => setAperto({ radice, tipo })} />
+      <Elenco list={list} url={(a) => api.attachmentUrl(msgRef, a)} onApri={(radice, tipo) => setAperto({ radice, tipo })} tutti={{ url: api.attachmentsZipUrl(msgRef, list, subject), nome: nomeStampa(subject) }} />
       {aperto && <AttachmentViewer key={refKey(msgRef)} msgRef={msgRef} radice={aperto.radice} tipo={aperto.tipo} theme={theme} onMailto={onMailto} onClose={() => setAperto(null)} />}
     </>
   );
 }
 
-function Elenco({ list, url, onApri }: { list: AttachmentView[]; url: (a: AttachmentView) => string; onApri: (a: AttachmentView, tipo: Lettore) => void }) {
+export function Elenco({ list, url, onApri, tutti }: { list: AttachmentView[]; url: (a: AttachmentView) => string; onApri: (a: AttachmentView, tipo: Lettore) => void; /** From two on, all together: a page can't create a folder, so it's a .zip with the folder inside. */ tutti?: { url: string; nome: string } }) {
   const stretto = useStretto();
   return (
     <div className="attachments">
@@ -47,6 +49,7 @@ function Elenco({ list, url, onApri }: { list: AttachmentView[]; url: (a: Attach
         const tipo = lettorePer(a, stretto);
         return <AttachmentChip key={a.index} url={url(a)} attachment={a} onApri={tipo ? () => onApri(a, tipo) : undefined} />;
       })}
+      {tutti && list.length > 1 && <AttachmentChip key="tutti" url={tutti.url} etichetta={tr`Scarica tutti`} attachment={{ index: -1, filename: `${tutti.nome}.zip`, mimeType: 'application/zip', size: list.reduce((n, a) => n + a.size, 0), inline: false, contentId: null }} />}
     </div>
   );
 }
@@ -77,6 +80,11 @@ function AttachmentViewer({ msgRef, radice, tipo, theme, onMailto, onClose }: { 
             </button>
           )}
           <h2 title={ora.allegato.filename}>{ora.allegato.filename}</h2>
+          {ora.tipo === 'pdf' && ora.allegato.invoice && (
+            <button className="icon-btn" onClick={() => setPila((p) => [...p, { ...ora, tipo: 'fattura' }])} title={tr`Vedi la fattura`} aria-label={tr`Vedi la fattura`}>
+              <ReceiptText size={17} />
+            </button>
+          )}
           <a className="icon-btn" href={ora.url} download={ora.allegato.filename} title={tr`Scarica`} aria-label={tr`Scarica`}>
             <Download size={17} />
           </a>
@@ -86,6 +94,8 @@ function AttachmentViewer({ msgRef, radice, tipo, theme, onMailto, onClose }: { 
         </div>
         {ora.tipo === 'pdf' ? (
           <iframe key={ora.url} className="lettore-pdf" title={ora.allegato.filename} src={`${ora.url}&view=pdf`} />
+        ) : ora.tipo === 'fattura' ? (
+          <FatturaAllegata key={ora.url} url={ora.url} />
         ) : (
           <MessaggioAllegato
             key={ora.url}

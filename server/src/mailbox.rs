@@ -1273,7 +1273,7 @@ impl Posta {
 
     // ---- one message ------------------------------------------------------------------------------
 
-    fn troppo_grande(&self, m: u64) -> Esito<()> {
+    pub fn troppo_grande(&self, m: u64) -> Esito<()> {
         if m as usize > self.max_messaggio { return Err(Errore::Server(tr!("Il messaggio è troppo grande per essere mostrato ({0} MB)", m / 1048576))) }
         Ok(())
     }

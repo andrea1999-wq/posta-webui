@@ -18,6 +18,7 @@ mod db;
 mod error;
 mod imap;
 mod icons;
+mod invoices;
 mod links;
 mod images;
 mod trackers;
@@ -40,6 +41,7 @@ mod compose;
 mod spam;
 mod topics;
 mod types;
+mod zip;
 
 use std::{net::SocketAddr, process::ExitCode};
 

@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AttachmentView, MessageRef } from '../../shared/types';
 import { api } from '../src/api';
-import { lettorePer } from '../src/components/AttachmentViewer';
+import { Elenco, lettorePer } from '../src/components/AttachmentViewer';
+import { FatturaLetta, fatturaDaStampare } from '../src/components/InvoiceView';
+import { paginaDelPdf } from '../src/openAfter';
 import { MessageMenu, type Comandi } from '../src/components/MessageMenu';
 import { AttachmentChip } from '../src/components/Reader';
 import { nomeStampa, paginaDaStampare, type Stampabile } from '../src/print';
@@ -20,6 +22,32 @@ describe('allegati che si leggono qui', () => {
     expect(lettorePer(file('conto.pdf'), true, true)).toBeNull();
     expect(lettorePer(file('conto.pdf'), false, false)).toBeNull();
     expect(lettorePer(file('foto.jpg', 'image/jpeg'), false, true)).toBeNull();
+  });
+  it('le fatture si leggono qui, anche quelle dentro un PDF dove il PDF non si vede', () => {
+    const f = (nome: string) => ({ ...file(nome), invoice: true });
+    expect(lettorePer(f('IT01_1.xml.p7m'), true)).toBe('fattura');
+    expect(lettorePer(f('conto.pdf'), true, true)).toBe('fattura');
+    expect(lettorePer(f('conto.pdf'), false, true)).toBe('pdf');
+    expect(lettorePer(file('dati.xml'), false, true)).toBeNull();
+    const fattura = { title: 'Fattura <1>', date: '27/12/2026', total: '122,00 €', format: 'FatturaPA', signed: true, sections: [{ title: 'Voci', lines: true, rows: [{ label: 'Tavolo <b>', note: '2 × 50,00 €', value: '100,00 €' }] }] };
+    const schermo = renderToStaticMarkup(createElement(FatturaLetta, { f: fattura }));
+    for (const x of ['Fattura &lt;1&gt;', '122,00 €', 'Tavolo &lt;b&gt;', '2 × 50,00 €', 'firma non verificata']) expect(schermo).toContain(x);
+    expect(fatturaDaStampare(fattura)).toContain('Tavolo &lt;b&gt;');
+    expect(fatturaDaStampare(fattura)).not.toContain('<b>');
+  });
+  it('un PDF scaricato si apre da solo, se c’è un lettore e lo si vuole', () => {
+    const u = '/api/attachment?x=1';
+    expect(paginaDelPdf(u, file('conto.PDF'), true, true)).toBe(`${u}&view=pdf`);
+    for (const [a, lettore, vuole] of [[file('conto.pdf'), false, true], [file('conto.pdf'), true, false], [file('foto.jpg'), true, true]] as const) expect(paginaDelPdf(u, a, lettore, vuole)).toBeNull();
+    expect(paginaDelPdf('https://altrove.example/x.pdf', file('x.pdf'), true, true)).toBeNull();
+  });
+  it('da due allegati in su si scaricano tutti insieme', () => {
+    const l = [file('a.jpg'), { ...file('b.jpg'), part: '2.1' }];
+    expect(api.attachmentsZipUrl(ref, l, 'Foto & gita')).toBe('/api/attachments/zip?accountId=a1&folder=INBOX&uid=7&uidValidity=1&all=2%2Cp2.1&name=Foto%20%26%20gita');
+    const elenco = (list: AttachmentView[]) => renderToStaticMarkup(createElement(Elenco, { list, url: () => '/x', onApri: () => {}, tutti: { url: '/tutti', nome: 'Foto' } }));
+    expect(elenco(l)).toMatch(/href="\/tutti" download="Foto\.zip"/);
+    expect(elenco(l)).toContain('Scarica tutti');
+    expect(elenco(l.slice(0, 1))).not.toContain('Scarica tutti');
   });
   it('l’indirizzo porta la strada fino all’allegato di un allegato', () => {
     expect(api.attachmentUrl(ref, file('a.eml'))).toBe('/api/attachment?accountId=a1&folder=INBOX&uid=7&uidValidity=1&index=2');

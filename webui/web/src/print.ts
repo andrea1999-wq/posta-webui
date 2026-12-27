@@ -43,7 +43,10 @@ function affianca(d: Document, altri: Stampabile[]) {
  */
 export function stampa(...l: Stampabile[]): void {
   const [m, ...altri] = l;
-  if (!m) return;
+  if (m) stampaPagina(paginaDaStampare(m), m.subject, altri);
+}
+/** The same for a page of ours that isn't a message. */
+export function stampaPagina(pagina: string, titoloPagina: string, altri: Stampabile[] = []): void {
   const f = document.createElement('iframe');
   f.setAttribute('sandbox', 'allow-same-origin allow-modals');
   f.setAttribute('aria-hidden', 'true');
@@ -54,7 +57,7 @@ export function stampa(...l: Stampabile[]): void {
     affianca(w.document, altri);
     if (altri.length) await Promise.all([...w.document.querySelectorAll('div')].flatMap((x) => [...(x.shadowRoot?.querySelectorAll('img[src]') ?? [])]).map((x) => (x as HTMLImageElement).decode().catch(() => {})));
     const titolo = document.title;
-    const nome = nomeStampa(m.subject);
+    const nome = nomeStampa(titoloPagina);
     w.document.title = nome;
     document.title = nome;
     const fine = () => {
@@ -66,7 +69,7 @@ export function stampa(...l: Stampabile[]): void {
     w.focus();
     w.print();
   };
-  f.srcdoc = paginaDaStampare(m);
+  f.srcdoc = pagina;
   document.body.appendChild(f);
 }
 

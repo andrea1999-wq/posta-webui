@@ -6,6 +6,7 @@ import {
   CircleAlert,
   Copy,
   Download,
+  FolderDown,
   Eye,
   EyeOff,
   ImageOff,
@@ -43,6 +44,7 @@ import { formatSnoozeTime } from '../snooze';
 import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
 import { appAndroid } from '../devices';
+import { paginaDelPdf } from '../openAfter';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
 import { aTutti } from '../replies';
 import { fillInlineImages, htmlIntero, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
@@ -402,7 +404,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
  * An attachment to download. The server first fetches the whole message from the mail server, so
  * the chip shows that it's working, then the progress, then that the file was saved (or why not).
  */
-export function AttachmentChip({ url, attachment: a, initialState = { status: 'idle' }, onApri }: { url: string; attachment: AttachmentView; initialState?: DownloadState; /** It can be read here: the download becomes a button of its own. */ onApri?: () => void }) {
+export function AttachmentChip({ url, attachment: a, initialState = { status: 'idle' }, onApri, etichetta }: { url: string; attachment: AttachmentView; /** Shown instead of the file name. */ etichetta?: string; initialState?: DownloadState; /** It can be read here: the download becomes a button of its own. */ onApri?: () => void }) {
   const [state, setState] = useState<DownloadState>(initialState);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
@@ -412,8 +414,11 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
   const start = () => {
     if (active) return;
     clearTimeout(resetTimer.current);
+    const pagina = paginaDelPdf(url, a);
     void downloadFile(url, a.filename, (s) => {
       setState(s);
+      // If it took so long that the browser no longer ties it to the click, it stays in the downloads.
+      if (s.status === 'done' && pagina) window.open(pagina, '_blank');
       // "Saved" and errors fade back to the normal chip after a while.
       if (s.status === 'done' || s.status === 'error') resetTimer.current = setTimeout(() => setState({ status: 'idle' }), s.status === 'done' ? 4000 : 8000);
     });
@@ -439,8 +444,8 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
       {pct !== null && <span className="attachment-progress" style={{ width: `${pct}%` }} />}
       {!onApri && (
         <>
-          <Paperclip size={14} />
-          <span className="fname">{a.filename}</span>
+          {etichetta ? <FolderDown size={14} /> : <Paperclip size={14} />}
+          <span className="fname">{etichetta ?? a.filename}</span>
         </>
       )}
       {(!onApri || label) && (
@@ -797,7 +802,7 @@ function MessageCard({
           {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} onNonLista={d.from[0] && (() => onNonLista(d.from[0]!.address))} />}
           {d.code && <Codice codice={d.code} />}
 
-          <Attachments msgRef={msgRef} list={listedAttachments(d, images)} theme={theme} onMailto={onMailto} />
+          <Attachments msgRef={msgRef} list={listedAttachments(d, images)} subject={d.subject} theme={theme} onMailto={onMailto} />
 
           {html && !showText ? (
             <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : ''}`}>

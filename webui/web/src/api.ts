@@ -1,6 +1,7 @@
 import type {
   AttachedMessage,
   AttachmentView,
+  InvoiceView,
   AccountFolders,
   ActionResult,
   AccountInput,
@@ -222,6 +223,11 @@ export const api = {
   /** An attached message, to read here: `url` is the one to download it. */
   attachedMessage: (url: string, images: boolean) =>
     request<AttachedMessage>('GET', url.replace('/api/attachment?', '/api/attachment/message?') + (images ? '&remote=1' : ''), undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  /** An electronic invoice among the attachments: `url` is the one to download it. */
+  invoice: (url: string) => request<{ invoices: InvoiceView[]; warning: string }>('GET', url.replace('/api/attachment?', '/api/attachment/invoice?'), undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  /** All of them in a .zip, in a folder named after the message. */
+  attachmentsZipUrl: (r: MessageRef, l: Pick<AttachmentView, 'index' | 'part'>[], folder: string) =>
+    `/api/attachments/zip?${refQuery(r)}&all=${encodeURIComponent(l.map((a) => (a.part ? `p${a.part}` : a.index)).join(','))}&name=${encodeURIComponent(folder.slice(0, 200))}`,
   /** Messages sent with the reading pixel. */
   forgetTracked: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) => request('POST', '/api/tracked/forget', { accountId: m.accountId, messageId: m.messageId }),
   tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),

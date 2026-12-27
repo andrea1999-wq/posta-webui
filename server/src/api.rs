@@ -42,7 +42,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
         .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/tracked/forget", post(dimentica_tracciato)).route("/api/send-limit", get(limite_invio))
         .route("/api/drives", get(depositi)).route("/api/drives/check", get(controlla_depositi)).route("/api/drives/{id}", delete(scollega_deposito)).route("/api/uploads", post(comincia_carico))
-        .route("/api/uploads/{id}", put(manda_pezzo).layer(DefaultBodyLimit::max(crate::drives::PEZZO + 1024)).delete(annulla_carico)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/attachment/message", get(allegato_messaggio)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
+        .route("/api/uploads/{id}", put(manda_pezzo).layer(DefaultBodyLimit::max(crate::drives::PEZZO + 1024)).delete(annulla_carico)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/attachment/message", get(allegato_messaggio)).route("/api/attachment/invoice", get(allegato_fattura)).route("/api/attachments/zip", get(allegati_insieme)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/spam", get(spam_quanti).delete(spam_dimentica)).route("/api/spam/learn", post(spam_dalla_posta)).route("/api/not-spam", post(non_spam))
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
@@ -576,7 +576,7 @@ async fn tracciati(State(a): State<App>, io: Io) -> Risposta {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Quale { account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, pixel: Option<String>, index: Option<usize>, part: Option<String>, inside: Option<String>, view: Option<String> }
+struct Quale { account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, pixel: Option<String>, index: Option<usize>, part: Option<String>, inside: Option<String>, view: Option<String>, all: Option<String>, name: Option<String> }
 impl Quale { fn rif(&self) -> Esito<Rif> { let r = Rif { account_id: self.account_id.clone(), folder: self.folder.clone(), uid: self.uid, uid_validity: self.uid_validity.clone() }; rif_valido(&r).map(|_| r) } }
 async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
     let remoto = match q.remote.as_deref() { None => None, Some("1") => Some(true), Some("0") => Some(false), _ => return Err(Errore::Dati(tr!("Richiesta non valida"))) };
@@ -658,6 +658,28 @@ async fn trova_allegato(a: &App, u: &str, q: &Quale) -> Esito<compose::File> {
         f = compose::File { nome: msg::nome_allegato(x.nome.as_deref(), &x.tipo, i), tipo: x.tipo, dati: x.dati };
     }
     Ok(f)
+}
+/// An electronic invoice, already divided into labelled rows.
+async fn allegato_fattura(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
+    let l = crate::sanitize::fatture_a_parte(&trova_allegato(&a, &io.u.id, &q).await?.dati).await;
+    if l.is_empty() { return Err(Errore::Dati(tr!("Questo allegato non è una fattura elettronica che so leggere: scaricalo."))) }
+    Ok(Json(crate::invoices::vista(&l)))
+}
+/// Several attachments in one .zip. `all`: indexes ("0,2") or parts ("p2,p3.1") as in the message; `name`: the folder inside.
+async fn allegati_insieme(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Esito<Response> {
+    let sbagliato = || Errore::Dati(tr!("Allegato non valido"));
+    let scelti: Vec<&str> = q.all.as_deref().unwrap_or("").split(',').filter(|s| !s.is_empty()).collect();
+    if scelti.is_empty() || scelti.len() > 200 { return Err(sbagliato()) }
+    let (mut file, mut pesa) = (vec![], 0);
+    for s in scelti {
+        let (index, part) = match s.strip_prefix('p') { Some(p) => (None, Some(p.to_string())), None => (Some(s.parse().map_err(|_| sbagliato())?), None) };
+        let f = trova_allegato(&a, &io.u.id, &Quale { account_id: q.account_id.clone(), folder: q.folder.clone(), uid_validity: q.uid_validity.clone(), index, part, inside: None, remote: None, pixel: None, view: None, all: None, name: None, ..q }).await?;
+        pesa += f.dati.len() as u64;
+        a.c.posta.troppo_grande(pesa)?;
+        file.push(f);
+    }
+    let z = tokio::task::spawn_blocking(move || crate::zip::archivio(q.name.as_deref().unwrap_or(""), &file)).await.map_err(|e| Errore::Interno(e.to_string()))?;
+    Ok(([(header::CONTENT_TYPE, "application/zip"), (header::CONTENT_DISPOSITION, "attachment; filename=\"allegati.zip\""), (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox")], z).into_response())
 }
 async fn allegato(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Esito<Response> {
     if q.view.as_deref() == Some("pdf") { return Ok(mostra_pdf(trova_allegato(&a, &io.u.id, &q).await)) }

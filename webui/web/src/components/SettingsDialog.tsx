@@ -20,6 +20,7 @@ import { type Lingua, NOMI_LINGUE, tr, trn } from '../language';
 import { TEMI, type Tema } from '../themes';
 import { SceltaColore } from './AccentColor';
 import { COLONNE, type Colonne, scegliColonne, useColonneDiSerie } from '../columns';
+import { scegliApriPdf, useApriPdf } from '../openAfter';
 import { RIGHE, scegliRighe, useRighe } from '../previewLines';
 import { POSTI, type PostoMenu, scegliPosto, usePosto } from '../menuPlace';
 import { scegliLarghezza, useLarghezze, type Riquadro } from '../paneWidths';
@@ -150,6 +151,19 @@ export function Disposizione() {
 }
 
 /** How much of each message the list lets one read. */
+export function ApriScaricati() {
+  const apre = useApriPdf();
+  return (
+    <label className="check">
+      <input type="checkbox" checked={apre} onChange={(e) => scegliApriPdf(e.target.checked)} />
+      <span>
+        {tr`Apri i PDF appena scaricati`}
+        <div className="hint">{tr`In una scheda nuova. Vale solo per questo browser.`}</div>
+      </span>
+    </label>
+  );
+}
+
 export function RigheAnteprima() {
   const scelte = useRighe();
   return (
@@ -405,6 +419,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 <input type="checkbox" checked={v.markReadOnOpen} onChange={(e) => void save({ ...v, markReadOnOpen: e.target.checked })} />
                 {tr`Segna come letti i messaggi aperti`}
               </label>
+              <ApriScaricati />
               <div>
                 <label className="label" htmlFor="attesa">{tr`Dopo “Invia” aspetta`}</label>
                 <select id="attesa" className="select" value={v.undoSendSeconds} onChange={(e) => void save({ ...v, undoSendSeconds: Number(e.target.value) })}>

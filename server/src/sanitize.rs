@@ -252,7 +252,7 @@ pub fn scappa(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").
 /// is complete. So it's done in a separate process, without keys in the environment and with limits on
 /// time and memory: if it hangs or crashes, the server doesn't notice.
 #[derive(Serialize, Deserialize)]
-pub enum Lavoro<'a> { Arrivo { html: Cow<'a, str>, fonti: Cow<'a, Fonti> }, Uscita { html: Cow<'a, str> } }
+pub enum Lavoro<'a> { Arrivo { html: Cow<'a, str>, fonti: Cow<'a, Fonti> }, Uscita { html: Cow<'a, str> }, Fatture { dati: Cow<'a, str> } }
 impl Clone for Fonti { fn clone(&self) -> Self { Fonti { remote: self.remote, scaricate: self.scaricate.clone(), cid: self.cid.clone(), nostre: self.nostre.clone(), lascia_pixel: self.lascia_pixel } } }
 
 const TEMPO: std::time::Duration = std::time::Duration::from_secs(10);
@@ -315,12 +315,17 @@ pub fn figlio() -> Result<(), String> {
     let out = std::io::BufWriter::new(std::io::stdout());
     match l {
         Lavoro::Arrivo { html, fonti } => serde_json::to_writer(out, &pulisci(&html, Arc::new(fonti.into_owned()))),
+        Lavoro::Fatture { dati } => serde_json::to_writer(out, &crate::invoices::leggi(&base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &*dati).map_err(|e| e.to_string())?)),
         Lavoro::Uscita { html } => { let h = pulisci_in_uscita(&html); let t = testo_da_html(&h); serde_json::to_writer(out, &(h, t)) }
     }.map_err(|e| e.to_string())
 }
 /// `None` if the message is built so that it can't be read.
 pub async fn pulisci_a_parte(html: &str, fonti: &Fonti) -> Option<Pulito> {
     a_parte(&Lavoro::Arrivo { html: html.into(), fonti: Cow::Borrowed(fonti) }).await.inspect_err(|e| tracing::warn!(errore = %e, "messaggio non mostrato")).ok()
+}
+/// The invoices written in a file; none if it isn't an invoice, or if it can't be read within the limits.
+pub async fn fatture_a_parte(b: &[u8]) -> Vec<crate::invoices::Fattura> {
+    a_parte(&Lavoro::Fatture { dati: crypto::b64(b).into() }).await.inspect_err(|e| tracing::warn!(errore = %e, "fattura non letta")).unwrap_or_default()
 }
 /// Cleaned HTML and plain text version of what is about to leave.
 pub async fn uscita_a_parte(html: &str) -> Esito<(String, String)> {

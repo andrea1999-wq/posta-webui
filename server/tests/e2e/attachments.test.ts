@@ -1,6 +1,10 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AttachedMessage, ListResponse, MessageDetail } from '../../../webui/shared/types.js';
+import type { AttachedMessage, InvoiceView, ListResponse, MessageDetail } from '../../../webui/shared/types.js';
 import { Motore, smtpFinto } from './engine.js';
 
 /** Attachments read inside Posta: messages (.eml), also one inside another, and PDF files. */
@@ -18,6 +22,7 @@ const eml = async (extra: string) => {
 };
 const parte = (tipo: string, nome: string, dati: string) => `--F\nContent-Type: ${tipo}; name="${nome}"\nContent-Disposition: attachment; filename="${nome}"\nContent-Transfer-Encoding: base64\n\n${Buffer.from(dati.replaceAll('\n', '\r\n')).toString('base64')}\n`;
 
+const FATTURA = readFileSync('server/tests/invoices/fatturapa.xml', 'utf8');
 const DENTRO = 'From: Carla <carla@example.com>\nTo: Dino <dino@example.com>\nSubject: Il più interno\nContent-Type: text/plain; charset=utf-8\n\nIn fondo a tutto.\n';
 const FUORI = `From: Bruno Bianchi <bruno@example.com>
 To: Anna <anna@example.com>
@@ -52,7 +57,7 @@ describe('allegati da leggere qui', () => {
     cookie = await ctx.entra('ida');
     const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: IDA, pass: 'x' }, logger: false });
     await c.connect();
-    const testo = `From: Ditta <info@ditta.example>\nTo: ${IDA}\nSubject: Con allegati\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=F\n\n--F\nContent-Type: text/plain\n\nIn allegato.\n${parte('application/octet-stream', 'inoltrato.eml', FUORI)}${parte('application/octet-stream', 'conto.pdf', '%PDF-1.7 finto')}${parte('application/pdf', 'falso.pdf', '<html><script>male()</script></html>')}--F--\n`;
+    const testo = `From: Ditta <info@ditta.example>\nTo: ${IDA}\nSubject: Con allegati\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=F\n\n--F\nContent-Type: text/plain\n\nIn allegato.\n${parte('application/octet-stream', 'inoltrato.eml', FUORI)}${parte('application/octet-stream', 'conto.pdf', '%PDF-1.7 finto')}${parte('application/pdf', 'falso.pdf', '<html><script>male()</script></html>')}${parte('application/octet-stream', 'IT01234567890_00001.xml', FATTURA)}--F--\n`;
     await c.append('INBOX', Buffer.from(testo.replaceAll('\n', '\r\n')));
     await c.logout();
     const server = (port: number) => ({ host: gm.host, port, tls: 'none', user: IDA, password: 'x' });
@@ -62,7 +67,8 @@ describe('allegati da leggere qui', () => {
     q = new URLSearchParams({ accountId: m.accountId, folder: m.folder, uid: String(m.uid), uidValidity: m.uidValidity }).toString();
     const d = JSON.parse((await prendi(`/api/message?${q}`)).body) as MessageDetail;
     indici = Object.fromEntries(d.attachments.map((a) => [a.filename, a.index]));
-    expect(Object.keys(indici)).toEqual(['inoltrato.eml', 'conto.pdf', 'falso.pdf']);
+    expect(Object.keys(indici)).toEqual(['inoltrato.eml', 'conto.pdf', 'falso.pdf', 'IT01234567890_00001.xml']);
+    expect(d.attachments.map((a) => !!a.invoice)).toEqual([false, false, false, true]);
   });
   afterAll(() => ctx?.close());
 
@@ -104,6 +110,30 @@ describe('allegati da leggere qui', () => {
     const giu = await prendi(`/api/attachment?${q}&index=${indici['conto.pdf']}`);
     expect([giu.headers['content-type'], giu.headers['x-frame-options']]).toEqual(['application/octet-stream', 'DENY']);
     expect((await prendi(`/api/attachment?${q}&index=99&view=pdf`)).statusCode).toBe(404);
+  });
+  it('una fattura elettronica arriva già in voci, nella lingua di chi legge', async () => {
+    const i = indici['IT01234567890_00001.xml'];
+    const r = await prendi(`/api/attachment/invoice?${q}&index=${i}`);
+    expect(r.statusCode).toBe(200);
+    const v = JSON.parse(r.body) as { invoices: InvoiceView[]; warning: string };
+    expect(v.invoices).toHaveLength(1);
+    expect(v.invoices[0]).toMatchObject({ title: 'Fattura 12/A', date: '27/12/2026', total: '134,20\u00a0€', format: 'FatturaPA', signed: false });
+    expect(v.invoices[0]!.sections[0]).toMatchObject({ title: 'Chi vende', rows: expect.arrayContaining([{ label: 'Nome', value: 'Bottega Verdi S.r.l.' }]) });
+    const en = await ctx.inject({ method: 'GET', url: `/api/attachment/invoice?${q}&index=${i}`, headers: { cookie, 'x-posta': '1', 'x-lingua': 'en' } });
+    expect(JSON.parse(en.body).invoices[0].title).toBe('Invoice 12/A');
+    expect((await prendi(`/api/attachment/invoice?${q}&index=${indici['conto.pdf']}`)).statusCode).toBe(400);
+    expect((await ctx.inject({ method: 'GET', url: `/api/attachment/invoice?${q}&index=${i}` })).statusCode).toBe(401);
+  });
+  it('tutti gli allegati in un archivio, dentro una cartella con l’oggetto', async () => {
+    const z = await prendi(`/api/attachments/zip?${q}&all=${Object.values(indici).join(',')}&name=${encodeURIComponent('Re: Con allegati')}`);
+    expect([z.statusCode, z.headers['content-type']]).toEqual([200, 'application/zip']);
+    const f = join(mkdtempSync(join(tmpdir(), 'zip-')), 'a.zip');
+    writeFileSync(f, z.rawPayload);
+    // Read by somebody else's program, checksums included.
+    const l = execFileSync('unzip', ['-t', f], { encoding: 'utf8' });
+    expect(l).toContain('No errors detected');
+    for (const n of Object.keys(indici)) expect(l).toContain(`Re_ Con allegati/${n}`);
+    for (const x of ['', 'x', '99', 'p9..9']) expect((await prendi(`/api/attachments/zip?${q}&all=${x}&name=x`)).statusCode).toBeGreaterThanOrEqual(400);
   });
   it('gli allegati troppo pesanti per la casella sono fermati prima di partire', async () => {
     // A mail server that takes messages of 8 MB: attachments grow by about a third inside them.

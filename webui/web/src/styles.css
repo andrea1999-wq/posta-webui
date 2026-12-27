@@ -544,6 +544,23 @@ button.dest { cursor: pointer; color: var(--accent); font-weight: 600; }
 .attachment-coppia .attachment { border-start-end-radius: 6px; border-end-end-radius: 6px; min-width: 0; font: inherit; font-size: 13px; border: 0; cursor: pointer; }
 .attachment-coppia .attachment.solo-scarica { border-radius: 6px 12px 12px 6px; flex: none; }
 .dialog.lettore { width: min(860px, 100%); height: calc(100dvh - 32px); }
+.dialog.lettore.fattura { width: min(720px, 100%); height: auto; max-height: calc(100dvh - 32px); }
+.fattura { display: grid; gap: 14px; }
+.fattura + .fattura { border-top: 1px solid var(--border); padding-top: 18px; margin-top: 18px; }
+.fattura header { display: flex; align-items: flex-start; gap: 10px; }
+.fattura header .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fattura h3 { margin: 0 0 2px; font-size: 18px; }
+.fattura h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.fattura .totale { font-size: 20px; white-space: nowrap; line-height: 34px; }
+.fattura .firma { display: flex; align-items: center; gap: 5px; }
+.fattura section { background: var(--fill); border-radius: 14px; padding: 12px 14px; }
+.fattura dl { margin: 0; display: grid; gap: 7px; }
+.fattura dl > div { display: flex; gap: 14px; justify-content: space-between; }
+.fattura dt { min-width: 0; overflow-wrap: anywhere; }
+.fattura section:not(.voci) dt { color: var(--muted); flex: none; max-width: 45%; }
+.fattura dt small { display: block; color: var(--muted); font-size: 12px; }
+.fattura dd { margin: 0; text-align: end; overflow-wrap: anywhere; user-select: text; }
+.fattura .voci dd { white-space: nowrap; }
 .dialog.lettore.pdf { width: min(1100px, 100%); }
 .dialog.lettore h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .dialog.lettore .dialog-body { flex: 1; }

@@ -2078,7 +2078,7 @@ checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
 name = "posta"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "aes-gcm",
  "ammonia",

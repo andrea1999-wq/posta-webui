@@ -1,5 +1,5 @@
 //! Reading messages: headers, body, attachments, IMAP structure, previews.
-use crate::{crypto, imap::values::V, sanitize::{self, Allegata, Fonti, norma_cid, parte_valida, scappa}, types::*};
+use crate::{crypto, invoices, imap::values::V, sanitize::{self, Allegata, Fonti, norma_cid, parte_valida, scappa}, types::*};
 use mail_parser::{HeaderName, Message, MessageParser, MessagePart, PartKind, decoders::html::html_to_text};
 use regex::Regex;
 use serde::Serialize;
@@ -332,6 +332,9 @@ pub struct VistaAllegato {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<String>,
     pub filename: String, pub mime_type: String, pub size: u64, pub inline: bool, pub content_id: Option<String>,
+    /// Page and apps offer to read it as an invoice.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub invoice: bool,
 }
 pub fn nome_allegato(nome: Option<&str>, tipo: &str, i: usize) -> String {
     // Never paths or control characters in a file name.
@@ -357,9 +360,9 @@ pub fn allegati(m: &Letto, da_dopo: Option<&[Parte]>, p: Option<&sanitize::Pulit
     let usato = |c: &Option<String>| c.as_ref().is_some_and(|c| p.is_some_and(|p| p.cid.contains(c)));
     match da_dopo {
         Some(l) => l.iter().enumerate().map(|(index, x)| VistaAllegato { index, part: Some(x.numero.clone()), filename: nome_allegato(x.nome.as_deref(), &x.tipo, index), mime_type: x.tipo.clone(), size: x.misura,
-            inline: x.disposizione.as_deref() == Some("inline") || usato(&x.cid), content_id: x.cid.clone() }).collect(),
+            inline: x.disposizione.as_deref() == Some("inline") || usato(&x.cid), content_id: x.cid.clone(), invoice: invoices::sembra(x.nome.as_deref().unwrap_or(""), &x.tipo, None) }).collect(),
         None => m.allegati.iter().enumerate().filter(|(_, a)| !usato(&a.cid)).map(|(index, a)| VistaAllegato { index, part: None, filename: nome_allegato(a.nome.as_deref(), &a.tipo, index), mime_type: a.tipo.clone(),
-            size: a.dati.len() as u64, inline: a.in_linea, content_id: a.cid.clone() }).collect(),
+            size: a.dati.len() as u64, inline: a.in_linea, content_id: a.cid.clone(), invoice: invoices::sembra(a.nome.as_deref().unwrap_or(""), &a.tipo, Some(&a.dati)) }).collect(),
     }
 }
 

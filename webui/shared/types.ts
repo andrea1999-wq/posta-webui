@@ -179,6 +179,24 @@ export interface AttachmentView {
   size: number;
   inline: boolean;
   contentId: string | null;
+  /** It can be read as an electronic invoice. Large messages only say so for XML files. */
+  invoice?: boolean;
+}
+
+export interface InvoiceRow {
+  label: string;
+  value: string;
+  /** Second line, e.g. "2 pz × 50,00 € · IVA 22%". */
+  note?: string;
+}
+/** An electronic invoice, already in the reader's language: whoever draws it doesn't need to know the formats. */
+export interface InvoiceView {
+  title: string;
+  date: string;
+  total: string;
+  format: string;
+  signed: boolean;
+  sections: { title: string; rows: InvoiceRow[]; /** Rows with an amount each, not label and value. */ lines?: boolean }[];
 }
 
 export type HtmlStyle = 'simple' | 'designed';
