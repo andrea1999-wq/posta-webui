@@ -206,10 +206,10 @@ struct Voce {
     argomento: Option<Box<str>>,
 }
 /// Everything known about a user's categories.
-pub struct Stato { scelte: Scelte, detti: HashMap<u64, String>, modello: Modello, miei: HashSet<String>, voci: HashMap<i64, Voce>, quando: Instant }
+pub struct Stato { scelte: Scelte, detti: HashMap<u64, String>, modello: Modello, miei: HashSet<String>, voci: HashMap<i64, Voce>, quando: Instant, /** The last ones saved. */ numeri: Option<HashMap<String, (usize, usize)>> }
 impl Stato {
     fn nuovo(scelte: Scelte, miei: HashSet<String>) -> Self {
-        Stato { detti: Self::detti(&scelte), modello: Modello::nuovo(&scelte.topics), scelte, miei, voci: HashMap::new(), quando: Instant::now() }
+        Stato { detti: Self::detti(&scelte), modello: Modello::nuovo(&scelte.topics), scelte, miei, voci: HashMap::new(), quando: Instant::now(), numeri: None }
     }
     fn detti(s: &Scelte) -> HashMap<u64, String> { s.said.iter().map(|x| (corta_da(&x.0), x.1.clone())).collect() }
     fn voce(&self, db: &Archivio, u: &str, r: &Riepilogo) -> Voce {
@@ -317,6 +317,7 @@ fn prepara(s: &mut Option<Stato>, db: &Archivio, d: &Deposito, u: &str) -> Esito
     let mancano: Vec<i64> = ci.keys().filter(|n| !s.voci.contains_key(n)).copied().collect();
     let rifare = nuovo || cambiate || mancano.len() > 500 || s.quando.elapsed() > RIFARE;
     for pezzo in mancano.chunks(500) {
+        let prima = Instant::now();
         for (n, r) in d.righe_n(pezzo)? {
             let mut v = s.voce(db, u, &r);
             (v.arrivo, v.uid) = ci[&n];
@@ -324,7 +325,7 @@ fn prepara(s: &mut Option<Stato>, db: &Archivio, d: &Deposito, u: &str) -> Esito
             s.voci.insert(n, v);
         }
         // The first time it is all of them: whoever is reading mail comes first.
-        if mancano.len() > 2000 { std::thread::sleep(crate::store::PAUSA) }
+        if mancano.len() > 2000 { std::thread::sleep(crate::store::PAUSA.max(prima.elapsed()).min(crate::store::PAUSA * 20)) }
     }
     if rifare { s.ripensa() }
     Ok(indice.into_iter().map(|x| (x.0, x.3)).collect())
@@ -359,15 +360,18 @@ impl Posta {
     pub async fn prepara_argomenti(&self, u: &str) { if let Err(e) = self.con_argomenti(u, |_, _, _, _| Ok(())).await { tracing::warn!(errore = %e, "categorie non preparate") } }
     pub async fn argomenti_di(&self, u: &str) -> Esito<Value> {
         let v = if self.deposito.is_some() && !self.argomenti.pronto(u) && self.argomenti.di(u).try_lock().is_err() { None } else {
-            tokio::time::timeout(ATTESA, self.con_argomenti(u, |s, _, _, l| {
+            let chi = u.to_string();
+            tokio::time::timeout(ATTESA, self.con_argomenti(u, move |s, _, d, l| {
                 let mut n: HashMap<String, (usize, usize)> = HashMap::new();
                 for (k, letto) in &l { if let Some(t) = s.voci.get(k).and_then(|v| v.argomento.as_deref()) { let x = n.entry(t.into()).or_default(); x.0 += 1; x.1 += usize::from(!letto); } }
+                // Written only when they change.
+                if s.numeri.as_ref() != Some(&n) { d.tieni_numeri(&chi, &n)?; s.numeri = Some(n.clone()) }
                 Ok((s.scelte.clone(), n, proposte(s)))
             })).await.ok().transpose()?
         };
-        // Still reading, and it goes on by itself: meanwhile there are the choices, without the numbers.
+        // Still reading, and it goes on by itself: meanwhile there are the choices, with the last numbers known.
         let preparing = v.is_none();
-        let v = match v { Some(v) => v, None => Some((self.db.argomenti(u)?.unwrap_or_default(), HashMap::new(), vec![])) };
+        let v = match v { Some(v) => v, None => Some((self.db.argomenti(u)?.unwrap_or_default(), self.deposito.as_ref().and_then(|d| d.numeri(u)).unwrap_or_default(), vec![])) };
         // The names are written here: the language of the request isn't known where the work is done.
         let Some((s, n, p)) = v else { return Ok(json!({"on": false, "available": false, "topics": [], "suggestions": [], "removed": 0})) };
         let topics: Vec<Value> = s.topics.iter().map(|t| {

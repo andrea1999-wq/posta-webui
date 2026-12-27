@@ -120,6 +120,8 @@ pub struct Posta {
     pub(crate) deposito: Option<Arc<Deposito>>,
     /// The old previews on disk were already looked at, since the server started.
     ripulite: std::sync::atomic::AtomicBool,
+    /// The last time someone asked for something.
+    usata: Mutex<Option<Instant>>,
     pub argomenti: Arc<crate::topics::Argomenti>,
     ripassate: Mutex<HashMap<(String, String), Instant>>,
 }
@@ -277,7 +279,7 @@ async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
 
 impl Posta {
     pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String, deposito: Option<Deposito>) -> Self {
-        Posta { ripulite: Default::default(), argomenti: Default::default(), deposito: deposito.map(Arc::new), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
+        Posta { ripulite: Default::default(), usata: Default::default(), argomenti: Default::default(), deposito: deposito.map(Arc::new), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
     }
     fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
 
@@ -330,7 +332,10 @@ impl Posta {
     /// Just downloaded whole: next time it comes from the disk.
     fn tieni_corpo(&self, r: &Rif, arrivo: Option<i64>, b: &[u8]) {
         if b.len() as u64 > msg::LEGGERO { return }
-        if let Some(d) = &self.deposito && let Err(e) = d.metti_corpo(&(r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid), arrivo, b) { tracing::warn!(errore = %e, "messaggio non tenuto su disco") }
+        let Some(d) = self.deposito.clone() else { return };
+        let (k, b) = ((r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid), b.to_vec());
+        // Whoever opened it doesn't wait for the disk.
+        tokio::spawn(async move { if let Err(e) = d.metti_piano(k, arrivo, b).await { tracing::warn!(errore = %e, "messaggio non tenuto su disco") } });
     }
     /// What a search finds on disk, at once: whoever shows it asks the mail servers right after (`stale`). Nothing if there is nothing.
     pub async fn trovate_su_disco(&self, utente: &str, sorgenti: &[Sorgente], limite: usize, f: &Filtro) -> Esito<Option<Value>> {
@@ -346,8 +351,11 @@ impl Posta {
         self.rifinisci(utente, &mut m)?;
         Ok(Some(json!({"messages": m, "related": [], "cursor": null, "errors": [], "reset": false, "stale": true})))
     }
-    /// Brings the mail on disk up to date: two mailboxes at a time, so the others keep answering.
-    pub async fn aggiorna_deposito(&self, caselle: Vec<(String, String)>) {
+    pub fn usata(&self) { *blocca(&self.usata) = Some(Instant::now()) }
+    /// Work that can wait stands aside while someone is using the mail.
+    async fn con_calma(&self, calma: Duration) { while blocca(&self.usata).is_some_and(|t| t.elapsed() < calma) { tokio::time::sleep(Duration::from_secs(3)).await } }
+    /// Brings the mail on disk up to date, one mailbox at a time and only when nobody has asked for anything for `calma`.
+    pub async fn aggiorna_deposito(&self, caselle: Vec<(String, String)>, calma: Duration) {
         let Some(d) = &self.deposito else { return };
         if let Err(e) = d.solo_caselle(&caselle.iter().map(|c| c.1.clone()).collect()) { tracing::warn!(errore = %e, "archivio delle mail non ripulito") }
         if !self.ripulite.swap(true, std::sync::atomic::Ordering::Relaxed) {
@@ -362,14 +370,16 @@ impl Posta {
                 _ => {}
             }
         }
+        self.con_calma(calma).await;
         let da = match d.sfoltisci() { Ok(x) => x, Err(e) => { tracing::warn!(errore = %e, "archivio delle mail non sfoltito"); return } };
-        futures::stream::iter(caselle).for_each_concurrent(2, |(u, c)| async move {
-            if let Err(e) = self.aggiorna_casella(d, &u, &c, da).await { tracing::info!(casella = c, errore = %e, "mail non portate su disco") }
-        }).await;
+        for (u, c) in caselle {
+            if let Err(e) = self.aggiorna_casella(d, &u, &c, da, calma).await { tracing::info!(casella = c, errore = %e, "mail non portate su disco") }
+        }
         if let Err(e) = d.sfoltisci() { tracing::warn!(errore = %e, "archivio delle mail non sfoltito") }
     }
     /// `da`: there is no more room for messages older than this.
-    async fn aggiorna_casella(&self, d: &Deposito, utente: &str, casella: &str, da: Option<i64>) -> Esito<()> {
+    async fn aggiorna_casella(&self, d: &Arc<Deposito>, utente: &str, casella: &str, da: Option<i64>, calma: Duration) -> Esito<()> {
+        self.con_calma(calma).await;
         let fine = Instant::now() + DEPOSITO_TURNO;
         let v = self.voci(utente, casella, false).await?;
         d.solo_cartelle(casella, &v.iter().map(|x| x.path.clone()).collect())?;
@@ -395,23 +405,29 @@ impl Posta {
             let mut mancano: Vec<u32> = l.iter().filter(|m| ha.get(&m.uid) != Some(&true) && da.is_none_or(|d| m.arrivo.unwrap_or(0) > d)).map(|m| m.uid).collect();
             mancano.sort_unstable_by(|a, b| b.cmp(a));
             for uids in mancano.chunks(20) {
+                self.con_calma(calma).await;
                 if Instant::now() > fine { return Ok(()) }
                 let mut i = self.presa_su(utente, casella, &linea_fondo(casella)).await?;
                 apri_valida(&mut i, cartella, &a.validita).await?;
                 let righe = self.righe(&mut i, &s, &a.validita, uids).await?;
                 let leggeri: Vec<u32> = righe.values().filter(|r| r.size <= msg::LEGGERO).map(|r| r.uid).collect();
-                // At most a few MB at a time in memory.
+                drop(i);
+                // At most a few MB at a time in memory. The connection isn't kept while the disk works.
                 let (mut pezzo, mut peso) = (vec![], 0);
                 for (n, u) in leggeri.iter().enumerate() {
                     pezzo.push(*u);
                     peso += righe[u].size;
                     if peso < 4 * 1024 * 1024 && n + 1 < leggeri.len() { continue }
-                    for m in i.prendi(&compatta(&pezzo), "UID INTERNALDATE BODY.PEEK[]", true).await? {
-                        if let Some(b) = m.sezioni.first() { d.metti_corpo(&(casella.into(), cartella.into(), a.validita.clone(), m.uid), m.arrivo, b)? }
+                    let mut i = self.presa_su(utente, casella, &linea_fondo(casella)).await?;
+                    apri_valida(&mut i, cartella, &a.validita).await?;
+                    let presi = i.prendi(&compatta(&pezzo), "UID INTERNALDATE BODY.PEEK[]", true).await?;
+                    drop(i);
+                    for m in presi {
+                        self.con_calma(calma).await;
+                        if let Some(b) = m.sezioni.into_iter().next() { d.clone().metti_piano((casella.into(), cartella.into(), a.validita.clone(), m.uid), m.arrivo, b).await? }
                     }
                     (pezzo, peso) = (vec![], 0);
                 }
-                drop(i);
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
             if tutta { blocca(&self.ripassate).insert(chi, Instant::now()); }

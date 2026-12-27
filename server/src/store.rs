@@ -38,11 +38,16 @@ pub const PAUSA: std::time::Duration = std::time::Duration::from_millis(if cfg!(
 /// In `application_id`: the previews saved by older versions have been made again.
 const ANTEPRIME: i64 = 2;
 
+const NUMERI: &str = "CREATE TABLE IF NOT EXISTS topic_counts (user TEXT PRIMARY KEY, data BLOB NOT NULL)";
+/// Words written together, and how many times as long it rests after.
+const PAROLE: usize = 40;
+const RIPOSO: u32 = 6;
+async fn fuori<T: Send + 'static>(f: impl FnOnce() -> Esito<T> + Send + 'static) -> Esito<T> { tokio::task::spawn_blocking(f).await.map_err(|e| Errore::Interno(e.to_string()))? }
 /// Rows read without letting anyone else in: each may be a wait for the disk.
 const INSIEME: usize = 20;
 /// Mailbox, folder, UIDVALIDITY, UID.
 pub type Quale = crate::habits::Quale;
-pub struct Deposito { db: Mutex<Connection>, chiave: [u8; 32], massimo: i64, indicizzato: AtomicBool }
+pub struct Deposito { db: Mutex<Connection>, chiave: [u8; 32], massimo: i64, indicizzato: AtomicBool, /** One message at a time goes to the disk. */ scrive: tokio::sync::Mutex<()> }
 
 fn contesto(cosa: &str, k: &Quale) -> String { format!("{cosa}:{}\0{}\0{}\0{}", k.0, k.1, k.2, k.3) }
 fn parole(s: &str) -> impl Iterator<Item = String> + '_ {
@@ -58,6 +63,17 @@ fn testo_di(m: &Letto) -> String {
     };
     let chi: Vec<&str> = [&m.da, &m.a, &m.cc].into_iter().flatten().flat_map(|a| [a.name.as_str(), a.address.as_str()]).collect();
     format!("{}\n{}\n{corpo}", m.oggetto, chi.join(" "))
+}
+
+/// Work that waits for the disk: this thread's other requests move to another one, or with a slow disk everything would stop.
+pub fn aspetta<T>(f: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(f),
+        _ => f(),
+    }
+}
+pub fn occupa<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    match m.try_lock() { Ok(g) => g, Err(_) => aspetta(|| m.lock().unwrap_or_else(|e| e.into_inner())) }
 }
 
 impl Deposito {
@@ -93,24 +109,28 @@ impl Deposito {
                 prova()?.ok_or_else(|| Errore::Interno("archivio delle mail non creato".into()))?
             }
         };
-        Ok(Deposito { db: Mutex::new(db), chiave, massimo: massimo_mb as i64 * 1024 * 1024, indicizzato: AtomicBool::new(false) })
+        Ok(Deposito { db: Mutex::new(db), chiave, massimo: massimo_mb as i64 * 1024 * 1024, indicizzato: AtomicBool::new(false), scrive: Default::default() })
     }
     /// Turned off, or not readable: nothing stays on disk.
     pub fn cancella(file: &Path) { for coda in ["", "-wal", "-shm"] { let mut f = file.as_os_str().to_owned(); f.push(coda); let _ = std::fs::remove_file(f); } }
-    fn db(&self) -> MutexGuard<'_, Connection> {
-        if let Ok(d) = self.db.try_lock() { return d }
-        let aspetta = || self.db.lock().unwrap_or_else(|e| e.into_inner());
-        // Whoever waits here gives its thread to the other requests: with a slow disk everything would stop.
-        match tokio::runtime::Handle::try_current() {
-            Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(aspetta),
-            _ => aspetta(),
-        }
-    }
+    fn db(&self) -> MutexGuard<'_, Connection> { occupa(&self.db) }
     /// The connection, once the index of the rows is there.
     fn con_indice(&self) -> Esito<MutexGuard<'_, Connection>> {
         let db = self.db();
         if !self.indicizzato.load(Ordering::Relaxed) { db.execute_batch(INDICE)?; self.indicizzato.store(true, Ordering::Relaxed) }
         Ok(db)
+    }
+    /// The last known numbers of the categories: after a restart they are there at once, while everything is read again.
+    pub fn tieni_numeri(&self, u: &str, n: &HashMap<String, (usize, usize)>) -> Esito<()> {
+        let b = self.chiudi("numeri", &(u.into(), String::new(), String::new(), 0), &serde_json::to_vec(n).map_err(|e| Errore::Interno(e.to_string()))?)?;
+        let db = self.db();
+        db.execute_batch(NUMERI)?;
+        db.execute("INSERT OR REPLACE INTO topic_counts VALUES (?, ?)", params![u, b])?;
+        Ok(())
+    }
+    pub fn numeri(&self, u: &str) -> Option<HashMap<String, (usize, usize)>> {
+        let b: Vec<u8> = { let db = self.db(); db.execute_batch(NUMERI).ok()?; db.query_row("SELECT data FROM topic_counts WHERE user = ?", [u], |r| r.get(0)).ok()? };
+        serde_json::from_slice(&self.riapri("numeri", &(u.into(), String::new(), String::new(), 0), &b)?).ok()
     }
     fn chiudi(&self, cosa: &str, k: &Quale, b: &[u8]) -> Esito<Vec<u8>> {
         let mut z = DeflateEncoder::new(vec![], Compression::fast());
@@ -135,7 +155,7 @@ impl Deposito {
         Some(r)
     }
 
-    pub fn metti_righe(&self, l: &[Riepilogo]) -> Esito<()> {
+    pub fn metti_righe(&self, l: &[Riepilogo]) -> Esito<()> { aspetta(|| {
         let mut pronte = vec![];
         for r in l {
             let k: Quale = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid);
@@ -149,9 +169,9 @@ impl Deposito {
                 ON CONFLICT DO UPDATE SET arrived = ?5, seen = ?6, flagged = ?7, summary = ?8", params![k.0, k.1, k.2, k.3, r.arrivo, r.seen, r.flagged, b])?;
         }
         Ok(t.commit()?)
-    }
+    }) }
     /// The rows there are, among these. Read and starred are as last known.
-    pub fn righe(&self, casella: &str, cartella: &str, validita: &str, uids: &[u32]) -> Esito<HashMap<u32, Riepilogo>> {
+    pub fn righe(&self, casella: &str, cartella: &str, validita: &str, uids: &[u32]) -> Esito<HashMap<u32, Riepilogo>> { aspetta(|| {
         let mut l = vec![];
         for pezzo in uids.chunks(INSIEME) {
             let db = self.db();
@@ -159,16 +179,16 @@ impl Deposito {
             for &u in pezzo { if let Some(x) = q.query_row(params![casella, cartella, validita, u], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get(2)?))).optional()? { l.push((u, x)) } }
         }
         Ok(l.into_iter().filter_map(|(u, (b, s, f))| Some((u, self.riga_da(&(casella.into(), cartella.into(), validita.into(), u), &b, s, f)?))).collect())
-    }
+    }) }
     /// Everything there is a row for in these mailboxes: number, arrival, UID and whether it was read.
-    pub fn indice(&self, caselle: &[String]) -> Esito<Vec<(i64, i64, u32, bool)>> {
+    pub fn indice(&self, caselle: &[String]) -> Esito<Vec<(i64, i64, u32, bool)>> { aspetta(|| {
         let db = self.con_indice()?;
         let mut q = db.prepare_cached(Q_INDICE)?;
         let mut o = vec![];
         for c in caselle { for x in q.query_map([c], |r| Ok((r.get::<_, bool>(4)?, (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))))? { let (riga, x) = x?; if riga { o.push(x) } } }
         Ok(o)
-    }
-    pub fn righe_n(&self, l: &[i64]) -> Esito<Vec<(i64, Riepilogo)>> {
+    }) }
+    pub fn righe_n(&self, l: &[i64]) -> Esito<Vec<(i64, Riepilogo)>> { aspetta(|| {
         let mut o = vec![];
         for pezzo in l.chunks(INSIEME) {
             let db = self.db();
@@ -176,7 +196,7 @@ impl Deposito {
             for &n in pezzo { if let Some(x) = q.query_row([n], |r| Ok(((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?), r.get::<_, Vec<u8>>(4)?, r.get(5)?, r.get(6)?))).optional()? { o.push((n, x)) } }
         }
         Ok(o.into_iter().filter_map(|(n, (k, b, s, f))| Some((n, self.riga_da(&k, &b, s, f)?))).collect())
-    }
+    }) }
     /// Previews that came out empty or full of written-out fillers, made again from the whole message. Tells how many.
     /// Once per file, and slowly: it reads everything there is, and whoever opens the mail comes first.
     pub fn rifai_anteprime(&self) -> Esito<usize> {
@@ -198,75 +218,104 @@ impl Deposito {
         self.db().execute_batch(&format!("PRAGMA application_id = {ANTEPRIME}"))?;
         Ok(quante)
     }
-    pub fn metti_corpo(&self, k: &Quale, arrivo: Option<i64>, crudo: &[u8]) -> Esito<()> {
+    /// The message ready for the disk, its words, and the number of its row.
+    fn prepara_corpo(&self, k: &Quale, arrivo: Option<i64>, crudo: &[u8]) -> Esito<(i64, Vec<u8>, Vec<Vec<u8>>)> {
         let b = self.chiudi("corpo", k, crudo)?;
         let mut viste = HashSet::new();
         for p in parole(&testo_di(&msg::leggi(crudo))) { if viste.len() >= MAX_PAROLE { break } viste.insert(self.impronta(&k.0, &p)); }
+        let mut viste: Vec<Vec<u8>> = viste.into_iter().collect();
+        viste.sort_unstable();
+        let n = self.db().query_row("INSERT INTO messages (account, folder, validity, uid, arrived) VALUES (?1,?2,?3,?4,?5)
+            ON CONFLICT DO UPDATE SET arrived = CASE WHEN ?5 > 0 THEN ?5 ELSE arrived END RETURNING n", params![k.0, k.1, k.2, k.3, arrivo.unwrap_or(0)], |r| r.get(0))?;
+        Ok((n, b, viste))
+    }
+    /// Nothing happens if the message was deleted in the meantime.
+    fn metti_parole(&self, n: i64, l: &[Vec<u8>]) -> Esito<()> {
         let mut db = self.db();
         let t = db.transaction()?;
-        let n: i64 = t.query_row("INSERT INTO messages (account, folder, validity, uid, arrived, body) VALUES (?1,?2,?3,?4,?5,?6)
-            ON CONFLICT DO UPDATE SET body = ?6, arrived = CASE WHEN ?5 > 0 THEN ?5 ELSE arrived END RETURNING n", params![k.0, k.1, k.2, k.3, arrivo.unwrap_or(0), b], |r| r.get(0))?;
-        { let mut q = t.prepare_cached("INSERT OR IGNORE INTO words VALUES (?, ?)")?; for w in viste { q.execute(params![w, n])?; } }
+        { let mut q = t.prepare_cached("INSERT OR IGNORE INTO words SELECT ?1, n FROM messages WHERE n = ?2")?; for w in l { q.execute(params![w, n])?; } }
         Ok(t.commit()?)
     }
+    /// Last: until it is there the message counts as missing, and is done again.
+    fn chiudi_corpo(&self, n: i64, b: &[u8]) -> Esito<()> { self.db().execute("UPDATE messages SET body = ?2 WHERE n = ?1", params![n, b])?; Ok(()) }
+    #[cfg(test)]
+    pub fn metti_corpo(&self, k: &Quale, arrivo: Option<i64>, crudo: &[u8]) -> Esito<()> {
+        let (n, b, l) = self.prepara_corpo(k, arrivo, crudo)?;
+        for p in l.chunks(PAROLE) { self.metti_parole(n, p)? }
+        self.chiudi_corpo(n, &b)
+    }
+    /// A whole message to the disk, slowly. Each word goes to a different place of the file: hundreds of small writes,
+    /// that all at once keep a slow disk busy and everyone else waiting. After each piece it rests longer than it worked.
+    pub async fn metti_piano(self: std::sync::Arc<Self>, k: Quale, arrivo: Option<i64>, crudo: Vec<u8>) -> Esito<()> {
+        let _uno = self.scrive.lock().await;
+        let d = self.clone();
+        let (n, b, l) = fuori(move || d.prepara_corpo(&k, arrivo, &crudo)).await?;
+        for p in l.chunks(PAROLE) {
+            let (d, p, prima) = (self.clone(), p.to_vec(), std::time::Instant::now());
+            fuori(move || d.metti_parole(n, &p)).await?;
+            tokio::time::sleep((prima.elapsed() * RIPOSO).min(std::time::Duration::from_secs(3))).await;
+        }
+        let d = self.clone();
+        fuori(move || d.chiudi_corpo(n, &b)).await
+    }
     /// The whole message, exactly as the server gave it, and when it arrived.
-    pub fn corpo(&self, k: &Quale) -> Option<(Vec<u8>, Option<i64>)> {
+    pub fn corpo(&self, k: &Quale) -> Option<(Vec<u8>, Option<i64>)> { aspetta(|| {
         let r = self.db().query_row("SELECT body, arrived FROM messages WHERE account = ? AND folder = ? AND validity = ? AND uid = ? AND body IS NOT NULL", params![k.0, k.1, k.2, k.3], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)?))).optional();
         match r {
             Ok(x) => x.and_then(|(b, a)| Some((self.riapri("corpo", k, &b)?, (a > 0).then_some(a)))),
             Err(e) => { tracing::warn!(errore = %e, "archivio delle mail non letto"); None }
         }
-    }
+    }) }
     /// UIDs of a folder and whether the whole message is there. Those of another UIDVALIDITY are worth nothing any more: they go.
-    pub fn presenti(&self, casella: &str, cartella: &str, validita: &str) -> Esito<HashMap<u32, bool>> {
+    pub fn presenti(&self, casella: &str, cartella: &str, validita: &str) -> Esito<HashMap<u32, bool>> { aspetta(|| {
         let db = self.con_indice()?;
         db.execute("DELETE FROM messages WHERE account = ? AND folder = ? AND validity <> ?", [casella, cartella, validita])?;
         let mut q = db.prepare_cached(Q_PRESENTI)?;
         Ok(q.query_map([casella, cartella, validita], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
-    }
-    pub fn segna(&self, casella: &str, cartella: &str, l: &[(u32, bool, bool)]) -> Esito<()> {
+    }) }
+    pub fn segna(&self, casella: &str, cartella: &str, l: &[(u32, bool, bool)]) -> Esito<()> { aspetta(|| {
         let mut db = self.db();
         let t = db.transaction()?;
         { let mut q = t.prepare_cached("UPDATE messages SET seen = ?4, flagged = ?5 WHERE account = ?1 AND folder = ?2 AND uid = ?3 AND (seen <> ?4 OR flagged <> ?5)")?; for (u, s, f) in l { q.execute(params![casella, cartella, u, s, f])?; } }
         Ok(t.commit()?)
-    }
+    }) }
     /// One of the two changed here, without knowing the other.
-    pub fn cambia(&self, casella: &str, cartella: &str, uids: &[u32], stella: bool, valore: bool) -> Esito<()> {
+    pub fn cambia(&self, casella: &str, cartella: &str, uids: &[u32], stella: bool, valore: bool) -> Esito<()> { aspetta(|| {
         let mut db = self.db();
         let t = db.transaction()?;
         { let mut q = t.prepare_cached(if stella { "UPDATE messages SET flagged = ?4 WHERE account = ?1 AND folder = ?2 AND uid = ?3" } else { "UPDATE messages SET seen = ?4 WHERE account = ?1 AND folder = ?2 AND uid = ?3" })?; for u in uids { q.execute(params![casella, cartella, u, valore])?; } }
         Ok(t.commit()?)
-    }
-    pub fn togli(&self, casella: &str, cartella: &str, uids: &[u32]) -> Esito<()> {
+    }) }
+    pub fn togli(&self, casella: &str, cartella: &str, uids: &[u32]) -> Esito<()> { aspetta(|| {
         let mut db = self.db();
         let t = db.transaction()?;
         { let mut q = t.prepare_cached("DELETE FROM messages WHERE account = ? AND folder = ? AND uid = ?")?; for u in uids { q.execute(params![casella, cartella, u])?; } }
         Ok(t.commit()?)
-    }
+    }) }
     /// Folders that no longer exist, and mailboxes deleted or never seen.
-    pub fn solo_cartelle(&self, casella: &str, cartelle: &HashSet<String>) -> Esito<()> {
+    pub fn solo_cartelle(&self, casella: &str, cartelle: &HashSet<String>) -> Esito<()> { aspetta(|| {
         let db = self.db();
         let c: Vec<String> = db.prepare("SELECT DISTINCT folder FROM messages WHERE account = ?")?.query_map([casella], |r| r.get(0))?.collect::<Result<_, _>>()?;
         for c in c.iter().filter(|c| !cartelle.contains(*c)) { db.execute("DELETE FROM messages WHERE account = ? AND folder = ?", [casella, c])?; }
         Ok(())
-    }
-    pub fn solo_caselle(&self, caselle: &HashSet<String>) -> Esito<()> {
+    }) }
+    pub fn solo_caselle(&self, caselle: &HashSet<String>) -> Esito<()> { aspetta(|| {
         let db = self.db();
         let c: Vec<String> = db.prepare("SELECT DISTINCT account FROM messages")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
         for c in c.iter().filter(|c| !caselle.contains(*c)) { db.execute("DELETE FROM messages WHERE account = ?", [c])?; }
         Ok(())
-    }
+    }) }
     /// Too large: the oldest go. The answer is the date before which it's no use downloading: it would go right away.
-    pub fn sfoltisci(&self) -> Esito<Option<i64>> {
+    pub fn sfoltisci(&self) -> Esito<Option<i64>> { aspetta(|| {
         let db = self.db();
         let n = |s: &str| db.query_row(s, [], |r| r.get::<_, i64>(0));
         let peso = || -> rusqlite::Result<i64> { Ok((n("PRAGMA page_count")? - n("PRAGMA freelist_count")?) * n("PRAGMA page_size")?) };
         let pieno = peso()? > self.massimo / 100 * 90;
         while peso()? > self.massimo && db.execute("DELETE FROM messages WHERE n IN (SELECT n FROM messages ORDER BY arrived LIMIT 10)", [])? > 0 {}
         // It gives back one page per step: it must be read to the end.
-        { let mut q = db.prepare("PRAGMA incremental_vacuum(50000)")?; let mut r = q.query([])?; while r.next()?.is_some() {} }
+        { let mut q = db.prepare("PRAGMA incremental_vacuum(2000)")?; let mut r = q.query([])?; while r.next()?.is_some() {} }
         Ok(if pieno { db.query_row("SELECT MIN(arrived) FROM messages", [], |r| r.get(0))? } else { None })
-    }
+    }) }
     /// Messages of these folders with all these words: whole ones in the text, even pieces in sender, subject and preview. Newest first.
     pub fn cerca(&self, sorgenti: &[Sorgente], testo: &str, non_letti: bool, limite: usize) -> Esito<Vec<Riepilogo>> {
         let (cercate, intero) = (parole(testo).collect::<Vec<_>>(), testo.trim().to_lowercase());
@@ -340,6 +389,31 @@ mod prove {
         assert!(prima.elapsed() < std::time::Duration::from_millis(700), "{:?}", prima.elapsed());
         assert_eq!(lento.await.unwrap(), 0);
         occupa.join().unwrap();
+    }
+    #[tokio::test]
+    async fn un_messaggio_messo_piano_e_intero_e_si_cerca() {
+        let d = std::sync::Arc::new(Deposito::apri(Path::new(":memory:"), &chiavi("k"), 10).unwrap());
+        riempi(&d, "a", 1, "Uno", "corto");
+        let lungo: String = (0..200).map(|i| format!("parola{i} ")).collect();
+        d.clone().metti_piano(k("a", 1), Some(1000), mail("Uno", &lungo)).await.unwrap();
+        assert_eq!(d.corpo(&k("a", 1)).unwrap().0, mail("Uno", &lungo));
+        let l = [Sorgente { casella: "a".into(), cartella: "INBOX".into(), stella: false }];
+        for p in ["parola0", "parola199"] { assert_eq!(d.cerca(&l, p, false, 10).unwrap().len(), 1, "{p}") }
+        // Deleted while its words were being written: nothing stays behind, and it isn't an error.
+        let (n, b, w) = d.prepara_corpo(&k("a", 2), None, &mail("Due", "altro")).unwrap();
+        assert_eq!(d.presenti("a", "INBOX", "1").unwrap().get(&2), Some(&false));
+        d.togli("a", "INBOX", &[2]).unwrap();
+        d.metti_parole(n, &w).unwrap();
+        d.chiudi_corpo(n, &b).unwrap();
+        assert_eq!(d.db().query_row("SELECT count(*) FROM words WHERE n = ?", [n], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    }
+    #[test]
+    fn i_numeri_delle_categorie_restano() {
+        let d = Deposito::apri(Path::new(":memory:"), &chiavi("k"), 10).unwrap();
+        assert!(d.numeri("io").is_none());
+        for n in [3, 5] { d.tieni_numeri("io", &[("bills".to_string(), (n, 1))].into()).unwrap() }
+        assert_eq!(d.numeri("io").unwrap()["bills"], (5, 1));
+        assert!(d.numeri("altro").is_none());
     }
     #[test]
     fn l_indice_non_legge_le_righe() {

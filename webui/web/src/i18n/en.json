@@ -62,6 +62,7 @@
   "Il server non risponde. Riprova fra poco.": "The server isn’t responding. Try again in a moment.",
   "Forse si sta riavviando, oppure manca la rete o la VPN. Riprovo da sola ogni pochi secondi.": "It may be restarting, or the network or VPN is missing. I try again by myself every few seconds.",
   "Tieni premuto per modificare": "Keep pressed to edit",
+  "Le sto preparando…": "Getting them ready…",
   "Mostra nel menu": "Show in the menu",
   "Nascondi dal menu": "Hide from the menu",
   "Server non raggiungibile: {0}": "Server unreachable: {0}",

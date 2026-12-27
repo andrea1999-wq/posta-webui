@@ -178,6 +178,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
   const key = openRef ? refKey(openRef) : '';
   const due = useColonne() === 'due';
   const [busy, setBusy] = useState(false);
+  /** On phones the subject is next to "Back", on two lines at most until it is touched. */
+  const [intero, setIntero] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   /** Messages the user expanded or collapsed by hand. */
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map());
@@ -316,8 +318,6 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
     topic: conversation?.topic,
     onTopic: onTopic && ((id, mittente) => onTopic(ref, id, mittente)),
   };
-  /** On phones the subject is next to "Back", on two lines at most until it is touched. */
-  const [intero, setIntero] = useState('');
   const nelMessaggio = !!d && isExpanded(primaryKey);
 
   return (

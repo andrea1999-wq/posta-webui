@@ -184,7 +184,7 @@ impl Centro {
                 let l = c.db.tutte_le_caselle().unwrap_or_default();
                 let mut u: Vec<String> = l.iter().map(|x| x.0.clone()).collect();
                 u.dedup();
-                c.posta.aggiorna_deposito(l).await;
+                c.posta.aggiorna_deposito(l, Duration::from_secs(if c.cfg.archivio_dopo < 90 { 0 } else { 60 })).await;
                 for u in u { c.posta.prepara_argomenti(&u).await }
                 sleep(GIRO).await;
             }

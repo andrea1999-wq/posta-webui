@@ -224,9 +224,7 @@ impl Archivio {
         }
         Ok(Archivio { db: Arc::new(Mutex::new(db)), chiavi, oauth: Default::default() })
     }
-    fn db(&self) -> MutexGuard<'_, Connection> {
-        self.db.lock().unwrap_or_else(|e| e.into_inner())
-    }
+    fn db(&self) -> MutexGuard<'_, Connection> { crate::store::occupa(&self.db) }
     fn elenco<T>(&self, sql: &str, p: impl rusqlite::Params, f: impl FnMut(&Row) -> rusqlite::Result<T>) -> Esito<Vec<T>> {
         let db = self.db();
         let mut s = db.prepare_cached(sql)?;

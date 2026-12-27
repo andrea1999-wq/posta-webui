@@ -208,7 +208,9 @@ export function Sidebar({ accounts, folders, starredUnread, topics, onTopics, se
 
   const temi = visibili(topics);
   const chiuse = collapsed[CATEGORIE] ?? false;
-  const categorie = temi.length > 0 && (!rail || stretto) && (
+  // Still being sorted, with nothing to show yet: the box says so, instead of appearing later by itself.
+  const prepara = temi.length === 0 && !!topics?.on && !!topics.preparing;
+  const categorie = (temi.length > 0 || prepara) && (!rail || stretto) && (
     <div className="nav-gruppo generali categorie">
       <div className="nav-heading">
         <button className="nav-account" onClick={() => setCollapsed((c) => ({ ...c, [CATEGORIE]: !chiuse }))} aria-expanded={!chiuse} title={tr`Categorie`}>
@@ -219,6 +221,7 @@ export function Sidebar({ accounts, folders, starredUnread, topics, onTopics, se
           <Plus size={16} />
         </button>
       </div>
+      {!chiuse && prepara && <div className="hint name" role="status" style={{ padding: '0 18px 10px' }}>{tr`Le sto preparando…`}</div>}
       {!chiuse && temi.map((t) => {
         const folder = cartellaCategoria(t.id);
         return (
