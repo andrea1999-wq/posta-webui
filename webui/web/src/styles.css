@@ -478,8 +478,14 @@ a.btn { text-decoration: none; }
 .msg-meta { flex: 1; min-width: 0; }
 .msg-from { font-weight: 650; font-size: 15px; }
 .msg-from .addr { font-weight: 400; color: var(--muted); }
-.msg-from-toggle { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: text; user-select: text; }
+.msg-from-toggle { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; user-select: text; }
+.msg-from-toggle::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 5px 3px 8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.msg-from-toggle[aria-expanded='true']::after { margin-bottom: 0; transform: rotate(225deg); }
 .msg-to { font-size: 13px; color: var(--text-2); }
+.msg-head .msg-to { cursor: pointer; }
+/* Open, they are there to be read whole. */
+.msg-head.open .msg-from { overflow-wrap: anywhere; }
+.msg-head.open .dest { white-space: normal; overflow-wrap: anywhere; user-select: text; }
 /* To, Cc and Bcc on separate lines, each person in a box. */
 .dest-riga { display: flex; align-items: baseline; gap: 6px; margin-top: 5px; }
 .dest-nome { flex: none; width: 26px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -850,7 +856,6 @@ legend + * { clear: both; }
   .reply-bar .rapido svg { width: 24px; height: 24px; }
   /* Sender header folds to just the name (plus a dot for the receiving account when there are
      several); tapping the name unfolds the address and recipients. */
-  .msg-from-toggle { cursor: pointer; }
   .msg-head:not(.open) .msg-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg-head:not(.open) .addr,
   .msg-head:not(.open) .msg-to:not(.has-account) { display: none; }

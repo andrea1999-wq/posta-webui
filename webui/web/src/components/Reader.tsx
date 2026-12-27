@@ -22,7 +22,7 @@ import {
   ShieldAlert,
   Sun,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import { conferma } from '../dialogs';
 import type { ConversationRow } from '../../../shared/threads';
 import type { AccountFolders, AccountView, AttachmentView, Category, DomainName, MessageAction, MessageDetail, MessageRef, Topic, MessageSummary, Unsubscribe, SpecialUse } from '../../../shared/types';
@@ -611,6 +611,11 @@ function MessageCard({
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
   const [headOpen, setHeadOpen] = useState(false);
+  /** The names, sender or recipients, open the addresses; in a conversation they must not fold the message. Whoever is selecting an address to copy it doesn't close them. */
+  const mostraIndirizzi = (e: ReactMouse) => {
+    e.stopPropagation();
+    if (window.getSelection()?.isCollapsed !== false) setHeadOpen((o) => !o);
+  };
   /** Asked with the button; `avvisato`: the warning that came up by itself was closed. */
   const [checking, setChecking] = useState(false);
   const [avvisato, setAvvisato] = useState(false);
@@ -699,16 +704,13 @@ function MessageCard({
                   className="msg-from-toggle"
                   aria-expanded={headOpen}
                   title={tr`Mostra dettagli`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setHeadOpen((o) => !o);
-                  }}
+                  onClick={mostraIndirizzi}
                 >
                   {displayName(d.from[0]) || tr`(mittente sconosciuto)`}
                 </button>{' '}
                 {d.from[0]?.name && <span className="addr">&lt;{d.from[0].address}&gt;</span>}
               </div>
-              <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`}>
+              <div className={`msg-to ${multipleAccounts && account ? 'has-account' : ''}`} onClick={mostraIndirizzi}>
                 <Destinatari to={d.to} cc={d.cc} bcc={d.bcc} interi={headOpen} prima={multipleAccounts && account && <span className="acct-dot" style={{ background: account.color }} title={account.name} />} />
               </div>
             </div>

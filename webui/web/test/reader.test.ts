@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -106,6 +107,14 @@ describe('message header', () => {
     const html = render(detail());
     expect(html).toMatch(/<button class="msg-from-toggle" aria-expanded="false"[^>]*>Ada Lovelace<\/button>/);
     expect(html).toContain('ada@example.com');
+  });
+
+  it('shows the addresses whole once open, never cut', () => {
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.msg-head\.open \.dest \{[^}]*white-space: normal/);
+    // Sender and recipients share the same click, which must not fold the message.
+    const src = readFileSync(new URL('../src/components/Reader.tsx', import.meta.url), 'utf8');
+    expect(src.match(/onClick=\{mostraIndirizzi\}/g)).toHaveLength(2);
   });
 
   it('shows no account dot or account name when the user has a single account', () => {
