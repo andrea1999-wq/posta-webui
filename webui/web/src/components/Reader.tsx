@@ -667,7 +667,8 @@ function MessageCard({
       setCarta({ errore: (err as Error).message });
     }
   };
-  const mode = theme === 'light' ? 'light' : (modeOverride ?? 'dark');
+  // Against the theme too: on white with a dark one, on dark with a light one.
+  const mode = theme === 'light' ? (modeOverride === 'dark' ? 'dark' : 'light') : (modeOverride ?? 'dark');
 
   if (!expanded && summary) {
     const from = summary.from[0];
@@ -727,7 +728,7 @@ function MessageCard({
                 else setChecking(true);
               }}
             />
-            {d.html && theme === 'dark' && !showText && (
+            {d.html && !showText && (
               <button
                 className="icon-btn check-btn"
                 title={mode === 'dark' ? tr`Messaggio su sfondo bianco` : tr`Messaggio su sfondo scuro`}
@@ -807,7 +808,7 @@ function MessageCard({
           <Attachments msgRef={msgRef} list={listedAttachments(d, images)} subject={d.subject} theme={theme} onMailto={onMailto} />
 
           {html && !showText ? (
-            <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : ''}`}>
+            <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : mode === 'dark' && theme === 'light' ? 'notte' : ''}`}>
               <MessageFrame html={html} css={d.css} mode={mode} designed={d.htmlStyle === 'designed'} themeKey={theme} coda={90} />
             </div>
           ) : (

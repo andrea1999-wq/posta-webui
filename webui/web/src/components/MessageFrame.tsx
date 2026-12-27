@@ -11,6 +11,9 @@ function palette(): RenderPalette {
   return { background: v('--message-bg'), text: v('--text'), muted: v('--muted'), link: v('--link'), border: v('--border-strong') };
 }
 
+/** The dark theme's, for a message seen on dark while the page is light. */
+const NOTTE: RenderPalette = { background: '#1a1b1f', text: '#f3f4f8', muted: '#9195a2', link: '#7db3ff', border: '#40424b' };
+
 /**
  * Renders sanitized message HTML in a sandboxed iframe: no scripts, no forms, no top navigation. Links open in a new tab
  * (allow-popups) without an opener. Clicks inside the scriptless frame can't be caught, so mailto:
@@ -25,7 +28,7 @@ export const SABBIERA = 'allow-popups allow-popups-to-escape-sandbox allow-same-
 export function MessageFrame({ html, css, mode, designed, themeKey, coda }: { html: string; css: string; mode: RenderMode; designed: boolean; themeKey: string; /** Room at the end for the reply buttons, which float over the message. */ coda?: number }) {
   const scala = DIMENSIONI[useDimensione()];
   const srcDoc = useMemo(
-    () => buildSrcdoc({ html: rewriteMailtoLinks(html, globalThis.location?.origin ?? ''), css, mode, designed, palette: palette(), scala, coda }),
+    () => buildSrcdoc({ html: rewriteMailtoLinks(html, globalThis.location?.origin ?? ''), css, mode, designed, palette: mode === 'dark' && themeKey === 'light' ? NOTTE : palette(), scala, coda }),
     // themeKey forces a rebuild when the app theme changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [html, css, mode, designed, themeKey, scala, coda],

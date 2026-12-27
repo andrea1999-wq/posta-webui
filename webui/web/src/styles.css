@@ -535,6 +535,7 @@ button.dest { cursor: pointer; color: var(--accent); font-weight: 600; }
 .link-btn:disabled { opacity: 0.55; cursor: default; }
 .msg-frame-wrap { flex: 1; min-height: 360px; display: flex; border-radius: var(--radius); overflow: hidden; background: var(--message-bg); margin: 0 -20px -18px; }
 .msg-frame-wrap.paper { background: #fff; border-radius: var(--radius); }
+.msg-frame-wrap.notte { background: #1a1b1f; }
 .msg-frame { flex: 1; width: 100%; border: 0; background: transparent; }
 .msg-text { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; line-height: 1.6; padding: 6px 2px; }
 .msg-text .quote { color: var(--muted); }
