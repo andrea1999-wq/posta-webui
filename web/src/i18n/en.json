@@ -920,5 +920,7 @@
   "Aprili con un'altra app": "Open them with another app",
   "Vale per gli allegati .ics, come inviti e prenotazioni: li aggiungi con un tocco dal messaggio, e se cambiano si aggiornano lì. A chi li manda non parte nessuna risposta.": "For .ics attachments, such as invitations and bookings: you add them with one tap from the message, and if they change they are updated there. No reply goes to whoever sends them.",
   "Per salvarli in Posta collega prima un calendario in cui si può scrivere.": "To save them in Posta, first connect a calendar that can be written to.",
-  "Questo browser non mi lascia creare il PDF da solo. Si apre la finestra di stampa: come stampante scegli “Salva come PDF”.": "This browser doesn't let me create the PDF by itself. The print window opens: choose “Save as PDF” as the printer."
+  "Questo browser non mi lascia creare il PDF da solo. Si apre la finestra di stampa: come stampante scegli “Salva come PDF”.": "This browser doesn't let me create the PDF by itself. The print window opens: choose “Save as PDF” as the printer.",
+  "Il mittente potrebbe essere falso. Se non lo conosci, la richiesta conferma solo che il tuo indirizzo è in uso.": "The sender may be forged. If you don’t know them, asking only confirms that your address is in use.",
+  "È una newsletter, ma il mittente potrebbe essere falso. Disiscriviti solo se lo conosci.": "This is a newsletter, but the sender may be forged. Unsubscribe only if you know them."
 }

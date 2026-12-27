@@ -198,8 +198,10 @@ export interface EmlDetail extends Pick<MessageDetail, 'subject' | 'from' | 'to'
 }
 
 export interface MessageDetail {
-  /** How to unsubscribe from a newsletter; missing if the sender turns out to be forged. */
+  /** How to unsubscribe from a newsletter. */
   unsubscribe?: Unsubscribe;
+  /** The sender check failed: warn before asking to unsubscribe. */
+  unsubscribeForged?: true;
   accountId: string;
   folder: string;
   uid: number;

@@ -447,12 +447,12 @@ export function AttachmentChip({ url, attachment: a, initialState = { status: 'i
 }
 
 /** Unsubscribing from a newsletter, the way its sender planned it. Without a yes nothing leaves. */
-export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void }) {
+export function Disiscrivi({ msgRef, come, forged, onMailto }: { msgRef: MessageRef; come: Unsubscribe; forged?: boolean; onMailto: (mailto: string) => void }) {
   const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
   const chiedi = async () => {
-    if (!(await conferma(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi?`, tr`Chiedi`, { testo: tr`Chi li manda saprà che li hai aperti. Se è spam, meglio di no.` }))) return;
+    if (!(await conferma(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi?`, tr`Chiedi`, { testo: forged ? tr`Il mittente potrebbe essere falso. Se non lo conosci, la richiesta conferma solo che il tuo indirizzo è in uso.` : tr`Chi li manda saprà che li hai aperti. Se è spam, meglio di no.` }))) return;
     setStato('chiede');
-    api.unsubscribe(msgRef).then(
+    api.unsubscribe(msgRef, forged).then(
       () => setStato('fatto'),
       (e: Error) => setStato({ errore: e.message }),
     );
@@ -461,7 +461,7 @@ export function Disiscrivi({ msgRef, come, onMailto }: { msgRef: MessageRef; com
   return (
     <div className="notice">
       <MailX size={16} />
-      <span className={`grow ${typeof stato === 'object' ? 'error-text' : ''}`}>{typeof stato === 'object' ? stato.errore : tr`È una newsletter o una lista.`}</span>
+      <span className={`grow ${typeof stato === 'object' ? 'error-text' : ''}`}>{typeof stato === 'object' ? stato.errore : forged ? tr`È una newsletter, ma il mittente potrebbe essere falso. Disiscriviti solo se lo conosci.` : tr`È una newsletter o una lista.`}</span>
       {come.kind === 'pagina' ? (
         <a className="btn" href={come.url} target="_blank" rel="noopener noreferrer nofollow" title={tr`Apre ${come.host}`}>
           {tr`Disiscriviti sul sito`}
@@ -793,7 +793,7 @@ function MessageCard({
             </div>
           )}
 
-          {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} />}
+          {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} forged={d.unsubscribeForged} onMailto={onMailto} />}
 
           {busta && <Attachments msgRef={msgRef} list={listedAttachments(d, images)} at={(a) => ({ a, inside: [] })} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
 
