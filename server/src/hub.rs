@@ -304,6 +304,7 @@ impl Centro {
             letture().await;
             c.posta.scalda(&u, &ids, io.preferenze.page_size as usize, true).await;
             letture().await;
+            c.posta.prepara_immagini(&u, io.preferenze.always_show_images, io.preferenze.block_trackers, &c.immagini).await;
             if io.preferenze.contact_photos { c.immagini.prepara_foto(&u, c.posta.mittenti(&u)).await }
             // The other lists even with the page open, which only watches its own. One running and at most one waiting.
             static FILA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

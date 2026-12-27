@@ -132,13 +132,6 @@ export function AvvisoDrive({ stato, clientId, azione, onRicontrolla }: { stato:
   );
 }
 
-/** Whether some sign-in already on lacks its calendar or its Drive. While we don't know yet, it doesn't. */
-export function useAccessiIncompleti(attivo: boolean): boolean {
-  const calendari = useCalendars(attivo);
-  const drive = useQuery({ queryKey: ['drives', 'check'], queryFn: api.checkDrives, enabled: attivo, retry: false, staleTime: 5 * 60_000 });
-  return attivo && (senzaCalendario(calendari.data) || drive.data?.google === 'off' || drive.data?.google === 'missing');
-}
-
 function Accesso({ a, onCambio }: { a: ServerOauth; onCambio: (l: ServerOauth[]) => Promise<void> }) {
   const qc = useQueryClient();
   const [aperto, setAperto] = useState(false);

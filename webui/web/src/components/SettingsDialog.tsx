@@ -9,7 +9,7 @@ import { ATTESE, nomeAttesa } from '../sendDelay';
 import { useAccounts } from '../hooks';
 import { handlerTemplate } from '../mailto';
 import { NOMI } from '../accountForm';
-import { AccessiServer, useAccessiIncompleti } from './ServerSignIns';
+import { AccessiServer } from './ServerSignIns';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { SpamSettings } from './SpamSettings';
@@ -268,13 +268,9 @@ function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => 
   );
 }
 
-/** The sign-ins are there only while something needs fixing; whoever is fixing it doesn't see them vanish. */
-export const accessiInVista = (gestore: boolean, daSistemare: boolean, aperta: boolean): boolean => gestore && (daSistemare || aperta);
-
 export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; /** Manages the server: can turn on Google's and Microsoft's sign-ins. */ gestore: boolean; mancano: OauthProvider[]; initialTab?: Tab; onClose: () => void }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
-  const incompleti = useAccessiIncompleti(gestore && !mancano.includes('google'));
   const [v, setV] = useState(prefs);
   const [error, setError] = useState<string | null>(null);
 
@@ -301,11 +297,11 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
           </button>
         </div>
         <div className="tabs" role="tablist">
-          {TABS.filter(([t]) => t === 'accessi' ? accessiInVista(gestore, mancano.length > 0 || incompleti, tab === 'accessi') : (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
+          {TABS.filter(([t]) => t === 'accessi' ? gestore : (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
               {icona}
               <span>{label}</span>
-              {t === 'accessi' && (mancano.length > 0 || incompleti) && <i className="da-fare" aria-label={tr`Da configurare`} />}
+              {t === 'accessi' && mancano.length > 0 && <i className="da-fare" aria-label={tr`Da configurare`} />}
             </button>
           ))}
         </div>

@@ -70,6 +70,8 @@ const PAZIENZA_CERCA: Duration = Duration::from_millis(400);
 /// Mail kept as soon as it arrives: how old at most, and how much of it at a time.
 const RECENTE: i64 = 86_400_000;
 const MAX_RECENTI: usize = 40;
+/// How many messages are remembered as already having their pictures here.
+const MAX_PRONTE: usize = 2000;
 const VISTA: Duration = Duration::from_secs(15 * 60);
 const MAX_VISTE: usize = 4000;
 /// Rows kept of a search, and how long one waits for its slower mailboxes.
@@ -140,6 +142,8 @@ pub struct Posta {
     /// Opened or just arrived, on disk.
     pub(crate) cache: Option<Arc<crate::cache::Cache>>,
     /// Seen on a list a moment ago: when, read, starred and arrival. Enough to open it without asking whether it still exists.
+    /// Their pictures were already downloaded ahead.
+    pronte: Mutex<HashSet<crate::habits::Quale>>,
     /// Searches still going, with what they found so far.
     a_meta: Mutex<HashMap<String, (Instant, Vec<Value>)>>,
     /// Mailbox, folder and UID of what was deleted or moved from here: searches kept on disk don't know.
@@ -306,7 +310,7 @@ async fn per_id(i: &mut Imap, id: &str) -> Esito<Option<u32>> {
 
 impl Posta {
     pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String, deposito: Option<Deposito>) -> Self {
-        Posta { ripulite: Default::default(), usata: Default::default(), argomenti: Default::default(), deposito: deposito.map(Arc::new), cache: None, viste: Default::default(), a_meta: Default::default(), andati: Default::default(), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), cercate: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
+        Posta { ripulite: Default::default(), usata: Default::default(), argomenti: Default::default(), deposito: deposito.map(Arc::new), cache: None, viste: Default::default(), pronte: Default::default(), a_meta: Default::default(), andati: Default::default(), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), cercate: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
     }
     fn linea(&self, casella: &str) -> Arc<Linea> { blocca(&self.linee).entry(casella.into()).or_default().clone() }
 
@@ -1378,12 +1382,32 @@ impl Posta {
         }
         true
     }
+    /// The pictures of what arrived in the last day, before anyone opens it: the same rules as opening it (trusted senders,
+    /// tracking pixels kept out), and nothing for what looks like spam, which would learn that the address is alive.
+    pub async fn prepara_immagini(&self, utente: &str, sempre: bool, ferma_pixel: bool, immagini: &Immagini) {
+        if self.cache.is_none() { return }
+        // One at a time, for everybody: the server may be a small one.
+        static UNO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _uno = UNO.lock().await;
+        let (mut righe, ora) = (self.in_arrivo(utente), adesso());
+        // Without knowing what is spam, better not.
+        if self.rifinisci(utente, &mut righe).is_err() { return }
+        for r in righe.into_iter().filter(|r| !r.draft && r.spam.is_none() && r.size <= crate::habits::MASSIMO && ora - r.arrivo < RECENTE).take(MAX_RECENTI) {
+            let k = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone(), r.uid);
+            { let mut p = blocca(&self.pronte); if p.len() > MAX_PRONTE { p.clear() } if !p.insert(k) { continue } }
+            let q = Rif { account_id: r.account_id, folder: r.folder, uid: r.uid, uid_validity: r.uid_validity };
+            if let Ok(Err(e)) = timeout(Duration::from_secs(60), self.componi(utente, &q, None, sempre, ferma_pixel, false, immagini, true)).await { tracing::info!(errore = %e, "immagini non preparate") }
+        }
+    }
     /// `remoto`: true = load images, false = keep them blocked, absent = `sempre` and the list of trusted domains decide.
     /// `sempre`: from everyone, except in spam and trash, without a valid sender or if the sender is forged.
     /// `ferma_pixel`: tracking ones stay out even with images on.
     /// `pixel_ora`: but this time the user wants to let them through.
     #[allow(clippy::too_many_arguments)]
-    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: bool, ferma_pixel: bool, pixel_ora: bool, immagini: &Immagini) -> Esito<Value> {
+    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: bool, ferma_pixel: bool, pixel_ora: bool, immagini: &Immagini) -> Esito<Value> { self.componi(utente, r, remoto, sempre, ferma_pixel, pixel_ora, immagini, false).await }
+    /// `anticipo`: nobody has opened it yet.
+    #[allow(clippy::too_many_arguments)]
+    async fn componi(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: bool, ferma_pixel: bool, pixel_ora: bool, immagini: &Immagini, anticipo: bool) -> Esito<Value> {
         let ora = Instant::now();
         let (m, flag, arrivo, parti) = self.carica(utente, r).await?;
         let ms_carica = ora.elapsed().as_millis() as u64;
@@ -1430,7 +1454,7 @@ impl Posta {
         if let Some(d) = &disdetta { v["unsubscribe"] = serde_json::to_value(d).unwrap_or_default() }
         if let Some(t) = self.db.posticipati(&r.account_id, &r.folder, &r.uid_validity)?.get(&r.uid) { v["snoozedUntil"] = iso(*t).into() }
         // `ms_carica`: from the mail server or from memory. The rest is cleaning it and downloading its pictures.
-        tracing::info!(casella = r.account_id, uid = r.uid, ms = ora.elapsed().as_millis() as u64, ms_carica, immagini = carica, grande = parti.is_some(), "messaggio aperto");
+        tracing::info!(casella = r.account_id, uid = r.uid, ms = ora.elapsed().as_millis() as u64, ms_carica, immagini = carica, grande = parti.is_some(), anticipo, "messaggio aperto");
         Ok(v)
     }
     pub async fn allegato(&self, utente: &str, r: &Rif, indice: usize) -> Esito<crate::compose::File> {
