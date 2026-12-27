@@ -222,7 +222,7 @@ mod prove {
         for n in 0..4 { d.metti_mail(&k("a", n), None, &caso(300_000), n as i64).unwrap() }
         // Opened again days later: it counts as the newest.
         assert!(d.mail(&k("a", 0), 3 * GIORNO).is_some());
-        for n in 4..9 { d.metti_mail(&k("a", n), None, &caso(300_000), 3 * GIORNO + 1).unwrap() }
+        for n in 4..9 { d.metti_mail(&k("a", n), None, &caso(300_000), 3 * GIORNO + n as i64).unwrap() }
         assert!(!d.ha(&k("a", 1)) && d.ha(&k("a", 8)));
         assert!(d.note.lock().unwrap().values().map(|x| x.1).sum::<i64>() <= d.massimo);
         assert_eq!(d.db.lock().unwrap().query_row("SELECT COUNT(*) FROM items", [], |r| r.get::<_, i64>(0)).unwrap() as usize, d.note.lock().unwrap().len());
