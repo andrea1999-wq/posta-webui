@@ -71,15 +71,54 @@ File rinominati, stesso contenuto:
 - `webui/web/src/components/`: `AccessiServer` → `ServerSignIns`, `AccessoSito` → `SiteSignIn`, `CollegaApp` → `ConnectApp`, `Colore` → `AccentColor`, `Conto` → `Countdown`. Il componente dentro il file ha ancora il nome italiano.
 - `webui/shared/`: `pagine` → `pages`, `scuro` → `darkMode`. `webui/web/test/`: `attesa` → `sendDelay`, `autosalva` → `autosave`, `calendario` → `calendar`, `collegaApp` → `connectApp`, `iscrizioni` → `subscriptions`, `lingua` → `language`, `loghi` → `logos`, `novita` → `features`, `pagine` → `pages`, `scuro` → `darkMode`, `temi` → `themes`, `italiano` → `italian`.
 
-**Cartelle per componente** (dal 28/12/2026, chieste dall'utente): nella madre i file stanno tutti insieme, qui in cartelle, ognuna con il suo README.
-
-- `server/src/`: `http`, `access`, `mail`, `sorting`, `content`, `calendars`, `alerts`, `storage`, `base`. I moduli si dichiarano in `main.rs` con `#[path = "…"]` e nel codice restano `crate::auth`, mai `crate::access::auth`: è ciò che permette le unioni.
-- `webui/web/src/`: `app`, `styles`, `core`, `appearance`, `sign-in`, `mailboxes`, `list`, `reading`, `writing`, `sorting`, `calendar`, `settings`, `apiDocs`: logica nella cartella, schermate nel suo `components/`. Fuori restano `main.tsx` e `App.tsx`.
-- **Nessun file di codice oltre 500 righe** (chiesto dall'utente il 28/12/2026): si divide per argomento, e `folders.test.ts` lo controlla. Nel server un modulo diviso è una cartella (`storage/db/mod.rs` più `users.rs`, `outbox.rs`…): i pezzi hanno `use super::*`, ciò che si passano è `pub(super)`, e da fuori resta `crate::db`. Nella pagina web: `App.tsx` nei file di `app/`, lo stile in `styles/` (l'ordine in `index.ts` conta), i tipi in `shared/types/`.
-- Nelle unioni git non segue un file diviso: le modifiche della madre a `archivio.rs`/`db.rs`, `api.rs`, `mailbox.rs`, `App.tsx`, `styles.css` e agli altri file divisi vanno riportate a mano nel pezzo giusto.
-- Un file nuovo, anche della madre, va nella cartella del suo componente e nel README di quella cartella: `folders.test.ts` fallisce se manca. Nelle tabelle qui sopra i nomi sono senza cartella.
+Nelle tabelle qui sopra i nomi sono senza cartella: dove sta ogni file lo dice la sezione "Cartelle, file e README".
 
 Non rinominati apposta, perché li usano il server acceso, l'app o Google e Microsoft: variabili `POSTA_*`, comandi del programma (`copia`, `verifica`, `ripristina`…), indirizzi `/api`, `/auth`, `/informazioni`, `/privacy`, cartella `/dati`, SQL delle migrazioni. Funzioni, tipi e variabili dentro il codice hanno ancora i nomi italiani dell'originale, così le unioni restano possibili: che cosa fa ogni file è in `server/README.md`.
+
+## Cartelle, file e README (regola dell'utente, 28/12/2026)
+
+Nella madre i file stanno tutti insieme; qui in cartelle per componente, ognuna con il suo README. **Leggere queste tabelle prima di cercare un file o di crearne uno.** `x/` è una cartella: che cosa c'è dentro lo dice il README del componente.
+
+Server, in `server/src/` (fuori resta solo `main.rs`):
+
+| Cartella | Che cosa c'è |
+|---|---|
+| `http/` | Che cosa risponde il server: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
+| `access/` | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
+| `mail/` | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| `sorting/` | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
+| `content/` | Che cosa c’è in un messaggio: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
+| `calendars/` | Calendari: `calendar.rs`, `caldav.rs` |
+| `alerts/` | Avvisi e lavori di fondo: `hub/`, `push.rs` |
+| `storage/` | Che cosa si conserva: `db/`, `cache.rs`, `crypto.rs` |
+| `base/` | Ciò che usano tutti: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
+
+Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la logica sta nella cartella, le schermate nel suo `components/`:
+
+| Cartella | Che cosa c'è |
+|---|---|
+| `core/` | Ciò che usano tutte le schermate: `api.ts`, `hooks.ts`, `router.ts`, `routing.ts`, `language.ts`, `i18n`, `dialogs.tsx`, `devices.ts`, `push.ts`, `outcome.ts`, `util.ts`, `ServerDown.tsx`, `ToastView.tsx` |
+| `appearance/` | Aspetto: `themes.ts`, `themeColor.ts`, `textSize.ts`, `uiSize.ts`, `columns.ts`, `paneWidths.ts`, `previewLines.ts`, `menuPlace.ts`, `sheets.ts`, `pinch.ts`, `AccentColor.tsx`, `ColumnsButton.tsx`, `PaneDivider.tsx` |
+| `sign-in/` | Accesso: `passkey.ts`, `connectApp.ts`, `invitation.ts`, `Login.tsx`, `ConnectApp.tsx`, `Invitation.tsx` |
+| `mailboxes/` | Caselle: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountForm.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
+| `list/` | Menu ed elenco dei messaggi: `smart.ts`, `filters.ts`, `messageActions.ts`, `arrivals.ts`, `sticky.ts`, `swipe.ts`, `snooze.ts`, `Sidebar.tsx`, `MessageList.tsx`, `SwipeRow.tsx`, `SearchBox.tsx`, `Avatar.tsx`, `MoveMenu.tsx`, `SnoozeMenu.tsx`, `CategoryMenu.tsx` |
+| `reading/` | Il messaggio aperto: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pdf.ts`, `Reader.tsx`, `MessageCard.tsx`, `MessageParts.tsx`, `AttachmentChip.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
+| `writing/` | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
+| `sorting/` | Categorie, regole, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
+| `calendar/` | Calendario: `calendar.ts`, `CalendarView.tsx`, `CalendarsDialog.tsx` |
+| `settings/` | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
+| `apiDocs/` | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
+| `app/` | La pagina principale: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
+| `styles/` | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `accounts.css`, `panes.css` |
+
+- **Nessun file di codice oltre 500 righe**: "lo deve poter leggere una persona". Quando un file ci si avvicina si divide **per argomento**, con un nome che dice che cosa c'è dentro; mai `parte1` e `parte2`, mai righe unite per stare nel limite.
+- **Un file nuovo**, anche se arriva dalla madre, va nella cartella del suo componente, con una riga nel README di quella cartella (in inglese e in italiano), nella tabella del README di `server/` o `webui/` e in quella qui sopra. Un componente nuovo: cartella, README bilingue e riga in tutte queste tabelle.
+- Spostato, rinominato o tolto un file, si aggiornano nello stesso commit i README, queste tabelle e i percorsi scritti altrove (prove, script, commenti, i `CLAUDE.md` delle due app).
+- Lo controlla `webui/web/test/folders.test.ts`, che su GitHub ferma la build.
+- **Server**: i moduli si dichiarano in `main.rs` con `#[path = "…"]` e nel codice restano `crate::auth`, mai `crate::access::auth`: è ciò che permette le unioni. Un modulo diviso è una cartella (`storage/db/mod.rs` più `users.rs`, `outbox.rs`…): i pezzi cominciano con `use super::*`, ciò che si passano è `pub(super)`, le prove stanno in `tests.rs` e da fuori resta `crate::db`.
+- **Pagina web**: `App.tsx` mette insieme i file di `app/`; in `styles/` l'ordine in `index.ts` conta; i tipi stanno in `webui/shared/types/`, e si importano da `shared/types.ts`.
+- Nelle unioni git non segue un file diviso: le modifiche della madre a `archivio.rs`/`db.rs`, `api.rs`, `mailbox.rs`, `App.tsx`, `styles.css` e agli altri file divisi vanno riportate a mano nel pezzo giusto.
+- La stessa regola vale nelle tre repo: qui `folders.test.ts`, in `posta-android` e `posta-windows` `folders.py`.
 
 ## Che cosa abbiamo cambiato rispetto alla madre
 

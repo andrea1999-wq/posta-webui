@@ -40,6 +40,16 @@ describe('cartelle per componente', () => {
       for (const x of folders.filter((y) => path.dirname(y) === d)) expect(s.split(`${path.relative(path.join(ROOT, f), x)}/README.md)`), x).toHaveLength(3);
     }
   });
+  it('CLAUDE.md dice ogni cartella con quello che contiene, come il README', () => {
+    const rules = read(ROOT, 'CLAUDE.md');
+    for (const [f, d] of [['server', SERVER], ['webui', WEB]] as const) {
+      const italian = read(ROOT, f, 'README.md').split('\n---\n')[1]!;
+      for (const x of folders.filter((y) => path.dirname(y) === d)) {
+        const row = italian.split('\n').find((l) => l.includes(`${path.relative(path.join(ROOT, f), x)}/README.md)`))!;
+        expect(rules).toContain(`| \`${path.basename(x)}/\` | ${row.split(' | ').slice(1).join(' | ')}`);
+      }
+    }
+  });
   it('main.rs trova ogni modulo, e nessuno resta fuori', () => {
     const declared = [...read(SERVER, 'main.rs').matchAll(/#\[path = "([^"]+)"\]\nmod (\w+);/g)];
     for (const [, f, name] of declared) {
