@@ -1,5 +1,5 @@
 // From the work of vinciraia99 (AGPL-3.0).
-import { AlignLeft, Archive, ArrowLeft, ChevronRight, AlarmClock, FileDown, FolderInput, Forward, Mail, MailOpen, PanelsTopLeft, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Shapes, Tags, Trash2, type LucideIcon } from 'lucide-react';
+import { AlignLeft, Archive, ArrowLeft, CalendarPlus, ChevronRight, AlarmClock, FileDown, FolderInput, Forward, Mail, MailOpen, PanelsTopLeft, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Shapes, Tags, Trash2, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountFolders, Address, Category, MessageAction, Topic } from '../../../shared/types';
 import { tr } from '../language';
@@ -40,6 +40,7 @@ export function MessageMenu({
   posticipa,
   testo,
   onTesto,
+  onEvento,
   onStampa,
   onPdf,
   aperto = false,
@@ -50,6 +51,8 @@ export function MessageMenu({
   testo?: boolean;
   /** Absent if there is only one version. */
   onTesto?: (si: boolean) => void;
+  /** Absent without a calendar to write in. */
+  onEvento?: () => void;
   onStampa?: () => void;
   onPdf?: () => void;
   aperto?: boolean;
@@ -127,7 +130,7 @@ export function MessageMenu({
                       </button>
                     ))}
                   </div>
-                  {(c || onStampa || onPdf) && <hr />}
+                  {(c || onEvento || onStampa || onPdf) && <hr />}
                 </>
               )}
               {c && (
@@ -144,7 +147,8 @@ export function MessageMenu({
                   {voce(tr`Elimina`, Trash2, () => c.fai({ type: 'delete' }), { rosso: true })}
                 </>
               )}
-              {c && onStampa && <hr />}
+              {c && (onEvento || onStampa) && <hr />}
+              {onEvento && voce(tr`Crea appuntamento`, CalendarPlus, onEvento)}
               {onStampa && voce(tr`Stampa`, Printer, onStampa)}
               {onPdf && voce(tr`Esporta in PDF`, FileDown, onPdf)}
             </>

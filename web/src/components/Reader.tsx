@@ -49,7 +49,7 @@ import { appAndroid, appSalva } from '../devices';
 import { daSchermo } from '../uiSize';
 import { createPortal } from 'react-dom';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState, perApp, type PerApp, saveWithLink } from '../download';
-import { fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
+import { conLeFoto, fillInlineImages, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
 import { exportPdf, print, printDocument, printTitle } from '../print';
 import { tr } from '../language';
 
@@ -131,12 +131,11 @@ export function TextBody({ text, onMailto }: { text: string; onMailto: (mailto: 
 export type ReplyKind = 'reply' | 'replyAll' | 'forward' | 'editDraft';
 
 /**
- * The version of a message to quote in a reply/forward: without remote images, so downloaded
- * remote content (e.g. tracking pixels) isn't embedded in outgoing mail.
+ * The version of a message to quote in a reply/forward: with the pictures already seen, embedded.
+ * Nothing new is downloaded, tracking pixels stay out and no remote address leaves with the mail.
  */
 export async function quotableDetail(qc: QueryClient, d: MessageDetail): Promise<MessageDetail> {
-  if (!d.remoteContentLoaded) return d;
-  return qc.fetchQuery({ queryKey: ['message', refKey(d), 'block'], queryFn: () => api.message(d, 'block'), staleTime: 5 * 60_000 });
+  return conLeFoto(qc, d.remoteContentLoaded ? await qc.fetchQuery({ queryKey: ['message', refKey(d), 'block'], queryFn: () => api.message(d, 'block'), staleTime: 0 }) : d);
 }
 
 /** The message a reply goes to, like Gmail: the newest one of the conversation. */
@@ -146,6 +145,8 @@ export function replyTarget(conversation: ConversationRow | undefined, openRef: 
 }
 
 interface Props {
+  /** Prepares an appointment from a message; absent without a calendar to write in. */
+  onEvento?: (r: MessageRef) => void;
   openRef: MessageRef | null;
   /** The list row of the open message: its whole conversation. Absent e.g. for a deep link. */
   conversation?: ConversationRow;
@@ -176,7 +177,7 @@ interface Props {
 
 const retry = (n: number, err: Error) => !(err instanceof ApiError && err.status < 500) && n < 1;
 
-export function Reader({ openRef, conversation, account, multipleAccounts, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onCategory, topics, onTopic, onMailto, onBack, onGone }: Props) {
+export function Reader({ openRef, conversation, account, multipleAccounts, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, onCategory, topics, onTopic, onMailto, onBack, onGone, onEvento }: Props) {
   const key = openRef ? refKey(openRef) : '';
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -371,6 +372,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, folde
               onMailto={onMailto}
               onSpam={spam?.spam ? () => onAction([it.ref], spam.action) : undefined}
               onNotSpam={() => nonSpam(it.ref)}
+              onEvento={onEvento}
               comandi={k === primaryKey ? comandi : undefined}
               posticipa={k === primaryKey ? snoozeSignal : undefined}
               onGone={k === key ? onGone : undefined}
@@ -645,6 +647,7 @@ function MessageCard({
   onMailto,
   onSpam,
   onNotSpam,
+  onEvento,
   comandi,
   posticipa,
   onGone,
@@ -669,6 +672,7 @@ function MessageCard({
   onSpam?: () => void;
   onNotSpam: () => Promise<void>;
   /** Only for the newest message: what can be done with the conversation. */
+  onEvento?: (r: MessageRef) => void;
   comandi?: Comandi;
   posticipa?: number;
   /** Only for the open message: it is gone or its folder changed. */
@@ -814,6 +818,7 @@ function MessageCard({
               posticipa={posticipa}
               testo={showText}
               onTesto={busta && d.html && d.text ? setShowText : undefined}
+              onEvento={onEvento && (() => onEvento(msgRef))}
               onStampa={foglio ? () => print(foglio.documento(), foglio.titolo) : undefined}
               onPdf={foglio ? () => void exportPdf(foglio.documento(), foglio.titolo) : undefined}
             />

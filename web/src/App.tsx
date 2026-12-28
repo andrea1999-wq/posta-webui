@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, UndoInfo, Preferences } from '../../shared/types';
+import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, TrackedMessage, UndoInfo, Preferences } from '../../shared/types';
 import { groupConversations, rowOf, type ConversationRow } from '../../shared/threads';
 import { mergePages } from '../../shared/pages';
 import { inboxUnread } from '../../shared/unread';
@@ -8,10 +8,13 @@ import { api, ApiError, SCADUTA, type MailboxSel } from './api';
 import { AccountsDialog } from './components/AccountsDialog';
 import { CalendarsDialog } from './components/CalendarsDialog';
 import { CalendarView } from './components/CalendarView';
+import { EventFromMessage } from './components/EventDialog';
+import { scrivibili } from './components/Invite';
 import { CollegaApp } from './components/ConnectApp';
 import { Invito } from './components/Invitation';
 import { Composer, type ComposerInit, type Traccia } from './components/Composer';
 import { Login } from './components/Login';
+import { conLeFoto } from './inlineImages';
 import { MessageList } from './components/MessageList';
 import { OpeningsDialog } from './components/OpeningsDialog';
 import { Separatore } from './components/PaneDivider';
@@ -21,7 +24,7 @@ import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDi
 import { FOLDER_LABEL, Sidebar } from './components/Sidebar';
 import { Conto } from './components/Countdown';
 import { SubscriptionsDialog } from './components/SubscriptionsDialog';
-import { useAccounts, useCopy, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTopics, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from './hooks';
+import { useAccounts, useCalendars, useCopy, useFolders, useLiveUpdates, useMe, useMessageAction, useMessages, useOutbox, useStarredUnread, useTopics, useTheme, useToasts, type OutboxEvent, type ReadAllEvent, type ReminderEvent, type SnoozeEndedEvent } from './hooks';
 import { PENDING_MAILTO_KEY, parseMailto, takeMailtoParam } from './mailto';
 import { blankComposer, composerFor, composerForMailto, firmaDi } from './replies';
 import { useRouter, type Location } from './router';
@@ -268,7 +271,22 @@ export function App() {
     },
     [push, accountMap],
   );
-  useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent, onReadAllEvent);
+  // An appointment about to start: it stays in view for a while.
+  const onReminder = useCallback(
+    (ev: ReminderEvent) => {
+      const u = new URL(ev.url, window.location.origin);
+      push([ev.title, ev.body].filter(Boolean).join(' · '), false, [
+        ...(ev.join ? [{ label: tr`Partecipa`, run: () => void window.open(ev.join!, '_blank', 'noopener,noreferrer') }] : []),
+        { label: tr`Apri`, run: () => go(parseLocation(u.pathname, u.search)) },
+      ], 60_000);
+    },
+    [push, go],
+  );
+  useLiveUpdates(loggedIn, onSnoozeEnded, onOutboxEvent, onReadAllEvent, onReminder);
+
+  /** The message an appointment is being made from. */
+  const [eventoDa, setEventoDa] = useState<MessageRef | null>(null);
+  const conCalendario = scrivibili(useCalendars(loggedIn).data).length > 0;
 
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('aspetto');
   const openSettings = useCallback(
@@ -520,6 +538,16 @@ export function App() {
     sessionStorage.removeItem(PENDING_MAILTO_KEY);
     void composeMailto(pending);
   }, [loggedIn, accountsQ.isSuccess, accounts.length, composeMailto]);
+  /** The very message; its subject is only searched for when the mailbox doesn't find it (some servers change the Message-ID). */
+  const showTracked = async (m: TrackedMessage) => {
+    try {
+      const u = new URL((await api.trackedPage(m)).url, window.location.origin);
+      go(parseLocation(u.pathname, u.search));
+    } catch {
+      go({ ...HOME, accountId: m.accountId, folder: suaCartella(m.accountId, 'sent') ?? 'Sent', q: m.subject ?? '' });
+    }
+  };
+
   // The apps have no new tabs: an address tapped in a message opens the composer here.
   useEffect(() => {
     const fromApp = (e: Event) => {
@@ -601,7 +629,7 @@ export function App() {
       refreshMail();
       const account = accountMap.get(accountId);
       if (!draft || !account || (composerRef.current && composerDirty.current)) return void push(tr`Invio annullato: il messaggio è in Bozze.`);
-      const d = await api.message(draft, 'block');
+      const d = await conLeFoto(qc, await api.message(draft, 'block'));
       startCompose({ ...composerFor('editDraft', d, account), answering, traccia });
       push(tr`Invio annullato`);
     });
@@ -633,9 +661,9 @@ export function App() {
     }
   };
 
-  /** Settings, at one of the sections of the mail page. */
+  /** Settings, at one of the boxes of the filters page. */
   const versoImpostazioni = (sezione: string) => {
-    openSettings('posta');
+    openSettings('filtri');
     window.setTimeout(() => document.getElementById(sezione)?.scrollIntoView({ block: 'start' }), 350);
   };
 
@@ -735,10 +763,9 @@ export function App() {
       </div>
     );
   }
-  if (me.error) {
-    if (me.error instanceof ApiError && me.error.status === 401) return invito ? <Invito codice={invito} chiudi={() => setInvito(null)} /> : <Login />;
-    return <div className="center error-text">{tr`Server non raggiungibile: ${(me.error as Error).message}`}</div>;
-  }
+  if (me.error instanceof ApiError && me.error.status === 401) return invito ? <Invito codice={invito} chiudi={() => setInvito(null)} /> : <Login />;
+  // Once open, a passing error doesn't take the page away: something may be half written.
+  if (!me.data) return <div className="center error-text">{tr`Server non raggiungibile: ${me.error?.message ?? ''}`}</div>;
 
   if (invito) return <Invito codice={invito} dentro={me.data!.name} chiudi={() => setInvito(null)} />;
   if (daCollegare) return <CollegaApp nome={me.data!.name} chiudi={() => setDaCollegare(false)} />;
@@ -807,7 +834,7 @@ export function App() {
       <Separatore quale="menu" />
       <div className="velo" aria-hidden="true" onClick={() => closeOverlay('nav')} />
       {route.calendar ? (
-        <CalendarView onMenu={() => openOverlay('nav')} onManage={() => openOverlay('calendars')} onToast={push} />
+        <CalendarView day={route.day} onMenu={() => openOverlay('nav')} onManage={() => openOverlay('calendars')} onToast={push} />
       ) : (
         <>
           <MessageList
@@ -911,8 +938,18 @@ export function App() {
             onMailto={(m) => void composeMailto(m, open?.accountId)}
             onBack={() => back(listRoute(route))}
             onGone={open ? onGone : () => {}}
+            onEvento={conCalendario ? setEventoDa : undefined}
           />
         </>
+      )}
+      {eventoDa && (
+        <EventFromMessage
+          msgRef={eventoDa}
+          onClose={(detto) => {
+            setEventoDa(null);
+            if (detto) push(detto, false, { label: tr`Vedi`, run: () => go(CALENDAR) });
+          }}
+        />
       )}
       {composer && (
         <Composer
@@ -946,7 +983,7 @@ export function App() {
       {dialog === 'openings' && (
         <OpeningsDialog
           accounts={accountMap}
-          onShow={(m) => go({ ...HOME, accountId: m.accountId, folder: suaCartella(m.accountId, 'sent') ?? 'Sent', q: m.subject ?? '' })}
+          onShow={(m) => void showTracked(m)}
           onClose={() => closeOverlay('openings')}
         />
       )}

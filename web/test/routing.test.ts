@@ -96,3 +96,10 @@ describe('routing', () => {
     expect(readHistoryState({ app: true, overlay: 'evil' })).toEqual({ app: true });
   });
 });
+
+describe('il calendario a un giorno preciso', () => {
+  it('lo legge e lo riscrive, e ignora le date storte', () => {
+    expect(buildUrl(parseLocation('/calendar', '?day=2026-12-28'))).toBe('/calendar?day=2026-12-28');
+    expect(buildUrl(parseLocation('/calendar', '?day=ieri'))).toBe('/calendar');
+  });
+});

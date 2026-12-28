@@ -1,5 +1,5 @@
-import type { CalendarEvent, EventInput, EventTarget, OauthProvider } from '../../shared/types';
-import { LINGUA } from './util';
+import type { CalendarEvent, EventInput, EventProposal, EventTarget, OauthProvider } from '../../shared/types';
+import { formatAddress, LINGUA } from './util';
 import { ORA, tr } from './language';
 import { YAHOO } from './accountForm';
 
@@ -122,17 +122,38 @@ export interface Modulo {
   /** `custom`: a rule born elsewhere, which can only be left as is or replaced. */
   repeat: '' | 'custom' | NonNullable<EventInput['repeat']>;
   repeatUntil: string;
+  /** Minutes before the start; negative: after midnight of an all-day event. */
+  reminders: number[];
+  /** Addresses as written in a message, separated by commas. */
+  guests: string;
+  /** Mailbox the invitations leave from. */
+  from: string;
 }
 const oraLocale = (d: Date) => `${due(d.getHours())}:${due(d.getMinutes())}`;
+
+/** Half an hour before, or as chosen last time. */
+const PROMEMORIA_SUO = 'promemoria';
+export function promemoriaSolito(): number[] {
+  try {
+    const l: unknown = JSON.parse(localStorage.getItem(PROMEMORIA_SUO) ?? '');
+    if (Array.isArray(l)) return l.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 40_320).slice(0, MAX_PROMEMORIA);
+  } catch {
+    /* never chosen */
+  }
+  return [30];
+}
+export const ricordaPromemoria = (m: Pick<Modulo, 'allDay' | 'reminders'>): void => {
+  if (!m.allDay) localStorage.setItem(PROMEMORIA_SUO, JSON.stringify(m.reminders));
+};
 
 export function moduloNuovo(g: string, calendarId: string, adesso = new Date(), alle?: number): Modulo {
   // Today the next full hour is offered; on other days, nine o'clock.
   const h = alle ?? (g === giornoDi(adesso) ? Math.min(23, adesso.getHours() + 1) : 9);
   const fine = h === 23 ? { al: piuGiorni(g, 1), alleA: '00:00' } : { al: g, alleA: `${due(h + 1)}:00` };
-  return { calendarId, title: '', allDay: false, dal: g, alleDa: `${due(h)}:00`, ...fine, location: '', description: '', repeat: '', repeatUntil: '' };
+  return { calendarId, title: '', allDay: false, dal: g, alleDa: `${due(h)}:00`, ...fine, location: '', description: '', repeat: '', repeatUntil: '', reminders: promemoriaSolito(), guests: '', from: '' };
 }
 export function moduloDi(e: CalendarEvent): Modulo {
-  const base = { calendarId: e.calendarId, title: e.title, allDay: e.allDay, location: e.location, description: e.description, repeat: e.repeat ?? ('' as const), repeatUntil: e.repeatUntil ?? '' };
+  const base = { calendarId: e.calendarId, title: e.title, allDay: e.allDay, location: e.location, description: e.description, repeat: e.repeat ?? ('' as const), repeatUntil: e.repeatUntil ?? '', reminders: e.reminders, guests: e.guests.map(formatAddress).join(', '), from: '' };
   if (e.allDay) {
     const [dal, al] = giorniEvento(e);
     return { ...base, dal, al, alleDa: '09:00', alleA: '10:00' };
@@ -151,7 +172,24 @@ export function daModulo(m: Modulo, prima?: Modulo): { evento: EventInput } | { 
   if (!prima?.repeat && m.repeat && m.repeatUntil && m.repeatUntil < m.dal) return { errore: tr`La ripetizione finisce prima di cominciare.` };
   const cambiata = !!prima && (m.repeat !== prima.repeat || (!!m.repeat && m.repeatUntil !== prima.repeatUntil));
   const regola = m.repeat === 'custom' ? '' : m.repeat;
-  return { evento: { title: m.title.trim(), start, end, allDay: m.allDay, tz: FUSO, location: m.location.trim(), description: m.description.trim(), repeat: regola || null, repeatUntil: (regola && m.repeatUntil) || null, ...(cambiata && m.repeat !== 'custom' && { changeRepeat: true }) } };
+  // What wasn't touched isn't sent: other programs' notices and guests stay as they are.
+  const altri = {
+    ...((!prima || String(m.reminders) !== String(prima.reminders)) && { reminders: m.reminders }),
+    ...((prima ? m.guests.trim() !== prima.guests.trim() : !!m.guests.trim()) && { guests: m.guests.trim() ? [m.guests.trim()] : [], from: m.from }),
+  };
+  return { evento: { title: m.title.trim(), start, end, allDay: m.allDay, tz: FUSO, location: m.location.trim(), description: m.description.trim(), repeat: regola || null, repeatUntil: (regola && m.repeatUntil) || null, ...(cambiata && m.repeat !== 'custom' && { changeRepeat: true }), ...altri } };
+}
+/** The form with what a message says; without a day, today and the next hour. */
+export function moduloProposto(p: EventProposal, calendarId: string, adesso = new Date()): Modulo {
+  const nuovo = moduloNuovo(giornoDi(adesso), calendarId, adesso);
+  const base = { ...nuovo, title: p.title, location: p.location, description: p.description };
+  if (!p.start) return base;
+  if (p.allDay) {
+    const [dal, al] = giorniEvento(p);
+    return { ...base, allDay: true, dal, al, reminders: nuovo.reminders.length ? [900] : [] };
+  }
+  const [da, a] = [new Date(p.start), new Date(p.end)];
+  return { ...base, dal: giornoDi(da), alleDa: oraLocale(da), al: giornoDi(a), alleA: oraLocale(a) };
 }
 /** Moving the start moves the end too, so the duration stays. */
 export function conInizio(m: Modulo, dal: string, alleDa: string): Modulo {
@@ -162,6 +200,47 @@ export function conInizio(m: Modulo, dal: string, alleDa: string): Modulo {
   const fine = new Date(new Date(`${dal}T${alleDa}`).getTime() + Math.max(0, durata));
   return { ...m, dal, alleDa, al: giornoDi(fine), alleA: oraLocale(fine) };
 }
+
+/** As many as the server keeps (calendar.rs). */
+export const MAX_PROMEMORIA = 5;
+/** Those that can be chosen. For whole days they're at nine in the morning. */
+export const promemoriaOfferti = (allDay: boolean): number[] => (allDay ? [-540, 900, 2340, 9540] : [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10_080]);
+export function nomePromemoria(n: number, allDay: boolean): string {
+  if (allDay) {
+    const mezzanotte = Math.ceil(n / 1440);
+    const alle = `${due(Math.floor((mezzanotte * 1440 - n) / 60))}:${due((mezzanotte * 1440 - n) % 60)}`;
+    if (mezzanotte <= 0) return tr`Il giorno stesso alle ${alle}`;
+    return mezzanotte === 1 ? tr`Il giorno prima alle ${alle}` : tr`${mezzanotte} giorni prima alle ${alle}`;
+  }
+  if (n <= 0) return n === 0 ? tr`All'inizio` : tr`${-n} minuti dopo l'inizio`;
+  if (n % 1440 === 0) return n === 1440 ? tr`Un giorno prima` : tr`${n / 1440} giorni prima`;
+  if (n % 60 === 0) return n === 60 ? tr`Un'ora prima` : tr`${n / 60} ore prima`;
+  return n === 1 ? tr`Un minuto prima` : tr`${n} minuti prima`;
+}
+
+/** Where a map shows this place; `null`: it isn't a place but a link. */
+export function mappa(location: string, ios = false): string | null {
+  const l = location.split('\n').map((r) => r.trim()).filter(Boolean).join(', ');
+  if (!l || /https?:\/\//i.test(l)) return null;
+  const q = encodeURIComponent(l.slice(0, 300));
+  // On iPhone and iPad it's the address that opens Maps itself, not a page about it.
+  return ios ? `https://maps.apple.com/?q=${q}` : `https://www.google.com/maps/search/?api=1&query=${q}`;
+}
+
+type Tempi = Pick<CalendarEvent, 'start' | 'end' | 'allDay'>;
+/** The same event some days and minutes later. By the clock on the wall: the time stays also across clock changes. */
+export function spostato(e: Tempi, giorni: number, minuti = 0): Pick<CalendarEvent, 'start' | 'end'> {
+  if (e.allDay) return { start: piuGiorni(e.start.slice(0, 10), giorni), end: piuGiorni(e.end.slice(0, 10), giorni) };
+  const da = new Date(e.start);
+  const nuovo = new Date(da.getFullYear(), da.getMonth(), da.getDate() + giorni, da.getHours(), da.getMinutes() + minuti);
+  return { start: nuovo.toISOString(), end: new Date(nuovo.getTime() + new Date(e.end).getTime() - da.getTime()).toISOString() };
+}
+/** The same event, longer or shorter: at least a quarter of an hour. */
+export const allungato = (e: Tempi, minuti: number): Pick<CalendarEvent, 'start' | 'end'> => ({ start: e.start, end: new Date(Math.max(new Date(e.start).getTime() + 900_000, new Date(e.end).getTime() + minuti * 60_000)).toISOString() });
+/** What to send for an event moved with the mouse: all the rest stays as it is. */
+export const daSpostare = (e: CalendarEvent, t: Pick<CalendarEvent, 'start' | 'end'>): EventInput => ({ title: e.title, ...t, allDay: e.allDay, tz: FUSO, location: e.location, description: e.description });
+export const chiaveEvento = (e: Pick<CalendarEvent, 'calendarId' | 'href' | 'start'>): string => `${e.calendarId}${e.href}${e.start}`;
+
 export const bersaglio = (e: CalendarEvent): EventTarget => ({ calendarId: e.calendarId, href: e.href, etag: e.etag, recurrenceId: e.recurrenceId, occurrence: e.start });
 
 /** Calendar services with the address ready. */

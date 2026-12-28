@@ -1,10 +1,11 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, CalendarDays, CalendarPlus, CalendarX, Check, ChevronDown, ExternalLink } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarPlus, CalendarX, Check, ChevronDown, CircleHelp, ExternalLink, X, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
-import type { AttachmentView, CalendarView, Invite, InviteResult, MessageRef, Preferences } from '../../../shared/types';
+import type { AttachmentView, CalendarView, Guest, Invite, InviteAnswer, InviteResult, MessageRef, Preferences } from '../../../shared/types';
 import { api, type AttachmentPlace } from '../api';
 import { giorniEvento, nomeGiorno, ora, quando } from '../calendar';
 import { downloadFile } from '../download';
+import { Collegamenti } from './EventLinks';
 import { useCalendars, useMe } from '../hooks';
 import { tr } from '../language';
 import { refKey } from '../util';
@@ -24,7 +25,9 @@ export function quandoInvito(e: Momento): string {
 }
 
 /** What is left to do with the appointments of a file. */
-export function daFare(i: Invite): 'add' | 'update' | 'remove' | null {
+export function daFare(i: Invite): 'add' | 'update' | 'remove' | 'reply' | null {
+  // Someone's answer: it's written next to their name, if it's one of our events.
+  if (i.events.some((e) => e.reply)) return i.events.some((e) => e.reply && e.saved && !e.saved.same) ? 'reply' : null;
   if (i.events.some((e) => !e.cancelled && !e.saved)) return 'add';
   if (i.events.some((e) => !e.cancelled && e.saved && !e.saved.same)) return 'update';
   return i.events.some((e) => e.cancelled && e.saved) ? 'remove' : null;
@@ -44,6 +47,13 @@ function esito(r: InviteResult): string {
   return r.removed ? tr`Tolto dal calendario` : tr`Nel calendario non c'era: niente da fare`;
 }
 
+/** "Bruno ci sarà" */
+function haRisposto(r: Guest): string {
+  const chi = r.name || r.address;
+  return r.state === 'accepted' ? tr`${chi} ci sarà` : r.state === 'declined' ? tr`${chi} non ci sarà` : tr`${chi} forse ci sarà`;
+}
+const RISPOSTE: [InviteAnswer, string, LucideIcon][] = [['accepted', tr`Sì`, Check], ['tentative', tr`Forse`, CircleHelp], ['declined', tr`No`, X]];
+
 interface CardProps {
   invito: Invite;
   /** Still asking the calendars. */
@@ -52,16 +62,20 @@ interface CardProps {
   scelta: string | null;
   onAccetta: (calendarId: string) => Promise<InviteResult>;
   onApp: () => Promise<void>;
+  onRisposta: (r: InviteAnswer, calendarId: string | null) => Promise<InviteResult>;
   onRicorda: (target: string) => void;
 }
 
-export function InviteCard({ invito, cerca, calendari, scelta, onAccetta, onApp, onRicorda }: CardProps) {
+export function InviteCard({ invito, cerca, calendari, scelta, onAccetta, onApp, onRisposta, onRicorda }: CardProps) {
   const [chiede, setChiede] = useState(false);
   const [ricorda, setRicorda] = useState(false);
   const [occupato, setOccupato] = useState(false);
+  /** Answered yes or maybe, and still to say in which calendar. */
+  const [risposta, setRisposta] = useState<InviteAnswer | null>(null);
   const [detto, setDetto] = useState<{ testo: string; male?: boolean } | null>(null);
   const fare = daFare(invito);
   const annullati = invito.events.every((e) => e.cancelled);
+  const domanda = invito.events.find((e) => e.asks);
   const vai = async (dove: string) => {
     setChiede(false);
     setOccupato(true);
@@ -78,9 +92,32 @@ export function InviteCard({ invito, cerca, calendari, scelta, onAccetta, onApp,
       setOccupato(false);
     }
   };
+  const rispondi = async (r: InviteAnswer, dove: string | null) => {
+    setChiede(false);
+    setRisposta(null);
+    setOccupato(true);
+    setDetto(null);
+    try {
+      await onRisposta(r, dove === 'app' ? null : dove);
+      setDetto({ testo: tr`Risposta inviata` });
+      if (ricorda && dove) onRicorda(dove);
+    } catch (e) {
+      setDetto({ testo: (e as Error).message, male: true });
+    } finally {
+      setOccupato(false);
+    }
+  };
+  /** Yes and maybe go in the calendar too: where it already is, the usual one, the only one, or ask. */
+  const premiRisposta = (r: InviteAnswer) => {
+    const dove = domanda?.saved?.calendarId ?? scelta ?? (calendari.length > 1 ? null : (calendari[0]?.id ?? 'app'));
+    if (r === 'declined' || dove) return void rispondi(r, r === 'declined' ? null : dove);
+    setRisposta(r);
+    setChiede(true);
+  };
   // Those already in a calendar stay there: nothing to choose.
   const premi = () => {
     if (fare !== 'add') return void vai('');
+    setRisposta(null);
     const dove = scelta ?? (calendari.length ? null : 'app');
     if (dove) void vai(dove);
     else setChiede((c) => !c);
@@ -99,11 +136,13 @@ export function InviteCard({ invito, cerca, calendari, scelta, onAccetta, onApp,
               {quandoInvito(e)}
               {e.recurring && ` · ${tr`si ripete`}`}
             </div>
-            {e.location && <div className="muted">{e.location}</div>}
+            {e.location && e.location !== e.join && <div className="muted">{e.location}</div>}
+            {!e.cancelled && !e.reply && <Collegamenti join={e.join} location={e.location} />}
+            {e.reply && <div className="invito-nota">{haRisposto(e.reply)}</div>}
             {e.cancelled ? (
               <div className="invito-nota">{tr`Annullato da chi l'ha mandato.`}</div>
             ) : (
-              e.saved && !e.saved.same && <div className="invito-nota">{tr`In ${e.saved.calendar} è segnato così: ${quandoInvito(e.saved)}`}</div>
+              e.saved && !e.saved.same && !e.reply && <div className="invito-nota">{tr`In ${e.saved.calendar} è segnato così: ${quandoInvito(e.saved)}`}</div>
             )}
           </div>
         ))}
@@ -116,11 +155,20 @@ export function InviteCard({ invito, cerca, calendari, scelta, onAccetta, onApp,
           fare === null && nomi.length > 0 && <div className="invito-fatto"><Check size={14} /> {tr`È già in ${nomi.join(', ')}`}</div>
         )}
       </div>
+      {domanda && (
+        <div className="invito-azioni risposte" role="group" aria-label={tr`Ci sarai?`}>
+          {RISPOSTE.map(([r, nome, I]) => (
+            <button key={r} className={`btn ${domanda.answer === r ? 'primary' : ''}`} aria-pressed={domanda.answer === r} disabled={occupato || cerca} onClick={() => premiRisposta(r)}>
+              <I size={16} /> {nome}
+            </button>
+          ))}
+        </div>
+      )}
       {fare && (
         <div className="invito-azioni">
-          <button className="btn primary" disabled={occupato || (cerca && annullati)} aria-expanded={fare === 'add' && !scelta && calendari.length > 0 ? chiede : undefined} onClick={premi}>
+          <button className={`btn ${domanda ? '' : 'primary'}`} disabled={occupato || (cerca && annullati)} aria-expanded={fare === 'add' && !scelta && calendari.length > 0 ? chiede : undefined} onClick={premi}>
             {vaApp ? <ExternalLink size={16} /> : fare === 'remove' ? <CalendarX size={16} /> : <CalendarPlus size={16} />}
-            {vaApp ? tr`Apri con un'altra app` : fare === 'add' ? tr`Aggiungi al calendario` : fare === 'update' ? tr`Aggiorna nel calendario` : tr`Togli dal calendario`}
+            {vaApp ? tr`Apri con un'altra app` : fare === 'reply' ? tr`Segna nel calendario` : fare === 'add' ? (domanda ? tr`Aggiungi senza rispondere` : tr`Aggiungi al calendario`) : fare === 'update' ? tr`Aggiorna nel calendario` : tr`Togli dal calendario`}
           </button>
           {fare === 'add' && scelta && calendari.length > 0 && (
             <button className="icon-btn" title={tr`Scegli dove`} aria-label={tr`Scegli dove`} aria-expanded={chiede} disabled={occupato} onClick={() => setChiede((c) => !c)}>
@@ -132,13 +180,17 @@ export function InviteCard({ invito, cerca, calendari, scelta, onAccetta, onApp,
       {chiede && (
         <div className="invito-scelte" role="group" aria-label={tr`Dove lo metto?`}>
           {calendari.map((c) => (
-            <button className="btn" key={c.id} onClick={() => void vai(c.id)}>
+            <button className="btn" key={c.id} onClick={() => void (risposta ? rispondi(risposta, c.id) : vai(c.id))}>
               <span className="invito-colore" style={{ background: c.color }} /> {c.name}
             </button>
           ))}
-          <button className="btn" onClick={() => void vai('app')}>
-            <ExternalLink size={15} /> {tr`Un'altra app`}
-          </button>
+          {risposta ? (
+            <button className="btn" onClick={() => void rispondi(risposta, null)}>{tr`In nessuno, rispondi soltanto`}</button>
+          ) : (
+            <button className="btn" onClick={() => void vai('app')}>
+              <ExternalLink size={15} /> {tr`Un'altra app`}
+            </button>
+          )}
           <label className="check">
             <input type="checkbox" checked={ricorda} onChange={(e) => setRicorda(e.target.checked)} />
             {tr`Fai sempre così`}
@@ -188,6 +240,12 @@ export function Invites({ msgRef, list, at }: { msgRef: MessageRef; list: Attach
               void qc.invalidateQueries({ queryKey: ['events'] });
               void qc.invalidateQueries({ queryKey: ['invite'], predicate: (q) => q.queryKey.at(-1) === true });
               return r;
+            }}
+            onRisposta={async (r, id) => {
+              const esito = await api.answerInvite(msgRef, a, inside, r, id);
+              void qc.invalidateQueries({ queryKey: ['events'] });
+              void qc.invalidateQueries({ queryKey: ['invite'] });
+              return esito;
             }}
             onApp={() => scaricato(api.attachmentUrl(msgRef, a, inside), x.filename)}
             onRicorda={(inviteTarget) => {

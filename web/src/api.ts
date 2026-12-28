@@ -1,4 +1,5 @@
 import type {
+  Drives,
   AttachmentView,
   AccountFolders,
   ActionResult,
@@ -13,11 +14,13 @@ import type {
   CalendarSourceInput,
   CalendarView,
   EventInput,
+  EventProposal,
   EventsResponse,
   EventTarget,
   OauthProvider,
   ServerOauth,
   ServerUsers,
+  UserLimits,
   OauthState,
   ReadAllResult,
   DiscoveredServers,
@@ -29,6 +32,7 @@ import type {
   DraftResult,
   EmlDetail,
   Invite,
+  InviteAnswer,
   InviteResult,
   ListResponse,
   Me,
@@ -75,7 +79,7 @@ export const MESSAGE_TIMEOUT_MS = 75_000;
 /** Event fired when the server no longer recognises the session. */
 export const SCADUTA = 'posta:scaduta';
 
-async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean } = {}): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const headers: Record<string, string> = { 'x-posta': '1', 'x-lingua': LINGUA_ORA };
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
@@ -83,13 +87,15 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
     headers['content-type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const signal = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
+  const tempo = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
+  // Older browsers can't join the two: being able to stop matters more.
+  const signal = opts.signal && tempo && AbortSignal.any ? AbortSignal.any([opts.signal, tempo]) : (opts.signal ?? tempo);
   let res: Response;
   try {
     res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal, keepalive: opts.keepalive });
   } catch (err) {
     // 408: not retried automatically; the user decides whether to try again.
-    if (signal?.aborted) throw new ApiError(tr`Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.`, 408);
+    if (tempo?.aborted) throw new ApiError(tr`Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.`, 408);
     throw err;
   }
   if (res.status < 502 || res.status > 504) offline.arrived();
@@ -168,10 +174,21 @@ export const api = {
   updateAccount: (id: string, a: AccountInput) => request<AccountView>('PUT', `/api/accounts/${encodeURIComponent(id)}`, a),
   deleteAccount: (id: string) => request<{ ok: true }>('DELETE', `/api/accounts/${encodeURIComponent(id)}`),
 
+  users: () => request<ServerUsers>('GET', '/api/users'),
+  inviteUser: (note: string) => request<{ url: string; expiresAt: string }>('POST', '/api/users/invites', { note }),
+  deleteInvite: (id: string) => request<ServerUsers>('DELETE', `/api/users/invites/${encodeURIComponent(id)}`),
+  setLimits: (l: UserLimits) => request<ServerUsers>('PUT', '/api/users/limits', l),
+  setUserLimits: (id: string, l: UserLimits) => request<ServerUsers>('PUT', `/api/users/${encodeURIComponent(id)}/limits`, l),
+  resetUser: (id: string, password: string) => request<{ url: string; expiresAt: string }>('POST', `/api/users/${encodeURIComponent(id)}/reset`, { password }),
+  deleteUser: (id: string, password: string) => request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/delete`, { password }),
+  setManager: (id: string, manager: boolean, password: string) => request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/role`, { manager, password }),
+  giveServer: (id: string, password: string) => request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/owner`, { password }),
+  invitation: (code: string) => request<{ username: string | null; expiresAt: string }>('POST', '/auth/invite', { code }),
+  acceptInvitation: (code: string, username: string, password: string) => request<{ ok: true }>('POST', '/auth/invite/accept', { code, username, password }),
   serverOauth: () => request<ServerOauth[]>('GET', '/api/server/oauth'),
   setServerOauth: (chi: OauthProvider, a: { clientId: string; secret: string }) => request<ServerOauth[]>('PUT', `/api/server/oauth/${chi}`, a),
   clearServerOauth: (chi: OauthProvider) => request<ServerOauth[]>('DELETE', `/api/server/oauth/${chi}`),
-  startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string; calendar?: boolean }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
+  startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string; calendar?: boolean; files?: boolean }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
   oauthState: (chi: OauthProvider, id: string) => request<OauthState>('GET', `/api/oauth/${chi}/start/${encodeURIComponent(id)}`),
 
   calendars: () => kept<CalendarSource[]>('/api/calendars'),
@@ -180,18 +197,14 @@ export const api = {
   deleteCalendarSource: (id: string) => request<CalendarSource[]>('DELETE', `/api/calendar-sources/${encodeURIComponent(id)}`),
   refreshCalendarSource: (id: string) => request<CalendarSource[]>('POST', `/api/calendar-sources/${encodeURIComponent(id)}/refresh`),
   events: (from: string, to: string, tz: string) => kept<EventsResponse>(`/api/events?${new URLSearchParams({ from, to, tz }).toString()}`),
+  searchEvents: (q: string) => request<EventsResponse>('GET', `/api/events/search?${new URLSearchParams({ q, tz: FUSO })}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  /** The event a message talks about, to fill in the form. */
+  messageEvent: (r: MessageRef) => request<EventProposal>('GET', `/api/message/event?${refQuery(r)}&tz=${encodeURIComponent(FUSO)}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   createEvent: (calendarId: string, event: EventInput) => request<{ uid: string }>('POST', '/api/events', { calendarId, event }),
   updateEvent: (target: EventTarget, event: EventInput) => request<unknown>('PUT', '/api/events', { target, event }),
   /** `single`: only that occurrence, the others stay. */
   deleteEvent: (target: EventTarget, single: boolean, tz: string) => request<unknown>('POST', '/api/events/delete', { target, single, tz }),
 
-  users: () => request<ServerUsers>('GET', '/api/users'),
-  inviteUser: (note: string) => request<{ url: string; expiresAt: string }>('POST', '/api/users/invites', { note }),
-  deleteInvite: (id: string) => request<ServerUsers>('DELETE', `/api/users/invites/${encodeURIComponent(id)}`),
-  resetUser: (id: string, password: string) => request<{ url: string; expiresAt: string }>('POST', `/api/users/${encodeURIComponent(id)}/reset`, { password }),
-  deleteUser: (id: string, password: string) => request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/delete`, { password }),
-  invitation: (code: string) => request<{ username: string | null; expiresAt: string }>('POST', '/auth/invite', { code }),
-  acceptInvitation: (code: string, username: string, password: string) => request<{ ok: true }>('POST', '/auth/invite/accept', { code, username, password }),
   assistants: () => request<{ url: string; tokens: AssistantView[] }>('GET', '/api/assistants'),
   createAssistant: (a: { name: string; scopes: AssistantScope[]; accounts: string[] | null; days: number | null; password: string }) => request<{ token: string }>('POST', '/api/assistants', a),
   assistantActivity: () => request<AssistantEvent[]>('GET', '/api/assistants/activity'),
@@ -251,7 +264,23 @@ export const api = {
     request<Invite>('GET', `/api/invite?${refQuery(r)}&${place(a, inside)}&tz=${encodeURIComponent(FUSO)}${saved ? '&saved=1' : ''}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   acceptInvite: (r: MessageRef, a: AttachmentPlace, inside: number[], calendarId: string) =>
     request<InviteResult>('POST', '/api/invite', { calendarId, message: { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, ...(a.part ? { part: a.part } : { index: a.index }), inside: inside.join('.'), tz: FUSO } }, { timeoutMs: MESSAGE_TIMEOUT_MS }),
-  /** Messages sent with the reading pixel. */
+  /** `calendarId`: where to keep it; `null`: only the answer leaves. */
+  answerInvite: (r: MessageRef, a: AttachmentPlace, inside: number[], answer: InviteAnswer, calendarId: string | null) =>
+    request<InviteResult>('POST', '/api/invite/answer', { answer, calendarId, message: { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, ...(a.part ? { part: a.part } : { index: a.index }), inside: inside.join('.'), tz: FUSO } }, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  /** Out of the list of read messages; the message stays. */
+  forgetTracked: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) => request('POST', '/api/tracked/forget', { accountId: m.accountId, messageId: m.messageId }),
+  /** The page of that very message in Sent. */
+  trackedPage: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) => request<{ url: string }>('GET', `/api/tracked/open?${new URLSearchParams({ accountId: m.accountId, messageId: m.messageId })}`),
+  drives: () => request<Drives>('GET', '/api/drives'),
+  removeDrive: (id: string) => request<Drives>('DELETE', `/api/drives/${encodeURIComponent(id)}`),
+  /** Files too big for a message, in pieces of `chunk` bytes to the user's Drive or OneDrive. */
+  startUpload: (f: { driveId: string; name: string; type: string; size: number }) => request<{ id: string; chunk: number }>('POST', '/api/uploads', f),
+  /** `next`: where to go on from; `url`: it's all there, and this is its link. */
+  uploadChunk: (id: string, from: number, piece: Blob, signal: AbortSignal) => request<{ next: number; url?: string }>('PUT', `/api/uploads/${encodeURIComponent(id)}?from=${from}`, piece, { timeoutMs: 10 * 60_000, signal }),
+  /** Stops it, or deletes the file just uploaded. */
+  cancelUpload: (id: string) => request<{ ok: true }>('DELETE', `/api/uploads/${encodeURIComponent(id)}`),
+  /** Bytes of attachments that fit in a message from this mailbox. */
+  sendLimit: (accountId: string) => request<{ files: number }>('GET', `/api/send-limit?accountId=${encodeURIComponent(accountId)}`),
   tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
   /** A bit at a time: called again until `remaining` is zero. */

@@ -1,20 +1,22 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, ChevronLeft, ChevronRight, Menu, Lock, MapPin, Plus, Repeat, Settings2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CalendarPlus, ChevronLeft, ChevronRight, Menu, Lock, MapPin, Plus, Repeat, Search, Settings2, Video, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { conferma } from '../dialogs';
-import type { CalendarEvent, CalendarSource, CalendarView as Calendario, EventRepeat } from '../../../shared/types';
+import type { CalendarEvent, CalendarSource, CalendarView as Calendario } from '../../../shared/types';
 import { api } from '../api';
-import { bersaglio, conInizio, daModulo, eventiDelGiorno, FUSO, giorniMese, giorniSettimana, giornoDi, moduloDi, moduloNuovo, nomeGiorno, ora, piuGiorni, piuMesi, posti, quando, dataDi, type Modulo } from '../calendar';
+import { allungato, bersaglio, chiaveEvento, daSpostare, eventiDelGiorno, giorniMese, giorniSettimana, giornoDi, moduloDi, moduloNuovo, nomeGiorno, ora, piuGiorni, piuMesi, posti, quando, dataDi, spostato, type Modulo } from '../calendar';
+import { giornoSotto, trascina, usePaginaFerma } from '../drag';
 import { useCalendars, useEvents } from '../hooks';
 import { tr } from '../language';
 import { daSchermo } from '../uiSize';
+import { maiuscola } from '../util';
+import { EventDialog } from './EventDialog';
 
 type Vista = 'mese' | 'settimana' | 'elenco';
 const VISTE: [Vista, string][] = [['mese', tr`Mese`], ['settimana', tr`Settimana`], ['elenco', tr`Elenco`]];
 const GIORNI_ELENCO = 42;
 const ALTEZZA_ORA = 46;
 
-const maiuscola = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tinta = (c: string | undefined) => ({ '--cal': c ?? 'var(--muted)' }) as CSSProperties;
 
 /** Today, updated by itself when midnight passes. */
@@ -27,25 +29,52 @@ function useOggi() {
   return oggi;
 }
 
-function Voce({ e, colore, onApri }: { e: CalendarEvent; colore: string | undefined; onApri: (e: CalendarEvent) => void }) {
+function Voce({ e, colore, onApri, giorno }: { e: CalendarEvent; colore: string | undefined; onApri: (e: CalendarEvent) => void; /** Says the day too: outside a day's list. */ giorno?: boolean }) {
   return (
-    <button className={`voce ${e.tentative ? 'forse' : ''}`} style={tinta(colore)} onClick={() => onApri(e)}>
-      <span className="voce-ora">{quando(e)}</span>
-      <span className="voce-titolo">
-        {e.title || tr`(senza titolo)`} {e.recurring && <Repeat size={12} aria-label={tr`Si ripete`} />} {!e.editable && <Lock size={12} aria-label={tr`Sola lettura`} />}
-      </span>
-      {e.location && (
-        <span className="voce-dove">
-          <MapPin size={12} /> {e.location}
+    <div className="voce-riga">
+      <button className={`voce ${e.tentative ? 'forse' : ''}`} style={tinta(colore)} onClick={() => onApri(e)}>
+        <span className="voce-ora">{giorno && `${nomeGiorno(e.allDay ? e.start.slice(0, 10) : giornoDi(new Date(e.start)), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })} · `}{quando(e)}</span>
+        <span className="voce-titolo">
+          {e.title || tr`(senza titolo)`} {e.recurring && <Repeat size={12} aria-label={tr`Si ripete`} />} {!e.editable && <Lock size={12} aria-label={tr`Sola lettura`} />}
         </span>
-      )}
-    </button>
+        {e.location && e.location !== e.join && (
+          <span className="voce-dove">
+            <MapPin size={12} /> {e.location}
+          </span>
+        )}
+      </button>
+      {e.join && <a className="icon-btn" href={e.join} target="_blank" rel="noopener noreferrer" title={tr`Partecipa`} aria-label={tr`Partecipa`}><Video size={18} /></a>}
+    </div>
   );
 }
 
-export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => void; onToast: (text: string, error?: boolean) => void; onMenu: () => void }) {
+/** What was found, from last year to next. */
+function Trovati({ q, colore, onApri }: { q: string; colore: (e: CalendarEvent) => string | undefined; onApri: (e: CalendarEvent) => void }) {
+  const r = useQuery({ queryKey: ['events', 'search', q], queryFn: () => api.searchEvents(q), enabled: q.length > 1, staleTime: 60_000, retry: false });
+  const oggi = giornoDi(new Date());
+  const l = r.data?.events ?? [];
+  const dopo = l.filter((e) => e.end >= (e.allDay ? oggi : new Date().toISOString()));
+  const prima = l.filter((e) => !dopo.includes(e)).reverse();
+  return (
+    <div className="elenco">
+      {r.error && <div className="error-text" role="alert">{(r.error as Error).message}</div>}
+      {r.data?.errors.map((e) => <div className="error-text" key={e.calendarId}>{e.name}: {e.error}</div>)}
+      {([[tr`In arrivo`, dopo], [tr`Passati`, prima]] as const).map(([nome, voci]) => voci.length > 0 && (
+        <section key={nome}>
+          <h2>{nome}</h2>
+          {voci.map((e) => <Voce key={chiaveEvento(e)} e={e} giorno colore={colore(e)} onApri={onApri} />)}
+        </section>
+      ))}
+      {r.isFetching && !l.length && <div className="spinner" />}
+      {!l.length && !r.isFetching && !r.error && <div className="muted">{q.length > 1 ? tr`Nessun appuntamento con queste parole, da un anno fa a fra un anno.` : tr`Scrivi un titolo, un luogo o una persona.`}</div>}
+    </div>
+  );
+}
+
+export function CalendarView({ day, onManage, onToast, onMenu }: { /** Where to open: it changes when a notice is tapped. */ day?: string; onManage: () => void; onToast: (text: string, error?: boolean) => void; onMenu: () => void }) {
   const qc = useQueryClient();
   const oggi = useOggi();
+  usePaginaFerma();
   const fonti = useCalendars(true);
   const calendari = useMemo(() => new Map((fonti.data ?? []).flatMap((f) => f.calendars.map((c) => [c.id, c] as const))), [fonti.data]);
   const [vista, setVista] = useState<Vista>(() => {
@@ -53,14 +82,27 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
     return VISTE.find(([x]) => x === v)?.[0] ?? 'mese';
   });
   useEffect(() => localStorage.setItem('vistaCalendario', vista), [vista]);
-  const [giorno, setGiorno] = useState(oggi);
+  const [giorno, setGiorno] = useState(day ?? oggi);
+  useEffect(() => {
+    if (day) setGiorno(day);
+  }, [day]);
+  /** `null`: not searching. */
+  const [cerca, setCerca] = useState<string | null>(null);
+  const [parole, setParole] = useState('');
+  useEffect(() => {
+    const t = window.setTimeout(() => setParole((cerca ?? '').trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [cerca]);
+  /** The one being dragged, where it is now. */
+  const [mosso, setMosso] = useState<{ chiave: string; start: string; end: string } | null>(null);
   const [aperto, setAperto] = useState<{ evento: CalendarEvent } | { nuovo: Modulo } | null>(null);
 
   const giorni = useMemo(() => (vista === 'mese' ? giorniMese(giorno) : vista === 'settimana' ? giorniSettimana(giorno) : Array.from({ length: GIORNI_ELENCO }, (_, i) => piuGiorni(giorno, i))), [vista, giorno]);
   const inizio = dataDi(giorni[0]!).toISOString();
   const fine = dataDi(piuGiorni(giorni.at(-1)!, 1)).toISOString();
   const eventi = useEvents(inizio, fine, calendari.size > 0);
-  const lista = calendari.size ? (eventi.data?.events ?? []) : [];
+  const tutti = calendari.size ? (eventi.data?.events ?? []) : [];
+  const lista = mosso ? tutti.map((e) => (chiaveEvento(e) === mosso.chiave ? { ...e, start: mosso.start, end: mosso.end } : e)) : tutti;
   const scrivibili = [...calendari.values()].filter((c) => c.writable);
   const colore = (e: CalendarEvent) => calendari.get(e.calendarId)?.color;
 
@@ -71,6 +113,41 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
     const c = scrivibili.find((x) => x.id === ultimo) ?? scrivibili.find((x) => x.visible) ?? scrivibili[0]!;
     setAperto({ nuovo: moduloNuovo(g, c.id, new Date(), alle) });
   };
+  /** Grabs an event. `calcola`: where it goes, from how far the pointer went. */
+  const afferra = (p: ReactPointerEvent, e: CalendarEvent, calcola: (dx: number, dy: number, x: number, y: number) => { start: string; end: string } | null) => {
+    // While one is being saved the others wait: they still have the old version.
+    const vero = tutti.find((x) => chiaveEvento(x) === chiaveEvento(e));
+    if (!e.editable || mosso || !vero) return;
+    let dove: { start: string; end: string } | null = null;
+    trascina(p, {
+      muovi: (dx, dy, x, y) => {
+        dove = calcola(dx, dy, x, y) ?? dove;
+        if (dove) setMosso({ chiave: chiaveEvento(vero), ...dove });
+      },
+      fine: (si) => void (si && dove && (dove.start !== vero.start || dove.end !== vero.end) ? salvaMosso(vero, dove) : setMosso(null)),
+    });
+  };
+  const salvaMosso = async (e: CalendarEvent, dove: { start: string; end: string }) => {
+    try {
+      const serie = e.recurring && !e.recurrenceId;
+      const testo = [serie && tr`Fa parte di una serie: si spostano tutte le volte.`, e.guests.length > 0 && tr`Gli invitati ricevono un avviso.`].filter(Boolean).join(' ');
+      if (testo && !(await conferma(tr`Spostare “${e.title || tr`(senza titolo)`}”?`, tr`Sposta`, { testo }))) return;
+      await api.updateEvent(bersaglio(e), daSpostare(e, dove));
+      await qc.invalidateQueries({ queryKey: ['events'] });
+      onToast(tr`Spostato: ${quando({ ...e, ...dove })}`);
+    } catch (err) {
+      onToast((err as Error).message, true);
+      void qc.invalidateQueries({ queryKey: ['events'] });
+    } finally {
+      setMosso(null);
+    }
+  };
+  /** By whole days, from the box where it was grabbed to the one under the pointer. */
+  const afferraGiorno = (p: ReactPointerEvent, e: CalendarEvent, da: string) =>
+    afferra(p, e, (_dx, _dy, x, y) => {
+      const a = giornoSotto(x, y);
+      return a ? spostato(e, Math.round((dataDi(a).getTime() - dataDi(da).getTime()) / 86_400_000)) : null;
+    });
   const accendi = async (c: Calendario) => {
     try {
       qc.setQueryData<CalendarSource[]>(['calendars'], await api.updateCalendar({ ...c, visible: !c.visible }));
@@ -87,14 +164,22 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
     <main className="pane calendario">
       <div className="cal-testa">
         <button className="icon-btn mobile-only" title={tr`Account e cartelle`} aria-label={tr`Account e cartelle`} onClick={onMenu}><Menu size={25} /></button>
-        <h1>{maiuscola(titolo)}</h1>
+        {cerca === null ? <h1>{maiuscola(titolo)}</h1> : (
+          <div className="cal-cerca">
+            <Search size={17} />
+            <input className="input" type="search" autoFocus maxLength={200} placeholder={tr`Cerca fra gli appuntamenti`} aria-label={tr`Cerca fra gli appuntamenti`} value={cerca} onChange={(e) => setCerca(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setCerca(null)} />
+          </div>
+        )}
+        {calendari.size > 0 && (
+          <button className="icon-btn" title={cerca === null ? tr`Cerca` : tr`Chiudi la ricerca`} aria-label={cerca === null ? tr`Cerca` : tr`Chiudi la ricerca`} onClick={() => setCerca(cerca === null ? '' : null)}>{cerca === null ? <Search size={18} /> : <X size={18} />}</button>
+        )}
         {eventi.isFetching && <div className="spinner" />}
-        <button className="btn" onClick={() => setGiorno(oggi)}>{tr`Oggi`}</button>
+        <button className="btn" onClick={() => { setGiorno(oggi); setCerca(null); }}>{tr`Oggi`}</button>
         <button className="icon-btn" title={tr`Indietro`} onClick={() => sposta(-1)}><ChevronLeft size={19} /></button>
         <button className="icon-btn" title={tr`Avanti`} onClick={() => sposta(1)}><ChevronRight size={19} /></button>
         <div className="segmented cal-viste">
           {VISTE.map(([v, nome]) => (
-            <button key={v} className={vista === v ? 'on' : ''} aria-pressed={vista === v} onClick={() => setVista(v)}>{nome}</button>
+            <button key={v} className={vista === v ? 'on' : ''} aria-pressed={vista === v} onClick={() => { setVista(v); setCerca(null); }}>{nome}</button>
           ))}
         </div>
         <button className="btn primary desktop-only" onClick={() => nuovo(giorno)}><Plus size={15} /> {tr`Evento`}</button>
@@ -109,6 +194,8 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
             <button className="btn primary" onClick={onManage}>{tr`Collega un calendario`}</button>
           </div>
         </div>
+      ) : cerca !== null ? (
+        <div className="cal-corpo solo-elenco"><Trovati q={parole} colore={colore} onApri={(evento) => setAperto({ evento })} /></div>
       ) : (
         <div className={`cal-corpo ${vista === 'elenco' ? 'solo-elenco' : ''}`}>
           {vista === 'mese' && (
@@ -118,15 +205,16 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
                 const l = eventiDelGiorno(lista, g);
                 const mostrati = l.length > 4 ? l.slice(0, 3) : l;
                 return (
-                  <div key={g} className={`casella ${g.slice(0, 7) === giorno.slice(0, 7) ? '' : 'fuori'} ${g === giorno ? 'scelta' : ''}`} onClick={() => setGiorno(g)} onDoubleClick={() => nuovo(g)}>
+                  <div key={g} data-giorno={g} className={`casella ${g.slice(0, 7) === giorno.slice(0, 7) ? '' : 'fuori'} ${g === giorno ? 'scelta' : ''}`} onClick={() => setGiorno(g)} onDoubleClick={() => nuovo(g)}>
                     <button className={`numero ${g === oggi ? 'oggi' : ''}`} aria-label={`${nomeGiorno(g)}, ${l.length === 1 ? tr`1 evento` : tr`${l.length} eventi`}`} aria-pressed={g === giorno}>{Number(g.slice(8))}</button>
                     <div className="casella-eventi">
                       {mostrati.map((e) => (
                         <button
-                          key={`${e.calendarId}${e.href}${e.start}`}
+                          key={chiaveEvento(e)}
                           className={`pillola ${e.allDay ? 'piena' : ''} ${e.tentative ? 'forse' : ''}`}
                           style={tinta(colore(e))}
                           title={`${quando(e)} ${e.title}`}
+                          onPointerDown={(p) => afferraGiorno(p, e, g)}
                           onClick={(x) => {
                             x.stopPropagation();
                             setAperto({ evento: e });
@@ -144,7 +232,7 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
               })}
             </div>
           )}
-          {vista === 'settimana' && <Settimana giorni={giorni} oggi={oggi} scelto={giorno} lista={lista} colore={colore} onGiorno={setGiorno} onNuovo={nuovo} onApri={(evento) => setAperto({ evento })} />}
+          {vista === 'settimana' && <Settimana giorni={giorni} oggi={oggi} scelto={giorno} lista={lista} colore={colore} onGiorno={setGiorno} onNuovo={nuovo} onApri={(evento) => setAperto({ evento })} onAfferra={afferra} onAfferraGiorno={afferraGiorno} />}
           {vista === 'elenco' && (
             <div className="elenco">
               {giorni.map((g) => {
@@ -152,7 +240,7 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
                 return l.length ? (
                   <section key={g}>
                     <h2 className={g === oggi ? 'oggi' : ''}>{g === oggi ? tr`Oggi, ${nomeGiorno(g)}` : maiuscola(nomeGiorno(g))}</h2>
-                    {l.map((e) => <Voce key={`${e.calendarId}${e.href}${e.start}`} e={e} colore={colore(e)} onApri={(evento) => setAperto({ evento })} />)}
+                    {l.map((e) => <Voce key={chiaveEvento(e)} e={e} colore={colore(e)} onApri={(evento) => setAperto({ evento })} />)}
                   </section>
                 ) : null;
               })}
@@ -163,7 +251,7 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
             {vista !== 'elenco' && (
               <section>
                 <h2>{giorno === oggi ? tr`Oggi, ${nomeGiorno(giorno)}` : maiuscola(nomeGiorno(giorno))}</h2>
-                {delGiorno.map((e) => <Voce key={`${e.calendarId}${e.href}${e.start}`} e={e} colore={colore(e)} onApri={(evento) => setAperto({ evento })} />)}
+                {delGiorno.map((e) => <Voce key={chiaveEvento(e)} e={e} colore={colore(e)} onApri={(evento) => setAperto({ evento })} />)}
                 {!delGiorno.length && <div className="muted">{tr`Niente in programma.`}</div>}
               </section>
             )}
@@ -184,7 +272,7 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
       )}
       {calendari.size > 0 && <button className="fab mobile-only" title={tr`Nuovo evento`} onClick={() => nuovo(giorno)}><Plus size={24} /></button>}
       {aperto && (
-        <FinestraEvento
+        <EventDialog
           key={'evento' in aperto ? aperto.evento.href + aperto.evento.start : 'nuovo'}
           evento={'evento' in aperto ? aperto.evento : null}
           iniziale={'evento' in aperto ? moduloDi(aperto.evento) : aperto.nuovo}
@@ -202,7 +290,7 @@ export function CalendarView({ onManage, onToast, onMenu }: { onManage: () => vo
   );
 }
 
-function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onApri }: { giorni: string[]; oggi: string; scelto: string; lista: CalendarEvent[]; colore: (e: CalendarEvent) => string | undefined; onGiorno: (g: string) => void; onNuovo: (g: string, alle?: number) => void; onApri: (e: CalendarEvent) => void }) {
+function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onApri, onAfferra, onAfferraGiorno }: { giorni: string[]; oggi: string; scelto: string; lista: CalendarEvent[]; colore: (e: CalendarEvent) => string | undefined; onGiorno: (g: string) => void; onNuovo: (g: string, alle?: number) => void; onApri: (e: CalendarEvent) => void; onAfferra: (p: ReactPointerEvent, e: CalendarEvent, calcola: (dx: number, dy: number, x: number, y: number) => { start: string; end: string } | null) => void; onAfferraGiorno: (p: ReactPointerEvent, e: CalendarEvent, da: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   // Opens on working hours, not at midnight.
   useEffect(() => {
@@ -213,15 +301,38 @@ function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onA
     const t = setInterval(() => setAdesso(new Date()), 60_000);
     return () => clearInterval(t);
   }, []);
+  /** Near the edges the hours scroll by themselves; it counts how much, or the event would stay behind. */
+  const scorre = (y: number) => {
+    const b = box.current;
+    if (!b) return 0;
+    const r = b.getBoundingClientRect();
+    if (y > r.bottom - 36) b.scrollTop += 14;
+    else if (y < r.top + 70) b.scrollTop -= 14;
+    return b.scrollTop;
+  };
+  const inMinuti = (dy: number, scorso: number) => Math.round((((daSchermo(dy) + scorso) / ALTEZZA_ORA) * 60) / 15) * 15;
+  const sposta = (p: ReactPointerEvent, e: CalendarEvent, da: string) => {
+    const prima = box.current?.scrollTop ?? 0;
+    onAfferra(p, e, (_dx, dy, x, y) => {
+      const scorso = scorre(y) - prima;
+      const a = giornoSotto(x, y) ?? da;
+      return spostato(e, Math.round((dataDi(a).getTime() - dataDi(da).getTime()) / 86_400_000), inMinuti(dy, scorso));
+    });
+  };
+  const allunga = (p: ReactPointerEvent, e: CalendarEvent) => {
+    p.stopPropagation();
+    const prima = box.current?.scrollTop ?? 0;
+    onAfferra(p, e, (_dx, dy, _x, y) => allungato(e, inMinuti(dy, scorre(y) - prima)));
+  };
   return (
     <div className="settimana" ref={box}>
       <div className="sett-testa">
         <span />
         {giorni.map((g) => (
-          <div key={g} className={g === scelto ? 'scelta' : ''}>
+          <div key={g} data-giorno={g} className={g === scelto ? 'scelta' : ''}>
             <button className={`sett-giorno ${g === oggi ? 'oggi' : ''}`} aria-pressed={g === scelto} onClick={() => onGiorno(g)}>{nomeGiorno(g, { weekday: 'short', day: 'numeric' })}</button>
             {eventiDelGiorno(lista, g).filter((e) => e.allDay).map((e) => (
-              <button key={e.calendarId + e.href + e.start} className="pillola piena" style={tinta(colore(e))} title={e.title} onClick={() => onApri(e)}>{e.title || tr`(senza titolo)`}</button>
+              <button key={chiaveEvento(e)} onPointerDown={(p) => onAfferraGiorno(p, e, g)} className="pillola piena" style={tinta(colore(e))} title={e.title} onClick={() => onApri(e)}>{e.title || tr`(senza titolo)`}</button>
             ))}
           </div>
         ))}
@@ -229,181 +340,24 @@ function Settimana({ giorni, oggi, scelto, lista, colore, onGiorno, onNuovo, onA
       <div className="sett-ore" style={{ height: 24 * ALTEZZA_ORA }}>
         <div className="ore">{Array.from({ length: 23 }, (_, i) => <span key={i} style={{ top: (i + 1) * ALTEZZA_ORA }}>{i + 1}:00</span>)}</div>
         {giorni.map((g) => (
-          <div key={g} className="colonna" onDoubleClick={(e) => e.target === e.currentTarget && onNuovo(g, Math.floor(daSchermo(e.clientY - e.currentTarget.getBoundingClientRect().top) / ALTEZZA_ORA))}>
+          <div key={g} data-giorno={g} className="colonna" onDoubleClick={(e) => e.target === e.currentTarget && onNuovo(g, Math.floor(daSchermo(e.clientY - e.currentTarget.getBoundingClientRect().top) / ALTEZZA_ORA))}>
             {posti(lista, g).map((p) => (
               <button
-                key={p.evento.calendarId + p.evento.href + p.evento.start}
+                key={chiaveEvento(p.evento)}
+                onPointerDown={(x) => sposta(x, p.evento, g)}
                 className={`blocco ${p.evento.tentative ? 'forse' : ''}`}
                 style={{ ...tinta(colore(p.evento)), top: (p.da / 60) * ALTEZZA_ORA, height: ((p.a - p.da) / 60) * ALTEZZA_ORA - 2, left: `${(p.colonna / p.colonne) * 100}%`, width: `calc(${100 / p.colonne}% - 3px)` }}
                 title={`${quando(p.evento)} ${p.evento.title}`}
                 onClick={() => onApri(p.evento)}
               >
                 <b>{p.evento.title || tr`(senza titolo)`}</b> {ora(p.evento.start)}
+                {p.evento.editable && giornoDi(new Date(new Date(p.evento.end).getTime() - 1)) === g && <span className="maniglia" onPointerDown={(x) => allunga(x, p.evento)} />}
               </button>
             ))}
             {g === oggi && <div className="adesso" style={{ top: ((adesso.getHours() * 60 + adesso.getMinutes()) / 60) * ALTEZZA_ORA }} />}
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-const RIPETI: [EventRepeat, string][] = [['daily', tr`Ogni giorno`], ['weekly', tr`Ogni settimana`], ['monthly', tr`Ogni mese`], ['yearly', tr`Ogni anno`]];
-
-function FinestraEvento({ evento, iniziale, calendari, onClose, onFatto }: { evento: CalendarEvent | null; iniziale: Modulo; calendari: Calendario[]; onClose: () => void; onFatto: (testo: string, giorno?: string) => void }) {
-  const [m, setM] = useState(iniziale);
-  const [busy, setBusy] = useState(false);
-  const [errore, setErrore] = useState('');
-  const [chiede, setChiede] = useState(false);
-  const cambia = (p: Partial<Modulo>) => setM((x) => ({ ...x, ...p }));
-  const legge = !!evento && !evento.editable;
-  const daSerie = !!evento?.recurring && !evento.recurrenceId;
-  const fai = async (f: () => Promise<void>) => {
-    setBusy(true);
-    setErrore('');
-    try {
-      await f();
-    } catch (err) {
-      setErrore((err as Error).message);
-      setBusy(false);
-    }
-  };
-  const salva = () => {
-    const r = daModulo(m, evento ? iniziale : undefined);
-    if ('errore' in r) return setErrore(r.errore);
-    void fai(async () => {
-      if (evento) await api.updateEvent(bersaglio(evento), r.evento);
-      else {
-        await api.createEvent(m.calendarId, r.evento);
-        localStorage.setItem('ultimoCalendario', m.calendarId);
-      }
-      onFatto(evento ? tr`Evento aggiornato` : tr`Evento creato`, m.dal);
-    });
-  };
-  const elimina = (uno: boolean) =>
-    void fai(async () => {
-      await api.deleteEvent(bersaglio(evento!), uno, FUSO);
-      onFatto(tr`Evento eliminato`);
-    });
-  const chiudi = async () => {
-    if (JSON.stringify(m) === JSON.stringify(iniziale) || (await conferma(tr`Buttare le modifiche?`, tr`Butta via`, { pericolo: true }))) onClose();
-  };
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && chiudi();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  });
-
-  return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && chiudi()}>
-      <form
-        className="dialog evento"
-        role="dialog"
-        aria-modal="true"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!legge) salva();
-        }}
-      >
-        <div className="dialog-head">
-          <h2>{legge ? evento.title || tr`(senza titolo)` : evento ? tr`Modifica evento` : tr`Nuovo evento`}</h2>
-          <button type="button" className="icon-btn" onClick={chiudi} title={tr`Chiudi`}><X size={17} /></button>
-        </div>
-        <div className="dialog-body">
-          {legge ? (
-            <>
-              <div>{maiuscola(nomeGiorno(m.dal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}<br />{quando(evento)}</div>
-              {evento.location && <div><span className="label">{tr`Luogo`}</span>{evento.location}</div>}
-              {evento.description && <div><span className="label">{tr`Note`}</span><div className="evento-note">{evento.description}</div></div>}
-              <div className="hint">{tr`${calendari[0]?.name}: questo calendario si può solo leggere.`}</div>
-            </>
-          ) : (
-            <>
-              {daSerie && <div className="banner">{tr`Fa parte di una serie: le modifiche valgono per tutte le volte.`}</div>}
-              {evento?.recurrenceId && <div className="banner">{tr`È una volta cambiata a mano: le modifiche valgono solo per questa.`}</div>}
-              {!!evento?.attendees.length && <div className="banner">{tr`Ci sono invitati: Posta non li avvisa dei cambiamenti. Il servizio del calendario potrebbe farlo da solo.`}</div>}
-              <input className="input grande" aria-label={tr`Titolo`} placeholder={tr`Titolo`} autoFocus={!evento} maxLength={500} value={m.title} onChange={(e) => cambia({ title: e.target.value })} />
-              <label className="check"><input type="checkbox" checked={m.allDay} onChange={(e) => cambia({ allDay: e.target.checked })} /> {tr`Tutto il giorno`}</label>
-              <div className="grid2">
-                <div>
-                  <label className="label">{tr`Inizio`}</label>
-                  <div className="data-ora">
-                    <input className="input" type="date" aria-label={tr`Giorno di inizio`} required value={m.dal} onChange={(e) => setM(conInizio(m, e.target.value, m.alleDa))} />
-                    {!m.allDay && <input className="input" type="time" aria-label={tr`Ora di inizio`} required value={m.alleDa} onChange={(e) => setM(conInizio(m, m.dal, e.target.value))} />}
-                  </div>
-                </div>
-                <div>
-                  <label className="label">{tr`Fine`}</label>
-                  <div className="data-ora">
-                    <input className="input" type="date" aria-label={tr`Giorno di fine`} required value={m.al} onChange={(e) => cambia({ al: e.target.value })} />
-                    {!m.allDay && <input className="input" type="time" aria-label={tr`Ora di fine`} required value={m.alleA} onChange={(e) => cambia({ alleA: e.target.value })} />}
-                  </div>
-                </div>
-              </div>
-              {!evento?.recurrenceId && (
-                <div className="grid2">
-                  <div>
-                    <label className="label">{tr`Si ripete`}</label>
-                    <select className="select" aria-label={tr`Si ripete`} value={m.repeat} onChange={(e) => cambia({ repeat: e.target.value as Modulo['repeat'] })}>
-                      <option value="">{tr`Mai`}</option>
-                      {iniziale.repeat === 'custom' && <option value="custom">{tr`Come ora (regola particolare)`}</option>}
-                      {RIPETI.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
-                    </select>
-                  </div>
-                  {m.repeat && m.repeat !== 'custom' && (
-                    <div>
-                      <label className="label">{tr`Fino al (facoltativo)`}</label>
-                      <input className="input" type="date" aria-label={tr`Fino al`} min={daSerie ? undefined : m.dal} value={m.repeatUntil} onChange={(e) => cambia({ repeatUntil: e.target.value })} />
-                    </div>
-                  )}
-                </div>
-              )}
-              {daSerie && !m.repeat && <div className="hint">{tr`Resta solo questo appuntamento: le altre volte, anche quelle passate, spariscono.`}</div>}
-              <div>
-                <label className="label">{tr`Calendario`}</label>
-                {evento ? <div>{calendari[0]?.name}</div> : (
-                  <select className="select" value={m.calendarId} onChange={(e) => cambia({ calendarId: e.target.value })}>
-                    {calendari.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                )}
-              </div>
-              <div>
-                <label className="label">{tr`Luogo`}</label>
-                <input className="input" maxLength={1000} value={m.location} onChange={(e) => cambia({ location: e.target.value })} />
-              </div>
-              <div>
-                <label className="label">{tr`Note`}</label>
-                <textarea className="input area" rows={4} value={m.description} onChange={(e) => cambia({ description: e.target.value })} />
-              </div>
-            </>
-          )}
-          {!!evento?.attendees.length && (
-            <div>
-              <span className="label">{tr`Invitati`}</span>
-              <div className="evento-note">{evento.attendees.join(', ')}</div>
-              {evento.organizer && <div className="hint">{tr`Organizza ${evento.organizer}`}</div>}
-            </div>
-          )}
-        </div>
-        <div className="dialog-foot">
-          {chiede ? (
-            <>
-              <span className="grow">{daSerie || evento?.recurring ? tr`Eliminare…` : tr`Eliminare questo evento?`}</span>
-              <button type="button" className="btn ghost" onClick={() => setChiede(false)}>{tr`No`}</button>
-              {evento?.recurring && <button type="button" className="btn danger" disabled={busy} onClick={() => elimina(true)}>{tr`Solo questa volta`}</button>}
-              <button type="button" className="btn danger" disabled={busy} onClick={() => elimina(false)}>{evento?.recurring ? tr`Tutta la serie` : tr`Elimina`}</button>
-            </>
-          ) : (
-            <>
-              <span className="grow error-text" role="alert">{errore}</span>
-              {evento?.editable && <button type="button" className="btn danger" disabled={busy} onClick={() => setChiede(true)}>{tr`Elimina`}</button>}
-              <button type="button" className="btn ghost" onClick={chiudi}>{legge ? tr`Chiudi` : tr`Annulla`}</button>
-              {!legge && <button type="submit" className="btn primary" disabled={busy}>{busy ? tr`Salvo…` : tr`Salva`}</button>}
-            </>
-          )}
-        </div>
-      </form>
     </div>
   );
 }

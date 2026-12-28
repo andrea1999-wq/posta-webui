@@ -46,6 +46,7 @@ export function AccessoSito({
   ricollega,
   breve,
   calendari,
+  file,
   onDone,
 }: {
   chi: OauthProvider;
@@ -57,6 +58,8 @@ export function AccessoSito({
   breve?: boolean;
   /** The permission for calendars, instead of the one for mail. */
   calendari?: boolean;
+  /** The permission to upload files to Drive or OneDrive. */
+  file?: boolean;
   onDone: (avviso?: string | null) => void;
 }) {
   const [pronta, setPronta] = useState<{ id: string; url: string } | null>(null);
@@ -73,7 +76,7 @@ export function AccessoSito({
     let via = false;
     setPronta(null);
     const prepara = () =>
-      api.startOauth(chi, { email: indirizzo, displayName, color, calendar: calendari }).then(
+      api.startOauth(chi, { email: indirizzo, displayName, color, calendar: calendari, files: file }).then(
         (r) => !via && setPronta(r),
         (err: Error) => !via && setErrore(err.message),
       );
@@ -85,7 +88,7 @@ export function AccessoSito({
       clearTimeout(t);
       clearInterval(rinnova);
     };
-  }, [chi, attesa, indirizzo, displayName, color, calendari, giro]);
+  }, [chi, attesa, indirizzo, displayName, color, calendari, file, giro]);
 
   useEffect(() => {
     if (!attesa) return;
@@ -140,7 +143,9 @@ export function AccessoSito({
       )}
       {!breve && (
         <div className="hint">
-          {calendari
+          {file
+            ? tr`Si apre il sito di ${NOMI[chi]} e ti chiede il permesso per i file, separato da quello per la posta.`
+            : calendari
             ? tr`Si apre il sito di Google e ti chiede il permesso per i calendari, separato da quello per la posta.`
             : chi === 'google'
             ? tr`Si apre il sito di Google: Posta non vede la tua password.`

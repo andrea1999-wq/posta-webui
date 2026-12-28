@@ -23,11 +23,14 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../shared/types';
 import { api } from '../api';
+import { entrano, troppo } from '../attachmentLimit';
+import { DISCHI, mettiLink, togliLink, type FileInLink } from '../bigFiles';
 import { Autosalva, type StatoSalvataggio } from '../autosave';
 import { conferma, scegli, scrivi, type Scelta } from '../dialogs';
 import { separateRecipients } from '../recipients';
 import { cambiaFirma } from '../replies';
 import { formatAddress, formatSize, LINGUA } from '../util';
+import { FileGrandi } from './BigFiles';
 import { SnoozeMenu } from './SnoozeMenu';
 import { ORA, tr } from '../language';
 
@@ -59,7 +62,7 @@ export const TRACCIA = (ora: Traccia): Scelta<Traccia>[] =>
     { valore: 'nascosto' as const, testo: tr`Pixel senza messaggio`, nota: tr`Chi riceve non viene avvisato, ma può scoprirlo.`, icona: <EyeOff size={18} /> },
   ].map((s) => ({ ...s, attiva: s.valore === ora }));
 
-function AddressInput({ label, value, onChange, extra }: { label: string; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
+export function AddressInput({ label, value, onChange, extra }: { label: string; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
   const [suggestions, setSuggestions] = useState<{ name: string; address: string }[]>([]);
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -134,7 +137,7 @@ function AddressInput({ label, value, onChange, extra }: { label: string; value:
       {focused && suggestions.length > 0 && (
         <div className="suggestions">
           {suggestions.map((s, i) => (
-            <button key={s.address} className={i === active ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)}>
+            <button type="button" key={s.address} className={i === active ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)}>
               {s.name ? `${s.name} <${s.address}>` : s.address}
             </button>
           ))}
@@ -188,6 +191,14 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [showCc, setShowCc] = useState(!!(init.cc || init.bcc));
   const [subject, setSubject] = useState(init.subject);
   const [files, setFiles] = useState<File[]>([]);
+  /** Files that don't fit in the message, and why. */
+  const [grandi, setGrandi] = useState<{ files: File[]; motivo: string } | null>(null);
+  /** Files gone to Drive or OneDrive: the message carries their link. */
+  const [link, setLink] = useState<FileInLink[]>([]);
+  /** Files whose link is in no draft and no message sent. */
+  const orfani = useRef<string[]>([]);
+  /** Bytes the attachments can weigh in all; null: not known (yet), and the server has the last word. */
+  const [limite, setLimite] = useState<number | null>(null);
   const [fwd, setFwd] = useState<AttachmentView[]>(init.forwardAttachments);
   const [fwdSource, setFwdSource] = useState<MessageRef | null>(init.forwardFrom);
   const [draft, setDraft] = useState<MessageRef | null>(init.replaceDraft);
@@ -261,7 +272,11 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     };
   }, [auto]);
   /** The user no longer wants it. */
-  const scarta = () => void auto.ferma().then(() => api.deleteAutosave(autoId)).catch(() => {});
+  const scarta = () => {
+    void auto.ferma().then(() => api.deleteAutosave(autoId)).catch(() => {});
+    // Nobody will get these links: the files must not stay there for nothing.
+    for (const f of orfani.current) void api.cancelUpload(f).catch(() => {});
+  };
   if (discardRef) discardRef.current = scarta;
 
   const payload = (): ComposePayload => ({
@@ -282,9 +297,18 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     autosave: autoId,
   });
 
+  const peso = [...files, ...fwd].reduce((n, f) => n + f.size, 0);
+  useEffect(() => {
+    let vivo = true;
+    setLimite(null);
+    if (accountId) api.sendLimit(accountId).then((r) => vivo && setLimite(r.files), () => {});
+    return () => void (vivo = false);
+  }, [accountId]);
   const send = async (at?: Date) => {
     if (busy) return;
     if (![to, cc, bcc].some((x) => x.trim())) return setError(tr`Aggiungi almeno un destinatario`);
+    const pesano = troppo(peso, limite);
+    if (pesano) return setError(pesano);
     setBusy('send');
     setError(null);
     // An autosave arriving after the send would offer a message already sent.
@@ -333,6 +357,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
       setDirty(ancora);
       setSalvataggio({ tipo: 'fermo' });
       setBaseline(JSON.stringify([to, cc, bcc, subject, accountId, remainingFiles]));
+      orfani.current = [];
       onToast(tr`Bozza salvata`);
       onChanged();
     } catch (err) {
@@ -461,7 +486,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
             cambiato();
           }} />
       </div>
-      {(files.length > 0 || fwd.length > 0) && (
+      {(files.length > 0 || fwd.length > 0 || link.length > 0) && (
         <div className="composer-attachments">
           {fwd.map((a) => (
             <span className="attachment" key={`f${a.index}`}>
@@ -483,7 +508,44 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
               </button>
             </span>
           ))}
+          {link.map((f) => (
+            <span className="attachment" key={f.id}>
+              <Link size={13} />
+              <span className="fname">{f.name}</span>
+              <span className="fsize">{DISCHI[f.kind]}</span>
+              <button
+                className="remove"
+                title={tr`Togli il link ed elimina il file da ${DISCHI[f.kind]}`}
+                onClick={() => {
+                  if (editor.current) togliLink(editor.current, f.url);
+                  setLink((l) => l.filter((x) => x !== f));
+                  cambiato();
+                  orfani.current = orfani.current.filter((x) => x !== f.id);
+                  void api.cancelUpload(f.id).catch((err: Error) => setError(err.message));
+                }}
+              >
+                <X size={13} />
+              </button>
+            </span>
+          ))}
+          {limite !== null && peso > 0 && <span className={`peso ${peso > limite ? 'error-text' : 'muted'}`}>{tr`${formatSize(peso)} su ${formatSize(limite)}`}</span>}
         </div>
+      )}
+      {grandi && (
+        <FileGrandi
+          files={grandi.files}
+          motivo={grandi.motivo}
+          email={accounts.find((a) => a.id === accountId)?.email ?? ''}
+          onClose={() => setGrandi(null)}
+          onFatto={(l) => {
+            if (editor.current) mettiLink(editor.current, l);
+            orfani.current.push(...l.map((x) => x.id));
+            setLink((x) => [...x, ...l]);
+            setGrandi(null);
+            setDirty(true);
+            cambiato();
+          }}
+        />
       )}
       <div className="composer-foot">
         <button className={`icon-btn pixel-invio ${traccia === 'no' ? '' : 'acceso'}`} title={nomePixel} aria-label={nomePixel} aria-haspopup="dialog" disabled={busy !== null} onClick={() => void scegliPixel()}>
@@ -515,7 +577,10 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
           hidden
           onChange={(e) => {
             const picked = Array.from(e.target.files ?? []);
-            setFiles((f) => [...f, ...picked]);
+            const { dentro, fuori, errore } = entrano(picked, peso, limite);
+            setFiles((f) => [...f, ...dentro]);
+            setError(null);
+            if (errore) setGrandi({ files: fuori, motivo: errore });
             e.target.value = '';
           }}
         />

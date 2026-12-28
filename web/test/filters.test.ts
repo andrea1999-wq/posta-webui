@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { con, conPersona, recentiPer, senza, staScrivendo, valoreDi } from '../src/filters';
+import { caselleCon, con, conCasella, conPersona, recentiPer, senza, staScegliendo, staScrivendo, valoreDi } from '../src/filters';
 
 describe('filtri della ricerca', () => {
   it('li riconosce nelle tre lingue, con o senza spazio', () => {
@@ -16,6 +16,19 @@ describe('filtri della ricerca', () => {
     expect(con('', 'oggetto', 'en', 'due parole')).toBe('subject:"due parole"');
     expect(senza('fattura is:unread luce', 'nonletti')).toBe('fattura luce');
     expect(senza('oggetto: "due parole" luce', 'oggetto')).toBe('luce');
+  });
+  it('un filtro lasciato a metà lascia il posto al nuovo', () => {
+    expect(con('fattura da:', 'da', 'it')).toBe('fattura da:');
+    expect(con('fattura da: ', 'casella', 'it')).toBe('fattura casella:');
+    expect(con('casella:', 'allegati', 'it')).toBe('ha:allegato');
+    expect(con('da:anna', 'casella', 'en')).toBe('da:anna mailbox:');
+  });
+  it('la casella si sceglie fra le proprie, poi si continua a scrivere', () => {
+    for (const q of ['casella:casa', 'mailbox: casa', 'fattura POSTFACH:casa luce', 'account:casa']) expect(valoreDi(q, 'casella')).toBe('casa');
+    expect([staScegliendo('fattura casella:'), staScegliendo('casella: la'), staScegliendo('casella:lavoro '), staScegliendo('fattura')]).toEqual(['', 'la', null, null]);
+    expect(conCasella('fattura casella:la', 'due@example.com')).toBe('fattura casella:due@example.com ');
+    const l = [{ name: 'Città', email: 'uno@example.com' }, { name: 'Lavoro', email: 'due@example.com' }];
+    expect([caselleCon(l, ''), caselleCon(l, 'citta'), caselleCon(l, 'DUE@')]).toEqual([l, [l[0]], [l[1]]]);
   });
   it('dopo "da:" si suggeriscono le persone, e chi si sceglie completa il filtro', () => {
     expect(staScrivendo('fattura da: pep')).toEqual({ testo: 'pep', persona: true });

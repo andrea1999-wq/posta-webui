@@ -243,7 +243,7 @@ export function MessageList(p: Props) {
     );
   };
 
-  const cerca = <SearchBox query={p.query} onQuery={p.onQuery} placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`} schermo={stretto} onChiudi={() => setCercaAperta(false)} />;
+  const cerca = <SearchBox query={p.query} onQuery={p.onQuery} placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`} caselle={p.unified ? [...p.accounts.values()] : []} schermo={stretto} onChiudi={() => setCercaAperta(false)} />;
 
   return (
     <section className="pane list">

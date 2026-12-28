@@ -428,6 +428,14 @@ export interface Preferences {
   signatures: Record<string, string>;
   /** Where appointments received by mail go: id of a calendar, `app` for another program, empty = ask. */
   inviteTarget: string;
+  /** Warns before the events that ask for it. */
+  eventReminders: boolean;
+}
+
+/** Google Drive and OneDrive, for files too big for a message. `available`: services that can be connected here. */
+export interface Drives {
+  drives: { id: string; kind: OauthProvider; email: string }[];
+  available: OauthProvider[];
 }
 
 /** A browser's Web Push subscription, as produced by PushSubscription.toJSON(). */
@@ -451,10 +459,49 @@ export interface Me {
   offline?: boolean;
   /** Where one can sign in without a password: the server's manager decides. */
   oauth: OauthProvider[];
-  /** Manages the server: it's the first who signed up. */
+  /** Manages the server: its owner, or a manager. */
   manager: boolean;
+  role: ServerRole;
   /** Starting values for a new mail account. */
   accountDefaults: AccountDefaults;
+}
+
+/** One owner, who can hand the server over; the managers are chosen by the owner. */
+export type ServerRole = 'owner' | 'manager' | 'user';
+/** 0: as much as they like. Null, in a single user: like everyone else. */
+export interface UserLimits {
+  accounts: number | null;
+  /** Messages in a day. */
+  sends: number | null;
+  /** MB of mail kept ready on the server. */
+  cache: number | null;
+}
+/** Someone on this server, as whoever manages it sees them (GET /api/users). */
+export interface ServerUser {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** Null: no device signed in. */
+  lastSeen: string | null;
+  twoFactor: boolean;
+  role: ServerRole;
+  me: boolean;
+  accounts: number;
+  /** Today. */
+  sends: number;
+  /** In bytes. */
+  cache: number;
+  /** What applies to them. */
+  limits: UserLimits;
+  /** What was chosen for them alone. */
+  ownLimits: UserLimits;
+}
+export interface ServerUsers {
+  users: ServerUser[];
+  /** Not used yet. The link itself is only seen when created. */
+  invites: { id: string; note: string; createdAt: string; expiresAt: string }[];
+  /** For whoever has none of their own. */
+  limits: UserLimits;
 }
 
 /** The app registered with Google or Microsoft by the server's manager (GET /api/server/oauth). */
@@ -496,6 +543,8 @@ export type ServerEvent =
   | { type: 'reads'; accountId: string; messageId: string; reads: Reads }
   /** "Mark all as read" that took too long to wait for has finished. */
   | { type: 'readAll'; marked: number; errors: { accountId: string; error: string }[] }
+  /** An event about to start; `join`: the address of the online meeting. */
+  | { type: 'reminder'; title: string; body: string; url: string; join: string | null }
   | { type: 'hello' };
 
 /**
@@ -596,13 +645,30 @@ export interface CalendarSource {
 export interface Invite {
   /** Whether every calendar said if it already has them. */
   checked: boolean;
-  events: (Pick<CalendarEvent, 'uid' | 'title' | 'start' | 'end' | 'allDay' | 'location' | 'description' | 'recurring' | 'organizer'> & {
+  events: (Pick<CalendarEvent, 'uid' | 'title' | 'start' | 'end' | 'allDay' | 'location' | 'description' | 'recurring' | 'organizer' | 'guests' | 'join'> & {
     /** Whoever sent the invitation takes it back. */
     cancelled: boolean;
+    /** Whoever sent it expects an answer. */
+    asks: boolean;
+    /** It's a guest's answer to one's own invitation. */
+    reply: Guest | null;
+    /** What was already answered. */
+    answer: InviteAnswer | '';
     /** Where it already is; `same`: nothing has changed since then. */
     saved: { calendarId: string; calendar: string; start: string; end: string; allDay: boolean; same: boolean } | null;
   })[];
 }
+
+export type InviteAnswer = 'accepted' | 'declined' | 'tentative';
+
+export interface Guest {
+  address: string;
+  name: string;
+  state: InviteAnswer | 'waiting';
+}
+
+/** The event a message talks about; `start` empty if it names no day. */
+export type EventProposal = Pick<CalendarEvent, 'title' | 'start' | 'end' | 'allDay' | 'location' | 'description'>;
 
 export interface InviteResult {
   added: number;
@@ -641,6 +707,11 @@ export interface CalendarEvent {
   recurrenceId: string | null;
   organizer: string | null;
   attendees: string[];
+  guests: Guest[];
+  /** Minutes before the start; negative: after midnight of an all-day event. */
+  reminders: number[];
+  /** The address of the online meeting. */
+  join: string | null;
 }
 
 export interface EventsResponse {
@@ -663,6 +734,12 @@ export interface EventInput {
   repeatUntil?: string | null;
   /** On an existing event: the repetition written here applies. Without it, it keeps the one it has. */
   changeRepeat?: boolean;
+  /** Without it, the ones it has stay. */
+  reminders?: number[];
+  /** Addresses to invite; without it, the guests stay as they are. */
+  guests?: string[];
+  /** Mailbox the invitations leave from. */
+  from?: string;
 }
 
 /** What happened to the viewer's account access. */

@@ -4,6 +4,8 @@ import type { Address, MessageRef, MessageSummary } from '../../shared/types';
 /** Language of dates and times. */
 export const LINGUA = LOCALE;
 
+export const maiuscola = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 export const toRef = (m: Pick<MessageSummary, 'accountId' | 'folder' | 'uid' | 'uidValidity'>): MessageRef => ({
   accountId: m.accountId,
   folder: m.folder,

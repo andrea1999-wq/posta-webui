@@ -1,7 +1,9 @@
+import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import type { AttachmentView } from '../../shared/types';
+import type { AttachmentView, MessageDetail } from '../../shared/types';
 import { api } from '../src/api';
 import {
+  conLeFoto,
   FAILED_IMAGE,
   fillInlineImages,
   inlineTargets,
@@ -11,6 +13,7 @@ import {
   pendingParts,
   type InlineImageState,
 } from '../src/inlineImages';
+import { refKey, toRef } from '../src/util';
 
 const ref = { accountId: 'a1', folder: 'INBOX', uid: 7, uidValidity: '1' };
 const att = (part: string, over: Partial<AttachmentView> = {}): AttachmentView => ({
@@ -103,5 +106,20 @@ describe('attachment links', () => {
   it('fetch attachments of large messages by part and others by index', () => {
     expect(api.attachmentUrl(ref, { index: 3 })).toBe('/api/attachment?accountId=a1&folder=INBOX&uid=7&uidValidity=1&index=3');
     expect(api.attachmentUrl(ref, { index: 3, part: '2.1' })).toBe('/api/attachment?accountId=a1&folder=INBOX&uid=7&uidValidity=1&part=2.1');
+  });
+});
+
+describe('quoting a large message', () => {
+  it('keeps the pictures that load and drops the others', async () => {
+    const qc = new QueryClient();
+    const a = (part: string) => ({ index: 0, part, filename: `${part}.png`, mimeType: 'image/png', size: 10, inline: true });
+    const d = { accountId: 'a', folder: 'INBOX', uid: 1, uidValidity: '1', partial: true, html: '<p>Ciao</p><img data-posta-part="1.2"><img data-posta-part="1.3">', attachments: [a('1.2'), { ...a('1.3'), mimeType: 'text/plain' }] } as unknown as MessageDetail;
+    qc.setQueryData(['inline-image', refKey(toRef(d)), '1.2'], 'data:image/png;base64,AQID');
+    const { html } = await conLeFoto(qc, d);
+    expect(html).toContain('src="data:image/png;base64,AQID"');
+    expect(html!.match(/<img/g)).toHaveLength(1);
+    // A normal message already has everything.
+    const intero = { ...d, partial: undefined } as MessageDetail;
+    expect(await conLeFoto(qc, intero)).toBe(intero);
   });
 });
