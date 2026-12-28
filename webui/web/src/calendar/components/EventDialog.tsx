@@ -96,7 +96,7 @@ export function EventDialog({ evento, iniziale, calendari, onClose, onFatto }: {
             <>
               {daSerie && <div className="banner">{tr`Fa parte di una serie: le modifiche valgono per tutte le volte.`}</div>}
               {evento?.recurrenceId && <div className="banner">{tr`È una volta cambiata a mano: le modifiche valgono solo per questa.`}</div>}
-              {evento && <Collegamenti join={evento.join} location={evento.location} />}
+              {evento && <Collegamenti join={evento.join} location="" />}
               {evento && organizza && !!evento.guests.length && <div className="banner">{tr`Se cambi giorno, ora o luogo, gli invitati ricevono un avviso.`}</div>}
               <input className="input grande" aria-label={tr`Titolo`} placeholder={tr`Titolo`} autoFocus={!evento} maxLength={500} value={m.title} onChange={(e) => cambia({ title: e.target.value })} />
               <label className="check"><input type="checkbox" checked={m.allDay} onChange={(e) => cambia({ allDay: e.target.checked, reminders: e.target.checked ? soliti.allDay : soliti.timed })} /> {tr`Tutto il giorno`}</label>

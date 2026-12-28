@@ -43,3 +43,16 @@
 .luoghi .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .luoghi small { display: block; }
 .fonte-luoghi { display: block; padding: 6px 10px 2px; font-size: 11.5px; color: var(--muted); text-decoration: none; }
+
+/* The window of an event is long: it scrolls, nothing in it gets squashed. */
+.evento > .dialog-body > * { flex: none; }
+.evento .grid2 > * { min-width: 0; }
+.data-ora .input { min-width: 0; }
+.data-ora .input[type=time] { flex: 0 0 104px; padding-inline: 10px 8px; }
+.data-ora .input[type=date] { padding-inline: 10px 8px; }
+/* The guests' field, made for the composer, looks like the others here. */
+.invita .field { flex-direction: column; align-items: stretch; gap: 6px; margin: 0; border: 0; }
+.invita .field > label { width: auto; font-size: 13px; font-weight: 600; line-height: normal; color: var(--text-2); }
+.invita .dest-scrivi input { height: 28px; }
+.invita .dest-scrivi { min-height: 40px; padding: 5px 12px; border-radius: 14px; background: var(--fill); }
+.quali-calendari { display: flex; flex-direction: column; gap: 12px; }

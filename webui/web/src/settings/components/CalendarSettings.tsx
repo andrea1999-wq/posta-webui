@@ -48,7 +48,7 @@ export function CalendarSettings({ prefs, save }: { prefs: Preferences; save: (p
             <div className="hint">{tr`Per quelli creati altrove, per esempio in Google Calendar o in un calendario che si può solo leggere.`}</div>
           </div>
           {calendars.length > 0 && (
-            <div>
+            <div className="quali-calendari">
               <label className="label">{tr`Quali calendari avvisano`}</label>
               {calendars.map((c) => (
                 <label className="check" key={c.id}>
