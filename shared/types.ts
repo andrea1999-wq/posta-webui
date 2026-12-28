@@ -206,6 +206,8 @@ export interface MessageDetail {
   unsubscribe?: Unsubscribe;
   /** The sender check failed: warn before asking to unsubscribe. */
   unsubscribeForged?: true;
+  /** Already asked to this sender, and too soon to say they didn't listen. */
+  unsubscribedAt?: string;
   accountId: string;
   folder: string;
   uid: number;

@@ -5,6 +5,7 @@ import { conferma } from '../dialogs';
 import type { AccountView, SubscriptionSender, SubscriptionsResponse } from '../../../shared/types';
 import { api } from '../api';
 import { num, tr } from '../language';
+import { markUnsubscribed } from '../messageActions';
 import { formatListDate } from '../util';
 import { Avatar } from './Avatar';
 
@@ -65,6 +66,7 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
     if (!(await conferma(tr`Chiedere a ${s.unsubscribe.host} di non mandarti più i messaggi di ${s.name || s.address}?`, tr`Chiedi`, { testo: tr`Chi li manda saprà che l’indirizzo è in uso. Se è spam, meglio di no.` }))) return;
     void run(k, async () => {
       await api.unsubscribe(s.message!);
+      markUnsubscribed(qc, s.accountId, s.address);
       onToast(tr`Richiesta accettata. Può servire qualche giorno perché smettano.`);
     });
   };

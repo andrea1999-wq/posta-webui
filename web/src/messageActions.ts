@@ -20,6 +20,12 @@ import { refKey } from './util';
  * after the action finished are taken as they are.
  */
 
+/** Unsubscribed: every open message of that sender knows it, without asking the server again. */
+export function markUnsubscribed(qc: QueryClient, accountId: string, address: string): void {
+  const suo = (d: MessageDetail) => d.accountId === accountId && !!d.unsubscribe && !d.unsubscribeForged && d.from[0]?.address.toLowerCase() === address.toLowerCase();
+  qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) => (d && suo(d) ? { ...d, unsubscribedAt: new Date().toISOString() } : d));
+}
+
 export type MessagesData = InfiniteData<ListResponse, string | null>;
 
 /** Actions sent to the server and not answered yet, per query client. */

@@ -43,6 +43,7 @@ import { MessageFrame } from './MessageFrame';
 import { MessageMenu, type Comandi } from './MessageMenu';
 import { Pixel } from './Pixel';
 import { formatSnoozeTime } from '../snooze';
+import { markUnsubscribed } from '../messageActions';
 import { azioneSpam } from '../spam';
 import { linkify } from '../mailto';
 import { appAndroid, appSalva } from '../devices';
@@ -524,17 +525,20 @@ function AttachmentMenu({ x, y, onClose, children }: { x: number; y: number; onC
 }
 
 /** Unsubscribing from a newsletter, the way its sender planned it. Without a yes nothing leaves. */
-export function Disiscrivi({ msgRef, come, forged, onMailto }: { msgRef: MessageRef; come: Unsubscribe; forged?: boolean; onMailto: (mailto: string) => void }) {
+export function Disiscrivi({ msgRef, come, forged, done, onDone, onMailto }: { msgRef: MessageRef; come: Unsubscribe; forged?: boolean; done?: boolean; onDone?: () => void; onMailto: (mailto: string) => void }) {
   const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
   const chiedi = async () => {
     if (!(await conferma(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi?`, tr`Chiedi`, { testo: forged ? tr`Il mittente potrebbe essere falso. Se non lo conosci, la richiesta conferma solo che il tuo indirizzo è in uso.` : tr`Chi li manda saprà che li hai aperti. Se è spam, meglio di no.` }))) return;
     setStato('chiede');
     api.unsubscribe(msgRef, forged).then(
-      () => setStato('fatto'),
+      () => {
+        setStato('fatto');
+        onDone?.();
+      },
       (e: Error) => setStato({ errore: e.message }),
     );
   };
-  if (stato === 'fatto') return <div className="notice"><Check size={16} /><span className="grow">{tr`Richiesta accettata. Può servire qualche giorno perché smettano.`}</span></div>;
+  if (done || stato === 'fatto') return <div className="notice"><Check size={16} /><span className="grow">{tr`Disiscritto: può servire qualche giorno perché smettano.`}</span></div>;
   return (
     <div className="notice">
       <MailX size={16} />
@@ -882,7 +886,7 @@ function MessageCard({
             </div>
           )}
 
-          {d.unsubscribe && !d.saved && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} forged={d.unsubscribeForged} onMailto={onMailto} />}
+          {d.unsubscribe && !d.saved && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} forged={d.unsubscribeForged} done={!!d.unsubscribedAt} onDone={() => markUnsubscribed(qc, d.accountId, d.from[0]?.address ?? '')} onMailto={onMailto} />}
 
           {busta && <Attachments permesso={check.isFetching || check.data?.blocked?.length ? permesso : undefined} msgRef={msgRef} subject={d.subject} list={listedAttachments(d, images)} at={(a) => ({ a, inside: [] })} theme={theme} paper={mode === 'paper'} onMailto={onMailto} />}
 

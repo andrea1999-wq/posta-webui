@@ -1,7 +1,7 @@
 import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ActionResult, ListResponse, MessageAction, MessageRef, MessageSummary } from '../../shared/types';
-import { actionsPending, fetchMessageList, runMessageAction, type MessagesData } from '../src/messageActions';
+import type { ActionResult, ListResponse, MessageAction, MessageDetail, MessageRef, MessageSummary } from '../../shared/types';
+import { actionsPending, fetchMessageList, markUnsubscribed, runMessageAction, type MessagesData } from '../src/messageActions';
 
 const msg = (uid: number, over: Partial<MessageSummary> = {}): MessageSummary => ({
   accountId: 'a',
@@ -237,5 +237,20 @@ describe('message actions', () => {
     qc.setQueryData(stelle, { pages: [page([c, msg(0, { arrived: 0, flagged: true })])], pageParams: [null] });
     await runMessageAction(qc, [ref(b), ref(c)], { type: 'flagged', value: true }, { send: async () => ok, onError: () => {} });
     expect(qc.getQueryData<MessagesData>(stelle)!.pages[0]!.messages.map((m) => [m.uid, m.flagged])).toEqual([[3, true], [2, true], [0, true]]);
+  });
+});
+
+describe('unsubscribed', () => {
+  it('marks the open messages of that sender in that mailbox, never a forged one', () => {
+    const qc = new QueryClient();
+    const metti = (uid: number, over: object) => qc.setQueryData(['message', String(uid)], { ...msg(uid, { from: [{ name: '', address: 'News@shop.example' }] }), unsubscribe: { kind: 'clic', host: 'shop.example' }, ...over });
+    metti(1, {});
+    metti(2, { accountId: 'b' });
+    metti(3, { unsubscribeForged: true });
+    metti(4, { from: [{ name: '', address: 'other@shop.example' }] });
+    metti(5, { unsubscribe: undefined });
+    markUnsubscribed(qc, 'a', 'news@shop.example');
+    expect([1, 2, 3, 4, 5].filter((n) => qc.getQueryData<MessageDetail>(['message', String(n)])!.unsubscribedAt)).toEqual([1]);
+    qc.clear();
   });
 });
