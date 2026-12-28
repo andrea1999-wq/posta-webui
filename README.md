@@ -167,7 +167,7 @@ move the image with `docker save` and `docker load`, and start with `sudo docker
        }
 
    A fuller example is in `deploy/proxy/`, with a CrowdSec scenario. There must be exactly one proxy.
-2. **First user**: open the address and register with the code printed in the log. After that, registration closes.
+2. **First user**: open the address and register with the code printed in the log. After that, registration closes: other people join with an invitation from Settings, Users.
 
        sudo docker compose logs posta | grep 'codice di avvio'
 
@@ -565,7 +565,7 @@ si sposta con `docker save` e `docker load` e si avvia con `sudo docker compose 
        }
 
    Un esempio più completo è in `deploy/proxy/`, con uno scenario per CrowdSec. Il proxy deve essere uno solo.
-2. **Primo utente**: si apre l'indirizzo e ci si registra con il codice scritto nel registro. Poi la registrazione si chiude.
+2. **Primo utente**: si apre l'indirizzo e ci si registra con il codice scritto nel registro. Poi la registrazione si chiude: gli altri entrano con un invito da Impostazioni, Utenti.
 
        sudo docker compose logs posta | grep 'codice di avvio'
 

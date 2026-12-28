@@ -143,8 +143,8 @@ sudo docker compose logs posta | grep 'codice di avvio'
 Open `https://posta.example.com`, sign up and enter the code. From then on nobody else can sign up.
 Then turn on two-step verification or a passkey, in Settings, Security.
 
-**To add another person**: write `POSTA_REGISTRAZIONE=aperta` in `.env`, run `sudo docker compose up -d` and let them sign up. As soon as they
-are done, write `POSTA_REGISTRAZIONE=chiusa` and run the command again: while it's open, anyone who finds the address can sign up.
+**To add another person**: in Settings, Users, press "Invite someone" and send them the link. It works once, for 7 days; registration stays closed.
+From the same page you can make someone a manager, hand the server over, set limits, or let back in whoever lost their password.
 
 ## 6. Add your mailboxes
 
@@ -350,8 +350,8 @@ sudo docker compose logs posta | grep 'codice di avvio'
 Apri `https://posta.example.com`, registrati e scrivi il codice. Da quel momento nessun altro può registrarsi.
 Poi attiva la verifica in due passaggi o una passkey, in Impostazioni, Sicurezza.
 
-**Per aggiungere un'altra persona**: scrivi `POSTA_REGISTRAZIONE=aperta` in `.env`, dai `sudo docker compose up -d` e falla registrare. Appena
-ha finito, scrivi `POSTA_REGISTRAZIONE=chiusa` e ripeti il comando: finché è aperta, può registrarsi chiunque trovi l'indirizzo.
+**Per aggiungere un'altra persona**: in Impostazioni, Utenti, premi "Invita qualcuno" e mandale il collegamento. Vale una volta sola, per 7 giorni; la registrazione resta chiusa.
+Dalla stessa pagina puoi nominare un gestore, cedere il server, mettere limiti e far rientrare chi ha perso la password.
 
 ## 6. Aggiungere le caselle
 
