@@ -1075,6 +1075,15 @@ impl Posta {
         })).await;
         Ok(())
     }
+    /// The sent message with this Message-ID.
+    pub async fn trova_inviato(&self, utente: &str, casella: &str, id: &str) -> Esito<Option<Rif>> {
+        let Some(c) = self.speciale(utente, casella, Uso::Sent).await? else { return Ok(None) };
+        let mut i = self.presa_su(utente, casella, &crate::subscriptions::linea(casella)).await?;
+        let a = i.riapri(&c).await?;
+        if a.esistono == 0 { return Ok(None) }
+        let (uid_validity, uid) = (a.validita.clone(), per_id(&mut i, id).await?);
+        Ok(uid.map(|uid| Rif { account_id: casella.into(), folder: c, uid, uid_validity }))
+    }
     /// Subject and recipients of messages already sent, looked up in Sent and remembered. One no longer there has no subject.
     pub async fn ritrova_inviati(&self, utente: &str, casella: &str, ids: &[String]) -> Esito<()> {
         let c = self.speciale(utente, casella, Uso::Sent).await?;

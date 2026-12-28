@@ -40,7 +40,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
         .merge(crate::pages::rotte())
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
-        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/tracked/forget", post(dimentica_tracciato)).route("/api/send-limit", get(limite_invio))
+        .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/tracked/forget", post(dimentica_tracciato)).route("/api/tracked/open", get(apri_tracciato)).route("/api/send-limit", get(limite_invio))
         .route("/api/drives", get(depositi)).route("/api/drives/check", get(controlla_depositi)).route("/api/drives/{id}", delete(scollega_deposito)).route("/api/uploads", post(comincia_carico))
         .route("/api/uploads/{id}", put(manda_pezzo).layer(DefaultBodyLimit::max(crate::drives::PEZZO + 1024)).delete(annulla_carico)).route("/api/subscriptions", get(liste)).route("/api/subscriptions/trash", post(cestina_lista)).route("/api/attachment", get(allegato)).route("/api/attachment/message", get(allegato_messaggio)).route("/api/attachment/invoice", get(allegato_fattura)).route("/api/attachments/zip", get(allegati_insieme)).route("/api/avatar", get(foto)).route("/api/recipients", get(destinatari))
         .route("/api/spam", get(spam_quanti).delete(spam_dimentica)).route("/api/spam/learn", post(spam_dalla_posta)).route("/api/not-spam", post(non_spam))
@@ -563,6 +563,17 @@ fn con_letture(a: &App, u: &str, mut v: Value) -> Risposta {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Tracciato { account_id: String, message_id: String }
+/// Where that very message is in Sent, as an address of the page: the apps open the same ones from notifications.
+async fn apri_tracciato(State(a): State<App>, io: Io, Domanda(d): Domanda<Tracciato>) -> Risposta {
+    if a.c.db.lettura(&io.u.id, &d.account_id, &d.message_id)?.is_none() { return Err(Errore::Assente(tr!("Questo messaggio non c'è più"))) }
+    let r = a.c.posta.trova_inviato(&io.u.id, &d.account_id, &d.message_id).await?.ok_or_else(|| Errore::Assente(tr!("Questo messaggio non c'è più")))?;
+    Ok(Json(json!({"url": pagina_di(&a.c.cfg.base, &r)})))
+}
+fn pagina_di(base: &url::Url, r: &Rif) -> String {
+    let mut u = base.clone();
+    if let Ok(mut p) = u.path_segments_mut() { p.clear().extend(["mail", &r.account_id, &r.folder]); }
+    format!("{}?open={}.{}.{}", u.path(), r.account_id, r.uid_validity, r.uid)
+}
 /// The user no longer cares whether this message gets opened.
 async fn dimentica_tracciato(State(a): State<App>, io: Io, Corpo(d): Corpo<Tracciato>) -> Risposta {
     if !a.c.db.dimentica_tracciato(&io.u.id, &d.account_id, &d.message_id)? { return Err(Errore::Assente(tr!("Questo messaggio non c'è più"))) }

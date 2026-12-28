@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, UndoInfo, Preferences } from '../../shared/types';
+import type { AutosaveInfo, Category, MessageAction, MessageDetail, MessageRef, MessageSummary, OutboxItem, SendResult, SubscriptionSender, TrackedMessage, UndoInfo, Preferences } from '../../shared/types';
 import { groupConversations, rowOf, type ConversationRow } from '../../shared/threads';
 import { mergePages } from '../../shared/pages';
 import { inboxUnread } from '../../shared/unread';
@@ -507,6 +507,16 @@ export function App() {
     sessionStorage.removeItem(PENDING_MAILTO_KEY);
     void composeMailto(pending);
   }, [loggedIn, accountsQ.isSuccess, accounts.length, composeMailto]);
+  /** The very message; its subject is only searched for when the mailbox doesn't find it (some servers change the Message-ID). */
+  const showTracked = async (m: TrackedMessage) => {
+    try {
+      const u = new URL((await api.trackedPage(m)).url, window.location.origin);
+      go(parseLocation(u.pathname, u.search));
+    } catch {
+      go({ ...HOME, accountId: m.accountId, folder: suaCartella(m.accountId, 'sent') ?? 'Sent', q: m.subject ?? '' });
+    }
+  };
+
   // The apps have no new tabs: an address tapped in a message opens the composer here.
   useEffect(() => {
     const fromApp = (e: Event) => {
@@ -925,7 +935,7 @@ export function App() {
       {dialog === 'openings' && (
         <OpeningsDialog
           accounts={accountMap}
-          onShow={(m) => go({ ...HOME, accountId: m.accountId, folder: suaCartella(m.accountId, 'sent') ?? 'Sent', q: m.subject ?? '' })}
+          onShow={(m) => void showTracked(m)}
           onClose={() => closeOverlay('openings')}
         />
       )}

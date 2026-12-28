@@ -185,6 +185,18 @@ describe('aperture dei messaggi spediti', () => {
     expect(l[2]!.to).toMatchObject([{ address: TEO }]);
   });
 
+  it('dall’elenco si apre proprio quella mail, anche se l’oggetto non si può cercare', async () => {
+    await invia('7', { track: true });
+    const m = (await api<{ messages: TrackedMessage[] }>('GET', '/api/tracked')).messages.find((x) => x.subject === '7')!;
+    const dove = `/api/tracked/open?${new URLSearchParams({ accountId: ida, messageId: m.messageId })}`;
+    const giusta = await trova(ida, 'Sent', '7');
+    expect(await api('GET', dove)).toEqual({ url: `/mail/${ida}/Sent?open=${ida}.${giusta.uidValidity}.${giusta.uid}` });
+    // Not somebody else's, nor one that isn't followed.
+    await expect(api('GET', dove, undefined, await ctx.entra('estranea'))).rejects.toThrow();
+    await expect(api('GET', dove.replace(/messageId=.*/, 'messageId=%3Cboh%40x%3E'))).rejects.toThrow();
+    await api('POST', '/api/tracked/forget', { accountId: ida, messageId: m.messageId });
+  });
+
   it('una mail che non interessa più si toglie dall’elenco e non si segue più', async () => {
     const elenco = async () => (await api<{ messages: TrackedMessage[] }>('GET', '/api/tracked')).messages;
     const prima = await elenco();

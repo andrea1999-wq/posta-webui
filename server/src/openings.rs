@@ -43,13 +43,13 @@ fn di_server(ip: &str) -> bool {
     let r = &RETI[sei as usize];
     r.partition_point(|x| x.0 <= n).checked_sub(1).is_some_and(|i| n <= r[i].1)
 }
-/// Fetched by a program, as far as one can tell. `passati`: milliseconds since the message left. Who asks is only looked at here, never written down.
-fn da_solo(programma: &str, ip: &str, passati: i64) -> bool {
+/// Why it looks fetched by a program, if it does. `passati`: milliseconds since the message left. Who asks is only looked at here, never written down.
+fn da_solo(programma: &str, ip: &str, passati: i64) -> Option<&'static str> {
     let p = programma.trim().to_lowercase();
     // Apple Mail (and those who do the same) downloads images as soon as the message arrives, read or not, and only identifies itself like this.
-    if p.is_empty() || p == "mozilla/5.0" { return true }
-    if p.contains("googleimageproxy") { return passati < CONTROLLI_GMAIL }
-    passati < CONTROLLI || PROGRAMMI.iter().any(|x| p.contains(x)) || di_server(ip)
+    if p.is_empty() || p == "mozilla/5.0" { return Some("senza nome") }
+    if p.contains("googleimageproxy") { return (passati < CONTROLLI_GMAIL).then_some("appena arrivata, Gmail") }
+    if PROGRAMMI.iter().any(|x| p.contains(x)) { Some("programma") } else if di_server(ip) { Some("rete di server") } else { (passati < CONTROLLI).then_some("appena arrivata") }
 }
 
 /// The answer is always the same, even for a mark that doesn't exist: from outside you can't tell which are real.
@@ -57,7 +57,12 @@ async fn apri(State(a): State<App>, m: Method, h: HeaderMap, Ip(ip): Ip, Path(no
     let segno = |fine: &str| nome.strip_suffix(fine).filter(|s| s.len() == 22 && !a.c.in_prova());
     let programma = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
     let esca = nome.ends_with(ESCA);
-    let r = if let Some(s) = segno(ESCA) { a.c.db.segna_esca(s) } else if m == Method::GET && let Some(s) = segno(".gif") { a.c.db.segna_apertura(s, |passati| da_solo(programma, &ip, passati)) } else { Ok(None) };
+    let r = if let Some(s) = segno(ESCA) { a.c.db.segna_esca(s) } else if m == Method::GET && let Some(s) = segno(".gif") { a.c.db.segna_apertura(s, |passati| {
+        let perche = da_solo(programma, &ip, passati);
+        // Only why and how long after: enough to understand an opening that doesn't show, and nothing about who it was.
+        tracing::info!(secondi = passati / 1000, automatica = perche.unwrap_or("no"), "pixel richiesto");
+        perche.is_some()
+    }) } else { Ok(None) };
     match r {
         Ok(Some((utente, casella, id))) => if let Ok(Some(l)) = a.c.db.lettura(&utente, &casella, &id) { a.c.evento(&utente, json!({"type": "reads", "accountId": casella, "messageId": id, "reads": l})) },
         Ok(None) => {}
@@ -90,7 +95,7 @@ mod prove {
         for (p, ip, t, solo) in [(FIREFOX, casa, dopo, false), (FIREFOX, casa, 5_000, true), (FIREFOX, "", dopo, false), ("", casa, dopo, true), ("Mozilla/5.0", casa, dopo, true),
             (GMAIL, "66.249.93.1", 60_000, false), (GMAIL, "66.249.93.1", 3_000, true), ("Mozilla/5.0 Chrome/42.0 Safari/537.36 Edge/12.246 Mozilla/5.0", "66.249.93.1", dopo, true),
             // The copy opened from a data centre: a filter that calls itself a browser.
-            (FIREFOX, "40.94.1.1", dopo, true), (FIREFOX, "::ffff:40.94.1.1", dopo, true), ("python-requests/2.32", casa, dopo, true)] { assert_eq!(da_solo(p, ip, t), solo, "{p} {ip} {t}") }
+            (FIREFOX, "40.94.1.1", dopo, true), (FIREFOX, "::ffff:40.94.1.1", dopo, true), ("python-requests/2.32", casa, dopo, true)] { assert_eq!(da_solo(p, ip, t).is_some(), solo, "{p} {ip} {t}") }
     }
     #[test]
     fn reti() {

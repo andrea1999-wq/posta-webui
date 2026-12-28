@@ -230,6 +230,8 @@ export const api = {
     `/api/attachments/zip?${refQuery(r)}&all=${encodeURIComponent(l.map((a) => (a.part ? `p${a.part}` : a.index)).join(','))}&name=${encodeURIComponent(folder.slice(0, 200))}`,
   /** Messages sent with the reading pixel. */
   forgetTracked: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) => request('POST', '/api/tracked/forget', { accountId: m.accountId, messageId: m.messageId }),
+  /** The page of that very message in Sent. */
+  trackedPage: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) => request<{ url: string }>('GET', `/api/tracked/open?${new URLSearchParams({ accountId: m.accountId, messageId: m.messageId })}`),
   tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
   /** A bit at a time: called again until `remaining` is zero. */
