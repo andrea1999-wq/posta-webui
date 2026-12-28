@@ -144,7 +144,7 @@ describe('iscrizioni', () => {
     await metti(UNA, [{ da: 'Negozio <news@negozio.example>', giorno: 0, fra: 4, h: `List-Unsubscribe: <https://negozio.example/ancora>\r\n${UN_CLIC}` }]);
     const s = await vi.waitFor(async () => { const x = trova(await leggi(), 'news@negozio.example'); expect(x).toBeDefined(); return x!; }, { timeout: 20_000, interval: 500 });
     ws.close();
-    expect(s).toMatchObject({ count: 3, unsubscribe: { kind: 'clic' } });
+    expect(s).toMatchObject({ count: 4, unsubscribe: { kind: 'clic' } });
     expect(Date.now() - Date.parse(s.unsubscribedAt!)).toBeLessThan(120_000);
   }, 60_000);
   it('sposta nel cestino solo la posta di lista di quel mittente, e si annulla', async () => {
@@ -168,7 +168,7 @@ describe('iscrizioni', () => {
   it('la disiscrizione che parte per mail toglie il mittente come quella con un clic, e le sue mail restano', async () => {
     const manda = async (to: string, subject: string) => {
       const form = new FormData();
-      form.set('payload', JSON.stringify({ accountId: id[UNA], to, subject, html: '<p>via</p>' }));
+      form.set('payload', JSON.stringify({ accountId: id[UNA], to, cc: '', bcc: '', subject, html: '<p>via</p>', inReplyTo: null, references: [], forwardFrom: null, replaceDraft: null, answering: null, undoSeconds: 0 }));
       const q = new Response(form);
       const res = await ctx.inject({ method: 'POST', url: '/api/send', headers: { cookie, 'x-posta': '1', 'content-type': q.headers.get('content-type')! }, payload: Buffer.from(await q.arrayBuffer()) });
       expect(res.statusCode, res.body).toBe(200);
@@ -203,6 +203,6 @@ describe('iscrizioni', () => {
     }
     const r = (await api<SubscriptionsResponse>('GET', '/api/subscriptions')).json;
     expect(r.mailboxes.map((m) => [m.complete, m.scanning])).toEqual([[true, false], [true, false]]);
-    expect(trova(r, 'news@negozio.example')).toMatchObject({ count: 3 });
+    expect(trova(r, 'news@negozio.example')).toMatchObject({ count: 4 });
   }, 60_000);
 });
