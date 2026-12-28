@@ -24,6 +24,7 @@ Reading, searching, writing and sending. Received mail stays in the mailbox: her
 | `message/mod.rs` | a whole message, and its row in the list |
 | `message/parts.rs` | the structure of a message and the text of its parts |
 | `message/domains.rs` | domains and senders, and whether they are who they say (DMARC) |
+| `message/pec.rs` | certified mail (PEC): envelopes and receipts |
 | `compose.rs` | composing and sending (SMTP) |
 | `query.rs` | search filters, in three languages |
 | `contacts.rs` | addresses suggested while writing |
@@ -61,6 +62,7 @@ Leggere, cercare, scrivere e inviare. La posta ricevuta resta nella casella: qui
 | `message/mod.rs` | un messaggio intero, e la sua riga nell’elenco |
 | `message/parts.rs` | la struttura di un messaggio e il testo delle sue parti |
 | `message/domains.rs` | domini e mittenti, e se sono chi dicono di essere (DMARC) |
+| `message/pec.rs` | posta certificata (PEC): buste e ricevute |
 | `compose.rs` | composizione e invio (SMTP) |
 | `query.rs` | filtri della ricerca, in tre lingue |
 | `contacts.rs` | indirizzi suggeriti mentre si scrive |

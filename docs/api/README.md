@@ -2457,6 +2457,7 @@ Where a message is: all four fields are always needed, taken from a list. If the
 | `trackers` (optional) | { count: integer; names: list of string; blocked: boolean; passed: list of string; allowedBy: string or null } | Tracking pixels found. |
 | `attachments` | list of [Attachment](#attachment) |  |
 | `partial` (optional) | boolean | Large message: only headers and text were downloaded. |
+| `pec` (optional) | { kind: `message`, `anomaly`, `receipt`; receipt?: `accettazione`, `non-accettazione`, `presa-in-carico`, `avvenuta-consegna`, `errore-consegna`, `preavviso-errore-consegna`, `rilevazione-virus` } | Italian certified mail: what the envelope says it is. The real message is the `postacert.eml` attachment. The provider’s signature isn’t verified. |
 | `unsubscribe` (optional) | [Unsubscribe](#unsubscribe) |  |
 | `unsubscribedAt` (optional) | string | When you already unsubscribed. |
 | `category` (optional) | `person`, `notification`, `newsletter` |  |

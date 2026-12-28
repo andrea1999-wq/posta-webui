@@ -30,6 +30,12 @@ fn mittenti() {
     assert!(ha(&html("\"info@banca.it\" <x@offerte.example>", "dmarc=none", ""), Danger, "Il nome mostra"));
     assert!(!html("Mela Rossi <m@applicando.it>", "dmarc=pass", "").iter().any(|x| x.level > Info));
     assert!(ha(&note("From: Ditta <a@ditta.it>\nReply-To: b@gmail.com\n\nx"), Warning, "casella gratuita"));
+    // A certified envelope: two addresses by design, but only from a known provider, and calm only if verified.
+    let busta = |da: &str, esito: &str| html(&format!("\"Per conto di: anna@studio.example\" <posta-certificata@{da}>"), &format!("dmarc={esito} header.from={da}"), "");
+    let vera = busta("pec.aruba.it", "pass");
+    assert!(ha(&vera, Info, "per conto di anna@studio.example") && vera.iter().all(|x| x.level < Warning), "{vera:?}");
+    assert!(ha(&busta("pec.aruba.it", "none"), Warning, "busta PEC") && ha(&busta("pec.aruba.it", "fail"), Danger, "fallito"));
+    for finto in ["offerte.example", "falsaaruba.it", "aruba.it.offerte.example"] { assert!(ha(&busta(finto, "pass"), Danger, "Il nome mostra"), "{finto}") }
     // Google Calendar: replies go to the organiser. Only if it's really Google.
     let evento = |esito: &str| note(&format!("Authentication-Results: mx.x.it; dmarc={esito} header.from=google.com\nFrom: Google Calendar <calendar-notification@google.com>\nReply-To: anna@gmail.com\n\nx"));
     assert!(!evento("pass").iter().any(|x| x.level > Info) && ha(&evento("pass"), Info, "anna@gmail.com") && ha(&evento("none"), Warning, "casella gratuita"));

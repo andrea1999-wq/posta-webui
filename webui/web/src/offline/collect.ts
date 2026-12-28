@@ -1,6 +1,7 @@
 import type { AccountFolders, MessageRef, MessageSummary } from '../../../shared/types';
 import { api, ApiError } from '../core/api';
 import { INVIATI } from '../core/routing';
+import { pecOriginal } from '../reading/pec';
 import { isAbsent, isAway } from './connection';
 import { dropFiles, keptFiles, openFiles } from './files';
 import { rememberRows, tooOld } from './lists';
@@ -89,7 +90,10 @@ async function bodies(missing: MessageRef[], age: number, go: () => void): Promi
     go();
     if (i % 20 === 0 && (await roomLeft()) < offlineRoom() / 50) return;
     try {
-      await rememberBody(r, await api.messageToKeep(r), age);
+      const d = await api.messageToKeep(r);
+      const inside = pecOriginal(d);
+      const original = inside && (await api.attachedMessage(api.attachmentUrl(r, inside), false));
+      await rememberBody(r, original ? { ...d, original } : d, age);
       bad = 0;
     } catch (e) {
       if (isAbsent(e) || (e instanceof ApiError && e.status === 401)) return;

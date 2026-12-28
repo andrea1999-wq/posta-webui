@@ -7,11 +7,13 @@ use std::{collections::HashMap, sync::LazyLock};
 
 mod parts;
 mod domains;
+mod pec;
 #[cfg(test)]
 mod tests;
 
 pub use parts::*;
 pub use domains::*;
+pub use pec::{Pec, per_conto_di};
 
 /// Past this size the message is opened in pieces: text first, attachments only if needed.
 pub const LEGGERO: u64 = 2 * 1024 * 1024;
@@ -126,6 +128,7 @@ pub struct Letto {
     /// First Authentication-Results: the only one written by the server that delivered the message to us.
     pub verifica: Option<String>,
     pub disdetta: Option<Disdetta>,
+    pub pec: Option<Pec>,
     pub categoria: Categoria,
 }
 
@@ -183,11 +186,11 @@ fn corpo(p: &MessagePart, prof: usize, allegati: &mut Vec<Allegato>) -> (Option<
 pub fn leggi(crudo: &[u8]) -> Letto {
     let vuoto: &[u8] = b"\r\n";
     let m = lettore().parse(crudo).or_else(|| lettore().parse(vuoto));
-    let Some(m) = m else { return Letto { filo: Filo::default(), oggetto: String::new(), da: vec![], a: vec![], cc: vec![], bcc: vec![], rispondi_a: vec![], data: None, html: None, testo: None, allegati: vec![], verifica: None, disdetta: None, categoria: Categoria::Person } };
+    let Some(m) = m else { return Letto { filo: Filo::default(), oggetto: String::new(), da: vec![], a: vec![], cc: vec![], bcc: vec![], rispondi_a: vec![], data: None, html: None, testo: None, allegati: vec![], verifica: None, disdetta: None, pec: None, categoria: Categoria::Person } };
     let mut allegati = vec![];
     let (html, testo) = corpo(&m.root_part(), 0, &mut allegati);
     Letto { categoria: categoria(&m, indirizzi(m.from()).first()), filo: filo(&m), oggetto: m.subject().unwrap_or("").into(), da: indirizzi(m.from()), a: indirizzi(m.to()), cc: indirizzi(m.cc()), bcc: indirizzi(m.bcc()), rispondi_a: indirizzi(m.reply_to()),
-        data: data(&m), html, testo, allegati, verifica: grezzo(&m, "Authentication-Results"),
+        data: data(&m), html, testo, allegati, pec: pec::pec(&m), verifica: grezzo(&m, "Authentication-Results"),
         disdetta: grezzo(&m, "List-Unsubscribe").filter(|_| !indirizzi(m.from()).first().is_some_and(|a| di_servizio(&m, &a.address))).and_then(|l| disdetta(&l, grezzo(&m, "List-Unsubscribe-Post").is_some_and(|p| p.eq_ignore_ascii_case("List-Unsubscribe=One-Click")))) }
 }
 

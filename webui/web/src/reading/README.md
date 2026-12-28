@@ -10,6 +10,7 @@ The message’s HTML is shown in an isolated frame: never add `allow-scripts` th
 | `download.ts` | downloading attachments |
 | `openAfter.ts` | what opens by itself once downloaded |
 | `print.ts` | printing |
+| `pec.ts` | certified mail (PEC): the real message, and what a receipt says |
 | `pdf.ts` | export to PDF, written here |
 | `components/Reader.tsx` | the open conversation |
 | `components/MessageCard.tsx` | one message of the conversation |
@@ -19,6 +20,7 @@ The message’s HTML is shown in an isolated frame: never add `allow-scripts` th
 | `components/MessageMenu.tsx` | the “More” menu |
 | `components/MessageCheck.tsx` | the shield, which opens by itself when orange or red |
 | `components/AttachmentViewer.tsx` | attachments that open here |
+| `components/PecMessage.tsx` | a certified message, in place of its envelope |
 | `components/InvoiceView.tsx` | an electronic invoice |
 | `components/Pixel.tsx` | the tracking pixel icon |
 | `components/QuickButton.tsx` | the reply buttons over the message |
@@ -37,6 +39,7 @@ L’HTML del messaggio si mostra in un riquadro isolato: non aggiungerci mai `al
 | `download.ts` | scaricamento degli allegati |
 | `openAfter.ts` | che cosa si apre da solo appena scaricato |
 | `print.ts` | stampa |
+| `pec.ts` | posta certificata (PEC): il messaggio vero, e che cosa dice una ricevuta |
 | `pdf.ts` | esportazione in PDF, scritta qui |
 | `components/Reader.tsx` | la conversazione aperta |
 | `components/MessageCard.tsx` | un messaggio della conversazione |
@@ -46,6 +49,7 @@ L’HTML del messaggio si mostra in un riquadro isolato: non aggiungerci mai `al
 | `components/MessageMenu.tsx` | il menu “Altro” |
 | `components/MessageCheck.tsx` | lo scudo, che si apre da solo quando è arancione o rosso |
 | `components/AttachmentViewer.tsx` | allegati che si aprono qui |
+| `components/PecMessage.tsx` | un messaggio certificato, al posto della sua busta |
 | `components/InvoiceView.tsx` | una fattura elettronica |
 | `components/Pixel.tsx` | l’icona dei pixel spia |
 | `components/QuickButton.tsx` | i tasti per rispondere sopra il messaggio |

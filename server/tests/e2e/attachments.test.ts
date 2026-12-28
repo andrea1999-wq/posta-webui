@@ -99,6 +99,22 @@ describe('allegati da leggere qui', () => {
     expect((await eml(`index=${indici['conto.pdf']}`)).status).toBe(400);
     expect((await ctx.inject({ method: 'GET', url: `/api/attachment/message?${q}&${i}` })).statusCode).toBe(401);
   });
+  it('una PEC dice che cos’è, e il messaggio vero si legge dalla sua busta', async () => {
+    const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: IDA, pass: 'x' }, logger: false });
+    await c.connect();
+    const busta = `X-Trasporto: posta-certificata\nFrom: "Per conto di: bruno@example.com" <posta-certificata@pec.aruba.it>\nTo: ${IDA}\nSubject: POSTA CERTIFICATA: prova\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=F\n\n--F\nContent-Type: text/plain\n\nMessaggio di posta certificata\n${parte('application/xml', 'daticert.xml', '<postacert/>')}${parte('message/rfc822', 'postacert.eml', FUORI)}--F--\n`;
+    await c.append('INBOX', Buffer.from(busta.replaceAll('\n', '\r\n')));
+    await c.logout();
+    const m = (JSON.parse((await prendi('/api/messages?fresh=1&q=CERTIFICATA')).body) as ListResponse).messages[0]!;
+    // Two addresses in the sender are how certified mail works: not a reason to call it spam.
+    expect(m.spam).toBeUndefined();
+    const qui = new URLSearchParams({ accountId: m.accountId, folder: m.folder, uid: String(m.uid), uidValidity: m.uidValidity }).toString();
+    const d = JSON.parse((await prendi(`/api/message?${qui}`)).body) as MessageDetail;
+    expect(d.pec).toEqual({ kind: 'message' });
+    const eml = d.attachments.find((a) => a.filename === 'postacert.eml')!;
+    const vero = JSON.parse((await prendi(`/api/attachment/message?${qui}&index=${eml.index}`)).body) as AttachedMessage;
+    expect([vero.subject, vero.from[0]!.address]).toEqual(['Perché no', 'bruno@example.com']);
+  });
   it('un PDF si mostra solo dentro la nostra pagina, e solo se lo è davvero', async () => {
     const r = await prendi(`/api/attachment?${q}&index=${indici['conto.pdf']}&view=pdf`);
     expect([r.statusCode, r.headers['content-type'], r.headers['content-disposition']]).toEqual([200, 'application/pdf', 'inline']);

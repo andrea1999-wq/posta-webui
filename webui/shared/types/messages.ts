@@ -124,7 +124,16 @@ export type HtmlStyle = 'simple' | 'designed';
 export interface AttachedMessage extends Pick<MessageDetail, 'subject' | 'from' | 'to' | 'cc' | 'text' | 'html' | 'css' | 'htmlStyle' | 'remoteContentBlocked' | 'remoteContentLoaded' | 'attachments'> {
   date: string | null;
 }
+/** Italian certified mail: what the envelope says it is. The provider's signature isn't verified. */
+export type Pec =
+  /** The real message is the attached `postacert.eml`. */
+  | { kind: 'message' }
+  /** Ordinary mail that reached a certified mailbox. */
+  | { kind: 'anomaly' }
+  | { kind: 'receipt'; receipt: 'accettazione' | 'non-accettazione' | 'presa-in-carico' | 'avvenuta-consegna' | 'errore-consegna' | 'preavviso-errore-consegna' | 'rilevazione-virus' };
+
 export interface MessageDetail {
+  pec?: Pec;
   /** How to unsubscribe; only for newsletters, and missing if the sender turns out to be forged. */
   unsubscribe?: Unsubscribe;
   /** Already unsubscribed: when. Missing if they still write days later, and one can ask again. */

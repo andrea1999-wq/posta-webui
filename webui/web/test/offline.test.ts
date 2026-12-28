@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AccountFolders, ListResponse, Me, MessageDetail, MessageSummary } from '../../shared/types';
+import type { AccountFolders, ListResponse, Me, AttachedMessage, MessageDetail, MessageSummary } from '../../shared/types';
 import { answer, arrived, isAway, TIMES, turnOffline, whoAmI } from '../src/offline/connection';
 import { acted, list, rememberRows } from '../src/offline/lists';
-import { lateMessages, message, rememberBody } from '../src/offline/messages';
+import { certified, lateMessages, message, rememberBody } from '../src/offline/messages';
 import { tooMuch, trim, usage } from '../src/offline/room';
 import { dayOf, pick } from '../src/offline/search';
 import { offlineDays, offlineRoom, setDays, setRoom } from '../src/offline/settings';
@@ -197,5 +197,12 @@ describe('posta senza server', () => {
     // The lower the uid, the newer the message.
     expect([...data.bodies.keys()].sort()).toEqual([keyOf(row(1)), keyOf(row(2))]);
     expect([...data.sizes.keys()].sort()).toEqual([keyOf(row(1)), keyOf(row(2))]);
+  });
+  it('il messaggio dentro una busta PEC resta con la sua busta, anche se la si rilegge', async () => {
+    const d = { ...row(1), pec: { kind: 'message' }, text: 'busta', html: null } as unknown as MessageDetail;
+    const inside = { subject: 'Contratto', text: 'vero' } as AttachedMessage;
+    await rememberBody(row(1), { ...d, original: inside });
+    await rememberBody(row(1), d);
+    expect(await certified(row(1), d, () => Promise.reject(Object.assign(new Error(), { status: 502, absent: true })))).toEqual(inside);
   });
 });

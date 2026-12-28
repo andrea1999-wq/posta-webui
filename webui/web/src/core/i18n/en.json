@@ -1218,5 +1218,17 @@
   "Quando lo spazio finisce se ne vanno le mail più vecchie e gli allegati aperti da più tempo.": "When space runs out, the oldest mail and the attachments opened longest ago go first.",
   "Il browser sta risparmiando dati: tengo solo i messaggi che apri.": "The browser is saving data: only the messages you open are kept.",
   "Aggiorna la copia ogni": "Update the copy every",
-  "Se il server è lento, usa la copia dopo": "If the server is slow, use the copy after"
+  "Se il server è lento, usa la copia dopo": "If the server is slow, use the copy after",
+  "Posta certificata (PEC): questo è il messaggio originale, dentro la busta del gestore.": "Certified mail (PEC): this is the original message, inside the provider’s envelope.",
+  "Busta di anomalia PEC: il messaggio non arriva da una casella certificata.": "PEC anomaly envelope: the message doesn’t come from a certified mailbox.",
+  "Ricevuta PEC: il gestore ha accettato il messaggio.": "PEC receipt: the provider accepted the message.",
+  "Ricevuta PEC: il messaggio è stato consegnato.": "PEC receipt: the message was delivered.",
+  "Ricevuta PEC: il gestore del destinatario ha preso in carico il messaggio.": "PEC receipt: the recipient’s provider took charge of the message.",
+  "Ricevuta PEC: il gestore non ha accettato il messaggio.": "PEC receipt: the provider didn’t accept the message.",
+  "Ricevuta PEC: il messaggio non risulta ancora consegnato.": "PEC receipt: the message hasn’t been delivered yet.",
+  "Ricevuta PEC: il messaggio è stato fermato per un virus.": "PEC receipt: the message was stopped because of a virus.",
+  "Ricevuta PEC: il messaggio non è stato consegnato.": "PEC receipt: the message wasn’t delivered.",
+  "La firma del gestore non è verificata.": "The provider’s signature isn’t verified.",
+  "Mostra la busta": "Show the envelope",
+  "Nascondi la busta": "Hide the envelope"
 }

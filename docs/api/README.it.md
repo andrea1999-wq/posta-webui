@@ -2457,6 +2457,7 @@ Dove sta un messaggio: servono sempre tutti e quattro i campi, presi da un elenc
 | `trackers` (facoltativo) | { count: integer; names: elenco di string; blocked: boolean; passed: elenco di string; allowedBy: string oppure null } | Pixel spia trovati. |
 | `attachments` | elenco di [Attachment](#attachment) |  |
 | `partial` (facoltativo) | boolean | Messaggio grande: scaricati solo intestazioni e testo. |
+| `pec` (facoltativo) | { kind: `message`, `anomaly`, `receipt`; receipt?: `accettazione`, `non-accettazione`, `presa-in-carico`, `avvenuta-consegna`, `errore-consegna`, `preavviso-errore-consegna`, `rilevazione-virus` } | Posta certificata: che cosa dice di essere la busta. Il messaggio vero è l’allegato `postacert.eml`. La firma del gestore non è verificata. |
 | `unsubscribe` (facoltativo) | [Unsubscribe](#unsubscribe) |  |
 | `unsubscribedAt` (facoltativo) | string | Quando ti sei già disiscritto. |
 | `category` (facoltativo) | `person`, `notification`, `newsletter` |  |

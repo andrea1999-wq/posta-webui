@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download, ImageOff, Printer, ReceiptText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AttachmentView, MessageRef } from '../../../../shared/types';
+import type { AttachedMessage, AttachmentView, MessageRef } from '../../../../shared/types';
 import { api } from '../../core/api';
 import { useStretto, type ResolvedTheme } from '../../core/hooks';
 import { tr } from '../../core/language';
@@ -31,13 +31,13 @@ interface Aperto {
 }
 
 /** The attachments under a message: a click reads messages and PDFs here, the rest is downloaded. */
-export function Attachments({ msgRef, list, subject, theme, onMailto, permesso }: { /** Of the attachments of the message, by name: false leaves them closed. */ permesso?: (nomi: string[]) => Promise<boolean>; msgRef: MessageRef; list: AttachmentView[]; subject: string; theme: ResolvedTheme; onMailto: (mailto: string) => void }) {
+export function Attachments({ msgRef, inside, list, subject, theme, onMailto, permesso }: { /** The attached message these belong to, instead of the message itself. */ inside?: AttachmentView; /** Of the attachments of the message, by name: false leaves them closed. */ permesso?: (nomi: string[]) => Promise<boolean>; msgRef: MessageRef; list: AttachmentView[]; subject: string; theme: ResolvedTheme; onMailto: (mailto: string) => void }) {
   const [aperto, setAperto] = useState<{ radice: AttachmentView; tipo: Lettore } | null>(null);
   if (!list.length) return null;
   return (
     <>
-      <Elenco permesso={permesso} list={list} url={(a) => api.attachmentUrl(msgRef, a)} onApri={(radice, tipo) => setAperto({ radice, tipo })} tutti={{ url: api.attachmentsZipUrl(msgRef, list, subject), nome: nomeStampa(subject) }} />
-      {aperto && <AttachmentViewer key={refKey(msgRef)} msgRef={msgRef} radice={aperto.radice} tipo={aperto.tipo} theme={theme} onMailto={onMailto} onClose={() => setAperto(null)} />}
+      <Elenco permesso={permesso} list={list} url={(a) => (inside ? api.attachmentUrl(msgRef, inside, [a.index]) : api.attachmentUrl(msgRef, a))} onApri={(radice, tipo) => setAperto({ radice, tipo })} tutti={inside ? undefined : { url: api.attachmentsZipUrl(msgRef, list, subject), nome: nomeStampa(subject) }} />
+      {aperto && <AttachmentViewer key={refKey(msgRef)} msgRef={msgRef} inside={inside} radice={aperto.radice} tipo={aperto.tipo} theme={theme} onMailto={onMailto} onClose={() => setAperto(null)} />}
     </>
   );
 }
@@ -55,9 +55,12 @@ export function Elenco({ list, url, onApri, tutti, permesso }: { permesso?: (nom
   );
 }
 
-function AttachmentViewer({ msgRef, radice, tipo, theme, onMailto, onClose }: { msgRef: MessageRef; radice: AttachmentView; tipo: Lettore; theme: ResolvedTheme; onMailto: (mailto: string) => void; onClose: () => void }) {
+function AttachmentViewer({ msgRef, inside, radice, tipo, theme, onMailto, onClose }: { msgRef: MessageRef; inside?: AttachmentView; radice: AttachmentView; tipo: Lettore; theme: ResolvedTheme; onMailto: (mailto: string) => void; onClose: () => void }) {
+  /** The attachment to ask the server for, and the way down from there. */
+  const fuori = inside ?? radice;
+  const via = inside ? [radice.index] : [];
   // One on top of the other: a message can carry other messages.
-  const [pila, setPila] = useState<(Aperto & { dentro: number[] })[]>([{ allegato: radice, tipo, dentro: [], url: api.attachmentUrl(msgRef, radice) }]);
+  const [pila, setPila] = useState<(Aperto & { dentro: number[] })[]>([{ allegato: radice, tipo, dentro: via, url: api.attachmentUrl(msgRef, fuori, via) }]);
   const ora = pila[pila.length - 1]!;
   const indietro = pila.length > 1 ? () => setPila((p) => p.slice(0, -1)) : undefined;
   useEffect(() => {
@@ -70,7 +73,7 @@ function AttachmentViewer({ msgRef, radice, tipo, theme, onMailto, onClose }: { 
     document.addEventListener('keydown', esc, true);
     return () => document.removeEventListener('keydown', esc, true);
   });
-  const urlDi = (a: AttachmentView) => api.attachmentUrl(msgRef, radice, [...ora.dentro, a.index]);
+  const urlDi = (a: AttachmentView) => api.attachmentUrl(msgRef, fuori, [...ora.dentro, a.index]);
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`dialog lettore ${ora.tipo}`} role="dialog" aria-modal="true" aria-label={ora.allegato.filename}>
@@ -115,25 +118,25 @@ function AttachmentViewer({ msgRef, radice, tipo, theme, onMailto, onClose }: { 
   );
 }
 
-export function MessaggioAllegato({ url, theme, onMailto, elenco }: { url: string; theme: ResolvedTheme; onMailto: (mailto: string) => void; elenco: (l: AttachmentView[]) => React.ReactNode }) {
+export function MessaggioAllegato({ url, load = (images) => api.attachedMessage(url, images), className = 'dialog-body', theme, onMailto, elenco }: { url: string; load?: (images: boolean) => Promise<AttachedMessage>; className?: string; theme: ResolvedTheme; onMailto: (mailto: string) => void; elenco: (l: AttachmentView[]) => React.ReactNode }) {
   const [immagini, setImmagini] = useState(false);
-  const q = useQuery({ queryKey: ['attached', url, immagini], queryFn: () => api.attachedMessage(url, immagini), staleTime: Infinity, retry: false });
+  const q = useQuery({ queryKey: ['attached', url, immagini], queryFn: () => load(immagini), staleTime: Infinity, retry: false });
   const m = q.data;
   if (q.error)
     return (
-      <div className="dialog-body">
+      <div className={className}>
         <div className="error-text">{(q.error as Error).message}</div>
       </div>
     );
   if (!m)
     return (
-      <div className="dialog-body" role="status">
+      <div className={className} role="status">
         <div className="spinner" /> {tr`Carico…`}
       </div>
     );
   const allegati = m.attachments.filter((a) => !a.inline || !m.html);
   return (
-    <div className="dialog-body">
+    <div className={className}>
       <div className="lettore-testa">
         <div className="grow">
           <h3>{m.subject || tr`(senza oggetto)`}</h3>

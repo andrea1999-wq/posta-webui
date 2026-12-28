@@ -138,6 +138,7 @@ export const schemas = {
     senderDomain: nul(ref('DomainName')), imagesAllowedBy: nul(ref('DomainName')), allowlistSkipped: nul(uno('dmarc-fail')),
     'trackers?': d(o({ count: I, names: list(S), blocked: B, passed: list(S), allowedBy: nul(S) }), 'Pixel spia trovati.', 'Tracking pixels found.'),
     attachments: list(ref('Attachment')), 'partial?': d(B, 'Messaggio grande: scaricati solo intestazioni e testo.', 'Large message: only headers and text were downloaded.'),
+    'pec?': d(o({ kind: uno('message', 'anomaly', 'receipt'), 'receipt?': uno('accettazione', 'non-accettazione', 'presa-in-carico', 'avvenuta-consegna', 'errore-consegna', 'preavviso-errore-consegna', 'rilevazione-virus') }), 'Posta certificata: che cosa dice di essere la busta. Il messaggio vero è l’allegato `postacert.eml`. La firma del gestore non è verificata.', 'Italian certified mail: what the envelope says it is. The real message is the `postacert.eml` attachment. The provider’s signature isn’t verified.'),
     'unsubscribe?': ref('Unsubscribe'), 'unsubscribedAt?': d(TIME, 'Quando ti sei già disiscritto.', 'When you already unsubscribed.'), 'category?': CATEGORY, 'code?': d(S, 'Codice monouso trovato nel messaggio.', 'One-time code found in the message.'), 'reads?': ref('Reads'), 'spam?': list(S), 'snoozedUntil?': TIME,
   }),
   AttachedMessage: o({

@@ -5,9 +5,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { groupConversations } from '../../shared/threads';
-import type { AccountView, MessageDetail, MessageSummary } from '../../shared/types';
+import type { AccountView, MessageDetail, MessageSummary, Pec } from '../../shared/types';
 import { listedAttachments } from '../src/reading/components/AttachmentChip';
 import { Codice, Disiscrivi, LoadingMessage } from '../src/reading/components/MessageParts';
+import { api } from '../src/core/api';
 import { Reader, replyTarget } from '../src/reading/components/Reader';
 import { aTutti } from '../src/writing/replies';
 import type { ResolvedTheme } from '../src/core/hooks';
@@ -51,8 +52,9 @@ function detail(overrides: Partial<MessageDetail> = {}): MessageDetail {
   } as MessageDetail;
 }
 
-function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: ResolvedTheme } = {}) {
+function render(d: MessageDetail, opts: { multipleAccounts?: boolean; theme?: ResolvedTheme } = {}, prepare: (qc: QueryClient) => void = noop) {
   const qc = new QueryClient();
+  prepare(qc);
   qc.setQueryData(['message', refKey(ref), 'auto'], d);
   return renderToStaticMarkup(
     createElement(
@@ -338,4 +340,29 @@ describe('rispondi a tutti', () => {
     expect(aTutti({ from: [io], to: [ada, altro], cc: [], replyTo: [] }, ['me@example.com'])).toBe(true);
     expect(aTutti({ from: [ada], to: [], cc: [], replyTo: [altro] }, ['me@example.com'])).toBe(false);
   });
+});
+
+describe('certified mail (PEC)', () => {
+  const eml = { index: 1, filename: 'postacert.eml', mimeType: 'message/rfc822', size: 900, inline: false, contentId: null };
+  const xml = { ...eml, index: 0, filename: 'daticert.xml', mimeType: 'application/xml' };
+  const show = (pec: Pec, inside = false) => {
+    const d = detail({ pec, attachments: [xml, eml], html: null, text: 'Testo della busta' });
+    const original = { ...d, subject: 'Contratto', text: 'Testo originale', attachments: [{ ...eml, index: 0, filename: 'x.pdf', mimeType: 'application/pdf' }] };
+    return render(d, {}, (qc) => inside && qc.setQueryData(['attached', api.attachmentUrl(ref, eml), false], original));
+  };
+  it('shows the original message, with the envelope folded away', () => {
+    const html = show({ kind: 'message' }, true);
+    for (const x of ['Testo originale', 'Contratto', 'Mostra la busta', 'La firma del gestore non è verificata.']) expect(html).toContain(x);
+    // Its attachments are asked for through the envelope.
+    expect(html).toMatch(/index=1&amp;inside=0/);
+    expect(html).not.toMatch(/Testo della busta|daticert\.xml/);
+  });
+  it('shows a receipt as it is, and warns only about bad news', () => {
+    const good = show({ kind: 'receipt', receipt: 'avvenuta-consegna' });
+    expect(good).toContain('Ricevuta PEC: il messaggio è stato consegnato.');
+    expect(good).toContain('Testo della busta');
+    expect(good).not.toMatch(/Mostra la busta|notice warn/);
+    expect(show({ kind: 'receipt', receipt: 'errore-consegna' })).toMatch(/notice warn.*non è stato consegnato/s);
+  });
+  it('says when it did not come from a certified mailbox', () => expect(show({ kind: 'anomaly' }, true)).toContain('non arriva da una casella certificata'));
 });

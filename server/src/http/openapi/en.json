@@ -13365,6 +13365,35 @@
         "type": "boolean",
         "description": "Large message: only headers and text were downloaded."
        },
+       "pec": {
+        "type": "object",
+        "required": [
+         "kind"
+        ],
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "message",
+           "anomaly",
+           "receipt"
+          ]
+         },
+         "receipt": {
+          "type": "string",
+          "enum": [
+           "accettazione",
+           "non-accettazione",
+           "presa-in-carico",
+           "avvenuta-consegna",
+           "errore-consegna",
+           "preavviso-errore-consegna",
+           "rilevazione-virus"
+          ]
+         }
+        },
+        "description": "Italian certified mail: what the envelope says it is. The real message is the `postacert.eml` attachment. The provider’s signature isn’t verified."
+       },
        "unsubscribe": {
         "$ref": "#/components/schemas/Unsubscribe"
        },

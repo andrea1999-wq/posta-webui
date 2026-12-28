@@ -251,6 +251,7 @@ impl Posta {
             "allowlistSkipped": falso.then_some("dmarc-fail"), "attachments": allegati,
         });
         v["category"] = serde_json::to_value(categoria).unwrap_or_default();
+        if let Some(p) = &m.pec { v["pec"] = serde_json::to_value(p).unwrap_or_default() }
         if let Some(c) = codice { v["code"] = c.into() }
         if parti.is_some() { v["partial"] = true.into() }
         if let Some(p) = p.as_ref().filter(|p| p.pixel + p.passati.len() > 0) { v["trackers"] = json!({ "count": p.pixel, "names": p.traccia, "blocked": ferma_pixel, "passed": p.passati, "allowedBy": pixel_da }) }

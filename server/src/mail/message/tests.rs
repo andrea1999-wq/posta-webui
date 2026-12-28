@@ -151,3 +151,12 @@ fn domini() {
     assert!(esito_verifica(&m("dkim=pass header.d=altro.it; spf=pass"), "dkim", "x.it").is_none());
     assert!(!dmarc_fallito(&m("dmarc=pass header.from=x.it"), "x.it") && !dmarc_fallito(&m("dmarc=fail header.from=altro.it"), "x.it"));
 }
+#[test]
+fn posta_certificata() {
+    let con = |t: &str| leggi(format!("{t}\r\nFrom: a@pec.example.com\r\n\r\nx").as_bytes()).pec;
+    assert_eq!([con("X-Trasporto: posta-certificata"), con("X-Trasporto: errore"), con("X-Ricevuta: Avvenuta-Consegna"), con("X-Ricevuta: <b>"), con("X-A: b")],
+        [Some(Pec::Message), Some(Pec::Anomaly), Some(Pec::Receipt { receipt: "avvenuta-consegna".into() }), None, None]);
+    let da = |name: &str, address: &str| per_conto_di(&Indirizzo { name: name.into(), address: address.into() }).map(str::to_string);
+    assert_eq!(da("Per conto di: anna@studio.example", "posta-certificata@pec.aruba.it").as_deref(), Some("anna@studio.example"));
+    for (n, a) in [("Per conto di: x@y.it", "posta-certificata@pec.finto.example"), ("Per conto di: x@y.it", "altro@pec.aruba.it"), ("Però x@y.it", "posta-certificata@legalmail.it"), ("", "posta-certificata")] { assert_eq!(da(n, a), None, "{n} {a}") }
+}

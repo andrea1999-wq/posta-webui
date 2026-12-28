@@ -65,6 +65,7 @@ fn mittente(crudo: &[u8], m: &Letto, out: &mut Vec<Nota>) -> bool {
     let invito = m.rispondi_a.first().filter(|_| vera && calendario_google(&m.da[0].address));
     if let Some(r) = invito { out.push(n(Info, tr!("È un avviso di Google Calendar per un evento di {0}: Google garantisce l'invio, non chi ha organizzato l'evento.", corto(&r.address)))) }
     out.extend(inganni(&m.da[0], &d, m.rispondi_a.first().filter(|_| invito.is_none())).into_iter().map(|(l, t)| n(l, t)));
+    if let Some(x) = msg::per_conto_di(&m.da[0]) { out.push(n(if vera { Info } else { Warning }, tr!("È una busta PEC che {0} dice di aver scritto per conto di {1}. La firma del gestore non è verificata.", chi, corto(x)))) }
     vera
 }
 pub fn calendario_google(da: &str) -> bool { ["calendar-notification@google.com", "calendar-invite@google.com"].contains(&da.trim().to_lowercase().as_str()) }
@@ -73,7 +74,9 @@ pub fn inganni(da: &Indirizzo, d: &str, rispondi_a: Option<&Indirizzo>) -> Vec<(
     let (nome, chi, mut out) = (da.name.trim(), leggibile(d), vec![]);
     if let Some(t) = travestito(d) { out.push((Danger, tr!("L'indirizzo del mittente è sospetto: {0}.", t))) }
     static INDIRIZZO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})").unwrap());
-    if let Some(x) = INDIRIZZO.captures(nome).and_then(|c| msg::norma_dominio(&c[1])) && proprietario(&x) != proprietario(d) {
+    // A certified envelope carries two addresses by design: `mittente` says so.
+    if msg::per_conto_di(da).is_some() {
+    } else if let Some(x) = INDIRIZZO.captures(nome).and_then(|c| msg::norma_dominio(&c[1])) && proprietario(&x) != proprietario(d) {
         out.push((Danger, tr!("Il nome mostra un indirizzo di {0}, ma il messaggio parte da {1}.", leggibile(&x), chi)));
     } else if let Some(marchio) = si_spaccia(nome, d) {
         out.push((Warning, tr!("Si presenta come {0}, ma scrive da {1}.", marchio, chi)));
@@ -216,7 +219,7 @@ fn allegati(m: &Letto, out: &mut Vec<Nota>) {
 // ---- insieme ------------------------------------------------------------------------------------------------------------------
 
 /// Changes when the rules do: messages already checked are checked again.
-pub const VERSIONE: u32 = 4;
+pub const VERSIONE: u32 = 5;
 #[derive(Serialize, serde::Deserialize)]
 pub struct Referto { pub verdict: Livello, pub notes: Vec<Nota>, /** Attachments not to be opened without asking first, by name. */ #[serde(default, skip_serializing_if = "Vec::is_empty")] pub blocked: Vec<String>, /** Nothing was left out: it needn't be done again. */ #[serde(skip)] pub completo: bool }
 /// Serious things first; the outcome is that of the worst.

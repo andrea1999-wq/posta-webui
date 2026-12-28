@@ -1958,5 +1958,9 @@
   "Invito: {0}": [
     "Invitation: {0}",
     "Einladung: {0}"
+  ],
+  "È una busta PEC che {0} dice di aver scritto per conto di {1}. La firma del gestore non è verificata.": [
+    "This is a certified mail (PEC) envelope that {0} says it wrote on behalf of {1}. The provider’s signature isn’t verified.",
+    "Dies ist ein Umschlag einer zertifizierten E-Mail (PEC), den {0} nach eigener Angabe im Auftrag von {1} geschrieben hat. Die Signatur des Anbieters wird nicht überprüft."
   ]
 }

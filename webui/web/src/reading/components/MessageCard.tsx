@@ -21,6 +21,8 @@ import { useAway } from '../../offline/connection';
 import { Invites } from '../../calendar/components/Invites';
 import { listedAttachments } from './AttachmentChip';
 import { Codice, Disiscrivi, LoadingMessage, SembraSpam, TextBody } from './MessageParts';
+import { pecOriginal } from '../pec';
+import { PecMessage, PecNotice } from './PecMessage';
 import { SLOW_LOAD_MS, retry, useTakingLong } from './Reader';
 
 export const MIE: SpecialUse[] = ['sent', 'drafts'];
@@ -116,6 +118,10 @@ export function MessageCard({
   };
   const images = useInlineImages(msgRef, d);
   const html = useMemo(() => (d?.html && d.partial ? fillInlineImages(d.html, images) : (d?.html ?? null)), [d?.html, d?.partial, images]);
+  // Certified mail: the real message is attached to the provider's envelope, and is shown in its place.
+  const original = d && pecOriginal(d);
+  const [envelope, setEnvelope] = useState(false);
+  const own = !original || envelope;
   const slow = useTakingLong(q.isLoading, SLOW_LOAD_MS);
 
   useEffect(() => {
@@ -253,7 +259,9 @@ export function MessageCard({
             </div>
           )}
 
-          {d.html && d.remoteContentBlocked > 0 && !d.remoteContentLoaded ? (
+          {d.pec && <PecNotice pec={d.pec} open={envelope} onEnvelope={original && (() => setEnvelope((x) => !x))} />}
+          {original && <PecMessage msgRef={msgRef} d={d} original={original} theme={theme} onMailto={onMailto} permesso={permesso} />}
+          {own && d.html && d.remoteContentBlocked > 0 && !d.remoteContentLoaded ? (
             <div className="notice">
               <ImageOff size={16} />
               <span className="grow">
@@ -289,9 +297,9 @@ export function MessageCard({
           {d.code && <Codice codice={d.code} />}
 
           <Invites msgRef={msgRef} list={d.attachments} />
-          <Attachments permesso={permesso} msgRef={msgRef} list={listedAttachments(d, images)} subject={d.subject} theme={theme} onMailto={onMailto} />
+          {own && <Attachments permesso={permesso} msgRef={msgRef} list={listedAttachments(d, images)} subject={d.subject} theme={theme} onMailto={onMailto} />}
 
-          {html && !showText ? (
+          {!own ? null : html && !showText ? (
             <div className={`msg-frame-wrap ${mode === 'paper' ? 'paper' : mode === 'dark' && theme === 'light' ? 'notte' : ''}`}>
               <MessageFrame html={html} css={d.css} mode={mode} designed={d.htmlStyle === 'designed'} themeKey={theme} coda={90} />
             </div>

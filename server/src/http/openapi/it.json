@@ -13365,6 +13365,35 @@
         "type": "boolean",
         "description": "Messaggio grande: scaricati solo intestazioni e testo."
        },
+       "pec": {
+        "type": "object",
+        "required": [
+         "kind"
+        ],
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "message",
+           "anomaly",
+           "receipt"
+          ]
+         },
+         "receipt": {
+          "type": "string",
+          "enum": [
+           "accettazione",
+           "non-accettazione",
+           "presa-in-carico",
+           "avvenuta-consegna",
+           "errore-consegna",
+           "preavviso-errore-consegna",
+           "rilevazione-virus"
+          ]
+         }
+        },
+        "description": "Posta certificata: che cosa dice di essere la busta. Il messaggio vero è l’allegato `postacert.eml`. La firma del gestore non è verificata."
+       },
        "unsubscribe": {
         "$ref": "#/components/schemas/Unsubscribe"
        },

@@ -1218,5 +1218,17 @@
   "Quando lo spazio finisce se ne vanno le mail più vecchie e gli allegati aperti da più tempo.": "Wenn der Platz ausgeht, werden zuerst die ältesten E-Mails und die am längsten nicht geöffneten Anhänge entfernt.",
   "Il browser sta risparmiando dati: tengo solo i messaggi che apri.": "Der Browser spart Daten: Nur geöffnete Nachrichten werden behalten.",
   "Aggiorna la copia ogni": "Kopie aktualisieren alle",
-  "Se il server è lento, usa la copia dopo": "Bei langsamem Server Kopie verwenden nach"
+  "Se il server è lento, usa la copia dopo": "Bei langsamem Server Kopie verwenden nach",
+  "Posta certificata (PEC): questo è il messaggio originale, dentro la busta del gestore.": "Zertifizierte E-Mail (PEC): Das ist die Originalnachricht aus dem Umschlag des Anbieters.",
+  "Busta di anomalia PEC: il messaggio non arriva da una casella certificata.": "PEC-Anomalie-Umschlag: Die Nachricht stammt nicht aus einem zertifizierten Postfach.",
+  "Ricevuta PEC: il gestore ha accettato il messaggio.": "PEC-Quittung: Der Anbieter hat die Nachricht angenommen.",
+  "Ricevuta PEC: il messaggio è stato consegnato.": "PEC-Quittung: Die Nachricht wurde zugestellt.",
+  "Ricevuta PEC: il gestore del destinatario ha preso in carico il messaggio.": "PEC-Quittung: Der Anbieter des Empfängers hat die Nachricht übernommen.",
+  "Ricevuta PEC: il gestore non ha accettato il messaggio.": "PEC-Quittung: Der Anbieter hat die Nachricht nicht angenommen.",
+  "Ricevuta PEC: il messaggio non risulta ancora consegnato.": "PEC-Quittung: Die Nachricht ist noch nicht zugestellt.",
+  "Ricevuta PEC: il messaggio è stato fermato per un virus.": "PEC-Quittung: Die Nachricht wurde wegen eines Virus gestoppt.",
+  "Ricevuta PEC: il messaggio non è stato consegnato.": "PEC-Quittung: Die Nachricht wurde nicht zugestellt.",
+  "La firma del gestore non è verificata.": "Die Signatur des Anbieters wird nicht überprüft.",
+  "Mostra la busta": "Umschlag anzeigen",
+  "Nascondi la busta": "Umschlag ausblenden"
 }
