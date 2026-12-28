@@ -1,0 +1,73 @@
+//! Domains that pass themselves off as others.
+use super::*;
+
+/// The part you buy: "a.b.example.co.uk" → "example.co.uk". An approximation is enough.
+pub(super) fn proprietario(d: &str) -> &str {
+    let l: Vec<&str> = d.split('.').collect();
+    let k = if l.len() > 2 && l[l.len() - 1].len() == 2 && ["co", "com", "org", "net", "gov", "gob", "edu", "ac", "or", "ne"].contains(&l[l.len() - 2]) { 3 } else { 2 };
+    if l.len() <= k { return d }
+    &d[l[..l.len() - k].iter().map(|x| x.len() + 1).sum::<usize>()..]
+}
+pub(super) fn etichetta(d: &str) -> &str { proprietario(d).split('.').next().unwrap_or("") }
+pub(super) fn leggibile(d: &str) -> String { idna::domain_to_unicode(d).0 }
+/// Greek or Cyrillic letters that look Latin.
+pub(super) fn imitazione(d: &str) -> bool {
+    d.contains("xn--") && leggibile(d).split('.').any(|l| l.chars().any(|c| matches!(c, '\u{370}'..='\u{52f}' | '\u{250}'..='\u{2af}' | '\u{1d00}'..='\u{1dbf}')))
+}
+/// The names most imitated in fraud: (how it reads, word in the domain, real domains).
+pub(super) const MARCHI: &[(&str, &str, &[&str])] = &[
+    ("PayPal", "paypal", &["paypal", "paypal-communication", "paypalobjects"]), ("Amazon", "amazon", &["amazon", "amazonses", "amazonaws", "media-amazon", "amazonbusiness", "amazonpay"]),
+    ("Microsoft", "microsoft", &["microsoft", "microsoftonline", "microsoftemail", "outlook", "office", "live", "office365", "onmicrosoft", "sharepoint", "azure"]),
+    ("Google", "google", &["google", "googlemail", "googleapis", "googleusercontent", "youtube", "goo", "withgoogle", "googlegroups"]), ("Apple", "apple", &["apple", "icloud", "me"]),
+    ("Netflix", "netflix", &["netflix"]), ("Facebook", "facebook", &["facebook", "facebookmail", "meta", "fb"]), ("Instagram", "instagram", &["instagram", "facebookmail", "meta"]), ("WhatsApp", "whatsapp", &["whatsapp", "meta"]),
+    ("Poste Italiane", "posteitaliane", &["poste", "posteitaliane", "postepay"]), ("PostePay", "postepay", &["poste", "posteitaliane", "postepay"]), ("Intesa Sanpaolo", "intesasanpaolo", &["intesasanpaolo"]), ("UniCredit", "unicredit", &["unicredit", "unicreditgroup"]),
+    ("Agenzia delle Entrate", "agenziaentrate", &["agenziaentrate", "gov"]), ("Commerzbank", "commerzbank", &["commerzbank"]), ("Deutsche Bank", "deutschebank", &["deutsche-bank", "deutschebank", "db"]), ("Booking.com", "booking", &["booking"]), ("eBay", "ebay", &["ebay", "ebay-kleinanzeigen"]),
+    ("INPS", "inps", &["inps"]), ("PagoPA", "pagopa", &["pagopa"]), ("Nexi", "nexi", &["nexi", "nexigroup", "nexipayments"]), ("Aruba", "aruba", &["aruba", "arubapec"]), ("Fineco", "fineco", &["fineco", "finecobank"]),
+    ("Banco BPM", "bancobpm", &["bancobpm"]), ("BPER", "bper", &["bper", "bperbanca"]), ("BNL", "bnl", &["bnl", "bnpparibas"]), ("Mediolanum", "mediolanum", &["mediolanum", "bancamediolanum"]), ("Revolut", "revolut", &["revolut"]), ("N26", "n26", &["n26"]), ("Satispay", "satispay", &["satispay"]),
+    ("DHL", "dhl", &["dhl", "dhl-news", "dhlparcel", "dhlecommerce"]), ("FedEx", "fedex", &["fedex"]), ("Telepass", "telepass", &["telepass"]), ("Enel", "enel", &["enel", "enelenergia", "enelx"]),
+    ("LinkedIn", "linkedin", &["linkedin"]), ("Spotify", "spotify", &["spotify"]), ("DocuSign", "docusign", &["docusign"]), ("Coinbase", "coinbase", &["coinbase"]), ("Binance", "binance", &["binance"]),
+];
+/// Also common words, or places.
+pub(super) const COMUNI: &[&str] = &["booking", "apple", "aruba"];
+/// One letter wrong, missing or swapped with the next: "microsfot". Only for long names, short ones look like too many words.
+pub(super) fn quasi(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if b.len() < 8 || a.len() + 1 < b.len() || a.len() > b.len() + 1 || a == b { return false }
+    let i = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let (x, y) = (&a[i..], &b[i..]);
+    match a.len().cmp(&b.len()) {
+        std::cmp::Ordering::Less => x == &y[1..],
+        std::cmp::Ordering::Greater => &x[1..] == y,
+        std::cmp::Ordering::Equal => x[1..] == y[1..] || x.len() > 1 && x[0] == y[1] && x[1] == y[0] && x[2..] == y[2..],
+    }
+}
+/// "paypal" counts as PayPal only with a suffix brands use: anyone can buy "paypal.support".
+pub(super) fn vero(d: &str, veri: &[&str]) -> bool {
+    let fine = d.rsplit('.').next().unwrap_or("");
+    let seria = ["com", "net", "org", "gov", "dev", "jobs", "news"].contains(&fine) || fine.len() == 2 && !["tk", "ml", "ga", "cf", "gq", "cc", "ws", "pw", "su", "to"].contains(&fine);
+    seria && veri.contains(&etichetta(d))
+}
+/// A domain dressed up as another, explained.
+pub(super) fn travestito(d: &str) -> Option<String> {
+    let (e, chi, r) = (etichetta(d), proprietario(d), leggibile(d));
+    if imitazione(d) { return Some(tr!("{0} usa lettere di un altro alfabeto che sembrano uguali alle nostre", r)) }
+    for (nome, parola, veri) in MARCHI {
+        if vero(d, veri) { continue }
+        let simile: String = e.replace("rn", "m").replace("vv", "w").chars().filter(|c| *c != '-').map(|c| match c { '0' => 'o', '1' => 'l', '3' => 'e', '5' => 's', c => c }).collect();
+        // "apple" and "booking" with other suffixes really exist; the other names don't.
+        if e == *parola && COMUNI.contains(parola) { continue }
+        if simile == *parola || quasi(&simile, parola) { return Some(tr!("{0} imita il nome di {1}", r, nome)) }
+        let sotto = &d[..d.len() - chi.len()];
+        if ["com", "it", "de"].iter().any(|t| sotto.starts_with(&format!("{parola}.{t}.")) || sotto.contains(&format!(".{parola}.{t}."))) { return Some(tr!("{0} finge di essere {1}, ma appartiene a {2}", r, nome, chi)) }
+        // "booking" and "apple" are also common words.
+        if !COMUNI.contains(parola) && e.split('-').any(|p| p == *parola) { return Some(tr!("{0} contiene il nome di {1}, ma non è un suo indirizzo", r, nome)) }
+    }
+    None
+}
+/// The known name someone uses without writing from its domain.
+pub(super) fn si_spaccia(nome: &str, d: &str) -> Option<&'static str> { MARCHI.iter().find(|(x, _, veri)| !vero(d, veri) && parola_intera(nome, x)).map(|x| x.0) }
+pub(super) const LIBERE: &[&str] = &["gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "gmx", "web", "libero", "virgilio", "aol", "proton", "protonmail", "mail", "tutanota", "yandex"];
+pub(super) fn parola_intera(testo: &str, parola: &str) -> bool {
+    let (t, p) = (testo.to_lowercase(), parola.to_lowercase());
+    t.match_indices(&p).any(|(i, _)| !t[..i].chars().next_back().is_some_and(char::is_alphanumeric) && !t[i + p.len()..].chars().next().is_some_and(char::is_alphanumeric))
+}

@@ -5,7 +5,7 @@
 #[macro_use]
 #[path = "base/language.rs"]
 mod language;
-#[path = "http/api.rs"]
+#[path = "http/api/mod.rs"]
 mod api;
 #[path = "http/mcp.rs"]
 mod mcp;
@@ -21,9 +21,9 @@ mod passkey;
 mod users;
 #[path = "access/oauth.rs"]
 mod oauth;
-#[path = "mail/mailbox.rs"]
+#[path = "mail/mailbox/mod.rs"]
 mod mailbox;
-#[path = "mail/message.rs"]
+#[path = "mail/message/mod.rs"]
 mod message;
 #[path = "mail/compose.rs"]
 mod compose;
@@ -41,7 +41,7 @@ mod discover;
 mod zip;
 #[path = "mail/imap/mod.rs"]
 mod imap;
-#[path = "sorting/topics.rs"]
+#[path = "sorting/topics/mod.rs"]
 mod topics;
 #[path = "sorting/links.rs"]
 mod links;
@@ -63,23 +63,23 @@ mod images;
 mod icons;
 #[path = "content/trackers.rs"]
 mod trackers;
-#[path = "content/check.rs"]
+#[path = "content/check/mod.rs"]
 mod check;
 #[path = "content/virus.rs"]
 mod virus;
 #[path = "content/codes.rs"]
 mod codes;
-#[path = "content/invoices.rs"]
+#[path = "content/invoices/mod.rs"]
 mod invoices;
 #[path = "calendars/calendar.rs"]
 mod calendar;
 #[path = "calendars/caldav.rs"]
 mod caldav;
-#[path = "alerts/hub.rs"]
+#[path = "alerts/hub/mod.rs"]
 mod hub;
 #[path = "alerts/push.rs"]
 mod push;
-#[path = "storage/db.rs"]
+#[path = "storage/db/mod.rs"]
 mod db;
 #[path = "storage/cache.rs"]
 mod cache;
