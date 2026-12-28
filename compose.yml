@@ -2,7 +2,7 @@
 services:
   posta:
     build: . # with --build, from this code; otherwise the image loaded with `docker load`
-    image: posta-webui:1.17 # ours: same number as in package.json
+    image: posta-webui:1.19 # ours: same number as in package.json
     pull_policy: never # never look for it in a public registry
     restart: unless-stopped
     stop_grace_period: 30s # finishes the sends in progress before stopping

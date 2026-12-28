@@ -22,6 +22,7 @@ posta-android (madre) ──merge──▶ posta-android ◀──────�
 - **L'app dipende dalle API**: non togliere né cambiare un campo o un indirizzo di `/api` senza guardare chi lo usa in `posta-android`. Aggiungere va bene; l'app deve reggere un server più vecchio.
 - Il nostro `compose.yml` usa `posta-webui:<versione>` con `pull_policy: never`, non l'immagine pubblica della madre: nelle unioni resta il nostro, e il numero cambia insieme agli altri.
 - Le versioni sono nostre dalla 1.0 (27/12/2026), nella forma X.Y, e non seguono più quelle della madre: nelle unioni resta la nostra. Y sale a ogni APK consegnato, X per i cambiamenti grandi. L'app ha `1.0` in `package.json`; qui `package.json`, `webui/package.json` e `server/Cargo.toml` vogliono tre numeri, quindi `1.0.0` con l'ultimo sempre zero: immagine, `compose.yml` e pagina mostrano `1.0`. Il codice interno di Android si calcola sempre su tre numeri (1.0 → 10000), altrimenti il telefono rifiuta l'aggiornamento.
+- `SETUP.md` è la guida passo per passo per chi installa da zero, in inglese e italiano: va aggiornata se cambiano `compose.yml`, `.env.example`, i comandi di `/posta` o i messaggi d'errore dell'avvio. A ogni versione X.Y va cambiata anche l'etichetta dell'immagine in `compose.yml`.
 
 Se cambi qui, controlla anche nell'app: temi (`webui/web/src/themes.ts` e `[data-tema]` in `styles.css` → `Themes.kt`), servizi di posta (`accountForm.ts` → `Providers.kt`), icone delle categorie (`Topics.tsx` → `Categories.kt`), loghi (`logos/`, `monoLogos.ts` → `res/`, `Logos.kt`), testi (`i18n/*.json` → `Texts.kt`).
 

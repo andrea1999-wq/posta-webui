@@ -141,6 +141,8 @@ reminders and no invitations; rules more complex than "every day, week, month or
 
 ## Installation
 
+**New here? [SETUP.md](SETUP.md) goes step by step**, from an empty server to the first mailbox. Below, the same in short and the rest.
+
 You need a Linux server (x86_64; never tested on ARM), your own address (for example `posta.example.com`) pointing to it, and an
 HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends over SMTP, it is not a mail server.
 
@@ -536,6 +538,8 @@ Nei calendari mancano promemoria e inviti; le regole più complesse di "ogni gio
 sostituire, non modificare.
 
 ## Installazione
+
+**È la prima volta? [SETUP.md](SETUP.md#installare-posta-passo-per-passo) va passo per passo**, da un server vuoto alla prima casella. Qui sotto lo stesso in breve, e il resto.
 
 Servono un server Linux (x86_64; su ARM non è mai stata provata), un indirizzo proprio (per esempio `posta.example.com`) che punta lì e un proxy
 HTTPS. La casella resta dov'è: Posta la legge via IMAP e spedisce via SMTP, non è un server di posta.
