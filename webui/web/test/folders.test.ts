@@ -15,7 +15,7 @@ const folders = [SERVER, WEB].flatMap((d) => list(d).filter((x) => x.isDirectory
 const pieces = (d: string) =>
   list(d)
     .flatMap((x) => {
-      if (x.name === 'README.md') return [];
+      if (x.name === 'README.md' || x.name === 'tests.rs') return [];
       if (!x.isDirectory()) return [x.name];
       const inside = list(path.join(d, x.name)).map((y) => y.name);
       return x.name === 'components' || inside.includes('mod.rs') ? inside.filter((y) => y !== 'tests.rs').map((y) => `${x.name}/${y}`) : [`${x.name}/`];

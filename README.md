@@ -79,6 +79,9 @@ It speaks English, German and Italian and follows the language of the device. Co
 - **Calendars**: Google with the same button, CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
   (Outlook and others) read-only. Invitations to send and to answer, reminders with their own settings, dragging, search, events made
   out of a mail, online meetings. Places are searched on OpenStreetMap and opened in Google Maps.
+- **Certified mail (PEC)**: the original message takes the place of the provider's envelope, and receipts say in words what happened. The provider's signature isn't verified.
+- **Export and import**: a whole mailbox, or one folder, in a ZIP of MBOX files that other programs read too, also with a password. Importing doesn't repeat what is
+  already there, doesn't send alerts and keeps old mail below today's. While it imports, and only then, the file is on the server's disk.
 - **Without the server**: a browser can keep the last days of mail (90 unless changed), with the attachments already opened, to read and search them when
   the server can't be reached. Each device turns it on by itself and sets days and space. The copy isn't encrypted and goes away on signing out.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
@@ -482,6 +485,9 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
 - **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
   iCal (Outlook e altri) in sola lettura. Inviti da mandare e a cui rispondere, promemoria con le loro impostazioni, trascinamento,
   ricerca, eventi ricavati da una mail, riunioni online. I luoghi si cercano su OpenStreetMap e si aprono in Google Maps.
+- **PEC**: il messaggio originale prende il posto della busta del gestore, e le ricevute dicono a parole che cosa è successo. La firma del gestore non è verificata.
+- **Esportare e importare**: una casella intera, o una cartella, in uno ZIP di file MBOX che leggono anche altri programmi, volendo con una password. Importando, ciò
+  che c'è già non si ripete, non arrivano avvisi e la posta vecchia resta sotto quella di oggi. Finché importa, e solo allora, il file sta sul disco del server.
 - **Senza server**: un browser può tenere la posta degli ultimi giorni (90 se non li cambi), con gli allegati già aperti, per leggerla e cercarla quando il
   server non si raggiunge. Si accende su ogni dispositivo, che sceglie giorni e spazio. La copia non è cifrata e si cancella quando esci.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.

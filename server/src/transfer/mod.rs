@@ -12,8 +12,6 @@ mod import;
 mod mbox;
 mod names;
 mod upload;
-#[cfg(test)]
-mod tests;
 
 use upload::{Caricato, PEZZO};
 
@@ -94,3 +92,6 @@ async fn togli(State(a): State<App>, io: Io, Via(id): Via<String>) -> Json<Value
     blocca(&a.trasferimenti.lavori).retain(|l| if l.id == id && l.utente == io.u.id { let resta = l.in_corso(); l.basta.store(true, Relaxed); l.finisci("cancelled", String::new()); resta } else { true });
     Json(json!({"ok": true}))
 }
+
+#[cfg(test)]
+mod tests;
