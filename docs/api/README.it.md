@@ -1,0 +1,2668 @@
+# API di Posta
+
+[English](README.md) · **Italiano**
+
+Le API del server di Posta: le stesse che usano il sito e le app per Android e PC.
+
+**Entrare.** Si entra con `POST /auth/password/login`, che dà un cookie di sessione: `__Host-posta` con HTTPS, `posta` senza. Vale 30 giorni dall'ultimo uso, al massimo 90 in tutto.
+
+**L'intestazione `x-posta: 1`** serve in ogni richiesta che cambia qualcosa (POST, PUT, DELETE): senza, la risposta è 403. Un altro sito non può aggiungerla.
+
+**Lingua.** `x-lingua: it`, `en` o `de` sceglie la lingua dei messaggi.
+
+**Errori.** Sempre JSON con `error`, un testo che si può mostrare. Gli orari sono ISO 8601 in UTC, salvo dove è scritto altro.
+
+**Attenzione.** Sono fatte per i programmi di Posta e possono cambiare da una versione all'altra. Per collegare un assistente c'è `/mcp`.
+
+La stessa descrizione, in formato OpenAPI: [`it.json`](../../server/src/openapi/it.json), da aprire con Swagger, Postman e simili. Dentro Posta sta in Impostazioni, Assistenti, "Documentazione delle API", dove le chiamate che leggono si possono anche provare.
+
+- [Accesso](#accesso): Entrare e uscire. Chi entra riceve il cookie di sessione.
+- [Utente e preferenze](#utente-e-preferenze): Chi sono e come voglio Posta.
+- [Sicurezza](#sicurezza): Password, verifica in due passaggi, passkey e dispositivi.
+- [Caselle](#caselle): Le caselle di posta collegate, con password o dal sito di Google e Microsoft.
+- [Leggere la posta](#leggere-la-posta): Cartelle, elenchi, ricerca, messaggi e allegati.
+- [Mettere in ordine](#mettere-in-ordine): Segnare, spostare, eliminare, iscrizioni, spam, categorie e regole.
+- [Scrivere e inviare](#scrivere-e-inviare): Invio, bozze, messaggi in uscita, pixel di lettura e file grandi.
+- [Immagini e pixel spia](#immagini-e-pixel-spia): Di chi si mostrano le immagini e chi può sapere quando si apre un messaggio.
+- [Calendari](#calendari): CalDAV, indirizzi iCal in sola lettura e Google.
+- [Avvisi e tempo reale](#avvisi-e-tempo-reale): Notifiche del browser, canale delle app e WebSocket della pagina.
+- [Assistenti (MCP)](#assistenti-mcp): Claude e altri programmi che usano Posta con un gettone.
+- [Gestione del server](#gestione-del-server): Utenti, inviti, limiti, accessi di Google e Microsoft, versione. Solo per chi gestisce.
+- [Altro](#altro): Stato, questa descrizione e pagine pubbliche.
+- [Forme dei dati](#forme-dei-dati)
+
+## Accesso
+
+Entrare e uscire. Chi entra riceve il cookie di sessione.
+
+### Come si può entrare
+
+`GET /auth/methods`
+
+Senza accesso.
+
+**Riceve**: { password: boolean; registration: boolean; registrationCode: boolean; passkey: boolean; oidc: { label: string } oppure null; dev: boolean }
+
+### Entra con nome e password
+
+`POST /auth/password/login`
+
+Con la verifica in due passaggi attiva la prima risposta è 401 con `totpRequired`: si riprova aggiungendo `code`. Chi sbaglia troppe volte resta fuori per un tempo sempre più lungo (429).
+
+Senza accesso.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `username` | string |  |
+| `password` | string |  |
+| `code` (facoltativo) | string | Codice della verifica in due passaggi, o uno di recupero. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 429
+
+### Crea un utente
+
+`POST /auth/password/register`
+
+Senza accesso.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `username` | string |  |
+| `password` | string |  |
+| `code` (facoltativo) | string | Codice di avvio, per il primo utente. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 403, 409, 429
+
+### Esci da questo dispositivo
+
+`POST /auth/logout`
+
+Senza accesso.
+
+**Riceve**: { redirect: string }
+
+**Errori**: 403
+
+### Comincia l’accesso con passkey
+
+`POST /auth/passkey/start`
+
+Senza accesso.
+
+**Riceve**: { challenge: string; rpId: string }
+
+**Errori**: 403
+
+### Entra con la passkey
+
+`POST /auth/passkey/login`
+
+I valori vengono da WebAuthn, in base64url.
+
+Senza accesso.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `clientData` | string |  |
+| `authenticatorData` | string |  |
+| `signature` | string |  |
+| `userHandle` (facoltativo) | string oppure null |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 429
+
+### Codice per collegare un’app
+
+`POST /auth/app/code`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `challenge` | string | SHA-256 del segreto dell’app, in base64url (PKCE). |
+
+**Riceve**: { code: string }
+
+**Errori**: 400, 401, 403
+
+### L’app entra con il codice
+
+`POST /auth/app/token`
+
+Senza accesso.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `code` | string |  |
+| `verifier` | string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 429
+
+### Guarda un invito
+
+`POST /auth/invite`
+
+Senza accesso.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `code` | string |  |
+
+**Riceve**: { username: string oppure null; expiresAt: string }
+
+**Errori**: 400, 403, 404, 429
+
+### Accetta un invito
+
+`POST /auth/invite/accept`
+
+Senza accesso.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `code` | string |  |
+| `username` (facoltativo) | string |  |
+| `password` | string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 403, 404, 409, 429
+
+### Ritorno da Google o Microsoft
+
+`GET /auth/{chi}/ritorno`
+
+Ci arriva il browser dopo l’accesso sul loro sito: non si chiama a mano.
+
+Senza accesso.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `chi` | `google`, `microsoft` | Il servizio. |
+| `state` (facoltativo) | string |  |
+| `code` (facoltativo) | string |  |
+| `error` (facoltativo) | string |  |
+| `error_description` (facoltativo) | string |  |
+
+**Riceve**: `text/html`
+
+**Errori**: 400
+
+### Conferma di chi è la casella
+
+`POST /auth/{chi}/ritorno`
+
+Lo manda la domanda "Di chi è questa Posta?".
+
+Senza accesso.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `chi` | `google`, `microsoft` | Il servizio. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `state` | string |  |
+| `code` | string |  |
+
+**Riceve**: `text/html`
+
+**Errori**: 400
+
+### Entra senza password (solo sviluppo)
+
+`GET /auth/dev-login`
+
+Esiste solo con `POSTA_SVILUPPO`: su un server vero risponde 404.
+
+Senza accesso.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `user` (facoltativo) | string |  |
+
+**Errori**: 400, 403, 404
+
+## Utente e preferenze
+
+Chi sono e come voglio Posta.
+
+### Chi sono
+
+`GET /api/me`
+
+La prima chiamata da fare: dice se la sessione vale (401 se no), le preferenze e il ruolo.
+
+**Riceve**: [Me](#me)
+
+**Errori**: 401
+
+### Salva le preferenze
+
+`PUT /api/preferences`
+
+Vanno mandate tutte: un campo che manca torna al valore di serie.
+
+**Manda**: [Preferences](#preferences)
+
+**Riceve**: [Preferences](#preferences)
+
+**Errori**: 400, 401, 403
+
+## Sicurezza
+
+Password, verifica in due passaggi, passkey e dispositivi.
+
+### Cambia la password
+
+`PUT /api/password`
+
+Chiude gli altri dispositivi e toglie passkey e assistenti.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `current` | string |  |
+| `next` | string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 429
+
+### Stato della verifica in due passaggi
+
+`GET /api/2fa`
+
+**Riceve**: { enabled: boolean; recoveryCodes: integer }
+
+**Errori**: 401
+
+### Prepara la verifica in due passaggi
+
+`POST /api/2fa/setup`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `password` | string |  |
+
+**Riceve**: { secret: string; uri: string; qr: string }
+
+**Errori**: 400, 401, 403, 429
+
+### Attivala con il primo codice
+
+`POST /api/2fa/enable`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `code` | string |  |
+
+**Riceve**: { recoveryCodes: elenco di string }
+
+**Errori**: 400, 401, 403, 429
+
+### Disattivala
+
+`POST /api/2fa/disable`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `password` | string |  |
+| `code` | string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 429
+
+### Le passkey
+
+`GET /api/passkeys`
+
+**Riceve**: [Passkeys](#passkeys)
+
+**Errori**: 401
+
+### Salva la passkey
+
+`POST /api/passkeys`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `id` | string |  |
+| `clientData` | string |  |
+| `authenticatorData` | string |  |
+| `publicKey` | string |  |
+| `alg` | `-7`, `-257` |  |
+
+**Riceve**: [Passkeys](#passkeys)
+
+**Errori**: 400, 401, 403, 409
+
+### Comincia una passkey nuova
+
+`POST /api/passkeys/start`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `password` | string |  |
+| `code` (facoltativo) | string |  |
+
+**Riceve**: { challenge: string; rpId: string; userId: string; userName: string; exclude: elenco di string }
+
+**Errori**: 400, 401, 403, 429
+
+### Togli una passkey
+
+`DELETE /api/passkeys/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della passkey. |
+
+**Riceve**: [Passkeys](#passkeys)
+
+**Errori**: 401, 403, 404
+
+### I dispositivi collegati
+
+`GET /api/sessions`
+
+**Riceve**: elenco di [Session](#session)
+
+**Errori**: 401
+
+### Scollega un dispositivo
+
+`DELETE /api/sessions/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della sessione. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 404
+
+### Scollega tutti gli altri
+
+`POST /api/sessions/revoke-others`
+
+**Riceve**: { closed: integer }
+
+**Errori**: 401, 403
+
+### Attività recente
+
+`GET /api/security-events`
+
+Gli ultimi 100: accessi, tentativi falliti e cambi di sicurezza.
+
+**Riceve**: elenco di [SecurityEvent](#securityevent)
+
+**Errori**: 401
+
+## Caselle
+
+Le caselle di posta collegate, con password o dal sito di Google e Microsoft.
+
+### Le mie caselle
+
+`GET /api/accounts`
+
+Le password non tornano mai indietro. L’`id` serve in quasi tutte le altre chiamate, come `accountId`.
+
+**Riceve**: elenco di [Account](#account)
+
+**Errori**: 401
+
+### Aggiungi una casella
+
+`POST /api/accounts`
+
+Prima di salvarla prova IMAP e SMTP. Oltre il limite dell’utente risponde 403.
+
+**Manda**: [AccountInput](#accountinput)
+
+**Riceve**: [Account](#account)
+
+**Errori**: 400, 401, 403, 502
+
+### Cambia una casella
+
+`PUT /api/accounts/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della casella. |
+
+**Manda**: [AccountInput](#accountinput)
+
+**Riceve**: [Account](#account)
+
+**Errori**: 400, 401, 403, 404, 502
+
+### Togli una casella
+
+`DELETE /api/accounts/{id}`
+
+Da Posta, non dal servizio: i messaggi restano dove sono. 409 se ha ancora messaggi in uscita.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della casella. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 404, 409
+
+### Prova i dati senza salvare
+
+`POST /api/accounts/test`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `account` | [AccountInput](#accountinput) |  |
+| `id` (facoltativo) | string oppure null | Casella già salvata, per usare la sua password. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 404, 502
+
+### Trova i server dall’indirizzo
+
+`POST /api/accounts/discover`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `email` | string |  |
+
+**Riceve**: { found: [DiscoveredServers](#discoveredservers) oppure null }
+
+**Errori**: 400, 401, 403, 429
+
+### Collega da Google o Microsoft
+
+`POST /api/oauth/{chi}/start`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `chi` | `google`, `microsoft` | Il servizio. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `email` (facoltativo) | string |  |
+| `displayName` (facoltativo) | string |  |
+| `color` (facoltativo) | string | Obbligatorio per una casella. |
+| `calendar` (facoltativo) | boolean | I calendari invece della posta (solo Google). |
+| `files` (facoltativo) | boolean | Drive o OneDrive. |
+
+**Riceve**: { id: string; url: string }
+
+**Errori**: 400, 401, 403, 404
+
+### A che punto è il collegamento
+
+`GET /api/oauth/{chi}/start/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `chi` | `google`, `microsoft` | Il servizio. |
+| `id` | string | Quello dato da start. |
+
+**Riceve**: { state: `wait`, `done`, `error`; accountId?: string; warning?: string oppure null; error?: string }
+
+**Errori**: 401, 404
+
+## Leggere la posta
+
+Cartelle, elenchi, ricerca, messaggi e allegati.
+
+### Le cartelle di tutte le caselle
+
+`GET /api/folders`
+
+**Riceve**: elenco di [AccountFolders](#accountfolders)
+
+**Errori**: 401
+
+### Elenco e ricerca
+
+`GET /api/messages`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` (facoltativo) | string | Una sola casella. Senza, tutte insieme. |
+| `folder` (facoltativo) | string | `path` della cartella. Senza `accountId`: vuoto per la posta in arrivo, oppure `\Sent`, `\Drafts`, `\Junk`, `\Trash`, `\Flagged`. `\Topic:&lt;id>` per una categoria. |
+| `q` (facoltativo) | string | Cerca. Filtri: `da:` `a:` `cc:` `oggetto:` `testo:` `ha:allegato` `è:nonletto` `dopo:` `prima:` `casella:`, anche in inglese e tedesco. |
+| `unread` (facoltativo) | `1` | Solo da leggere. |
+| `cursor` (facoltativo) | string | Quello della pagina prima. |
+| `limit` (facoltativo) | integer |  |
+| `quick` (facoltativo) | `1` | Subito ciò che il server ha già, se c’è, con `stale`. |
+| `fast` (facoltativo) | `1` | Non aspetta le caselle lente: finiscono in `pending`. |
+
+**Riceve**: [MessageList](#messagelist)
+
+**Errori**: 400, 401, 404, 409, 502
+
+### Apri un messaggio
+
+`GET /api/message`
+
+Non lo segna come letto: per quello c’è /api/messages/actions.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | Id della casella. |
+| `folder` | string | `path` della cartella. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `remote` (facoltativo) | `0`, `1` | Immagini esterne: 1 le carica, 0 no. Senza, decidono le preferenze. |
+| `pixel` (facoltativo) | `1` | Stavolta passano anche i pixel spia. |
+
+**Riceve**: [MessageDetail](#messagedetail)
+
+**Errori**: 400, 401, 404, 409, 502, 504
+
+### Controlla virus e truffe
+
+`POST /api/message/check`
+
+**Manda**: [MessageRef](#messageref) + { once?: boolean }
+
+**Riceve**: [MessageCheck](#messagecheck)
+
+**Errori**: 400, 401, 403, 404, 409, 502, 504
+
+### Scarica un allegato
+
+`GET /api/attachment`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | Id della casella. |
+| `folder` | string | `path` della cartella. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `index` (facoltativo) | integer | Numero dell’allegato (`index` nel messaggio). |
+| `part` (facoltativo) | string | Oppure la sua parte (`part`), per i messaggi grandi. |
+| `inside` (facoltativo) | string | La strada fino a un allegato dentro un messaggio allegato. |
+| `view` (facoltativo) | `pdf` | Lo mostra nel browser, solo se è davvero un PDF. |
+
+**Riceve**: `application/octet-stream`
+
+**Errori**: 400, 401, 404, 409, 415, 502
+
+### Leggi un messaggio allegato
+
+`GET /api/attachment/message`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | Id della casella. |
+| `folder` | string | `path` della cartella. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `index` (facoltativo) | integer | Numero dell’allegato (`index` nel messaggio). |
+| `part` (facoltativo) | string | Oppure la sua parte (`part`), per i messaggi grandi. |
+| `inside` (facoltativo) | string | La strada fino a un allegato dentro un messaggio allegato. |
+| `remote` (facoltativo) | `1` | Carica le immagini esterne. |
+
+**Riceve**: [AttachedMessage](#attachedmessage)
+
+**Errori**: 400, 401, 404, 409, 502, 504
+
+### Leggi una fattura elettronica
+
+`GET /api/attachment/invoice`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | Id della casella. |
+| `folder` | string | `path` della cartella. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `index` (facoltativo) | integer | Numero dell’allegato (`index` nel messaggio). |
+| `part` (facoltativo) | string | Oppure la sua parte (`part`), per i messaggi grandi. |
+| `inside` (facoltativo) | string | La strada fino a un allegato dentro un messaggio allegato. |
+
+**Riceve**: [Invoices](#invoices)
+
+**Errori**: 400, 401, 404, 409, 502
+
+### Scarica più allegati in uno zip
+
+`GET /api/attachments/zip`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | Id della casella. |
+| `folder` | string | `path` della cartella. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `all` | string | Numeri degli allegati, o parti con la p davanti (`p2,p3.1`). |
+| `name` (facoltativo) | string | La cartella dentro lo zip. |
+
+**Riceve**: `application/zip`
+
+**Errori**: 400, 401, 404, 409, 502
+
+### Foto di un mittente
+
+`GET /api/avatar`
+
+404 se non c’è, o se le foto sono spente nelle preferenze.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `email` | string |  |
+| `v` (facoltativo) | string | La versione scritta nell’elenco (`photo`): così si tiene a lungo. |
+
+**Riceve**: `image/png`
+
+**Errori**: 400, 401, 404
+
+### Le ultime ricerche
+
+`GET /api/searches`
+
+**Riceve**: elenco di string
+
+**Errori**: 401
+
+### Ricorda una ricerca
+
+`POST /api/searches`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `q` | string |  |
+
+**Riceve**: elenco di string
+
+**Errori**: 400, 401, 403
+
+### Dimentica una ricerca
+
+`POST /api/searches/remove`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `q` (facoltativo) | string | Senza, le dimentica tutte. |
+
+**Riceve**: elenco di string
+
+**Errori**: 400, 401, 403
+
+## Mettere in ordine
+
+Segnare, spostare, eliminare, iscrizioni, spam, categorie e regole.
+
+### Fai qualcosa su uno o più messaggi
+
+`POST /api/messages/actions`
+
+Letto, contrassegna, sposta, archivia, elimina, posticipa.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `messages` | elenco di [MessageRef](#messageref) |  |
+| `action` | [MessageAction](#messageaction) |  |
+
+**Riceve**: [ActionResult](#actionresult)
+
+**Errori**: 400, 401, 403, 404, 409, 502
+
+### Segna tutto come letto
+
+`POST /api/folders/read`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` (facoltativo) | string oppure null |  |
+| `folder` | string | Come in /api/messages, ma obbligatorio: `INBOX` per la posta in arrivo. |
+
+**Riceve**: [ReadAllResult](#readallresult)
+
+**Errori**: 400, 401, 403, 404, 502
+
+### Quante contrassegnate da leggere
+
+`GET /api/starred/unread`
+
+**Riceve**: { unread: integer }
+
+**Errori**: 401
+
+### Regole che contrassegnano da sole
+
+`GET /api/star-rules`
+
+**Riceve**: elenco di [Rule](#rule)
+
+**Errori**: 401
+
+### Aggiungi una regola
+
+`POST /api/star-rules`
+
+**Manda**: [RuleInput](#ruleinput) + { existing?: boolean }
+
+**Riceve**: { rules: elenco di [Rule](#rule); starred: integer; unreachable: elenco di string }
+
+**Errori**: 400, 401, 403
+
+### Togli una regola
+
+`DELETE /api/star-rules/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della regola. |
+
+**Riceve**: elenco di [Rule](#rule)
+
+**Errori**: 401, 403
+
+### Le categorie
+
+`GET /api/topics`
+
+**Riceve**: [Topics](#topics)
+
+**Errori**: 401
+
+### Aggiungi una categoria
+
+`POST /api/topics`
+
+Al massimo 40.
+
+**Manda**: [TopicInput](#topicinput)
+
+**Riceve**: [Topics](#topics)
+
+**Errori**: 400, 401, 403
+
+### Cambia nome e regole
+
+`PUT /api/topics/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della categoria. |
+
+**Manda**: [TopicInput](#topicinput)
+
+**Riceve**: [Topics](#topics)
+
+**Errori**: 400, 401, 403
+
+### Elimina una categoria
+
+`DELETE /api/topics/{id}`
+
+I messaggi restano dove sono.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della categoria. |
+
+**Riceve**: [Topics](#topics)
+
+**Errori**: 401, 403
+
+### Mostrala o no nel menu
+
+`PUT /api/topics/{id}/menu`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della categoria. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `on` | boolean |  |
+
+**Riceve**: [Topics](#topics)
+
+**Errori**: 400, 401, 403
+
+### Accendi o spegni le categorie
+
+`PUT /api/topics/settings`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `on` | boolean |  |
+
+**Riceve**: [Topics](#topics)
+
+**Errori**: 400, 401, 403
+
+### Rimetti quelle di serie
+
+`POST /api/topics/defaults`
+
+**Riceve**: [Topics](#topics)
+
+**Errori**: 401, 403
+
+### Di’ in che categoria va un messaggio
+
+`POST /api/topics/said`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `messages` | elenco di [MessageRef](#messageref) |  |
+| `topic` | string oppure null | null: in nessuna. |
+| `sender` (facoltativo) | boolean | Da ora in poi tutto ciò che scrive quel mittente. |
+
+**Riceve**: [Topics](#topics)
+
+**Errori**: 400, 401, 403, 404, 502
+
+### Correggi il gruppo di un mittente
+
+`POST /api/categories`
+
+I tre gruppi della posta smart, non le categorie di /api/topics.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `address` | string |  |
+| `category` | `person`, `notification`, `newsletter` oppure null | null: di nuovo automatico. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403
+
+### Newsletter e liste che ricevo
+
+`GET /api/subscriptions`
+
+Solo dagli ultimi 3 mesi.
+
+**Riceve**: [Subscriptions](#subscriptions)
+
+**Errori**: 401
+
+### Disiscriviti con un clic
+
+`POST /api/message/unsubscribe`
+
+Solo se `unsubscribe.kind` è `clic`.
+
+**Manda**: [MessageRef](#messageref)
+
+**Riceve**: { ok: boolean; host: string }
+
+**Errori**: 400, 401, 403, 404, 409, 429, 502
+
+### Cestina la posta di una lista
+
+`POST /api/subscriptions/trash`
+
+500 messaggi alla volta: si richiama finché `remaining` è zero.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `address` | string |  |
+
+**Riceve**: { undo: elenco di [UndoInfo](#undoinfo); moved: integer; remaining: integer }
+
+**Errori**: 400, 401, 403, 404, 502
+
+### Quanto ha imparato il filtro spam
+
+`GET /api/spam`
+
+**Riceve**: [SpamLearned](#spamlearned)
+
+**Errori**: 401
+
+### Fagli dimenticare tutto
+
+`DELETE /api/spam`
+
+**Riceve**: [SpamLearned](#spamlearned)
+
+**Errori**: 401, 403
+
+### Fallo imparare dalla posta che c’è
+
+`POST /api/spam/learn`
+
+**Riceve**: [SpamLearned](#spamlearned) + { errors: elenco di { accountId: string; error: string } }
+
+**Errori**: 401, 403, 429
+
+### “Non è spam”
+
+`POST /api/not-spam`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `messages` | elenco di [MessageRef](#messageref) |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 404, 409, 502
+
+## Scrivere e inviare
+
+Invio, bozze, messaggi in uscita, pixel di lettura e file grandi.
+
+### Invia un messaggio
+
+`POST /api/send`
+
+`multipart/form-data`: il messaggio in JSON nel campo `payload`, i file nei campi `files`. Con `undoSeconds` o `sendAt` resta in uscita, e si può ancora fermare.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `payload` | [ComposePayload](#composepayload) |  |
+| `files` (facoltativo) | elenco di file |  |
+
+**Riceve**: [SendResult](#sendresult)
+
+**Errori**: 400, 401, 403, 404, 413, 429, 502
+
+### Salva una bozza
+
+`POST /api/drafts`
+
+Stesso formato di /api/send.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `payload` | [ComposePayload](#composepayload) |  |
+| `files` (facoltativo) | elenco di file |  |
+
+**Riceve**: [DraftResult](#draftresult)
+
+**Errori**: 400, 401, 403, 404, 413, 502
+
+### Quanto possono pesare gli allegati
+
+`GET /api/send-limit`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+
+**Riceve**: { files: integer }
+
+**Errori**: 400, 401, 404
+
+### Suggerisci destinatari
+
+`GET /api/recipients`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `q` (facoltativo) | string | Le prime lettere di nome o indirizzo. |
+
+**Riceve**: elenco di [Address](#address)
+
+**Errori**: 400, 401
+
+### Messaggi in uscita
+
+`GET /api/outbox`
+
+**Riceve**: elenco di [OutboxItem](#outboxitem)
+
+**Errori**: 401
+
+### Buttane uno
+
+`DELETE /api/outbox/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id in uscita. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 410
+
+### Annulla l’invio e rimettilo in Bozze
+
+`POST /api/outbox/{id}/cancel`
+
+410: è già partito.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id in uscita. |
+
+**Riceve**: [DraftResult](#draftresult)
+
+**Errori**: 401, 403, 410, 502
+
+### Invia subito
+
+`POST /api/outbox/{id}/send-now`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id in uscita. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 410
+
+### Messaggi lasciati a metà
+
+`GET /api/autosaves`
+
+**Riceve**: elenco di { id: string; updatedAt: string; subject: string; to: string }
+
+**Errori**: 401
+
+### Riprendine uno
+
+`GET /api/autosaves/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del salvataggio. |
+
+**Riceve**: [Autosave](#autosave)
+
+**Errori**: 401, 404
+
+### Salva un messaggio a metà
+
+`PUT /api/autosaves/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Lo sceglie chi salva: da 8 a 64 lettere, numeri o trattini. |
+
+**Manda**: [Autosave](#autosave)
+
+**Riceve**: { updatedAt: string }
+
+**Errori**: 400, 401, 403
+
+### Butta un messaggio a metà
+
+`DELETE /api/autosaves/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del salvataggio. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403
+
+### Messaggi inviati con il pixel di lettura
+
+`GET /api/tracked`
+
+**Riceve**: { messages: elenco di [TrackedMessage](#trackedmessage) }
+
+**Errori**: 401
+
+### Dove sta quel messaggio in Inviati
+
+`GET /api/tracked/open`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `messageId` | string |  |
+
+**Riceve**: { url: string }
+
+**Errori**: 400, 401, 404, 502
+
+### Smetti di seguirlo
+
+`POST /api/tracked/forget`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `messageId` | string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 404
+
+### L’immagine del pixel di lettura
+
+`GET /i/{nome}`
+
+La chiede il programma di chi riceve: chiederla conta come un’apertura. Risponde sempre allo stesso modo, anche se il segno non esiste.
+
+Senza accesso.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `nome` | string | Segno del messaggio, con `.gif` (o `.htm` per l’esca dei programmi). |
+
+**Riceve**: `image/gif`
+
+### Spazi per i file grandi
+
+`GET /api/drives`
+
+**Riceve**: [Drives](#drives)
+
+**Errori**: 401
+
+### Google Drive è pronto?
+
+`GET /api/drives/check`
+
+**Riceve**: { google: `ok`, `off`, `missing`, `unknown` }
+
+**Errori**: 401
+
+### Scollega uno spazio
+
+`DELETE /api/drives/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dello spazio. |
+
+**Riceve**: [Drives](#drives)
+
+**Errori**: 401, 403, 404
+
+### Comincia a caricare un file grande
+
+`POST /api/uploads`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `driveId` | string |  |
+| `name` | string |  |
+| `type` (facoltativo) | string |  |
+| `size` | integer |  |
+
+**Riceve**: { id: string; chunk: integer }
+
+**Errori**: 400, 401, 403, 404, 502, 503
+
+### Manda un pezzo
+
+`PUT /api/uploads/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del caricamento. |
+| `from` | integer | Da che byte comincia. |
+
+**Manda**: file
+
+**Riceve**: { next: integer; url?: string }
+
+**Errori**: 400, 401, 403, 404, 413, 502, 503
+
+### Annulla il caricamento o cancella il file
+
+`DELETE /api/uploads/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del caricamento. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 404, 502, 503
+
+## Immagini e pixel spia
+
+Di chi si mostrano le immagini e chi può sapere quando si apre un messaggio.
+
+### Domini con immagini sempre visibili
+
+`GET /api/image-domains`
+
+**Riceve**: elenco di [DomainName](#domainname)
+
+**Errori**: 401
+
+### Aggiungi un dominio
+
+`POST /api/image-domains`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `domain` | string |  |
+
+**Riceve**: elenco di [DomainName](#domainname)
+
+**Errori**: 400, 401, 403
+
+### Togli un dominio
+
+`DELETE /api/image-domains/{dominio}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `dominio` | string | Il dominio. |
+
+**Riceve**: elenco di [DomainName](#domainname)
+
+**Errori**: 401, 403, 404
+
+### Chi può usare i pixel spia
+
+`GET /api/pixel-allowed`
+
+**Riceve**: elenco di string
+
+**Errori**: 401
+
+### Permettili a qualcuno
+
+`POST /api/pixel-allowed`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `who` | string | Indirizzo o dominio. |
+
+**Riceve**: elenco di string
+
+**Errori**: 400, 401, 403
+
+### Togli il permesso
+
+`DELETE /api/pixel-allowed/{chi}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `chi` | string | Indirizzo o dominio. |
+
+**Riceve**: elenco di string
+
+**Errori**: 401, 403
+
+## Calendari
+
+CalDAV, indirizzi iCal in sola lettura e Google.
+
+### I miei calendari
+
+`GET /api/calendars`
+
+**Riceve**: elenco di [CalendarSource](#calendarsource)
+
+**Errori**: 401
+
+### Cambia nome, colore o visibilità
+
+`PUT /api/calendars/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del calendario. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `color` | string |  |
+| `visible` | boolean |  |
+
+**Riceve**: elenco di [CalendarSource](#calendarsource)
+
+**Errori**: 400, 401, 403, 404
+
+### Collega un servizio
+
+`POST /api/calendar-sources`
+
+Quelli di Google si collegano da /api/oauth/google/start con `calendar`.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `kind` | `caldav`, `ics` |  |
+| `name` (facoltativo) | string |  |
+| `url` | string |  |
+| `user` (facoltativo) | string |  |
+| `password` (facoltativo) | string |  |
+
+**Riceve**: elenco di [CalendarSource](#calendarsource)
+
+**Errori**: 400, 401, 403, 429, 502
+
+### Scollega un servizio
+
+`DELETE /api/calendar-sources/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del servizio. |
+
+**Riceve**: elenco di [CalendarSource](#calendarsource)
+
+**Errori**: 401, 403, 404
+
+### Rileggi i suoi calendari
+
+`POST /api/calendar-sources/{id}/refresh`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del servizio. |
+
+**Riceve**: elenco di [CalendarSource](#calendarsource)
+
+**Errori**: 401, 403, 404, 502
+
+### Eventi di un periodo
+
+`GET /api/events`
+
+Quelli ripetuti arrivano già uno per volta.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `from` | string |  |
+| `to` | string |  |
+| `tz` | string |  |
+| `fast` (facoltativo) | `1` | Subito quelli già pronti, se ci sono, con `stale`. |
+
+**Riceve**: [Events](#events)
+
+**Errori**: 400, 401
+
+### Crea un evento
+
+`POST /api/events`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `calendarId` | string |  |
+| `event` | [EventInput](#eventinput) |  |
+
+**Riceve**: { uid: string }
+
+**Errori**: 400, 401, 403, 404, 502
+
+### Cambia un evento
+
+`PUT /api/events`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `target` | [EventTarget](#eventtarget) |  |
+| `event` | [EventInput](#eventinput) |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 404, 409, 502
+
+### Elimina un evento
+
+`POST /api/events/delete`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `target` | [EventTarget](#eventtarget) |  |
+| `single` (facoltativo) | boolean | Solo quella volta, le altre restano. |
+| `tz` | string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403, 404, 409, 502
+
+## Avvisi e tempo reale
+
+Notifiche del browser, canale delle app e WebSocket della pagina.
+
+### WebSocket della pagina
+
+`GET /api/ws`
+
+Accetta solo la pagina di questo server (`Origin`); senza sessione si chiude con il codice 4401. Manda oggetti JSON con `type`: `hello`, `mailbox`, `reset`, `changed`, `threads`, `snoozeEnded`, `outbox`, `reads`, `readAll`. La pagina può mandare `{"type":"presence","active":true}`: finché è davanti agli occhi gli altri browser non ricevono notifiche.
+
+**Errori**: 401
+
+### Canale degli avvisi per le app
+
+`GET /api/notifications`
+
+Resta aperto (Server-Sent Events): prima `pronto` con l’ora del server, poi un evento `avviso` per ogni notifica.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `da` (facoltativo) | integer | Momento dell’ultimo avviso visto, in millisecondi: si ricevono quelli persi. |
+| `battito` (facoltativo) | integer | Secondi fra un segno di vita e l’altro. |
+
+**Riceve**: `text/event-stream`
+
+**Errori**: 400, 401, 403
+
+### Chiave per le notifiche del browser
+
+`GET /api/push`
+
+**Riceve**: { publicKey: string }
+
+**Errori**: 401
+
+### Iscrivi questo browser
+
+`POST /api/push/subscriptions`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `endpoint` | string |  |
+| `keys` | { p256dh: string; auth: string } |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403
+
+### Togli l’iscrizione
+
+`DELETE /api/push/subscriptions`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `endpoint` | string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403
+
+### Manda una notifica di prova
+
+`POST /api/push/test`
+
+**Riceve**: { delivered: integer }
+
+**Errori**: 401, 403
+
+## Assistenti (MCP)
+
+Claude e altri programmi che usano Posta con un gettone.
+
+### L’indirizzo per gli assistenti
+
+`POST /mcp`
+
+Model Context Protocol via HTTP (JSON-RPC 2.0), con `Authorization: Bearer <gettone>`. Il gettone decide che cosa si vede. Un messaggio inviato da qui aspetta un minuto in uscita.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `jsonrpc` | `2.0` |  |
+| `id` (facoltativo) | string oppure integer |  |
+| `method` | string |  |
+| `params` (facoltativo) | object |  |
+
+**Riceve**: { jsonrpc: string; id: string oppure integer; result?: object; error?: { code: integer; message: string } }
+
+**Errori**: 400, 401
+
+### Gli assistenti collegati
+
+`GET /api/assistants`
+
+**Riceve**: { url: string; tokens: elenco di [Assistant](#assistant) }
+
+**Errori**: 401
+
+### Collega un assistente
+
+`POST /api/assistants`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `scopes` | elenco di [AssistantScope](#assistantscope) |  |
+| `accounts` (facoltativo) | elenco di string oppure null | null: tutte le caselle. |
+| `days` (facoltativo) | integer oppure null | null: senza scadenza. |
+| `password` | string |  |
+
+**Riceve**: { token: string }
+
+**Errori**: 400, 401, 403, 404, 429
+
+### Scollega un assistente
+
+`DELETE /api/assistants/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’assistente. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 404
+
+### Che cosa hanno fatto
+
+`GET /api/assistants/activity`
+
+**Riceve**: elenco di [AssistantEvent](#assistantevent)
+
+**Errori**: 401
+
+## Gestione del server
+
+Utenti, inviti, limiti, accessi di Google e Microsoft, versione. Solo per chi gestisce.
+
+### Gli utenti del server
+
+`GET /api/users`
+
+Solo proprietario e gestori.
+
+Chi c’è e quanto usa, mai la sua posta.
+
+**Riceve**: [ServerUsers](#serverusers)
+
+**Errori**: 401, 403
+
+### Invita qualcuno
+
+`POST /api/users/invites`
+
+Solo proprietario e gestori.
+
+Vale 7 giorni.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `note` (facoltativo) | string |  |
+
+**Riceve**: [Link](#link)
+
+**Errori**: 400, 401, 403
+
+### Ritira un invito
+
+`DELETE /api/users/invites/{id}`
+
+Solo proprietario e gestori.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’invito. |
+
+**Riceve**: [ServerUsers](#serverusers)
+
+**Errori**: 401, 403
+
+### Limiti per tutti
+
+`PUT /api/users/limits`
+
+Solo il proprietario.
+
+**Manda**: [UserLimits](#userlimits)
+
+**Riceve**: [ServerUsers](#serverusers)
+
+**Errori**: 400, 401, 403
+
+### Limiti di un utente
+
+`PUT /api/users/{id}/limits`
+
+Solo proprietario e gestori.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’utente. |
+
+**Manda**: [UserLimits](#userlimits)
+
+**Riceve**: [ServerUsers](#serverusers)
+
+**Errori**: 400, 401, 403, 404
+
+### Fai rientrare chi è rimasto fuori
+
+`POST /api/users/{id}/reset`
+
+Solo proprietario e gestori.
+
+Un collegamento per scegliere una password nuova, valido un giorno.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’utente. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `password` | string | La propria. |
+
+**Riceve**: [Link](#link)
+
+**Errori**: 400, 401, 403, 404, 429
+
+### Nomina o togli un gestore
+
+`POST /api/users/{id}/role`
+
+Solo il proprietario.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’utente. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `manager` | boolean |  |
+| `password` | string |  |
+
+**Riceve**: [ServerUsers](#serverusers)
+
+**Errori**: 400, 401, 403, 404, 429
+
+### Cedi il server
+
+`POST /api/users/{id}/owner`
+
+Solo il proprietario.
+
+Solo il nuovo proprietario può restituirlo.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’utente. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `password` | string |  |
+
+**Riceve**: [ServerUsers](#serverusers)
+
+**Errori**: 400, 401, 403, 404, 409, 429
+
+### Elimina un utente
+
+`POST /api/users/{id}/delete`
+
+Solo proprietario e gestori.
+
+Con tutto ciò che ha in Posta. Non si può annullare.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’utente. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `password` | string |  |
+
+**Riceve**: [ServerUsers](#serverusers)
+
+**Errori**: 400, 401, 403, 404, 429
+
+### Accessi di Google e Microsoft
+
+`GET /api/server/oauth`
+
+Solo proprietario e gestori.
+
+**Riceve**: elenco di [ServerOauth](#serveroauth)
+
+**Errori**: 401, 403
+
+### Accendine uno
+
+`PUT /api/server/oauth/{chi}`
+
+Solo proprietario e gestori.
+
+Il segreto non torna mai indietro.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `chi` | `google`, `microsoft` | Il servizio. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `clientId` | string |  |
+| `secret` (facoltativo) | string |  |
+
+**Riceve**: elenco di [ServerOauth](#serveroauth)
+
+**Errori**: 400, 401, 403, 404
+
+### Spegnilo
+
+`DELETE /api/server/oauth/{chi}`
+
+Solo proprietario e gestori.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `chi` | `google`, `microsoft` | Il servizio. |
+
+**Riceve**: elenco di [ServerOauth](#serveroauth)
+
+**Errori**: 401, 403, 404
+
+### Versione, e se ce n’è una nuova
+
+`GET /api/server/version`
+
+Solo proprietario e gestori.
+
+**Riceve**: [ServerVersion](#serverversion)
+
+**Errori**: 401, 403
+
+### Accendi o spegni il controllo
+
+`PUT /api/server/version`
+
+Solo proprietario e gestori.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `check` | boolean |  |
+
+**Riceve**: [ServerVersion](#serverversion)
+
+**Errori**: 400, 401, 403
+
+### Controlla adesso
+
+`POST /api/server/version/check`
+
+Solo proprietario e gestori.
+
+**Riceve**: [ServerVersion](#serverversion)
+
+**Errori**: 401, 403, 502
+
+## Altro
+
+Stato, questa descrizione e pagine pubbliche.
+
+### Il server è acceso?
+
+`GET /healthz`
+
+Senza accesso.
+
+**Riceve**: [Ok](#ok)
+
+### Questa descrizione
+
+`GET /api/openapi.json`
+
+In formato OpenAPI 3.0.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `lang` (facoltativo) | `it`, `en` | Senza, la lingua di chi chiede; il tedesco riceve l’inglese. |
+
+**Riceve**: object
+
+**Errori**: 400, 401
+
+### Che cos’è Posta
+
+`GET /informazioni`
+
+Senza accesso.
+
+**Riceve**: `text/html`
+
+### Privacy
+
+`GET /privacy`
+
+Senza accesso.
+
+**Riceve**: `text/html`
+
+### Condizioni
+
+`GET /condizioni`
+
+Senza accesso.
+
+**Riceve**: `text/html`
+
+## Forme dei dati
+
+### Error
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `error` | string | Il messaggio da mostrare, già nella lingua di chi chiede. |
+| `stale` (facoltativo) | boolean | Solo con 409: la cartella è cambiata sul server di posta, va riletto l’elenco. |
+| `totpRequired` (facoltativo) | boolean | Solo all’accesso: serve (o era sbagliato) il codice della verifica in due passaggi. |
+
+### Ok
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `ok` | boolean |  |
+
+### Preferences
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `theme` | `system`, `light`, `white`, `sepia`, `dark`, `amoled`, `gray`, `darcula`, `dracula`, `nord` |  |
+| `accent` | `blue`, `teal`, `green`, `orange`, `red`, `pink`, `purple`, `graphite` |  |
+| `language` | `it`, `en`, `de` oppure null | null: la lingua del dispositivo. |
+| `pageSize` | integer | Messaggi per pagina. |
+| `markReadOnOpen` | boolean |  |
+| `swipeLeft` | [SwipeAction](#swipeaction) |  |
+| `swipeRight` | [SwipeAction](#swipeaction) |  |
+| `notificationContent` | `preview`, `full`, `minimal` | Che cosa dicono gli avvisi: anche l’inizio del messaggio, solo mittente e oggetto, oppure niente. |
+| `contactPhotos` | boolean |  |
+| `alwaysShowImages` | boolean | Immagini esterne mostrate subito, tranne in spam, cestino e con un mittente falso. |
+| `spamFilter` | boolean |  |
+| `blockTrackers` | boolean | I pixel spia non si scaricano mai. |
+| `undoSendSeconds` | integer | Secondi per annullare un invio (0: parte subito). |
+| `smartInbox` | boolean |  |
+| `trackOpens` | boolean | Non più usato dal sito, resta per le app. |
+| `askTracking` | boolean |  |
+| `notifyPeopleOnly` | boolean |  |
+| `signature` | string |  |
+| `signatures` | object | Firme diverse per singole caselle: id della casella → testo. |
+
+### SwipeAction
+
+`none`, `delete`, `archive`, `toggleRead`, `toggleFlag`, `snooze`
+
+### ServerRole
+
+Proprietario (uno solo), gestore o utente.
+
+`owner`, `manager`, `user`
+
+### Me
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `name` | string |  |
+| `email` | string |  |
+| `preferences` | [Preferences](#preferences) |  |
+| `hasPassword` | boolean |  |
+| `twoFactor` | boolean |  |
+| `version` | string | Versione del server, solo i primi due numeri. |
+| `oauth` | elenco di `google`, `microsoft` | Da quali siti si può collegare una casella senza password. |
+| `manager` | boolean | Vero per il proprietario e i gestori. |
+| `role` | [ServerRole](#serverrole) |  |
+| `accountDefaults` | object | Valori di partenza per una casella nuova. |
+
+### MailServer
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `host` | string |  |
+| `port` | integer |  |
+| `tls` | `tls`, `starttls`, `none` |  |
+| `user` | string |  |
+
+### MailServerInput
+
+[MailServer](#mailserver) +
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `password` (facoltativo) | string | Vuota su una casella già salvata: resta quella di prima, ma solo se il server non cambia. |
+
+### Account
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `name` | string |  |
+| `displayName` | string | Il nome del mittente. |
+| `email` | string |  |
+| `color` | string |  |
+| `imap` | [MailServer](#mailserver) |  |
+| `smtp` | [MailServer](#mailserver) |  |
+| `appendSent` | boolean | Posta mette la copia in Inviati, perché quel servizio non lo fa da solo. |
+| `oauth` | `google`, `microsoft` oppure null | Collegata dal sito di Google o Microsoft, senza password. |
+
+### AccountInput
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `displayName` | string |  |
+| `email` | string |  |
+| `color` | string |  |
+| `imap` | [MailServerInput](#mailserverinput) |  |
+| `smtp` | [MailServerInput](#mailserverinput) |  |
+| `appendSent` | boolean |  |
+
+### DiscoveredServers
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `imap` | [MailServer](#mailserver) |  |
+| `smtp` | [MailServer](#mailserver) |  |
+| `source` | `domain`, `thunderbird`, `dns`, `guess` | Da dove vengono i dati; `guess` è un tentativo. |
+| `check` | boolean | Il server è di un altro dominio e lo dice solo il DNS: chi legge deve controllarlo. |
+| `oauthOnly` | boolean | Il servizio non accetta più password dai programmi di posta. |
+
+### Drives
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `drives` | elenco di { id: string; kind: `google`, `microsoft`; email: string } |  |
+| `available` | elenco di `google`, `microsoft` | Servizi che si possono collegare qui. |
+
+### Folder
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `path` | string | Il nome da usare in `folder` nelle altre chiamate. |
+| `name` | string |  |
+| `delimiter` | string |  |
+| `parentPath` | string |  |
+| `specialUse` | `inbox`, `sent`, `drafts`, `trash`, `archive`, `junk`, `all`, `flagged`, `snoozed` oppure null |  |
+| `selectable` | boolean |  |
+| `unread` | integer oppure null |  |
+| `total` | integer oppure null |  |
+
+### AccountFolders
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `folders` | elenco di [Folder](#folder) |  |
+| `error` (facoltativo) | string | La casella non ha risposto. |
+
+### Address
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `address` | string |  |
+| `photo` (facoltativo) | string | Versione della foto, da passare come `v` a /api/avatar; vuota se non c’è, assente se non è ancora stata cercata. |
+
+### Reads
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `opens` | integer |  |
+| `first` | string oppure null |  |
+| `last` | string oppure null |  |
+| `auto` | boolean | L’immagine l’ha chiesta anche un programma da solo, senza che nessuno leggesse. |
+
+### MessageRef
+
+Dove sta un messaggio: servono sempre tutti e quattro i campi, presi da un elenco. Se la cartella cambia numerazione la risposta è 409.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `folder` | string |  |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+
+### MessageSummary
+
+[MessageRef](#messageref) +
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `messageId` | string oppure null |  |
+| `inReplyTo` | string oppure null |  |
+| `references` | elenco di string |  |
+| `subject` | string |  |
+| `from` | elenco di [Address](#address) |  |
+| `to` | elenco di [Address](#address) |  |
+| `date` | string |  |
+| `snippet` | string | Anteprima, solo testo. |
+| `seen` | boolean |  |
+| `flagged` | boolean |  |
+| `answered` | boolean |  |
+| `draft` | boolean |  |
+| `hasAttachments` | boolean |  |
+| `size` | integer |  |
+| `arrived` | integer | Arrivo nella casella, in millisecondi: ordina gli elenchi unificati. |
+| `category` | `person`, `notification`, `newsletter` |  |
+| `topic` (facoltativo) | string | Id della categoria in cui è finito. |
+| `reads` (facoltativo) | [Reads](#reads) |  |
+| `spam` (facoltativo) | elenco di string | Perché sembra spam. |
+| `snoozedUntil` (facoltativo) | string |  |
+
+### MessageList
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `messages` | elenco di [MessageSummary](#messagesummary) |  |
+| `related` | elenco di [MessageSummary](#messagesummary) | Altri messaggi delle stesse conversazioni, come le tue risposte in Inviati. |
+| `cursor` | string oppure null | Da ripassare per la pagina dopo; null: è finita. |
+| `errors` | elenco di { accountId: string; error: string } | Caselle che non hanno risposto. |
+| `reset` | boolean | La cartella è cambiata: ricomincia dalla prima pagina. |
+| `stale` (facoltativo) | boolean | Risposta tenuta da prima (`quick=1`): richiedi quella vera. |
+| `pending` (facoltativo) | elenco di string | Caselle in ritardo (`fast=1`): i loro messaggi arrivano con la pagina dopo. |
+
+### Attachment
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `index` | integer |  |
+| `part` (facoltativo) | string | Se c’è, l’allegato si chiede con `part` invece che con `index`. |
+| `filename` | string |  |
+| `mimeType` | string |  |
+| `size` | integer |  |
+| `inline` | boolean |  |
+| `contentId` | string oppure null |  |
+| `invoice` (facoltativo) | boolean | Si può leggere come fattura elettronica. |
+
+### DomainName
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `domain` | string |  |
+| `display` | string |  |
+
+### Unsubscribe
+
+`clic`: la fa il server con /api/message/unsubscribe; `mail`: un messaggio da spedire; `pagina`: un sito da aprire.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `kind` | `clic`, `mail`, `pagina` |  |
+| `host` (facoltativo) | string |  |
+| `mailto` (facoltativo) | string |  |
+| `url` (facoltativo) | string |  |
+
+### MessageDetail
+
+[MessageRef](#messageref) +
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `messageId` | string oppure null |  |
+| `inReplyTo` | string oppure null |  |
+| `references` | elenco di string |  |
+| `subject` | string |  |
+| `from` | elenco di [Address](#address) |  |
+| `to` | elenco di [Address](#address) |  |
+| `cc` | elenco di [Address](#address) |  |
+| `bcc` | elenco di [Address](#address) |  |
+| `replyTo` | elenco di [Address](#address) |  |
+| `date` | string |  |
+| `seen` | boolean |  |
+| `flagged` | boolean |  |
+| `text` | string oppure null |  |
+| `html` | string oppure null | Già ripulito, ma va comunque mostrato in un riquadro isolato, senza script. |
+| `css` | string |  |
+| `htmlStyle` | `simple`, `designed` oppure null |  |
+| `remoteContentBlocked` | integer | Quante immagini esterne sono state fermate. |
+| `remoteContentLoaded` | boolean |  |
+| `senderDomain` | [DomainName](#domainname) oppure null |  |
+| `imagesAllowedBy` | [DomainName](#domainname) oppure null |  |
+| `allowlistSkipped` | `dmarc-fail` oppure null |  |
+| `trackers` (facoltativo) | { count: integer; names: elenco di string; blocked: boolean; passed: elenco di string; allowedBy: string oppure null } | Pixel spia trovati. |
+| `attachments` | elenco di [Attachment](#attachment) |  |
+| `partial` (facoltativo) | boolean | Messaggio grande: scaricati solo intestazioni e testo. |
+| `unsubscribe` (facoltativo) | [Unsubscribe](#unsubscribe) |  |
+| `category` (facoltativo) | `person`, `notification`, `newsletter` |  |
+| `code` (facoltativo) | string | Codice monouso trovato nel messaggio. |
+| `reads` (facoltativo) | [Reads](#reads) |  |
+| `spam` (facoltativo) | elenco di string |  |
+| `snoozedUntil` (facoltativo) | string |  |
+
+### AttachedMessage
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `subject` | string |  |
+| `from` | elenco di [Address](#address) |  |
+| `to` | elenco di [Address](#address) |  |
+| `cc` | elenco di [Address](#address) |  |
+| `date` | string oppure null |  |
+| `text` | string oppure null |  |
+| `html` | string oppure null |  |
+| `css` | string |  |
+| `htmlStyle` | `simple`, `designed` oppure null |  |
+| `remoteContentBlocked` | integer |  |
+| `remoteContentLoaded` | boolean |  |
+| `attachments` | elenco di [Attachment](#attachment) |  |
+
+### Invoices
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `invoices` | elenco di { title: string; date: string; total: string; format: string; signed: boolean; sections: elenco di { title: string; rows: elenco di { label: string; value: string; note?: string }; lines?: boolean } } |  |
+| `warning` | string |  |
+
+### MessageCheck
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `verdict` | `ok`, `warning`, `danger` |  |
+| `notes` | elenco di { level: `ok`, `info`, `warning`, `danger`; text: string } | I motivi, prima i più gravi. |
+| `blocked` (facoltativo) | elenco di string | Allegati con un virus: da aprire solo dopo una conferma. |
+
+### MessageAction
+
+Che cosa fare: `type` e, per alcune azioni, un altro campo.
+
+- { type: `seen`; value: boolean }
+- { type: `flagged`; value: boolean }
+- { type: `move`; destination: string }
+- { type: `archive`, `delete`, `unsnooze` }
+- { type: `snooze`; until: string }
+
+### UndoInfo
+
+Dove sono finiti i messaggi: per annullare si spostano da `folder` a `restoreTo`.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `folder` | string |  |
+| `uidValidity` | string |  |
+| `uids` | elenco di integer |  |
+| `restoreTo` | string |  |
+
+### ActionResult
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `undo` | elenco di [UndoInfo](#undoinfo) |  |
+| `permanent` | boolean | Eliminati per sempre: non si può annullare. |
+| `createdFolders` | elenco di string |  |
+
+### ReadAllResult
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `marked` | elenco di { accountId: string; folder: string; uidValidity: string; uids: elenco di integer } |  |
+| `errors` | elenco di { accountId: string; error: string } |  |
+| `pending` (facoltativo) | boolean | Ci vuole tempo: va avanti da solo, poi arriva l’evento `readAll`. |
+
+### ComposePayload
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `to` | string | Indirizzi separati da virgole. |
+| `cc` | string |  |
+| `bcc` | string |  |
+| `subject` | string |  |
+| `html` | string |  |
+| `inReplyTo` (facoltativo) | string oppure null |  |
+| `references` (facoltativo) | elenco di string |  |
+| `forwardFrom` (facoltativo) | [MessageRef](#messageref) + { indices?: elenco di integer; parts?: elenco di string } oppure null | Allegati da riprendere da un messaggio che c’è già. |
+| `replaceDraft` (facoltativo) | [MessageRef](#messageref) oppure null | La bozza da sostituire. |
+| `answering` (facoltativo) | [MessageRef](#messageref) oppure null | Il messaggio a cui si risponde. |
+| `sendAt` (facoltativo) | string oppure null | Invio programmato, al massimo fra cinque anni. |
+| `undoSeconds` (facoltativo) | integer | Secondi in cui si può ancora annullare. |
+| `autosave` (facoltativo) | string | Id del salvataggio automatico, che a questo punto si cancella. |
+| `track` (facoltativo) | boolean | Mette il pixel di lettura. |
+| `trackNotice` (facoltativo) | boolean | Con `track`: una riga in fondo avvisa chi riceve. |
+
+### SendResult
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `messageId` | string |  |
+| `savedToSent` | boolean |  |
+| `warning` | string oppure null |  |
+| `queued` (facoltativo) | { id: string; sendAt: string; scheduled: boolean } | Sta in uscita: per poterlo annullare o perché è programmato. |
+
+### DraftResult
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `draft` | [MessageRef](#messageref) oppure null |  |
+
+### Autosave
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `to` | string |  |
+| `cc` | string |  |
+| `bcc` | string |  |
+| `subject` | string |  |
+| `html` | string |  |
+| `inReplyTo` | string oppure null |  |
+| `references` | elenco di string |  |
+| `forwardFrom` | [MessageRef](#messageref) oppure null |  |
+| `forwardAttachments` | elenco di [Attachment](#attachment) |  |
+| `replaceDraft` | [MessageRef](#messageref) oppure null |  |
+| `answering` | [MessageRef](#messageref) oppure null |  |
+| `files` | elenco di string | Solo i nomi dei file allegati. |
+| `track` (facoltativo) | boolean |  |
+
+### OutboxItem
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `accountId` | string |  |
+| `sendAt` | string |  |
+| `scheduled` | boolean |  |
+| `state` | `waiting`, `sending`, `failed`, `saving`, `sent` | `saving` e `sent`: è già partito, manca la copia in Inviati. |
+| `attempts` | integer |  |
+| `error` | string oppure null |  |
+| `subject` | string |  |
+| `to` | elenco di [Address](#address) |  |
+| `assistant` | string oppure null | L’assistente che l’ha scritto. |
+
+### TrackedMessage
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `messageId` | string |  |
+| `subject` | string oppure null |  |
+| `to` | elenco di [Address](#address) |  |
+| `sentAt` | string |  |
+| `reads` | [Reads](#reads) |  |
+
+### RuleInput
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `all` | boolean | Vero: servono tutte le condizioni. Falso: ne basta una. |
+| `conditions` | elenco di { in: `any`, `subject`, `text`, `from`; words: string } |  |
+
+### Rule
+
+[RuleInput](#ruleinput) +
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+
+### TopicInput
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `rules` (facoltativo) | elenco di [RuleInput](#ruleinput) |  |
+
+### Topics
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `on` | boolean |  |
+| `available` | boolean |  |
+| `topics` | elenco di { id: string; name: string; builtin: boolean; hidden?: boolean; rules: elenco di [Rule](#rule); total: integer; unread: integer } |  |
+| `suggestions` | elenco di { name: string; words: string; count: integer } | Mittenti frequenti senza categoria. |
+| `removed` | integer | Quante di serie sono state eliminate. |
+| `preparing` (facoltativo) | boolean |  |
+
+### SpamLearned
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `spam` | integer |  |
+| `ham` | integer | Esempi di posta buona. |
+
+### Subscriptions
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `senders` | elenco di { accountId: string; address: string; name: string; count: integer; last: string; message: [MessageRef](#messageref) oppure null; unsubscribe: [Unsubscribe](#unsubscribe) oppure null; unsubscribedAt: string oppure null } |  |
+| `mailboxes` | elenco di { accountId: string; scanned: integer; total: integer; scanning: boolean; complete: boolean; limited: boolean; error: string oppure null } |  |
+
+### CalendarSource
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `kind` | `caldav`, `ics`, `google` |  |
+| `name` | string |  |
+| `host` | string oppure null |  |
+| `user` | string |  |
+| `calendars` | elenco di { id: string; name: string; color: string; visible: boolean; writable: boolean } |  |
+
+### EventInput
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `title` | string |  |
+| `start` | string | Data e ora ISO, o solo la data se dura tutto il giorno. |
+| `end` | string |  |
+| `allDay` (facoltativo) | boolean |  |
+| `tz` | string |  |
+| `location` (facoltativo) | string |  |
+| `description` (facoltativo) | string |  |
+| `repeat` (facoltativo) | `daily`, `weekly`, `monthly`, `yearly` oppure null |  |
+| `repeatUntil` (facoltativo) | string oppure null |  |
+| `changeRepeat` (facoltativo) | boolean | Su un evento che c’è già: vale la ripetizione scritta qui. |
+
+### EventTarget
+
+Quale evento: i valori vengono da GET /api/events.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `calendarId` | string |  |
+| `href` | string |  |
+| `etag` (facoltativo) | string oppure null |  |
+| `recurrenceId` (facoltativo) | string oppure null |  |
+| `occurrence` (facoltativo) | string | Inizio della singola volta toccata. |
+
+### Events
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `events` | elenco di { calendarId: string; href: string; etag: string oppure null; editable: boolean; uid: string; title: string; start: string; end: string; allDay: boolean; location: string; description: string; tentative: boolean; recurring: boolean; repeat: `daily`, `weekly`, `monthly`, `yearly`, `custom` oppure null; repeatUntil: string oppure null; recurrenceId: string oppure null; organizer: string oppure null; attendees: elenco di string } |  |
+| `errors` | elenco di { calendarId: string; name: string; error: string } |  |
+| `stale` (facoltativo) | boolean |  |
+
+### Session
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `current` | boolean | È quella che sta chiedendo. |
+| `createdAt` | string |  |
+| `lastUsed` | string |  |
+| `userAgent` | string |  |
+| `ip` | string |  |
+
+### SecurityEvent
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | integer |  |
+| `at` | string |  |
+| `kind` | string |  |
+| `failed` | boolean |  |
+| `ip` | string |  |
+| `userAgent` | string |  |
+| `detail` | string |  |
+
+### Passkeys
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `available` | boolean | Servono un nome di dominio: con un indirizzo IP è falso. |
+| `passkeys` | elenco di { id: string; name: string; createdAt: string; lastUsed: string oppure null } |  |
+
+### AssistantScope
+
+`mail:read`, `mail:organize`, `mail:draft`, `mail:send`, `calendar:read`, `calendar:write`
+
+### Assistant
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `name` | string |  |
+| `scopes` | elenco di [AssistantScope](#assistantscope) |  |
+| `accounts` | elenco di string oppure null | null: tutte le caselle. |
+| `createdAt` | string |  |
+| `expiresAt` | string oppure null |  |
+| `lastUsed` | string oppure null |  |
+| `lastIp` | string oppure null |  |
+
+### AssistantEvent
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | integer |  |
+| `at` | string |  |
+| `assistant` | string |  |
+| `tool` | string |  |
+| `mailbox` | string |  |
+| `detail` | string |  |
+| `failed` | boolean |  |
+| `times` | integer |  |
+
+### UserLimits
+
+0: senza limite. null: come tutti gli altri.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accounts` (facoltativo) | integer oppure null |  |
+| `sends` (facoltativo) | integer oppure null | Messaggi al giorno. |
+| `cache` (facoltativo) | integer oppure null | MB di posta tenuta pronta. |
+
+### ServerUsers
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `users` | elenco di { id: string; name: string; createdAt: string; lastSeen: string oppure null; twoFactor: boolean; role: [ServerRole](#serverrole); me: boolean; accounts: integer; sends: integer; cache: integer; limits: [UserLimits](#userlimits); ownLimits: [UserLimits](#userlimits) } |  |
+| `invites` | elenco di { id: string; note: string; createdAt: string; expiresAt: string } |  |
+| `limits` | [UserLimits](#userlimits) |  |
+
+### Link
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `url` | string | Si vede solo adesso: vale una volta. |
+| `expiresAt` | string |  |
+
+### ServerOauth
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `provider` | `google`, `microsoft` |  |
+| `clientId` | string oppure null |  |
+| `fixed` | boolean | Viene dalla configurazione del server: da qui non si cambia. |
+| `redirect` | string | L’indirizzo di ritorno da scrivere da Google o Microsoft. |
+
+### ServerVersion
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `version` | string |  |
+| `check` | boolean | Lo chiede a GitHub una volta al giorno. |
+| `checkedAt` | string oppure null |  |
+| `newer` | string oppure null |  |
+| `notes` | string |  |
+
+---
+
+Questa pagina è generata: si cambia `server/api-docs`, poi `node server/api-docs/build.mjs`.

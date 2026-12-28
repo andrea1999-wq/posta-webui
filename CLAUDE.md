@@ -147,6 +147,8 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - **Rispondere e inoltrare tengono le foto già viste** (1.20.0): `remote=0`, con cui sito e app chiedono una mail da citare, non scarica niente ma lascia le immagini che l'utente ha già aperto (`gia_scaricate` in `images.rs`), incorporate; i pixel spia restano fuori. Nella madre spariscono tutte. Di una mail grande quelle interne le aggiunge la pagina (`conLeFoto`) e il PC (`embed`); **manca in Android** (`Compose.kt`).
 - Password da 8 caratteri, nessun promemoria sulla verifica in due passaggi, finestre nostre al posto di quelle del browser (`dialogs.tsx`).
 
+- **Documentazione delle API** (`server/api-docs`, `/api/openapi.json`, pagina `/api-docs/`, `docs/api`): scelta dell'utente del 28/12/2026, dentro Posta (dopo l'accesso) e nella repo, in italiano e inglese; dalla pagina si provano solo le GET. Una rotta nuova o cambiata si descrive in `paths.mjs` e `schemas.mjs`, poi `node server/api-docs/build.mjs`: senza, `apiDocs.test.ts` fallisce. I file in `server/src/openapi` e `docs/api` non si toccano a mano. Swagger UI si installa sempre con `--ignore-scripts` (una sua dipendenza manda statistiche all'installazione).
+
 ## Regole
 
 - **Scudo arancione o rosso: aprendo la mail l'avviso con i motivi compare da solo**, senza toccare niente. Vale per sito, Android e PC, e per ogni esito diverso da `ok`; con il verde resta chiuso dietro lo scudo. Chi legge lo può chiudere, ma riaprendo la mail ricompare. È stato chiesto più volte: non tornare a mostrarlo solo per il rosso. Qui lo decide `daMostrare` in `MessageCheck.tsx`, prova in `messageCheck.test.ts`.

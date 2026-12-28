@@ -19,6 +19,7 @@ the keys of the translations in `web/src/i18n/`, and the tests fail if one is mi
 | `web/src/components/` | one file per screen or dialog |
 | `web/src/*.ts` | logic without screens (calendar, smart mail, themes, autosave…), each with its test |
 | `web/src/i18n/` | English and German texts |
+| `web/api-docs/`, `web/src/apiDocs/` | the documentation of the API (Swagger UI), a page of its own |
 | `web/src/logos/` | logos of the mail services |
 | `web/scaleFonts.ts` | build step: every font size follows the text size chosen in the settings |
 | `web/src/menuPlace.ts` | whether the menu's shared entries sit above or below the mailboxes, per device |
@@ -52,6 +53,7 @@ italiano e fanno da chiave per le traduzioni in `web/src/i18n/`; se ne manca una
 | `web/src/components/` | un file per schermata o finestra |
 | `web/src/*.ts` | logica senza schermate (calendario, posta smart, temi, salvataggio automatico…), ognuna con la sua prova |
 | `web/src/i18n/` | testi in inglese e tedesco |
+| `web/api-docs/`, `web/src/apiDocs/` | la documentazione delle API (Swagger UI), una pagina a parte |
 | `web/src/logos/` | loghi dei servizi di posta |
 | `web/scaleFonts.ts` | passo della build: ogni carattere segue la dimensione del testo scelta nelle impostazioni |
 | `web/src/menuPlace.ts` | se le voci comuni del menu stanno sopra o sotto le caselle, per dispositivo |

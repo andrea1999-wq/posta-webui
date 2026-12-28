@@ -1078,5 +1078,8 @@
   "Avvisami quando esce una versione nuova": "Tell me when a new version is out",
   "Il server lo chiede a GitHub una volta al giorno, senza dire nulla di te. Non si aggiorna mai da solo.": "The server asks GitHub once a day, saying nothing about you. It never updates by itself.",
   "Per il server è uscita la versione {0}.": "Version {0} of the server is out.",
-  "Guarda": "Have a look"
+  "Guarda": "Have a look",
+  "Per chi programma": "For developers",
+  "Documentazione delle API": "API documentation",
+  "Tutte le chiamate del server, spiegate. Quelle che leggono si possono anche provare.": "Every call of the server, explained. Those that only read can also be tried."
 }

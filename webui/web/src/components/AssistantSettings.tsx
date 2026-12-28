@@ -210,6 +210,13 @@ export function AssistantSettings() {
             <div><button className="btn primary" onClick={() => setNuovo(true)}>{tr`Collega un assistente`}</button></div>
           )}
           {!nuovo && <Registro />}
+          {!nuovo && (
+            <div>
+              <label className="label">{tr`Per chi programma`}</label>
+              <a href="/api-docs/" target="_blank" rel="noreferrer">{tr`Documentazione delle API`}</a>
+              <div className="hint">{tr`Tutte le chiamate del server, spiegate. Quelle che leggono si possono anche provare.`}</div>
+            </div>
+          )}
         </>
       )}
       {errore && <div className="error-text" role="alert">{errore}</div>}

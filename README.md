@@ -398,6 +398,7 @@ Without the apps you can still install Posta from the browser ("Add to Home Scre
 | [`server/tests/`](server/tests/README.md) | tests of the whole program |
 | [`webui/`](webui/README.md) | the web interface in React |
 | [`deploy/`](deploy/README.md) | proxy examples, installation without Docker, updates |
+| [`docs/api/`](docs/api/README.md) | the server's API, call by call |
 
 `cargo test` tests the parts of the server, `npm run test:e2e` the whole program against a fake mail server
 (variables `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` for calendars), attacks included (`attacks.test.ts`).
@@ -799,6 +800,7 @@ Senza app si può comunque installare Posta dal browser ("Aggiungi a schermata H
 | [`server/tests/`](server/tests/README.md) | prove del programma intero |
 | [`webui/`](webui/README.md) | la pagina web in React |
 | [`deploy/`](deploy/README.md) | esempi di proxy, installazione senza Docker, aggiornamenti |
+| [`docs/api/`](docs/api/README.it.md) | le API del server, chiamata per chiamata |
 
 `cargo test` prova le parti del server, `npm run test:e2e` il programma intero contro un server di posta finto
 (variabili `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` per i calendari), attacchi compresi (`attacks.test.ts`).

@@ -38,7 +38,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
         .route("/api/server/oauth", get(accessi_server)).route("/api/server/oauth/{chi}", put(accendi_accesso).delete(spegni_accesso))
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
-        .merge(crate::pages::rotte())
+        .merge(crate::pages::rotte()).route("/api/openapi.json", get(descrizione))
         .route("/api/folders", get(cartelle)).route("/api/messages", get(elenco)).route("/api/messages/actions", post(azioni)).route("/api/folders/read", post(tutto_letto))
         .route("/api/message", get(messaggio)).route("/api/message/check", post(controlla)).route("/api/message/unsubscribe", post(disdici)).route("/api/tracked", get(tracciati)).route("/api/tracked/forget", post(dimentica_tracciato)).route("/api/tracked/open", get(apri_tracciato)).route("/api/send-limit", get(limite_invio))
         .route("/api/drives", get(depositi)).route("/api/drives/check", get(controlla_depositi)).route("/api/drives/{id}", delete(scollega_deposito)).route("/api/uploads", post(comincia_carico))
@@ -143,6 +143,17 @@ impl<T: DeserializeOwned> FromRequestParts<App> for Domanda<T> {
 pub fn rif_valido(r: &Rif) -> Esito<()> {
     let ok = r.uid > 0 && !r.folder.is_empty() && r.folder.len() <= 1000 && !r.uid_validity.is_empty() && r.uid_validity.bytes().all(|c| c.is_ascii_digit());
     ok.then_some(()).ok_or_else(|| Errore::Dati(tr!("Messaggio non valido")))
+}
+
+// ---- what the API is made of ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct InLingua { lang: Option<String> }
+/// This list of routes, explained (OpenAPI). Written by server/api-docs, which has only two languages: German reads the English one.
+async fn descrizione(_: Io, Domanda(d): Domanda<InLingua>) -> Response {
+    let l = d.lang.as_deref().and_then(Lingua::da).unwrap_or_else(language::adesso);
+    let testo = if l == Lingua::It { include_str!("openapi/it.json") } else { include_str!("openapi/en.json") };
+    ([(header::CONTENT_TYPE, "application/json")], testo.replacen("\"version\": \"latest\"", concat!("\"version\": \"", env!("CARGO_PKG_VERSION"), "\""), 1)).into_response()
 }
 
 // ---- me and preferences -------------------------------------------------------------------------------

@@ -38,12 +38,20 @@ Names in the code are Italian, as in the original project; comments are English.
 | `discover.rs`, `network.rs` | finding a mailbox's servers; connections to public addresses only |
 | `language.rs`, `i18n.json`, `pages.rs` | languages of what the server says; public pages |
 | `types.rs`, `error.rs` | types shared with the interface; errors |
+| `openapi/` | the description of the API, answered by `/api/openapi.json`: generated, see below |
 
 ## Rules worth knowing
 
 - Migrations in `db.rs` are applied by position: never move or edit one already released, add new ones at the end.
 - Italian texts inside `tr!` are the translation keys. Changing one means changing it in `i18n.json` too: a test checks.
 - Every new feature comes with its tests. Whole-program tests are in [`tests/`](tests/README.md).
+
+## Documentation of the API
+
+[`docs/api`](../docs/api/README.md) explains every call. Inside Posta the same thing is at `/api-docs/` (Settings, Assistants), with Swagger, where the
+calls that only read can be tried. It all comes from `api-docs/`: `paths.mjs` has the calls, `schemas.mjs` the shapes of the data, each text in Italian and
+English. After adding or changing a route, change them and run `node server/api-docs/build.mjs`: a test of the web interface (`apiDocs.test.ts`) fails if a
+route isn't described or the generated files are old.
 
 ## Password guessing
 
@@ -94,12 +102,20 @@ I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono
 | `discover.rs`, `network.rs` | ricerca dei server di una casella; collegamenti solo verso indirizzi pubblici |
 | `language.rs`, `i18n.json`, `pages.rs` | lingue di ciò che dice il server; pagine pubbliche |
 | `types.rs`, `error.rs` | tipi in comune con la pagina web; errori |
+| `openapi/` | la descrizione delle API, data da `/api/openapi.json`: generata, vedi sotto |
 
 ## Regole da sapere
 
 - Le migrazioni in `db.rs` si applicano per posizione: quelle già uscite non si spostano né si cambiano, le nuove vanno in fondo.
 - I testi italiani dentro `tr!` sono le chiavi delle traduzioni: se ne cambia uno, va cambiato anche in `i18n.json`. Una prova controlla.
 - Ogni funzione nuova esce con le sue prove. Quelle del programma intero sono in [`tests/`](tests/README.md).
+
+## Documentazione delle API
+
+[`docs/api`](../docs/api/README.it.md) spiega ogni chiamata. Dentro Posta la stessa cosa sta in `/api-docs/` (Impostazioni, Assistenti), con Swagger, dove
+le chiamate che leggono si possono provare. Viene tutto da `api-docs/`: in `paths.mjs` le chiamate, in `schemas.mjs` le forme dei dati, ogni testo in
+italiano e inglese. Dopo aver aggiunto o cambiato una rotta si cambiano quelli e si lancia `node server/api-docs/build.mjs`: una prova della pagina web
+(`apiDocs.test.ts`) fallisce se una rotta non è descritta o se i file generati sono vecchi.
 
 ## Chi prova a indovinare la password
 

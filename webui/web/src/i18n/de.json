@@ -1078,5 +1078,8 @@
   "Avvisami quando esce una versione nuova": "Sag mir, wenn eine neue Version da ist",
   "Il server lo chiede a GitHub una volta al giorno, senza dire nulla di te. Non si aggiorna mai da solo.": "Der Server fragt GitHub einmal am Tag und verrät nichts über dich. Er aktualisiert sich nie von selbst.",
   "Per il server è uscita la versione {0}.": "Version {0} des Servers ist da.",
-  "Guarda": "Ansehen"
+  "Guarda": "Ansehen",
+  "Per chi programma": "Für Entwickler",
+  "Documentazione delle API": "API-Dokumentation",
+  "Tutte le chiamate del server, spiegate. Quelle che leggono si possono anche provare.": "Alle Aufrufe des Servers, erklärt. Die nur lesenden lassen sich auch ausprobieren."
 }

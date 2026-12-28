@@ -1,0 +1,44 @@
+/* Around Swagger UI, which brings its own style. */
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #fff;
+  color: #1c1e24;
+}
+.dark-mode body {
+  background: #1c2022;
+  color: #e4e6e6;
+}
+#testata {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1460px;
+  margin: 0 auto;
+  padding: 14px 20px 0;
+}
+#testata a {
+  color: #0a64f0;
+}
+.dark-mode #testata a {
+  color: #7cb0ff;
+}
+.avviso {
+  max-width: 1420px;
+  margin: 14px auto 0;
+  padding: 0 20px;
+  line-height: 1.5;
+}
+/* Swagger's server list has a single entry: this server. */
+.swagger-ui .scheme-container {
+  display: none;
+}
+@media (max-width: 640px) {
+  .swagger-ui .opblock .opblock-summary-description {
+    flex-basis: 100%;
+    padding: 4px 10px 0;
+  }
+  .swagger-ui .opblock .opblock-summary {
+    flex-wrap: wrap;
+  }
+}
