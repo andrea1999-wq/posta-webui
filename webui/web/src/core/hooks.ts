@@ -191,6 +191,8 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
         else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
         else if (ev.type === 'outbox') {
           void qc.invalidateQueries({ queryKey: ['outbox'] });
+          // What left may have been a request to a newsletter to stop.
+          if (ev.sent) for (const k of ['message', 'subscriptions']) void qc.invalidateQueries({ queryKey: [k] });
           outbox.current?.(ev);
         }
       };

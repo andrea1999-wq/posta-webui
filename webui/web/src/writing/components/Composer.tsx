@@ -1,4 +1,4 @@
-import { Bold, CalendarClock, Eye, EyeOff, Italic, Link, List, ListOrdered, Maximize2, Minimize2, Paperclip, Quote, RemoveFormatting, Send, Strikethrough, Trash2, Underline, X } from 'lucide-react';
+import { CalendarClock, Eye, EyeOff, Link, Maximize2, Minimize2, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../../shared/types';
 import { api } from '../../core/api';
@@ -12,7 +12,8 @@ import { FileGrandi } from './BigFiles';
 import { AddressInput } from './Recipients';
 import { SnoozeMenu } from '../../list/components/SnoozeMenu';
 import { ORA, tr } from '../../core/language';
-import { TRACCIA, Tool, type Traccia } from './ComposerParts';
+import { TRACCIA, type Traccia } from './ComposerParts';
+import { Toolbar } from './Toolbar';
 
 export interface ComposerInit {
   accountId: string;
@@ -314,37 +315,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         <label>{tr`Oggetto`}</label>
         <input value={subject} onChange={(e) => setSubject(e.target.value)} />
       </div>
-      <div className="toolbar">
-        <Tool title={tr`Grassetto`} cmd="bold">
-          <Bold size={15} />
-        </Tool>
-        <Tool title={tr`Corsivo`} cmd="italic">
-          <Italic size={15} />
-        </Tool>
-        <Tool title={tr`Sottolineato`} cmd="underline">
-          <Underline size={15} />
-        </Tool>
-        <Tool title={tr`Barrato`} cmd="strikeThrough">
-          <Strikethrough size={15} />
-        </Tool>
-        <span className="sep" />
-        <Tool title={tr`Elenco puntato`} cmd="insertUnorderedList">
-          <List size={15} />
-        </Tool>
-        <Tool title={tr`Elenco numerato`} cmd="insertOrderedList">
-          <ListOrdered size={15} />
-        </Tool>
-        <Tool title={tr`Citazione`} cmd="formatBlock" arg="blockquote">
-          <Quote size={15} />
-        </Tool>
-        <Tool title={tr`Link`} onRun={addLink}>
-          <Link size={15} />
-        </Tool>
-        <span className="sep" />
-        <Tool title={tr`Togli formattazione`} cmd="removeFormat">
-          <RemoveFormatting size={15} />
-        </Tool>
-      </div>
+      <Toolbar editor={editor} onLink={() => void addLink()} onError={setError} />
       <div className="editor">
         {/* Quoted mail is server-sanitized; the container's CSS containment keeps any
             positioned content from escaping the editor area. */}

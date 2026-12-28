@@ -315,6 +315,11 @@ describe('codice monouso e newsletter', () => {
     expect(vista(createElement(Disiscrivi, { ...base, onNonLista: () => {} }))).toContain('Non è una newsletter');
     expect(vista(createElement(Disiscrivi, base))).not.toContain('Non è una newsletter');
   });
+  it('dopo la disiscrizione dice solo che è già stata fatta', () => {
+    const html = vista(createElement(Disiscrivi, { msgRef: { accountId: 'a', folder: 'INBOX', uid: 1, uidValidity: '1' }, come: { kind: 'clic' as const, host: 'x.example' }, gia: true, onMailto: () => {}, onNonLista: () => {} }));
+    expect(html).toContain('È una newsletter: ti sei già disiscritto.');
+    expect(html).not.toMatch(/<(button|a)\b/);
+  });
 });
 
 describe('rispondi a tutti', () => {

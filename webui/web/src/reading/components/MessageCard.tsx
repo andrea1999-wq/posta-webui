@@ -282,7 +282,7 @@ export function MessageCard({
             </div>
           )}
 
-          {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} onMailto={onMailto} onNonLista={d.from[0] && (() => onNonLista(d.from[0]!.address))} />}
+          {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} gia={!!d.unsubscribedAt} onFatto={() => void Promise.all([['message'], ['subscriptions']].map((queryKey) => qc.invalidateQueries({ queryKey })))} onMailto={onMailto} onNonLista={d.from[0] && (() => onNonLista(d.from[0]!.address))} />}
           {d.code && <Codice codice={d.code} />}
 
           <Attachments permesso={permesso} msgRef={msgRef} list={listedAttachments(d, images)} subject={d.subject} theme={theme} onMailto={onMailto} />

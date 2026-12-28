@@ -11,16 +11,24 @@ export const TRACCIA = (invia: boolean): Scelta<Traccia>[] => [
   { valore: 'avviso', testo: tr`Sì, con un avviso`, nota: tr`Una riga in fondo al messaggio lo dice a chi riceve.`, icona: <Eye size={18} /> },
 ];
 
-export function Tool({ title, cmd, arg, children, onRun }: { title: string; cmd?: string; arg?: string; children: ReactNode; onRun?: () => void }) {
+export function Tool({ title, cmd, arg, children, on, onRun }: { title: string; cmd?: string; arg?: string; /** Lit: the text at the cursor is so. */ on?: boolean; children: ReactNode; onRun?: () => void }) {
   return (
     <button
       type="button"
-      className="icon-btn"
+      className={`icon-btn ${on ? 'active' : ''}`}
       title={title}
+      aria-label={title}
+      aria-pressed={on}
       onMouseDown={(e) => {
         e.preventDefault(); // keep the editor selection
         if (onRun) onRun();
         // execCommand is deprecated but remains the only dependency-free rich text primitive.
+        else if (cmd) document.execCommand(cmd, false, arg);
+      }}
+      // From the keyboard, or from whoever reads the screen aloud: there is no mouse to press.
+      onClick={(e) => {
+        if (e.detail) return;
+        if (onRun) onRun();
         else if (cmd) document.execCommand(cmd, false, arg);
       }}
     >

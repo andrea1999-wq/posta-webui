@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ListX, Search, Trash2, X } from 'lucide-react';
+import { ListX, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { conferma } from '../../core/dialogs';
 import type { AccountView, SubscriptionSender, SubscriptionsResponse } from '../../../../shared/types';
@@ -8,12 +8,7 @@ import { num, tr } from '../../core/language';
 import { formatListDate } from '../../core/util';
 import { Avatar } from '../../list/components/Avatar';
 
-const GIORNO = 86_400_000;
-
-/** Senders have a few days to stop; if they still write afterwards, one can ask again. */
-export const scriveAncora = (s: Pick<SubscriptionSender, 'last' | 'unsubscribedAt'>) => !!s.unsubscribedAt && Date.parse(s.last) - Date.parse(s.unsubscribedAt) > 3 * GIORNO;
-
-/** The server already sorts them by who writes most. */
+/** The server already sorts them by who writes most, and leaves out who was asked to stop: with `unsubscribedAt` they still write days later. */
 export function scegliMittenti(l: SubscriptionSender[], testo: string, recenti: boolean): SubscriptionSender[] {
   const t = testo.trim().toLowerCase();
   const scelti = t ? l.filter((s) => s.address.includes(t) || s.name.toLowerCase().includes(t)) : l;
@@ -130,7 +125,6 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
             const k = `${s.accountId} ${s.address}`;
             const casella = accounts.get(s.accountId);
             const intera = !!caselle.find((m) => m.accountId === s.accountId)?.complete;
-            const chiusa = !!s.unsubscribedAt && !scriveAncora(s);
             return (
               <div className="iscrizione" key={k}>
                 <button className="iscrizione-chi" onClick={() => onShow(s)} title={tr`Vedi le sue mail`}>
@@ -147,15 +141,11 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
                         </>
                       )}
                     </span>
-                    {s.unsubscribedAt && !chiusa && <span className="sub error-text">{tr`Scrive ancora, dopo la richiesta del ${formatListDate(s.unsubscribedAt)}`}</span>}
+                    {s.unsubscribedAt && <span className="sub error-text">{tr`Scrive ancora, dopo la richiesta del ${formatListDate(s.unsubscribedAt)}`}</span>}
                   </span>
                 </button>
                 <div className="iscrizione-azioni">
-                  {chiusa ? (
-                    <span className="iscrizione-fatto" title={tr`Chiesto ${formatListDate(s.unsubscribedAt!)}`}>
-                      <Check size={15} /> {tr`Disiscritto`}
-                    </span>
-                  ) : !s.unsubscribe ? (
+                  {!s.unsubscribe ? (
                     <span className="muted" title={tr`Le sue mail non dicono come disiscriversi`}>{tr`Non lo permette`}</span>
                   ) : s.unsubscribe.kind === 'pagina' ? (
                     <a className="btn" href={s.unsubscribe.url} target="_blank" rel="noopener noreferrer nofollow" title={tr`Apre ${s.unsubscribe.host}`}>

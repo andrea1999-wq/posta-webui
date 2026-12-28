@@ -484,4 +484,17 @@ mod prove {
         assert!(!o.contains("javascript") && !o.contains("/api/") && !o.contains("script") && o.contains("https://ok") && o.contains("data:image/png;base64,AAAA"), "{o}");
         assert!(testo_da_html("<p>Here is the <b>report</b>.</p>").contains("Here is the"));
     }
+    #[test]
+    fn in_uscita_resta_cio_che_fa_la_barra() {
+        for (h, resta) in [
+            (r#"<font style="font-size: 23px;">a</font>"#, &["font-size: 23px"][..]),
+            (r#"<span style="font-family: &quot;Trebuchet MS&quot;, Helvetica, sans-serif; color: rgb(211, 47, 47); background-color: rgb(255, 241, 118);">a</span>"#, &["Trebuchet MS", "color: rgb(211, 47, 47)", "background-color: rgb(255, 241, 118)"]),
+            (r#"<div style="text-align: justify;">a</div><h1>b</h1><h2>c</h2><hr><blockquote style="margin: 0 0 0 40px; border: none; padding: 0px;">d</blockquote>"#, &["text-align: justify", "<h1>b</h1>", "<h2>c</h2>", "<hr>", "margin: 0 0 0 40px", "border: none"]),
+            (r#"<table style="border-collapse:collapse;width:100%"><tbody><tr><td style="border:1px solid #adb5bd;padding:6px 9px;min-width:40px;vertical-align:top">a</td></tr></tbody></table>"#, &["<table", "border-collapse: collapse", "width: 100%", "<td", "border: 1px solid #adb5bd", "padding: 6px 9px"]),
+            (r#"<img src="data:image/png;base64,AAAA" alt="" width="250" style="max-width: 100%; height: auto; width: 250px;">"#, &["width=\"250\"", "max-width: 100%", "height: auto", "width: 250px"]),
+        ] {
+            let o = pulisci_in_uscita(h);
+            for r in resta { assert!(o.contains(r), "{r} manca in {o}"); }
+        }
+    }
 }

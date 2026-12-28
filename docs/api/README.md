@@ -2309,6 +2309,7 @@ Where a message is: all four fields are always needed, taken from a list. If the
 | `attachments` | list of [Attachment](#attachment) |  |
 | `partial` (optional) | boolean | Large message: only headers and text were downloaded. |
 | `unsubscribe` (optional) | [Unsubscribe](#unsubscribe) |  |
+| `unsubscribedAt` (optional) | string | When you already unsubscribed. |
 | `category` (optional) | `person`, `notification`, `newsletter` |  |
 | `code` (optional) | string | One-time code found in the message. |
 | `reads` (optional) | [Reads](#reads) |  |

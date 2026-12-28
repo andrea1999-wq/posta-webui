@@ -20,14 +20,14 @@ let n = 0;
 /** Days of two months ago: senders silent for a year aren't listed. */
 const oggi = new Date();
 const quel = (giorno: number, anniFa = 0) => new Date(Date.UTC(oggi.getUTCFullYear() - anniFa, oggi.getUTCMonth() - 2, giorno, 9));
-async function metti(casella: string, l: { da: string; h?: string; giorno: number; /** Years ago it was written. */ anni?: number; /** Years ago it reached this mailbox, if different. */ copiata?: number; /** Written this moment. */ ora?: boolean }[]) {
+async function metti(casella: string, l: { da: string; h?: string; giorno: number; /** Years ago it was written. */ anni?: number; /** Years ago it reached this mailbox, if different. */ copiata?: number; /** Written this many days from now. */ fra?: number }[]) {
   const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: casella, pass: 'x' }, logger: false });
   c.on('error', () => {});
   await c.connect();
   await c.mailboxCreate('Trash').catch(() => {});
   for (const m of l) {
-    const quando = m.ora ? new Date() : quel(m.giorno, m.anni);
-    await c.append('INBOX', Buffer.from(`${m.h ?? ''}From: ${m.da}\r\nTo: ${casella}\r\nSubject: Prova ${++n}\r\nDate: ${quando.toUTCString()}\r\nMessage-ID: <iscrizioni-${n}@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nciao\r\n`), [], m.ora ? quando : quel(m.giorno, m.copiata ?? m.anni));
+    const quando = m.fra !== undefined ? new Date(Date.now() + m.fra * 86_400_000) : quel(m.giorno, m.anni);
+    await c.append('INBOX', Buffer.from(`${m.h ?? ''}From: ${m.da}\r\nTo: ${casella}\r\nSubject: Prova ${++n}\r\nDate: ${quando.toUTCString()}\r\nMessage-ID: <iscrizioni-${n}@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nciao\r\n`), [], m.fra !== undefined ? quando : quel(m.giorno, m.copiata ?? m.anni));
   }
   await c.logout();
 }
@@ -132,12 +132,16 @@ describe('iscrizioni', () => {
     expect(trova(r, 'news@negozio.example')).toBeUndefined();
     expect(trova(r, 'news@negozio.example', DUE)!.unsubscribedAt).toBeNull();
   });
-  it('se scrive ancora torna nell\'elenco, con la data della richiesta', async () => {
+  it('se scrive ancora dopo qualche giorno torna nell\'elenco, con la data della richiesta', async () => {
     // Someone has the page open: the server watches the mailboxes.
     const ws = await ctx.injectWS('/api/ws', { headers: { cookie, origin: ctx.base } });
     // Mail dates have no milliseconds: the next second is surely after the request.
     await new Promise((f) => setTimeout(f, 1500));
-    await metti(UNA, [{ da: 'Negozio <news@negozio.example>', giorno: 0, ora: true, h: `List-Unsubscribe: <https://negozio.example/ancora>\r\n${UN_CLIC}` }]);
+    // What was already leaving doesn't bring it back.
+    await metti(UNA, [{ da: 'Negozio <news@negozio.example>', giorno: 0, fra: 0 }, { da: 'Spia <spia@liste.example>', giorno: 0, fra: 0, h: 'List-Unsubscribe: <https://liste.example/via>\r\n' }]);
+    await vi.waitFor(async () => expect(trova(await leggi(), 'spia@liste.example')).toBeDefined(), { timeout: 20_000, interval: 500 });
+    expect(trova(await leggi(), 'news@negozio.example')).toBeUndefined();
+    await metti(UNA, [{ da: 'Negozio <news@negozio.example>', giorno: 0, fra: 4, h: `List-Unsubscribe: <https://negozio.example/ancora>\r\n${UN_CLIC}` }]);
     const s = await vi.waitFor(async () => { const x = trova(await leggi(), 'news@negozio.example'); expect(x).toBeDefined(); return x!; }, { timeout: 20_000, interval: 500 });
     ws.close();
     expect(s).toMatchObject({ count: 3, unsubscribe: { kind: 'clic' } });
@@ -160,6 +164,21 @@ describe('iscrizioni', () => {
     expect(resto).toHaveLength(prima);
     // Back in the inbox: it reappears right away, without waiting.
     expect(trova(await leggi(), 'giornale@stampa.example')).toMatchObject({ count: 1 });
+  });
+  it('la disiscrizione che parte per mail toglie il mittente come quella con un clic, e le sue mail restano', async () => {
+    const manda = async (to: string, subject: string) => {
+      const form = new FormData();
+      form.set('payload', JSON.stringify({ accountId: id[UNA], to, subject, html: '<p>via</p>' }));
+      const res = await ctx.inject({ method: 'POST', url: '/api/send', headers: { cookie, 'x-posta': '1' }, payload: form });
+      expect(res.statusCode, res.body).toBe(200);
+    };
+    const quante = async () => (await inArrivo(UNA)).filter((m) => m.from[0]!.address === 'giornale@stampa.example').length;
+    const prima = await quante();
+    await manda('via@stampa.example', 'Una domanda');
+    expect(trova(await leggi(), 'giornale@stampa.example')).toBeDefined();
+    await manda('via@stampa.example', 'via');
+    expect(trova(await leggi(), 'giornale@stampa.example')).toBeUndefined();
+    expect(await quante()).toBe(prima);
   });
   it('un altro utente non vede né tocca queste caselle', async () => {
     const altro = await ctx.entra('estranea');

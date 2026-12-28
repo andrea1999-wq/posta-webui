@@ -16,10 +16,29 @@
 .suggestions button:hover, .suggestions button.on { background: var(--hover); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 14px; }
 .toolbar .sep { width: 1px; flex: none; background: var(--border); margin: 9px 5px; }
+.toolbar .icon-btn { flex: none; }
+.toolbar .icon-btn.active { background: var(--fill); }
+.toolbar select, .toolbar-size input { height: 32px; margin: 2px 4px 2px 0; border: 0; border-radius: 10px; background: var(--fill); color: inherit; font-size: 13px; }
+.toolbar select { width: 148px; flex: none; padding: 0 8px; cursor: pointer; }
+.toolbar-size { display: inline-flex; flex: none; align-items: center; }
+.toolbar-size .icon-btn { width: 28px; }
+.toolbar-size input { width: 44px; margin: 0; text-align: center; }
+.toolbar-size input::-webkit-calendar-picker-indicator { display: none !important; }
+.toolbar-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 18px 6px; padding: 10px 12px; border-radius: 16px; background: var(--fill); font-size: 13px; }
+.toolbar-panel .btn { height: 32px; font-size: 13px; }
+.toolbar-panel .input { width: 72px; height: 32px; text-align: center; }
+.toolbar-panel label.btn { position: relative; overflow: hidden; }
+.toolbar-panel input[type='color'] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.swatch { width: 28px; height: 28px; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--swatch); cursor: pointer; }
+.swatch:hover, .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.table-grid { display: grid; grid-template-columns: repeat(8, 22px); gap: 3px; }
+.table-grid button { height: 20px; padding: 0; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); cursor: pointer; }
+.table-grid button.on { background: var(--accent-fill); border-color: var(--accent-fill); }
 .editor { flex: 1; overflow-y: auto; position: relative; contain: layout paint; transform: translateZ(0); }
 .editor-content { min-height: 100%; padding: 8px 22px 14px; outline: none; font-size: 15px; line-height: 1.55; word-break: break-word; }
 .editor-content blockquote { margin: 8px 0 8px 2px; padding-left: 12px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
 .editor-content img { max-width: 100%; }
+.editor-content img::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .composer-attachments { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px; }
 .file-grandi { width: min(520px, 100%); }
 .file-grandi h2 { padding: 22px 24px 0; font-size: 20px; }

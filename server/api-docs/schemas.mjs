@@ -123,7 +123,7 @@ export const schemas = {
     senderDomain: nul(ref('DomainName')), imagesAllowedBy: nul(ref('DomainName')), allowlistSkipped: nul(uno('dmarc-fail')),
     'trackers?': d(o({ count: I, names: list(S), blocked: B, passed: list(S), allowedBy: nul(S) }), 'Pixel spia trovati.', 'Tracking pixels found.'),
     attachments: list(ref('Attachment')), 'partial?': d(B, 'Messaggio grande: scaricati solo intestazioni e testo.', 'Large message: only headers and text were downloaded.'),
-    'unsubscribe?': ref('Unsubscribe'), 'category?': CATEGORY, 'code?': d(S, 'Codice monouso trovato nel messaggio.', 'One-time code found in the message.'), 'reads?': ref('Reads'), 'spam?': list(S), 'snoozedUntil?': TIME,
+    'unsubscribe?': ref('Unsubscribe'), 'unsubscribedAt?': d(TIME, 'Quando ti sei già disiscritto.', 'When you already unsubscribed.'), 'category?': CATEGORY, 'code?': d(S, 'Codice monouso trovato nel messaggio.', 'One-time code found in the message.'), 'reads?': ref('Reads'), 'spam?': list(S), 'snoozedUntil?': TIME,
   }),
   AttachedMessage: o({
     subject: S, from: list(ref('Address')), to: list(ref('Address')), cc: list(ref('Address')), date: nul(TIME), text: nul(S), html: nul(S), css: S, htmlStyle: nul(uno('simple', 'designed')),

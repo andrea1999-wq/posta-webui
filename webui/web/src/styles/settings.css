@@ -153,7 +153,6 @@
 .iscrizione-chi .sub.error-text { color: var(--danger); }
 .iscrizione-chi .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .iscrizione-azioni { flex: none; display: flex; align-items: center; gap: 4px; font-size: 13px; }
-.iscrizione-fatto { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; color: var(--text-2); }
 .nav-item.alert, .nav-item.alert svg, .nav-item.alert .name, .nav-item.alert .count { color: var(--danger); }
 .send-group { display: flex; gap: 1px; }
 .send-group > .btn { border-radius: 999px 0 0 999px; padding-right: 13px; }

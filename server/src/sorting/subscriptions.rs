@@ -23,8 +23,20 @@ const GIRO: Duration = Duration::from_secs(60);
 /// Only the mail of the last three months (in ms) is looked at: whoever hasn't written since has already stopped.
 const FERMA: i64 = 92 * 24 * 3600 * 1000;
 
-/// Asked to stop, and silent since: out of the list until they write again.
-fn ha_smesso(chiesto: Option<i64>, ultima: i64) -> bool { chiesto.is_some_and(|t| ultima <= t) }
+/// After the request what was already leaving may still arrive: the apps say "still writing" past the same days.
+const PAZIENZA: i64 = 3 * 24 * 3600 * 1000;
+
+/// Asked to stop: out of the list, unless they still write days later.
+pub fn ha_smesso(chiesto: Option<i64>, ultima: i64) -> bool { chiesto.is_some_and(|t| ultima - t <= PAZIENZA) }
+/// A message sent to these people with this subject is the one the list wants to stop writing (`mailto` of its headers).
+fn chiede(mailto: &str, a: &[Indirizzo], oggetto: &str) -> bool {
+    let Ok(u) = url::Url::parse(mailto) else { return false };
+    let dove = percent_encoding::percent_decode_str(u.path()).decode_utf8_lossy().to_lowercase();
+    // A plus is a space for some programs and a plus for others.
+    let piano = |s: &str| s.replace('+', " ").trim().to_lowercase();
+    let voluto = u.query_pairs().find(|(k, _)| k.eq_ignore_ascii_case("subject")).map(|(_, v)| piano(&v));
+    dove.split(',').any(|d| a.iter().any(|x| x.address.to_lowercase() == d.trim())) && voluto.is_none_or(|v| v.is_empty() || v == piano(oggetto))
+}
 
 struct Voce { da: Indirizzo, arrivo: i64, disdetta: Option<Disdetta>, categoria: Categoria }
 impl Voce {
@@ -187,6 +199,13 @@ impl Posta {
         mittenti.sort_by_key(|m| std::cmp::Reverse((m.0, m.1)));
         Ok(json!({"senders": mittenti.into_iter().map(|m| m.2).collect::<Vec<_>>(), "mailboxes": stato}))
     }
+    /// A message has left: if it asks a list to stop, its senders are written down as with the one-click request.
+    pub fn disdette_per_mail(&self, utente: &str, casella: &str, a: &[Indirizzo], oggetto: &str) -> Esito<()> {
+        let chi: HashSet<String> = self.iscrizioni.blocca().get(casella).into_iter().flat_map(|r| r.voci.values())
+            .filter(|v| matches!(&v.disdetta, Some(Disdetta::Mail { mailto }) if chiede(mailto, a, oggetto))).map(|v| v.da.address.to_lowercase()).collect();
+        for c in chi { self.db.segna_disdetta(utente, casella, &c)? }
+        Ok(())
+    }
     /// A sender's list messages still in the inbox, newest first.
     pub fn messaggi_lista(&self, utente: &str, casella: &str, indirizzo: &str) -> Esito<Vec<Rif>> {
         self.db.possiede(utente, casella)?;
@@ -212,8 +231,16 @@ mod prove {
     }
     #[test]
     fn chi_ha_smesso() {
-        assert!(ha_smesso(Some(10), 9) && ha_smesso(Some(10), 10));
-        assert!(!ha_smesso(Some(10), 11) && !ha_smesso(None, 9));
+        assert!(ha_smesso(Some(10), 9) && ha_smesso(Some(10), 11) && ha_smesso(Some(10), 10 + PAZIENZA));
+        assert!(!ha_smesso(Some(10), 11 + PAZIENZA) && !ha_smesso(None, 9));
+    }
+    #[test]
+    fn la_mail_che_chiede_di_smettere() {
+        let a = |x: &str| vec![Indirizzo { name: String::new(), address: "altri@x.it".into() }, Indirizzo { name: String::new(), address: x.into() }];
+        assert!(chiede("mailto:via@x.it", &a("Via@X.it"), "qualunque"));
+        assert!(chiede("mailto:via%2B1@x.it?subject=Basta%20cos%C3%AC", &a("via+1@x.it"), "basta così"));
+        assert!(chiede("mailto:via@x.it?subject=basta+grazie", &a("via@x.it"), "basta+grazie"));
+        assert!(!chiede("mailto:via@x.it?subject=basta", &a("via@x.it"), "Re: novità") && !chiede("mailto:via@x.it", &a("news@x.it"), "basta") && !chiede("boh", &a("via@x.it"), ""));
     }
     #[test]
     fn solo_posta_di_liste() {

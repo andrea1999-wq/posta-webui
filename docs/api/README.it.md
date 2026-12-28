@@ -2309,6 +2309,7 @@ Dove sta un messaggio: servono sempre tutti e quattro i campi, presi da un elenc
 | `attachments` | elenco di [Attachment](#attachment) |  |
 | `partial` (facoltativo) | boolean | Messaggio grande: scaricati solo intestazioni e testo. |
 | `unsubscribe` (facoltativo) | [Unsubscribe](#unsubscribe) |  |
+| `unsubscribedAt` (facoltativo) | string | Quando ti sei già disiscritto. |
 | `category` (facoltativo) | `person`, `notification`, `newsletter` |  |
 | `code` (facoltativo) | string | Codice monouso trovato nel messaggio. |
 | `reads` (facoltativo) | [Reads](#reads) |  |

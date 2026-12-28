@@ -118,7 +118,7 @@
   .iscrizione-chi { flex-basis: 100%; }
   .apertura-esito { flex: 1; max-width: none; padding-left: 62px; text-align: left; }
   .iscrizione-azioni { width: 100%; padding-left: 62px; justify-content: space-between; }
-  .iscrizione-azioni > .muted, .iscrizione-fatto { padding: 0; }
+  .iscrizione-azioni > .muted { padding: 0; }
   .dialog-head { position: relative; padding: 26px 16px 10px 24px; }
   .dialog-head::before { content: ''; position: absolute; top: 9px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 9px; background: var(--border-strong); }
   .dialog-foot { padding-bottom: calc(18px + var(--sotto)); }

@@ -127,6 +127,8 @@ export interface AttachedMessage extends Pick<MessageDetail, 'subject' | 'from' 
 export interface MessageDetail {
   /** How to unsubscribe; only for newsletters, and missing if the sender turns out to be forged. */
   unsubscribe?: Unsubscribe;
+  /** Already unsubscribed: when. Missing if they still write days later, and one can ask again. */
+  unsubscribedAt?: string;
   /** The sender's group, corrected by the user if they did. */
   category?: Category;
   /** One-time code found in the message, ready to copy. */

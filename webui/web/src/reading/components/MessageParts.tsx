@@ -73,17 +73,26 @@ export function Codice({ codice }: { codice: string }) {
 }
 
 /** Unsubscribing from a newsletter, the way its sender planned it. Without a yes nothing leaves. */
-export function Disiscrivi({ msgRef, come, onMailto, onNonLista }: { msgRef: MessageRef; come: Unsubscribe; onMailto: (mailto: string) => void; onNonLista?: () => void }) {
+export function Disiscrivi({ msgRef, come, gia, onMailto, onFatto, onNonLista }: { msgRef: MessageRef; come: Unsubscribe; /** Already done, now or another time. */ gia?: boolean; onFatto?: () => void; onMailto: (mailto: string) => void; onNonLista?: () => void }) {
   const [stato, setStato] = useState<'' | 'chiede' | 'fatto' | { errore: string }>('');
   const chiedi = async () => {
     if (!(await conferma(tr`Chiedere a ${come.kind === 'clic' ? come.host : ''} di non mandarti più questi messaggi?`, tr`Chiedi`, { testo: tr`Chi li manda saprà che li hai aperti. Se è spam, meglio di no.` }))) return;
     setStato('chiede');
     api.unsubscribe(msgRef).then(
-      () => setStato('fatto'),
+      () => {
+        setStato('fatto');
+        onFatto?.();
+      },
       (e: Error) => setStato({ errore: e.message }),
     );
   };
-  if (stato === 'fatto') return <div className="notice"><Check size={16} /><span className="grow">{tr`Richiesta accettata. Può servire qualche giorno perché smettano.`}</span></div>;
+  if (gia || stato === 'fatto')
+    return (
+      <div className="notice">
+        <Check size={16} />
+        <span className="grow" title={tr`Può servire qualche giorno perché smettano.`}>{tr`È una newsletter: ti sei già disiscritto.`}</span>
+      </div>
+    );
   return (
     <div className="notice">
       <MailX size={16} />

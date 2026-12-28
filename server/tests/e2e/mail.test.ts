@@ -959,6 +959,11 @@ describe('disiscrizione', () => {
     expect(ctx.disdette).toEqual([]);
     expect((await api('POST', '/api/message/unsubscribe', { ...ref, url: 'https://altro.example/' })).json).toEqual({ ok: true, host: 'negozio.example' });
     expect(ctx.disdette).toEqual([{ url: 'https://negozio.example/via?id=1', corpo: 'List-Unsubscribe=One-Click', cookie: undefined }]);
+    // From now on the open mail says it, here and in the others of the same sender.
+    const riletta = async (x: typeof ref) => (await api<MessageDetail>('GET', `/api/message?${new URLSearchParams({ ...x, uid: String(x.uid) })}`)).json;
+    expect(Date.now() - Date.parse((await riletta(ref)).unsubscribedAt!)).toBeLessThan(60_000);
+    const altra = await metti('altra', `List-Unsubscribe: <https://negozio.example/via?id=2>\r\n${UN_CLIC}`);
+    expect((await riletta(altra.ref)).unsubscribedAt).toBeDefined();
   });
   it('se il servizio rifiuta lo si dice', async () => {
     const { ref } = await metti('rifiutata', `List-Unsubscribe: <https://negozio.example/rotta>\r\n${UN_CLIC}`);

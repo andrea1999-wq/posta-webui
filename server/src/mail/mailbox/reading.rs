@@ -222,6 +222,8 @@ impl Posta {
         // It's offered only for newsletters: whoever writes about orders or accounts isn't a list, and the user has the last word.
         let categoria = match m.da.first() { Some(a) => self.db.categorie(utente)?.get(&a.address.to_lowercase()).copied(), None => None }.unwrap_or(m.categoria);
         let disdetta = disdetta.filter(|_| categoria == Categoria::Newsletter);
+        // Already asked: the apps say so instead of offering it. Whoever still writes days later can be asked again.
+        let gia = match m.da.first() { Some(a) if disdetta.is_some() => self.db.disdette(utente)?.get(&(r.account_id.clone(), a.address.to_lowercase())).copied(), _ => None }.filter(|t| crate::subscriptions::ha_smesso(Some(*t), arrivo.or(m.data).unwrap_or(0)));
         let codice = msg::codice(&m.oggetto, m.testo.as_deref(), m.html.as_deref());
         let mut scaricate = HashMap::new();
         // A message that can't be read the first time isn't tried again: each attempt may take up all the time allowed.
@@ -252,7 +254,10 @@ impl Posta {
         if let Some(c) = codice { v["code"] = c.into() }
         if parti.is_some() { v["partial"] = true.into() }
         if let Some(p) = p.as_ref().filter(|p| p.pixel + p.passati.len() > 0) { v["trackers"] = json!({ "count": p.pixel, "names": p.traccia, "blocked": ferma_pixel, "passed": p.passati, "allowedBy": pixel_da }) }
-        if let Some(d) = &disdetta { v["unsubscribe"] = serde_json::to_value(d).unwrap_or_default() }
+        if let Some(d) = &disdetta {
+            v["unsubscribe"] = serde_json::to_value(d).unwrap_or_default();
+            if let Some(t) = gia { v["unsubscribedAt"] = iso(t).into() }
+        }
         if let Some(t) = self.db.posticipati(&r.account_id, &r.folder, &r.uid_validity)?.get(&r.uid) { v["snoozedUntil"] = iso(*t).into() }
         // `ms_carica`: from the mail server or from memory. The rest is cleaning it and downloading its pictures.
         tracing::info!(casella = r.account_id, uid = r.uid, ms = ora.elapsed().as_millis() as u64, ms_carica, immagini = carica, grande = parti.is_some(), anticipo, "messaggio aperto");

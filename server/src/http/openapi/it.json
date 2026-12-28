@@ -12376,6 +12376,12 @@
        "unsubscribe": {
         "$ref": "#/components/schemas/Unsubscribe"
        },
+       "unsubscribedAt": {
+        "type": "string",
+        "format": "date-time",
+        "example": "2026-12-28T09:30:00.000Z",
+        "description": "Quando ti sei già disiscritto."
+       },
        "category": {
         "type": "string",
         "enum": [
