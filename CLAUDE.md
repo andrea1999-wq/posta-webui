@@ -2,6 +2,17 @@
 
 Webmail personale. Il progetto si chiama **posta-webui**, perché server e pagina web stanno qui insieme. La repo su GitHub è `vinciraia99/posta-webui`: fino al 26/12/2026 si chiamava `vinciraia99/posta-api`, e il vecchio indirizzo rimanda qui finché non si crea un'altra repo con quel nome. Contiene il server Rust e l'interfaccia web, e produce l'immagine Docker.
 
+## Lavori chiesti il 28/12/2026, da finire
+
+Scelte dell'utente. Ogni pezzo esce **prima solo sul sito**; su PC e Android si porta dopo che l'ha visto e approvato. Si toglie da qui ciò che è fatto.
+
+1. **Calendario**: promemoria; menu delle notifiche del calendario separato da quello delle mail; inviti (mandarli, e rispondere sì, forse, no); trascinare e allungare gli eventi; ricerca; evento da una mail; tasto per entrare nelle riunioni online. Luogo cercato mentre si scrive con OpenStreetMap, passando dal nostro server, e aperto in Google Maps.
+2. **Posta senza server**: di serie 90 giorni; giorni e spazio massimo impostabili, con quanto occupa; salva le mail e gli allegati già aperti. Sta sul dispositivo: sul server le mail non si scrivono.
+3. **PEC**: busta aperta con il messaggio originale e i suoi allegati, ricevute riconosciute.
+4. **Esportare e importare una casella** (ZIP con MBOX, password facoltativa).
+
+La madre le ha già (0.25, 0.28, 0.29, 0.35, 0.38): si guarda il suo codice e si riscrive nelle nostre cartelle.
+
 ## Le repo e come sono legate
 
 | Nostra | Repo madre (pubblica) | Che cos'è |
