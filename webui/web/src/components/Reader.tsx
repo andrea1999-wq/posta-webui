@@ -357,7 +357,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
               {threaded && <span className="msg-count">{items.length}</span>}
             </h2>
           )}
-          <TastoColonne />
+          <TastoColonne nelMessaggio />
         </div>
         {items.map((it) => {
           const k = refKey(it.ref);

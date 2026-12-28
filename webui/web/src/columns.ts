@@ -36,3 +36,5 @@ export const useColonneDiSerie = (): Colonne => useSyncExternalStore(segui, seri
 export const useColonne = (): Colonne => useSyncExternalStore(segui, () => adesso ?? serie(), () => 'tre');
 /** Which of the two shares the screen with the menu. Undefined: both. */
 export const soloUno = (c: Colonne, calendario: boolean, aperto: boolean): 'elenco' | 'messaggio' | undefined => (c === 'tre' || calendario ? undefined : aperto ? 'messaggio' : 'elenco');
+/** Side by side, one button is enough: over the list. The message has it only while the list is hidden, to bring it back. */
+export const tastoQui = (c: Colonne, nelMessaggio: boolean): boolean => !nelMessaggio || c === 'due';

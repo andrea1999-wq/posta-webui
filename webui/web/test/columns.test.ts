@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cambiaColonne, colonneValide, scegliColonne, soloUno } from '../src/columns';
+import { cambiaColonne, colonneValide, scegliColonne, soloUno, tastoQui } from '../src/columns';
 import { TastoColonne } from '../src/components/ColumnsButton';
 
 describe('due o tre colonne', () => {
@@ -18,6 +18,10 @@ describe('due o tre colonne', () => {
     scegliColonne('due');
     cambiaColonne();
     expect(memoria.get('posta-colonne')).toBe('due');
+  });
+  it('affiancati, il tasto sta solo sopra l\'elenco; nel messaggio c\'è quando l\'elenco è nascosto', () => {
+    expect([tastoQui('tre', false), tastoQui('tre', true), tastoQui('due', false), tastoQui('due', true)]).toEqual([true, false, true, true]);
+    expect(renderToStaticMarkup(createElement(TastoColonne, { nelMessaggio: true }))).toBe('');
   });
   it('il tasto dice che cosa fa', () => {
     expect(renderToStaticMarkup(createElement(TastoColonne))).toContain('Nascondi l&#x27;elenco accanto al messaggio');
