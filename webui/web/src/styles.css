@@ -758,6 +758,80 @@ legend + * { clear: both; }
 @keyframes sezione-entra { from { transform: translateX(var(--da)); opacity: .4; } }
 @keyframes sezione-esce { to { transform: translateX(calc(var(--da) * -1)); opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .settings-pagine > .entra { animation: none; } }
+/* The people on the server (UserSettings.tsx): each in the colour of their name. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.btn.sezione { background: var(--sezione); color: #ffffff; }
+.btn.sezione:hover:not(:disabled) { background: color-mix(in srgb, var(--sezione) 85%, #000000); }
+.settings .dialog-body > .invito { padding: 0; overflow: hidden; }
+.invito > .password-form { padding: 14px 18px; animation: appare .3s var(--posa); }
+.invito > .error-text { padding: 0 18px 12px; }
+.invito.fatto { background: color-mix(in srgb, var(--sezione) var(--forza, 12%), var(--surface)) !important; }
+.invito-tasto { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 18px; border: 0; background: linear-gradient(110deg, var(--sezione), color-mix(in srgb, var(--sezione) 45%, #4338ca)); color: #ffffff; text-align: left; cursor: pointer; }
+.invito-tasto b { display: block; font-size: 15px; }
+.invito-tasto .sub { font-size: 12.5px; opacity: .9; }
+.invito-icona { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, .2); transition: transform .35s var(--posa), background .2s; }
+.invito-tasto:hover .invito-icona { transform: scale(1.1) rotate(-8deg); background: rgba(255, 255, 255, .3); }
+.settings .dialog-body > .attesa, .settings .dialog-body > .persone-riquadro { padding: 0; background: none; }
+.attesa, .persone { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.persone-riquadro > .label { display: block; margin: 0 18px 8px; }
+.attesa li { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 14px; border: 1.5px dashed color-mix(in srgb, var(--sezione) 45%, transparent); border-radius: var(--radius); font-size: 13.5px; animation: appare .35s var(--posa) calc(var(--i) * 40ms) backwards; }
+.attesa .grow, .persona .grow { flex: 1; min-width: 0; }
+.attesa .sub, .persona .sub { display: block; color: var(--muted); font-size: 12px; }
+.attesa-tempo { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--sezione); background: radial-gradient(closest-side, var(--bg) 82%, transparent 84%), conic-gradient(var(--sezione) var(--resta), var(--fill) 0); }
+[data-theme='dark'] .attesa-tempo { color: color-mix(in srgb, var(--sezione) 45%, #ffffff); }
+.persona { position: relative; overflow: hidden; border-radius: var(--radius); background: linear-gradient(105deg, color-mix(in srgb, var(--suo) var(--forza, 16%), var(--surface)), var(--surface) 62%); animation: appare .4s var(--posa) calc(var(--i) * 55ms) backwards; transition: box-shadow .25s; }
+.persona.aperta { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--suo) 55%, transparent); }
+.persona.via { animation: se-ne-va .26s var(--posa) forwards; pointer-events: none; }
+.persona-testa { display: flex; align-items: center; gap: 13px; width: 100%; padding: 13px 16px 9px; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.persona-testa:disabled { cursor: default; }
+.persona-testa .sub svg { vertical-align: -1.5px; color: var(--success); }
+.persona-foto { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(140deg, color-mix(in srgb, var(--suo) 82%, #ffffff), color-mix(in srgb, var(--suo) 82%, #000000)); color: #ffffff; font-weight: 700; font-size: 15px; transition: transform .3s var(--posa); }
+.persona-testa:hover:not(:disabled) .persona-foto { transform: scale(1.07); }
+.persona-foto i { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: var(--sezione); color: #ffffff; box-shadow: 0 0 0 2.5px var(--surface); animation: spunta .5s var(--posa) .25s backwards; }
+.persona.owner .persona-foto i { background: #b45309; }
+.persona-nome { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 14.5px; }
+.persona-nome b { overflow-wrap: anywhere; }
+.persona-ruolo, .persona-tu { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.persona-ruolo { background: var(--sezione); color: #ffffff; animation: spunta .4s var(--posa) backwards; }
+.persona-ruolo.owner { background: #b45309; }
+.persona-tu { background: var(--fill); color: var(--text-2); }
+.persona-freccia { flex: none; color: var(--muted); transition: transform .3s var(--posa); }
+.persona.aperta .persona-freccia { transform: rotate(180deg); }
+.persona-misure { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 0 16px 14px 73px; }
+.misura { --tono: var(--suo); display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+.misura.quasi { --tono: #d97706; }
+.misura.piena { --tono: #dc2626; }
+.misura-testo { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.misura-testo b { color: var(--text); }
+.misura-testo svg { flex: none; margin-right: 1px; color: color-mix(in srgb, var(--tono) 75%, var(--text)); }
+.misura-barra { height: 6px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.misura-barra i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--tono) 65%, #ffffff), var(--tono)); transition: width .5s var(--posa); animation: cresce .7s var(--posa) calc(var(--i) * 55ms + .15s) backwards; }
+.persona-apre { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s var(--posa); }
+.persona.aperta .persona-apre { grid-template-rows: 1fr; }
+.persona-apre > div { min-height: 0; overflow: hidden; padding: 0 16px; opacity: 0; transition: opacity .25s, padding .32s var(--posa); }
+.persona.aperta .persona-apre > div { padding-bottom: 14px; opacity: 1; }
+.persona-apre > div > * { animation: appare .28s var(--posa); }
+.azioni { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.azione { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 6px 12px 6px 7px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--suo) var(--forza, 13%), var(--surface)); color: var(--text); font-weight: 600; font-size: 13px; text-align: left; cursor: pointer; transition: transform .2s var(--posa), background .2s; }
+.azione:hover:not(:disabled) { background: color-mix(in srgb, var(--suo) 28%, var(--surface)); transform: translateY(-1px); }
+.azione:active:not(:disabled) { transform: scale(.97); }
+.azione > span { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 11px; background: color-mix(in srgb, var(--suo) 85%, #000000); color: #ffffff; }
+.azione.rossa { background: color-mix(in srgb, #dc2626 12%, var(--surface)); }
+.azione.rossa:hover:not(:disabled) { background: color-mix(in srgb, #dc2626 22%, var(--surface)); }
+.azione.rossa > span { background: #dc2626; }
+.persona .password-form.attento { padding: 12px 14px; border-radius: 18px; background: color-mix(in srgb, #dc2626 9%, var(--surface)); }
+.limiti { display: grid; gap: 14px; }
+.limite { display: grid; gap: 6px; }
+.limite .label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.limite-scelta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.limite-scelta .input { width: 104px; animation: appare .25s var(--posa); }
+.limite .segmented button.on { background: var(--sezione); color: #ffffff; }
+@keyframes appare { from { opacity: 0; transform: translateY(10px); } }
+@keyframes spunta { from { opacity: 0; transform: scale(.2) rotate(-40deg); } 60% { transform: scale(1.18) rotate(6deg); } }
+@keyframes cresce { from { width: 0; } }
+@keyframes se-ne-va { to { opacity: 0; transform: translateX(40px) scale(.96); } }
+@media (max-width: 520px) { .persona-misure { padding-left: 16px; } }
+@media (prefers-reduced-motion: reduce) { .persona, .persona *, .attesa li, .invito > .password-form, .limite-scelta .input { animation: none !important; transition: none !important; } }
 [data-tema='amoled'] .dialog.settings { background: #000000; }
 /* Settings are boxes on a grey background, one per topic. */
 .dialog.settings { background: var(--bg); }

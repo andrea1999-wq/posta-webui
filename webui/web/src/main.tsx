@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { preparaLingua } from './language';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
 import { prendiApp } from './connectApp';
+import { prendiInvito } from './invitation';
 import { applicaLarghezze } from './paneWidths';
 import { applicaRighe } from './previewLines';
 import { avviaFogli } from './sheets';
@@ -31,6 +32,8 @@ if (opened) {
 
 // Opened by the phone app (?app=…): the request stays in this tab until sign-in.
 prendiApp();
+// Opened from an invitation (#invito=…).
+prendiInvito();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },

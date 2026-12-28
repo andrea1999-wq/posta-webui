@@ -3,7 +3,7 @@ import { SEZIONI, versoDi } from '../src/components/SettingsDialog';
 
 describe('sezioni delle impostazioni', () => {
   it('ognuna ha nome, descrizione e un colore tutto suo', () => {
-    expect(SEZIONI.map((x) => x.id)).toEqual(['aspetto', 'elenco', 'lettura', 'scrittura', 'filtri', 'notifiche', 'sicurezza', 'assistenti', 'accessi']);
+    expect(SEZIONI.map((x) => x.id)).toEqual(['aspetto', 'elenco', 'lettura', 'scrittura', 'filtri', 'notifiche', 'sicurezza', 'assistenti', 'utenti', 'accessi']);
     expect(new Set(SEZIONI.map((x) => x.colore)).size).toBe(SEZIONI.length);
     for (const x of SEZIONI) expect(x.nome && x.che).toBeTruthy();
   });

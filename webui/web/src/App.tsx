@@ -10,7 +10,9 @@ import { CalendarsDialog } from './components/CalendarsDialog';
 import { CalendarView } from './components/CalendarView';
 import { CollegaApp } from './components/ConnectApp';
 import { Composer, type ComposerInit } from './components/Composer';
+import { Invito } from './components/Invitation';
 import { Login } from './components/Login';
+import { invitoInAttesa } from './invitation';
 import { MessageList } from './components/MessageList';
 import { OpeningsDialog } from './components/OpeningsDialog';
 import { soloUno, useColonne } from './columns';
@@ -257,6 +259,7 @@ export function App() {
   );
   useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent, onReadAllEvent);
 
+  const [invito, setInvito] = useState(invitoInAttesa);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('aspetto');
   const openSettings = useCallback(
     (tab: SettingsTab) => {
@@ -729,9 +732,10 @@ export function App() {
       </div>
     );
   }
-  if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
+  if (me.error instanceof ApiError && me.error.status === 401) return invito ? <Invito codice={invito} chiudi={() => setInvito(null)} /> : <Login />;
   // Once open, a passing error doesn't take the page away: something may be half written.
   if (!me.data) return <ServerFermo riprova={() => void me.refetch()} />;
+  if (invito) return <Invito codice={invito} dentro={me.data.name} chiudi={() => setInvito(null)} />;
 
   if (daCollegare) return <CollegaApp nome={me.data!.name} chiudi={() => setDaCollegare(false)} />;
 

@@ -1,6 +1,6 @@
 import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../devices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Bot, CalendarDays, Funnel, KeyRound, Layers, List, Mail, MailOpen, Palette, PenLine, ShieldCheck, Star, TriangleAlert, X } from 'lucide-react';
+import { Bell, Bot, CalendarDays, Funnel, KeyRound, Layers, List, Mail, MailOpen, Palette, PenLine, ShieldCheck, Star, TriangleAlert, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
@@ -12,6 +12,7 @@ import { NOMI } from '../accountForm';
 import { AccessiServer } from './ServerSignIns';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
+import { UserSettings } from './UserSettings';
 import { SpamSettings } from './SpamSettings';
 import { StarRules } from './StarRules';
 import { Categorie } from './Topics';
@@ -36,8 +37,8 @@ const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['snooze', tr`Posticipa a domani`],
 ];
 
-export type Tab = 'aspetto' | 'elenco' | 'lettura' | 'scrittura' | 'filtri' | 'notifiche' | 'sicurezza' | 'assistenti' | 'accessi';
-/** Each section has its own colour, the same in the Android and PC apps. `stacco`: a gap in the menu before it. */
+export type Tab = 'aspetto' | 'elenco' | 'lettura' | 'scrittura' | 'filtri' | 'notifiche' | 'sicurezza' | 'assistenti' | 'utenti' | 'accessi';
+/** Each section has its own colour, the same in the Android and PC apps, which don't have "utenti". `stacco`: a gap in the menu before it. */
 export const SEZIONI: { id: Tab; nome: string; che: string; colore: string; icona: ReactNode; stacco?: boolean }[] = [
   { id: 'aspetto', nome: tr`Aspetto`, che: tr`Tema, colore, dimensioni e lingua`, colore: '#8b5cf6', icona: <Palette size={17} /> },
   { id: 'elenco', nome: tr`Elenco`, che: tr`Come si vedono i messaggi e il menu`, colore: '#2563eb', icona: <List size={17} /> },
@@ -47,6 +48,7 @@ export const SEZIONI: { id: Tab; nome: string; che: string; colore: string; icon
   { id: 'notifiche', nome: tr`Notifiche`, che: tr`Quando avvisarti e che cosa mostrare`, colore: '#dc2626', icona: <Bell size={17} />, stacco: true },
   { id: 'sicurezza', nome: tr`Sicurezza`, che: tr`Password, verifica in due passaggi e passkey`, colore: '#4f46e5', icona: <ShieldCheck size={17} /> },
   { id: 'assistenti', nome: tr`Assistenti`, che: tr`Chi può usare la tua posta al posto tuo`, colore: '#be185d', icona: <Bot size={17} />, stacco: true },
+  { id: 'utenti', nome: tr`Utenti`, che: tr`Chi usa questo server, chi lo gestisce e quanto può usare`, colore: '#a21caf', icona: <Users size={17} /> },
   { id: 'accessi', nome: tr`Accessi`, che: tr`Google e Microsoft, per tutto il server`, colore: '#a16207', icona: <KeyRound size={17} /> },
 ];
 /** Which way the pages move going from one section to another: like turning towards the one chosen. */
@@ -349,7 +351,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
         </div>
         <div className="settings-corpo">
         <div className="settings-menu" role="tablist" ref={menu}>
-          {SEZIONI.filter(({ id }) => (id === 'accessi' ? gestore : (id !== 'sicurezza' && id !== 'assistenti') || hasPassword)).map(({ id, nome, colore, icona, stacco }) => (
+          {SEZIONI.filter(({ id }) => (id === 'accessi' || id === 'utenti' ? gestore : (id !== 'sicurezza' && id !== 'assistenti') || hasPassword)).map(({ id, nome, colore, icona, stacco }) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`${tab === id ? 'on' : ''} ${stacco ? 'stacco' : ''}`} style={{ '--sezione': colore } as CSSProperties} onClick={() => setTab(id)}>
               <span className="sezione-icona">{icona}</span>
               <span>{nome}</span>
@@ -374,6 +376,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
             </div>
           )}
           {tab === 'accessi' && <AccessiServer />}
+          {tab === 'utenti' && <UserSettings />}
           {tab === 'aspetto' && (
             <>
               <div>

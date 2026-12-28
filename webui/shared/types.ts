@@ -460,10 +460,49 @@ export interface Me {
   version: string;
   /** Where one can sign in without a password: the server's manager decides. */
   oauth: OauthProvider[];
-  /** Manages the server: it's the first who signed up. */
+  /** Manages the server: its owner, or a manager. */
   manager: boolean;
+  role: ServerRole;
   /** Starting values for a new mail account. */
   accountDefaults: AccountDefaults;
+}
+
+/** One owner, who can hand the server over; the managers are chosen by the owner. */
+export type ServerRole = 'owner' | 'manager' | 'user';
+/** 0: as much as they like. Null, in a single user: like everyone else. */
+export interface UserLimits {
+  accounts: number | null;
+  /** Messages in a day. */
+  sends: number | null;
+  /** MB of mail kept ready on the server. */
+  cache: number | null;
+}
+/** Someone on this server, as whoever manages it sees them (GET /api/users). */
+export interface ServerUser {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** Null: no device signed in. */
+  lastSeen: string | null;
+  twoFactor: boolean;
+  role: ServerRole;
+  me: boolean;
+  accounts: number;
+  /** Today. */
+  sends: number;
+  /** In bytes. */
+  cache: number;
+  /** What applies to them. */
+  limits: UserLimits;
+  /** What was chosen for them alone. */
+  ownLimits: UserLimits;
+}
+export interface ServerUsers {
+  users: ServerUser[];
+  /** Not used yet. The link itself is only seen when created. */
+  invites: { id: string; note: string; createdAt: string; expiresAt: string }[];
+  /** For whoever has none of their own. */
+  limits: UserLimits;
 }
 
 /** The app registered with Google or Microsoft by the server's manager (GET /api/server/oauth). */

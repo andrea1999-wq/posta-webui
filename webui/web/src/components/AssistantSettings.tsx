@@ -84,7 +84,8 @@ function Registro() {
   );
 }
 
-function DaCopiare({ testo }: { testo: string }) {
+/** A text to copy exactly as is. */
+export function DaCopiare({ testo }: { testo: string }) {
   const [fatto, setFatto] = useState(false);
   return (
     <span className="da-copiare">
