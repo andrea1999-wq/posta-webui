@@ -625,6 +625,25 @@ Non lo segna come letto: per quello c’è /api/messages/actions.
 
 **Errori**: 400, 401, 404, 409, 502, 504
 
+### Un messaggio da tenere sul dispositivo
+
+`GET /api/offline/message`
+
+Come /api/message, ma per nessuno risulta aperto: niente immagini esterne, e Posta non ne impara niente.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | Id della casella. |
+| `folder` | string | `path` della cartella. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+
+**Riceve**: [MessageDetail](#messagedetail)
+
+**Errori**: 400, 401, 404, 409, 502, 504
+
 ### Controlla virus e truffe
 
 `POST /api/message/check`

@@ -105,6 +105,16 @@ pub(super) async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<
     if let Some(l) = a.c.posta.sembra_spam(&io.u.id, &r).await { v["spam"] = l.into() }
     Ok(Json(v))
 }
+/// A message kept on the device to be read without the server. Nobody opened it: nothing is learned from it,
+/// and nothing is asked to whoever wrote it.
+pub(super) async fn da_tenere(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
+    let r = q.rif()?;
+    let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, Some(false), false, io.u.preferenze.block_trackers, false, &a.c.immagini)).await
+        .map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))??;
+    if let Some(id) = v["messageId"].as_str() && let Some(l) = a.c.db.lettura(&io.u.id, &r.account_id, id)? { v["reads"] = l }
+    if let Some(l) = a.c.posta.sembra_spam(&io.u.id, &r).await { v["spam"] = l.into() }
+    Ok(Json(v))
+}
 #[derive(Deserialize)]
 pub(super) struct Controllo { #[serde(flatten)] rif: Rif, /** Opening a message: the outcome of last time is enough. */ #[serde(default)] once: bool }
 pub(super) async fn controlla(State(a): State<App>, io: Io, Corpo(x): Corpo<Controllo>) -> Esito<Json<crate::check::Referto>> {

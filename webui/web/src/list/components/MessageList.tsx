@@ -5,6 +5,7 @@ import { participants, type ConversationRow } from '../../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../../shared/types';
 import { useStretto } from '../../core/hooks';
 import { sectionTitle, type Section, type SectionId } from '../smart';
+import { Away } from '../../offline/components/Away';
 import { formatSnoozeTime } from '../snooze';
 import type { Direction } from '../swipe';
 import { useArrivi } from '../arrivals';
@@ -374,6 +375,7 @@ export function MessageList(p: Props) {
             <Star size={15} /> {tr`Contrassegna da sola le mail con certe parole`}
           </button>
         )}
+        <Away />
         {p.listError && <div className="banner error">{p.listError}</div>}
         {p.errors.map((e) => (
           <div className="banner error" key={e.accountId}>

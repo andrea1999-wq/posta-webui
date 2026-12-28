@@ -100,7 +100,7 @@ describe('contro il server', () => {
     const s = { host: 'example.com', port: 993, tls: 'tls', user: 'x', password: '' };
     const conto = { name: 'x', displayName: '', email: 'x@example.com', color: '#112233', imap: s, smtp: s, appendSent: true };
     for (const [metodo, url, corpo] of [
-      ['GET', `/api/messages?accountId=${casella.id}`], ['GET', `/api/message?${q}`], ['GET', `/api/attachment?${q}&index=0`], ['GET', `/api/attachment?${q}&part=1`],
+      ['GET', `/api/messages?accountId=${casella.id}`], ['GET', `/api/message?${q}`], ['GET', `/api/offline/message?${q}`], ['GET', `/api/attachment?${q}&index=0`], ['GET', `/api/attachment?${q}&part=1`],
       ['POST', '/api/messages/actions', { messages: [rif], action: { type: 'delete' } }], ['PUT', `/api/accounts/${casella.id}`, conto], ['DELETE', `/api/accounts/${casella.id}`],
       // Reusing someone else's saved password to try it on one's own server.
       ['POST', '/api/accounts/test', { id: casella.id, account: conto }],

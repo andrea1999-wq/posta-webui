@@ -99,4 +99,5 @@
 .banner.error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .banner:has(> .btn) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .banner .grow { flex: 1; min-width: 160px; }
+.banner.senza-server { display: flex; align-items: center; gap: 10px; }
 .loading-message { gap: 10px; font-size: 13px; }

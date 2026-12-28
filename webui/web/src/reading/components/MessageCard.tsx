@@ -17,6 +17,7 @@ import { formatSnoozeTime } from '../../list/snooze';
 import { fillInlineImages, htmlIntero, useInlineImages } from '../../writing/inlineImages';
 import { tr } from '../../core/language';
 import { esportaPdf, quantaPosta, stampa, type Stampabile } from '../print';
+import { useAway } from '../../offline/connection';
 import { Invites } from '../../calendar/components/Invites';
 import { listedAttachments } from './AttachmentChip';
 import { Codice, Disiscrivi, LoadingMessage, SembraSpam, TextBody } from './MessageParts';
@@ -78,6 +79,7 @@ export function MessageCard({
   onGone?: (stale: boolean) => void;
 }) {
   const qc = useQueryClient();
+  const away = useAway();
   const [remote, setRemote] = useState<'auto' | 'load' | 'pixel'>('auto');
   const [modeOverride, setModeOverride] = useState<'dark' | 'paper' | null>(null);
   const [showText, setShowText] = useState(false);
@@ -101,7 +103,7 @@ export function MessageCard({
   });
   const d = q.data;
   // After the message, so it isn't slowed down. Never repeated by itself: a message doesn't change.
-  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: checking || (controlla && expanded && !!d), staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
+  const check = useQuery({ queryKey: ['check', refKey(msgRef)], queryFn: () => api.checkMessage(msgRef), enabled: !away && (checking || (controlla && expanded && !!d)), staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const mostra = daMostrare(checking, avvisato, check.data);
   /** The check may still be running: a virus is worth a short wait, but not a long one. */
   const permesso = async (nomi: string[]) => {

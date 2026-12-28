@@ -28,11 +28,13 @@ In each folder of `web/src/` the logic comes first, without screens and with its
 | [`web/src/writing/`](web/src/writing/README.md) | Writing and sending: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `formatting.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `Toolbar.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
 | [`web/src/sorting/`](web/src/sorting/README.md) | Categories, rules, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
 | [`web/src/calendar/`](web/src/calendar/README.md) | Calendar: `calendar.ts`, `eventForm.ts`, `reminders.ts`, `places.ts`, `invites.ts`, `moving.ts`, `drag.ts`, `useDragEvents.ts`, `services.ts`, `CalendarView.tsx`, `MonthView.tsx`, `WeekView.tsx`, `EventRow.tsx`, `EventSearch.tsx`, `EventDialog.tsx`, `PlaceField.tsx`, `RemindersField.tsx`, `GuestList.tsx`, `EventLinks.tsx`, `EventFromMessage.tsx`, `Invites.tsx`, `InviteCard.tsx`, `CalendarsDialog.tsx` |
+| [`web/src/offline/`](web/src/offline/README.md) | Without the server: `settings.ts`, `store.ts`, `connection.ts`, `lists.ts`, `search.ts`, `messages.ts`, `files.ts`, `page.ts`, `room.ts`, `collect.ts`, `useCopy.ts`, `OfflineSettings.tsx`, `Away.tsx` |
 | [`web/src/settings/`](web/src/settings/README.md) | Settings: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | [`web/src/apiDocs/`](web/src/apiDocs/README.md) | Documentation of the API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
 | [`web/src/app/`](web/src/app/README.md) | The main page: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
 | [`web/src/styles/`](web/src/styles/README.md) | Style: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `accounts.css`, `panes.css` |
 | `web/api-docs/` | the page of the API documentation |
+| `web/offlineFiles.ts` | build step: the list of the files the page needs to open without the server |
 | `web/scaleFonts.ts` | build step: every font size follows the text size chosen in the settings |
 | `web/public/` | icons, manifest, service worker for notifications |
 | `shared/` | types and functions shared with the server's tests |
@@ -72,11 +74,13 @@ In ogni cartella di `web/src/` c’è prima la logica, senza schermate e con le 
 | [`web/src/writing/`](web/src/writing/README.md) | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `formatting.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `Toolbar.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
 | [`web/src/sorting/`](web/src/sorting/README.md) | Categorie, regole, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
 | [`web/src/calendar/`](web/src/calendar/README.md) | Calendario: `calendar.ts`, `eventForm.ts`, `reminders.ts`, `places.ts`, `invites.ts`, `moving.ts`, `drag.ts`, `useDragEvents.ts`, `services.ts`, `CalendarView.tsx`, `MonthView.tsx`, `WeekView.tsx`, `EventRow.tsx`, `EventSearch.tsx`, `EventDialog.tsx`, `PlaceField.tsx`, `RemindersField.tsx`, `GuestList.tsx`, `EventLinks.tsx`, `EventFromMessage.tsx`, `Invites.tsx`, `InviteCard.tsx`, `CalendarsDialog.tsx` |
+| [`web/src/offline/`](web/src/offline/README.md) | Senza server: `settings.ts`, `store.ts`, `connection.ts`, `lists.ts`, `search.ts`, `messages.ts`, `files.ts`, `page.ts`, `room.ts`, `collect.ts`, `useCopy.ts`, `OfflineSettings.tsx`, `Away.tsx` |
 | [`web/src/settings/`](web/src/settings/README.md) | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | [`web/src/apiDocs/`](web/src/apiDocs/README.md) | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
 | [`web/src/app/`](web/src/app/README.md) | La pagina principale: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
 | [`web/src/styles/`](web/src/styles/README.md) | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `accounts.css`, `panes.css` |
 | `web/api-docs/` | la pagina della documentazione delle API |
+| `web/offlineFiles.ts` | passo della build: l’elenco dei file che servono alla pagina per aprirsi senza server |
 | `web/scaleFonts.ts` | passo della build: ogni carattere segue la dimensione del testo scelta nelle impostazioni |
 | `web/public/` | icone, manifest, service worker per le notifiche |
 | `shared/` | tipi e funzioni in comune con le prove del server |

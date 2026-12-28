@@ -9,6 +9,8 @@ import { CalendarsDialog } from './calendar/components/CalendarsDialog';
 import { CalendarView } from './calendar/components/CalendarView';
 import { EventFromMessage } from './calendar/components/EventFromMessage';
 import { scrivibili } from './calendar/calendar';
+import { forget } from './offline/store';
+import { useCopy } from './offline/useCopy';
 import { CollegaApp } from './sign-in/components/ConnectApp';
 import { Composer, type ComposerInit } from './writing/components/Composer';
 import { Invito } from './sign-in/components/Invitation';
@@ -55,6 +57,7 @@ export function App() {
   const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const folders = useFolders(loggedIn && accounts.length > 0);
   const outbox = useOutbox(loggedIn && accounts.length > 0);
+  useCopy(loggedIn);
   usePronti(loggedIn && accounts.length > 0);
   const starredUnread = useStarredUnread(loggedIn && accounts.length > 0);
   const { toasts, push, dismiss } = useToasts();
@@ -240,6 +243,7 @@ export function App() {
     await disablePush().catch(() => {});
     setAppBadge(0);
     const { redirect } = await api.logout();
+    await forget();
     qc.clear();
     window.location.href = redirect;
   };

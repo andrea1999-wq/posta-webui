@@ -3357,6 +3357,132 @@
     "x-posta-try": true
    }
   },
+  "/api/offline/message": {
+   "get": {
+    "tags": [
+     "Reading mail"
+    ],
+    "operationId": "getApiOfflineMessage",
+    "summary": "A message to keep on the device",
+    "description": "Like /api/message, but it doesn’t count as opened: no external images, and Posta learns nothing from it.",
+    "parameters": [
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "description": "Mailbox id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "folder",
+      "in": "query",
+      "required": true,
+      "description": "`path` of the folder.",
+      "schema": {
+       "type": "string",
+       "example": "INBOX"
+      }
+     },
+     {
+      "name": "uid",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     {
+      "name": "uidValidity",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessageDetail"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "The mail server takes too long.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
   "/api/message/check": {
    "post": {
     "tags": [

@@ -79,6 +79,8 @@ It speaks English, German and Italian and follows the language of the device. Co
 - **Calendars**: Google with the same button, CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
   (Outlook and others) read-only. Invitations to send and to answer, reminders with their own settings, dragging, search, events made
   out of a mail, online meetings. Places are searched on OpenStreetMap and opened in Google Maps.
+- **Without the server**: a browser can keep the last days of mail (90 unless changed), with the attachments already opened, to read and search them when
+  the server can't be reached. Each device turns it on by itself and sets days and space. The copy isn't encrypted and goes away on signing out.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
 - **Check**: every message is checked by itself, once, when you open it: viruses (an antivirus is built in, and it can use your own ClamAV too) and signs of fraud.
   When the shield is orange or red the warning opens by itself, with the reasons; when it is green, touch it for the details.
@@ -480,6 +482,8 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
 - **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
   iCal (Outlook e altri) in sola lettura. Inviti da mandare e a cui rispondere, promemoria con le loro impostazioni, trascinamento,
   ricerca, eventi ricavati da una mail, riunioni online. I luoghi si cercano su OpenStreetMap e si aprono in Google Maps.
+- **Senza server**: un browser può tenere la posta degli ultimi giorni (90 se non li cambi), con gli allegati già aperti, per leggerla e cercarla quando il
+  server non si raggiunge. Si accende su ogni dispositivo, che sceglie giorni e spazio. La copia non è cifrata e si cancella quando esci.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
 - **Controlla**: ogni messaggio si controlla da solo, una volta, quando lo apri: virus (un antivirus è integrato, e può usare anche un ClamAV proprio) e segni di truffa.
   Se lo scudo è arancione o rosso l'avviso si apre da solo, con i motivi; se è verde i dettagli si vedono toccandolo.

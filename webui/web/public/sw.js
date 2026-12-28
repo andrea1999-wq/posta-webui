@@ -1,9 +1,65 @@
-// Posta service worker: phone/desktop notifications only. It deliberately has no fetch handler
-// and caches nothing, so the app stays a thin client that always talks to the server.
+// Posta service worker: phone/desktop notifications and, for whoever keeps the mail on this device
+// (web/src/offline/), opening the page and the attachments when the server can't be reached.
+// Without that choice nothing is kept and everything goes to the server.
 // The payload formats are built in server/src/alerts/hub/notices.rs.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+// ---- without the server --------------------------------------------------------------------------
+// The names are those of web/src/offline/files.ts. The page's files are put in SHELL by collect.ts, the attachments opened in
+// FILES from here. `has` before `open`, always: `open` would create it, and its being there means the choice is on.
+const SHELL = 'posta-app';
+const FILES = 'posta-files';
+const keptIn = async (name) => ((await caches.has(name)) ? caches.open(name) : null);
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname === '/api/attachment') event.respondWith(attachment(event, url));
+  else if (/^\/(api|auth|mcp|i|api-docs|privacy|informazioni)(\/|$)/.test(url.pathname)) return;
+  else if (request.mode === 'navigate') event.respondWith(page(request));
+  else if (/^\/(assets|icons)\/|^\/(favicon|manifest)/.test(url.pathname)) event.respondWith(part(request, url.pathname));
+});
+/** The server's page if it comes soon enough, else the one kept. */
+async function page(request) {
+  const copy = await (await keptIn(SHELL))?.match('/');
+  if (!copy) return fetch(request);
+  const answer = fetch(request).then((r) => (r.status >= 502 && r.status <= 504 ? copy : r), () => copy);
+  return Promise.race([answer, new Promise((ok) => setTimeout(() => ok(copy), 5000))]);
+}
+/** The names in /assets/ change with what is inside, so the copy is as good; the others may have changed. */
+async function part(request, path) {
+  const copy = await (await keptIn(SHELL))?.match(path);
+  if (!copy) return fetch(request);
+  return path.startsWith('/assets/') ? copy : fetch(request).catch(() => copy);
+}
+/** Always the server's; what arrives is kept, and shown when the server isn't there. */
+async function attachment(event, url) {
+  const inPage = url.searchParams.get('view') === 'pdf';
+  url.searchParams.delete('view');
+  const key = url.pathname + url.search;
+  try {
+    const r = await fetch(event.request);
+    if (r.status >= 502 && r.status <= 504) throw r;
+    if (r.status === 200 && (await keptIn(FILES))) event.waitUntil(keep(key, r.clone()).catch(() => {}));
+    return r;
+  } catch (gone) {
+    const copy = await (await keptIn(FILES))?.match(key);
+    if (copy) return inPage ? new Response(copy.body, { headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline', 'x-content-type-options': 'nosniff' } }) : copy;
+    if (gone instanceof Response) return gone;
+    throw gone;
+  }
+}
+async function keep(key, r) {
+  const body = await r.blob();
+  const headers = new Headers({ 'x-kept-size': body.size, 'x-kept-at': Date.now() });
+  for (const h of ['content-type', 'content-disposition', 'content-security-policy', 'x-content-type-options']) if (r.headers.has(h)) headers.set(h, r.headers.get(h));
+  // Signed out meanwhile: it isn't there any more.
+  await (await keptIn(FILES))?.put(key, new Response(body, { headers }));
+  for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage({ type: 'kept' });
+}
 
 const meeting = (url) => (typeof url === 'string' && url.startsWith('https://') ? url : null);
 

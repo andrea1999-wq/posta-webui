@@ -1204,5 +1204,19 @@
   "Vale per posta e calendario: di che cosa avvisarti lo scegli per ognuno.": "Applies to mail and calendar: choose what to be told about in each section.",
   "Quando avvisarti della posta e che cosa mostrare": "When to tell you about mail, and what to show",
   "Notifiche degli appuntamenti, promemoria e inviti": "Event notifications, reminders and invitations",
-  "Vale su tutti i dispositivi, app comprese.": "Applies to every device, apps included."
+  "Vale su tutti i dispositivi, app comprese.": "Applies to every device, apps included.",
+  "Senza server si può solo leggere: riprova quando torna.": "Without the server you can only read: try again when it’s back.",
+  "Server non raggiungibile: vedi la copia di questo dispositivo, aggiornata {0}.": "Server unreachable: this is the copy on this device, updated {0}.",
+  "Leggi la posta anche senza server": "Read your mail even without the server",
+  "Tiene in questo browser posta in arrivo, inviati e ciò che apri nelle altre cartelle, con gli allegati già aperti. Non è cifrata: la protegge il blocco del dispositivo. Si cancella quando esci o la spegni.": "Keeps in this browser the inbox, sent mail and what you open in other folders, with the attachments already opened. It isn’t encrypted: the device’s lock protects it. It’s deleted when you sign out or turn it off.",
+  "Serve una connessione HTTPS e un browser che possa salvare dati.": "This needs an HTTPS connection and a browser that can store data.",
+  "Giorni da tenere": "Days to keep",
+  "Spazio massimo, in MB": "Maximum space, in MB",
+  "Occupa {0} su {1}: {2} di messaggi e {3} di allegati.": "Takes {0} of {1}: {2} of messages and {3} of attachments.",
+  "Scarico i messaggi…": "Downloading messages…",
+  "Aggiornata: {0}.": "Updated: {0}.",
+  "Quando lo spazio finisce se ne vanno le mail più vecchie e gli allegati aperti da più tempo.": "When space runs out, the oldest mail and the attachments opened longest ago go first.",
+  "Il browser sta risparmiando dati: tengo solo i messaggi che apri.": "The browser is saving data: only the messages you open are kept.",
+  "Aggiorna la copia ogni": "Update the copy every",
+  "Se il server è lento, usa la copia dopo": "If the server is slow, use the copy after"
 }

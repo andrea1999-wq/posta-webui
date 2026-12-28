@@ -19,6 +19,7 @@ import { TEMI, type Tema } from '../../appearance/themes';
 import { SceltaColore } from '../../appearance/components/AccentColor';
 import { SEZIONI, type Tab, scivolaVia, versoDi } from './sections';
 import { ApriScaricati, AvvioConIlPc, DimensioneInterfaccia, DimensioneTesto, Disposizione, LarghezzaRiquadri, PostoDelMenu, RigheAnteprima, VersioneApp } from './DeviceSettings';
+import { OfflineSettings } from '../../offline/components/OfflineSettings';
 import { CalendarSettings } from './CalendarSettings';
 import { EmailLinks, Firme, ImageDomains, PixelPermessi } from './MailSettings';
 import { Notifications } from './NotificationSettings';
@@ -216,6 +217,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               </div>
               {v.blockTrackers && <PixelPermessi />}
               <ApriScaricati />
+              <OfflineSettings />
             </>
           )}
           {tab === 'scrittura' && (

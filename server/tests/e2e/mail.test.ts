@@ -234,6 +234,21 @@ describe('unified inbox', () => {
 });
 
 describe('reading', () => {
+  it('hands out a message to keep on the device without taking it as opened', async () => {
+    const [msg] = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&q=newest`);
+    const q = `accountId=${msg!.accountId}&folder=INBOX&uid=${msg!.uid}&uidValidity=${msg!.uidValidity}`;
+    // Not even for whoever wants to see images always: the sender would think it was read.
+    const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
+    await api('PUT', '/api/preferences', { ...preferences, alwaysShowImages: true });
+    const d = (await api<MessageDetail>('GET', `/api/offline/message?${q}`)).json;
+    await api('PUT', '/api/preferences', preferences);
+    expect(d.html).toContain('Hello <b>Alice</b>');
+    expect(d.remoteContentLoaded).toBe(false);
+    expect(d.html).not.toMatch(/(tracker|img|cdn|nascosta)\.example\.com/);
+    expect((await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&q=newest`))[0]!.seen).toBe(false);
+    expect((await api('GET', `/api/offline/message?${q.replace(/uid=\d+/, 'uid=99999')}`)).status).toBe(404);
+  });
+
   it('returns sanitized HTML with remote content blocked by default', async () => {
     const [msg] = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&q=newest`);
     const q = `accountId=${msg!.accountId}&folder=INBOX&uid=${msg!.uid}&uidValidity=${msg!.uidValidity}`;

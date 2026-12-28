@@ -625,6 +625,25 @@ It doesn’t mark it as read: that’s what /api/messages/actions is for.
 
 **Errors**: 400, 401, 404, 409, 502, 504
 
+### A message to keep on the device
+
+`GET /api/offline/message`
+
+Like /api/message, but it doesn’t count as opened: no external images, and Posta learns nothing from it.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `accountId` | string | Mailbox id. |
+| `folder` | string | `path` of the folder. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+
+**Get**: [MessageDetail](#messagedetail)
+
+**Errors**: 400, 401, 404, 409, 502, 504
+
 ### Check for viruses and fraud
 
 `POST /api/message/check`

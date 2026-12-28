@@ -1,13 +1,9 @@
-- **Calendar, invitations**: add guests to an event and Posta sends the invitation. An appointment received by mail shows at the top of the message: answer yes, maybe or no, and it goes into the calendar you choose.
-- **Calendar, notifications**: reminders have their own section in Settings, apart from the mail ones: what they show, the usual reminders, which calendars notify, how late they may arrive. For now they reach browsers, not the Android and PC apps.
-- **Calendar, places**: while you type the place, Posta searches for addresses on OpenStreetMap; from the event it opens in Google Maps.
-- **Calendar, by hand**: drag an event to move it, pull its lower edge to lengthen it, search among all the events, make an event out of a mail ("Create an event" in its menu), and join online meetings with one button.
-- **Mail notifications**: they can be turned off on their own, on every device.
+- **Mail without the server**: in Settings, Reading, a browser can keep the last days of mail, to read and search it when the server can't be reached: inbox, sent mail, what you open in other folders, the attachments already opened and the calendar you have looked at. It's off until you turn it on, on each device.
+- You choose how many days (90 to start with) and how much space at most, and see how much it takes. When space runs out, the oldest goes first.
+- The copy stays only in that browser and isn't encrypted; it's deleted when you sign out or turn it off. While you're looking at it you can read, not send or move.
 
 ---
 
-- **Calendario, inviti**: aggiungi gli invitati a un evento e Posta manda l'invito. Un appuntamento ricevuto per posta si vede in cima al messaggio: rispondi sì, forse o no, e va nel calendario che scegli.
-- **Calendario, notifiche**: i promemoria hanno una sezione tutta loro nelle Impostazioni, separata da quella della posta: che cosa mostrano, i promemoria di serie, quali calendari avvisano, con quanto ritardo possono arrivare. Per ora arrivano ai browser, non alle app per Android e PC.
-- **Calendario, luoghi**: mentre scrivi il luogo, Posta cerca gli indirizzi su OpenStreetMap; dall'evento si apre in Google Maps.
-- **Calendario, a mano**: trascina un evento per spostarlo, tira il bordo in basso per allungarlo, cerca fra tutti gli eventi, crea un evento da una mail ("Crea un evento" nel suo menu) ed entra nelle riunioni online con un pulsante.
-- **Notifiche della posta**: si possono spegnere da sole, su tutti i dispositivi.
+- **Posta senza server**: in Impostazioni, Lettura, un browser può tenere la posta degli ultimi giorni, per leggerla e cercarla quando il server non si raggiunge: posta in arrivo, inviati, ciò che apri nelle altre cartelle, gli allegati già aperti e il calendario che hai guardato. È spenta finché non l'accendi, su ogni dispositivo.
+- Scegli quanti giorni (90 all'inizio) e quanto spazio al massimo, e vedi quanto occupa. Quando lo spazio finisce se ne va prima il più vecchio.
+- La copia sta solo in quel browser e non è cifrata; si cancella quando esci o la spegni. Mentre la guardi puoi leggere, non inviare o spostare.

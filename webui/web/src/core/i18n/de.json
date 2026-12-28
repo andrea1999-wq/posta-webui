@@ -1204,5 +1204,19 @@
   "Vale per posta e calendario: di che cosa avvisarti lo scegli per ognuno.": "Gilt für E-Mail und Kalender: Worüber du informiert wirst, wählst du jeweils dort.",
   "Quando avvisarti della posta e che cosa mostrare": "Wann du über E-Mails informiert wirst und was angezeigt wird",
   "Notifiche degli appuntamenti, promemoria e inviti": "Terminbenachrichtigungen, Erinnerungen und Einladungen",
-  "Vale su tutti i dispositivi, app comprese.": "Gilt auf allen Geräten, auch in den Apps."
+  "Vale su tutti i dispositivi, app comprese.": "Gilt auf allen Geräten, auch in den Apps.",
+  "Senza server si può solo leggere: riprova quando torna.": "Ohne Server kannst du nur lesen: Versuch es wieder, wenn er zurück ist.",
+  "Server non raggiungibile: vedi la copia di questo dispositivo, aggiornata {0}.": "Server nicht erreichbar: Du siehst die Kopie auf diesem Gerät, Stand {0}.",
+  "Leggi la posta anche senza server": "E-Mails auch ohne Server lesen",
+  "Tiene in questo browser posta in arrivo, inviati e ciò che apri nelle altre cartelle, con gli allegati già aperti. Non è cifrata: la protegge il blocco del dispositivo. Si cancella quando esci o la spegni.": "Behält in diesem Browser Posteingang, Gesendetes und was du in anderen Ordnern öffnest, samt bereits geöffneter Anhänge. Die Kopie ist nicht verschlüsselt: Sie wird durch die Gerätesperre geschützt. Beim Abmelden oder Ausschalten wird sie gelöscht.",
+  "Serve una connessione HTTPS e un browser che possa salvare dati.": "Dafür sind eine HTTPS-Verbindung und ein Browser nötig, der Daten speichern kann.",
+  "Giorni da tenere": "Tage behalten",
+  "Spazio massimo, in MB": "Maximaler Speicher in MB",
+  "Occupa {0} su {1}: {2} di messaggi e {3} di allegati.": "Belegt {0} von {1}: {2} Nachrichten und {3} Anhänge.",
+  "Scarico i messaggi…": "Nachrichten werden geladen…",
+  "Aggiornata: {0}.": "Aktualisiert: {0}.",
+  "Quando lo spazio finisce se ne vanno le mail più vecchie e gli allegati aperti da più tempo.": "Wenn der Platz ausgeht, werden zuerst die ältesten E-Mails und die am längsten nicht geöffneten Anhänge entfernt.",
+  "Il browser sta risparmiando dati: tengo solo i messaggi che apri.": "Der Browser spart Daten: Nur geöffnete Nachrichten werden behalten.",
+  "Aggiorna la copia ogni": "Kopie aktualisieren alle",
+  "Se il server è lento, usa la copia dopo": "Bei langsamem Server Kopie verwenden nach"
 }

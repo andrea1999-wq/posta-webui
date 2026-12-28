@@ -58,6 +58,9 @@ import type {
 import { LINGUA_ORA, tr } from './language';
 import { categoriaDi, usoUnica } from './routing';
 import { FUSO } from '../calendar/calendar';
+import { answer, arrived, isAway, whoAmI } from '../offline/connection';
+import { acted, list } from '../offline/lists';
+import { message } from '../offline/messages';
 
 export class ApiError extends Error {
   constructor(
@@ -66,6 +69,8 @@ export class ApiError extends Error {
     readonly stale = false,
     /** Sign-in: the two-step verification code is missing. */
     readonly totpRequired = false,
+    /** Not said by our server: it isn't there, or this device has no network. */
+    readonly absent = false,
   ) {
     super(message);
   }
@@ -98,12 +103,15 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
   } catch (err) {
     // 408: not retried automatically; the user decides whether to try again.
     if (tempo?.aborted) throw new ApiError(tr`Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.`, 408);
+    // Only what is kept can be read: doing things needs the server.
+    if (isAway() && method !== 'GET') throw new ApiError(tr`Senza server si può solo leggere: riprova quando torna.`, 503, false, false, true);
     throw err;
   }
   if (!res.ok) {
     let msg = res.statusText;
     let stale = false;
     let totp = false;
+    let absent = false;
     try {
       const j = (await res.json()) as { error?: string; stale?: boolean; totpRequired?: boolean };
       msg = j.error ?? msg;
@@ -111,14 +119,20 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
       totp = !!j.totpRequired;
     } catch {
       // Not from our server: the proxy in front of it, while it restarts.
-      if (res.status >= 502 && res.status <= 504) msg = tr`Il server non risponde. Riprova fra poco.`;
+      absent = res.status >= 502 && res.status <= 504;
+      if (absent) msg = tr`Il server non risponde. Riprova fra poco.`;
     }
+    if (!absent) arrived();
     // Session expired or closed from another device: back to sign-in.
     if (res.status === 401 && url.startsWith('/api/') && url !== '/api/me') window.dispatchEvent(new Event(SCADUTA));
-    throw new ApiError(msg, res.status, stale, totp);
+    throw new ApiError(msg, res.status, stale, totp, absent);
   }
+  arrived();
   return (await res.json()) as T;
 }
+
+/** With a copy for when the server isn't there (offline/). `key`: the address without what doesn't change the answer. */
+const kept = <T,>(path: string, key = path) => answer<T>(key, () => request<T>('GET', path));
 
 export const refQuery = (r: MessageRef) =>
   `accountId=${encodeURIComponent(r.accountId)}&folder=${encodeURIComponent(r.folder)}&uid=${r.uid}&uidValidity=${r.uidValidity}`;
@@ -140,7 +154,9 @@ type Piece = Pick<AttachmentView, 'index' | 'part'>;
 const inviteRef = (r: MessageRef, a: Piece) => ({ accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, ...(a.part ? { part: a.part } : { index: a.index }), tz: FUSO });
 
 export const api = {
-  me: () => request<Me>('GET', '/api/me'),
+  me: () => whoAmI(() => request<Me>('GET', '/api/me')),
+  /** Only whether the server is back: what arrives counts, not what it says. */
+  knock: () => request<Me>('GET', '/api/me', undefined, { timeoutMs: 20_000 }),
   savePreferences: (p: Preferences) => request<Preferences>('PUT', '/api/preferences', p),
   logout: () => request<{ redirect: string }>('POST', '/auth/logout'),
   authMethods: () => request<AuthMethods>('GET', '/auth/methods'),
@@ -168,7 +184,7 @@ export const api = {
   spamForget: () => request<{ spam: number; ham: number }>('DELETE', '/api/spam'),
   spamLearn: () => request<{ spam: number; ham: number; errors: { accountId: string; error: string }[] }>('POST', '/api/spam/learn'),
 
-  accounts: () => request<AccountView[]>('GET', '/api/accounts'),
+  accounts: () => kept<AccountView[]>('/api/accounts'),
   testAccount: (account: AccountInput, id?: string) => request<{ ok: true }>('POST', '/api/accounts/test', { account, id }),
   discoverAccount: (email: string) => request<{ found: DiscoveredServers | null }>('POST', '/api/accounts/discover', { email }),
   createAccount: (a: AccountInput) => request<AccountView>('POST', '/api/accounts', a),
@@ -195,12 +211,15 @@ export const api = {
   startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string; calendar?: boolean; files?: boolean }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
   oauthState: (chi: OauthProvider, id: string) => request<OauthState>('GET', `/api/oauth/${chi}/start/${encodeURIComponent(id)}`),
 
-  calendars: () => request<CalendarSource[]>('GET', '/api/calendars'),
+  calendars: () => kept<CalendarSource[]>('/api/calendars'),
   updateCalendar: (c: CalendarView) => request<CalendarSource[]>('PUT', `/api/calendars/${encodeURIComponent(c.id)}`, { name: c.name, color: c.color, visible: c.visible }),
   addCalendarSource: (s: CalendarSourceInput) => request<CalendarSource[]>('POST', '/api/calendar-sources', s),
   deleteCalendarSource: (id: string) => request<CalendarSource[]>('DELETE', `/api/calendar-sources/${encodeURIComponent(id)}`),
   refreshCalendarSource: (id: string) => request<CalendarSource[]>('POST', `/api/calendar-sources/${encodeURIComponent(id)}/refresh`),
-  events: (from: string, to: string, tz: string, fast = false) => request<EventsResponse>('GET', `/api/events?${new URLSearchParams({ from, to, tz, ...(fast ? { fast: '1' } : {}) }).toString()}`),
+  events: (from: string, to: string, tz: string, fast = false) => {
+    const path = `/api/events?${new URLSearchParams({ from, to, tz })}`;
+    return kept<EventsResponse>(fast ? `${path}&fast=1` : path, path);
+  },
   searchEvents: (q: string) => request<EventsResponse>('GET', `/api/events/search?${new URLSearchParams({ q, tz: FUSO })}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   places: (q: string) => request<PlacesResponse>('GET', `/api/places?${new URLSearchParams({ q })}`),
   /** The event a message talks about, to fill in the form. */
@@ -222,7 +241,7 @@ export const api = {
   assistantActivity: () => request<AssistantEvent[]>('GET', '/api/assistants/activity'),
   deleteAssistant: (id: string) => request<{ ok: true }>('DELETE', `/api/assistants/${encodeURIComponent(id)}`),
 
-  folders: () => request<AccountFolders[]>('GET', '/api/folders'),
+  folders: () => kept<AccountFolders[]>('/api/folders'),
 
   /** The user asked to refresh: the next message lists must not come from a cache that may be behind. */
   requestFresh: () => {
@@ -242,13 +261,17 @@ export const api = {
     if (quick) p.set('quick', '1');
     if (fast) p.set('fast', '1');
     if (!cursor && Date.now() < freshUntil) p.set('fresh', '1');
-    return request<ListResponse>('GET', `/api/messages?${p.toString()}`);
+    return list(sel, cursor, q, unread, () => request<ListResponse>('GET', `/api/messages?${p.toString()}`));
   },
+  /** Pages and messages to keep on the device: the server doesn't take them as opened. */
+  messagesToKeep: (folder: string, cursor: string | null) =>
+    request<ListResponse>('GET', `/api/messages?${new URLSearchParams({ limit: '100', ...(folder === 'INBOX' ? {} : { folder }), ...(cursor ? { cursor } : {}) })}`, undefined, { timeoutMs: 60_000 }),
+  messageToKeep: (r: MessageRef) => request<MessageDetail>('GET', `/api/offline/message?${refQuery(r)}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   /** auto: the server applies the sender-domain allowlist; load / block: override it. */
   message: (r: MessageRef, remote: RemoteMode) =>
-    request<MessageDetail>('GET', `/api/message?${refQuery(r)}${remote === 'auto' ? '' : `&remote=${remote === 'block' ? 0 : 1}${remote === 'pixel' ? '&pixel=1' : ''}`}`, undefined, {
+    message(r, remote === 'auto', () => request<MessageDetail>('GET', `/api/message?${refQuery(r)}${remote === 'auto' ? '' : `&remote=${remote === 'block' ? 0 : 1}${remote === 'pixel' ? '&pixel=1' : ''}`}`, undefined, {
       timeoutMs: MESSAGE_TIMEOUT_MS,
-    }),
+    })),
   /** Antivirus and signs of fraud, on our server. */
   unsubscribe: (r: MessageRef) => request<{ ok: true; host: string }>('POST', '/api/message/unsubscribe', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity }, { timeoutMs: 30_000 }),
   /** `once`: the server doesn't check again what it has already checked. */
@@ -274,7 +297,11 @@ export const api = {
   /** A bit at a time: called again until `remaining` is zero. */
   trashSubscription: (accountId: string, address: string) => request<{ undo: UndoInfo[]; moved: number; remaining: number }>('POST', '/api/subscriptions/trash', { accountId, address }, { timeoutMs: 120_000 }),
   readAll: (sel: MailboxSel) => request<ReadAllResult>('POST', '/api/folders/read', sel),
-  action: (messages: MessageRef[], action: MessageAction) => request<ActionResult>('POST', '/api/messages/actions', { messages, action }),
+  action: async (messages: MessageRef[], action: MessageAction) => {
+    const r = await request<ActionResult>('POST', '/api/messages/actions', { messages, action });
+    void acted(messages, action);
+    return r;
+  },
 
   send: (payload: ComposePayload, files: File[]) => request<SendResult>('POST', '/api/send', composeForm(payload, files)),
   saveDraft: (payload: ComposePayload, files: File[]) => request<DraftResult>('POST', '/api/drafts', composeForm(payload, files)),
@@ -294,7 +321,7 @@ export const api = {
   starRules: () => request<StarRule[]>('GET', '/api/star-rules'),
   addStarRule: (r: Omit<StarRule, 'id'> & { existing: boolean }) => request<{ rules: StarRule[]; starred: number; unreachable: string[] }>('POST', '/api/star-rules', r, { timeoutMs: 95_000 }),
   removeStarRule: (id: string) => request<StarRule[]>('DELETE', `/api/star-rules/${encodeURIComponent(id)}`),
-  topics: () => request<TopicsResponse>('GET', '/api/topics'),
+  topics: () => kept<TopicsResponse>('/api/topics'),
   addTopic: (name: string, rules: Omit<StarRule, 'id'>[]) => request<TopicsResponse>('POST', '/api/topics', { name, rules }, { timeoutMs: 95_000 }),
   changeTopic: (id: string, name: string, rules: Omit<StarRule, 'id'>[]) => request<TopicsResponse>('PUT', `/api/topics/${encodeURIComponent(id)}`, { name, rules }, { timeoutMs: 95_000 }),
   deleteTopic: (id: string) => request<TopicsResponse>('DELETE', `/api/topics/${encodeURIComponent(id)}`),
@@ -303,7 +330,7 @@ export const api = {
   topicDefaults: () => request<TopicsResponse>('POST', '/api/topics/defaults'),
   /** The user puts messages in a category (null: none); `sender`: the sender's other ones too. */
   setTopic: (messages: MessageRef[], topic: string | null, sender: boolean) => request<TopicsResponse>('POST', '/api/topics/said', { messages, topic, sender }),
-  starredUnread: () => request<{ unread: number }>('GET', '/api/starred/unread'),
+  starredUnread: () => kept<{ unread: number }>('/api/starred/unread'),
   pixelAllowed: () => request<string[]>('GET', '/api/pixel-allowed'),
   allowPixel: (who: string) => request<string[]>('POST', '/api/pixel-allowed', { who }),
   blockPixel: (who: string) => request<string[]>('DELETE', `/api/pixel-allowed/${encodeURIComponent(who)}`),
