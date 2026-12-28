@@ -114,6 +114,9 @@ pub struct Riepilogo {
 pub struct Posizione {
     /// Empty: the mailbox hasn't answered even once yet.
     pub uid_validity: String, pub before_uid: u32, pub done: bool,
+    /// In folders listed by date the bookmark is this too (see `Posta::per_data`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_arrived: Option<i64>,
     /// A page already went out without this mailbox: from the next one we wait for it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tardi: bool,

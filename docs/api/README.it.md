@@ -23,6 +23,7 @@ La stessa descrizione, in formato OpenAPI: [`it.json`](../../server/src/openapi/
 - [Leggere la posta](#leggere-la-posta): Cartelle, elenchi, ricerca, messaggi e allegati.
 - [Mettere in ordine](#mettere-in-ordine): Segnare, spostare, eliminare, iscrizioni, spam, categorie e regole.
 - [Scrivere e inviare](#scrivere-e-inviare): Invio, bozze, messaggi in uscita, pixel di lettura e file grandi.
+- [Esportare e importare](#esportare-e-importare): Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella.
 - [Immagini e pixel spia](#immagini-e-pixel-spia): Di chi si mostrano le immagini e chi può sapere quando si apre un messaggio.
 - [Calendari](#calendari): CalDAV, indirizzi iCal in sola lettura e Google.
 - [Avvisi e tempo reale](#avvisi-e-tempo-reale): Notifiche del browser, canale delle app e WebSocket della pagina.
@@ -1369,6 +1370,136 @@ Senza accesso.
 **Riceve**: [Ok](#ok)
 
 **Errori**: 401, 403, 404, 502, 503
+
+## Esportare e importare
+
+Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella.
+
+### A che punto sono
+
+`GET /api/transfers`
+
+**Riceve**: elenco di [Transfer](#transfer)
+
+**Errori**: 401
+
+### Ferma un lavoro, o dimentica com’è finito
+
+`DELETE /api/transfers/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del lavoro. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403
+
+### La password del file che sta per partire
+
+`POST /api/export`
+
+Facoltativa. Vale due minuti, per l’esportazione con lo stesso `id`.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `password` | string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403
+
+### Scarica una casella
+
+`GET /api/export`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Lo sceglie chi chiama, per seguirla in /api/transfers. |
+| `accountId` | string |  |
+| `folder` (facoltativo) | string | Solo questa cartella. |
+| `locked` (facoltativo) | `1` | Rifiuta se la password non è arrivata. |
+
+**Riceve**: `application/zip`
+
+**Errori**: 400, 401, 404, 409, 502
+
+### Annuncia un file da importare
+
+`POST /api/import`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `size` | integer |  |
+
+**Riceve**: { id: string; chunk: integer }
+
+**Errori**: 400, 401, 403, 413
+
+### Manda un pezzo
+
+`PUT /api/import/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del file. |
+| `at` | integer | Da che byte comincia. |
+
+**Manda**: file
+
+**Riceve**: { received: integer }
+
+**Errori**: 400, 401, 403, 404
+
+### Comincia a importare
+
+`POST /api/import/{id}`
+
+423: il file ha una password, o quella mandata non è giusta.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del file. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `folder` (facoltativo) | string oppure null | Senza, le cartelle indicate dal file. |
+| `password` (facoltativo) | string |  |
+
+**Riceve**: [Transfer](#transfer)
+
+**Errori**: 400, 401, 403, 404, 409, 423
+
+### Butta il file caricato
+
+`DELETE /api/import/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id del file. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403
 
 ## Immagini e pixel spia
 
@@ -2858,6 +2989,22 @@ Quale evento: i valori vengono da GET /api/events.
 | `checkedAt` | string oppure null |  |
 | `newer` | string oppure null |  |
 | `notes` | string |  |
+
+### Transfer
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+| `kind` | `export`, `import` |  |
+| `accountId` | string |  |
+| `name` | string | Nome del file. |
+| `state` | `running`, `done`, `failed`, `cancelled` |  |
+| `error` | string oppure null |  |
+| `done` | integer | Messaggi fatti. |
+| `skipped` | integer | C’erano già. |
+| `failed` | integer |  |
+| `folder` | string | La cartella a cui è arrivato. |
+| `percent` | integer |  |
 
 ---
 

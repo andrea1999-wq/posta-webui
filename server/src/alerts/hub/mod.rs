@@ -11,6 +11,7 @@ mod watch;
 mod notices;
 mod outbox;
 mod snoozed;
+mod imported;
 #[cfg(test)]
 mod tests;
 
@@ -32,6 +33,7 @@ pub struct Centro {
     recenti: Mutex<HashMap<String, VecDeque<(i64, Value)>>>,
     /// Messages we put back in the inbox: not new mail.
     riemersi: Mutex<HashMap<(String, String), Instant>>,
+    importati: Mutex<HashMap<String, imported::Importata>>,
     riprova: Mutex<HashMap<String, (i64, i64)>>,
     da_preparare: Mutex<HashSet<String>>, da_scaldare: Mutex<HashSet<String>>, controlli: Mutex<HashSet<(String, String)>>, ricontrolli: Mutex<HashSet<(String, String)>>,
     sveglia_uscita: Notify, sveglia_posticipi: Notify,
@@ -95,7 +97,7 @@ impl Centro {
         let c = Arc::new(Centro {
             posta: Arc::new(posta), immagini, places: Places::new(&cfg), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
-            presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
+            presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), importati: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
             prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
         });
         let w = Arc::downgrade(&c);

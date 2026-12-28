@@ -79,3 +79,20 @@ export interface Address {
   /** Version of the sender's picture, empty if there is none; missing if the server hasn't looked yet. */
   photo?: string;
 }
+
+/** An export or import of a mailbox: running, or its latest outcome. */
+export interface Transfer {
+  id: string;
+  kind: 'export' | 'import';
+  accountId: string;
+  /** File name. */
+  name: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  error: string | null;
+  done: number;
+  /** Already there. */
+  skipped: number;
+  failed: number;
+  folder: string;
+  percent: number;
+}

@@ -76,7 +76,7 @@ impl Imap {
         Ok(voci)
     }
     /// Prefix of personal folders (some servers want everything under "INBOX.").
-    pub(super) async fn prefisso(&mut self) -> String {
+    pub async fn prefisso(&mut self) -> String {
         if !self.sa("NAMESPACE") { return String::new() }
         let Ok((r, _)) = self.comando(&[P::C("NAMESPACE")]).await else { return String::new() };
         r.iter().find(|x| x.valori.first().is_some_and(|v| v.e("NAMESPACE")))

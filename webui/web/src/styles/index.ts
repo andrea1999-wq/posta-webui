@@ -12,5 +12,6 @@ import './calendar.css';
 import './events.css';
 import './snooze.css';
 import './connecting.css';
+import './transfer.css';
 import './accounts.css';
 import './panes.css';

@@ -20,6 +20,7 @@ import { SceltaColore } from '../../appearance/components/AccentColor';
 import { SEZIONI, type Tab, scivolaVia, versoDi } from './sections';
 import { ApriScaricati, AvvioConIlPc, DimensioneInterfaccia, DimensioneTesto, Disposizione, LarghezzaRiquadri, PostoDelMenu, RigheAnteprima, VersioneApp } from './DeviceSettings';
 import { OfflineSettings } from '../../offline/components/OfflineSettings';
+import { TransferSettings } from '../../transfer/components/TransferSettings';
 import { CalendarSettings } from './CalendarSettings';
 import { EmailLinks, Firme, ImageDomains, PixelPermessi } from './MailSettings';
 import { Notifications } from './NotificationSettings';
@@ -261,6 +262,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
           )}
           {tab === 'notifiche' && <Notifications prefs={v} save={save} />}
           {tab === 'calendario' && <CalendarSettings prefs={v} save={save} />}
+          {tab === 'trasferimenti' && <TransferSettings />}
           {tab === 'assistenti' && <AssistantSettings />}
           {tab === 'sicurezza' && <SecuritySettings />}
           {error && <div className="error-text">{error}</div>}

@@ -11,6 +11,7 @@ Reading, searching, writing and sending. Received mail stays in the mailbox: her
 | `mailbox/folders.rs` | folders and what each is for |
 | `mailbox/list.rs` | the list as it is asked for, one or more folders together |
 | `mailbox/pages.rs` | a page of one folder, and the rest of its conversations |
+| `mailbox/by_date.rs` | the pages of folders where mail was imported, by date |
 | `mailbox/threads.rs` | merging several mailboxes; which messages belong together |
 | `mailbox/search.rs` | searching, also on servers that refuse a criterion |
 | `mailbox/reading.rs` | one message, with its images and attachments |
@@ -49,6 +50,7 @@ Leggere, cercare, scrivere e inviare. La posta ricevuta resta nella casella: qui
 | `mailbox/folders.rs` | cartelle, e a che cosa serve ognuna |
 | `mailbox/list.rs` | l’elenco come lo si chiede, una o più cartelle insieme |
 | `mailbox/pages.rs` | una pagina di una cartella, e il resto delle sue conversazioni |
+| `mailbox/by_date.rs` | le pagine delle cartelle dove si è importata posta, per data |
 | `mailbox/threads.rs` | unione di più caselle; quali messaggi stanno insieme |
 | `mailbox/search.rs` | ricerca, anche sui server che rifiutano un criterio |
 | `mailbox/reading.rs` | un messaggio, con immagini e allegati |

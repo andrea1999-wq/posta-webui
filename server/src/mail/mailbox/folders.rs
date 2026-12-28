@@ -9,8 +9,9 @@ pub(super) fn dichiarato(v: &VoceLista) -> Option<Uso> {
     [("\\sent", Uso::Sent), ("\\drafts", Uso::Drafts), ("\\trash", Uso::Trash), ("\\archive", Uso::Archive), ("\\junk", Uso::Junk), ("\\all", Uso::All), ("\\flagged", Uso::Flagged), ("\\snoozed", Uso::Snoozed)]
         .into_iter().find(|(a, _)| v.attr.contains(*a)).map(|x| x.1)
 }
-pub(super) fn per_nome(v: &VoceLista) -> Option<Uso> {
-    Some(match nome_corto(v).to_lowercase().as_str() {
+pub(super) fn per_nome(v: &VoceLista) -> Option<Uso> { uso_del_nome(nome_corto(v)) }
+pub fn uso_del_nome(nome: &str) -> Option<Uso> {
+    Some(match nome.to_lowercase().as_str() {
         "sent" | "sent items" | "sent mail" | "sent messages" | "inviati" | "inviata" | "posta inviata" | "gesendet" | "gesendete objekte" | "gesendete elemente" | "envoyés" => Uso::Sent,
         "draft" | "drafts" | "bozze" | "entwürfe" | "brouillons" => Uso::Drafts,
         "trash" | "deleted" | "deleted items" | "deleted messages" | "bin" | "cestino" | "posta eliminata" | "papierkorb" | "gelöschte objekte" | "gelöschte elemente" | "corbeille" => Uso::Trash,
@@ -21,10 +22,10 @@ pub(super) fn per_nome(v: &VoceLista) -> Option<Uso> {
     })
 }
 /// One use, one folder: the name counts only if the server doesn't already declare another (Archive and Archivio together).
-pub(super) fn uso_di(l: &[VoceLista], v: &VoceLista) -> Option<Uso> {
+pub fn uso_di(l: &[VoceLista], v: &VoceLista) -> Option<Uso> {
     dichiarato(v).or_else(|| per_nome(v).filter(|u| cartella_per(l, *u).is_some_and(|x| x.path == v.path)))
 }
-pub(super) fn cartella_per(l: &[VoceLista], uso: Uso) -> Option<&VoceLista> {
+pub fn cartella_per(l: &[VoceLista], uso: Uso) -> Option<&VoceLista> {
     l.iter().find(|v| dichiarato(v) == Some(uso)).or_else(|| l.iter().find(|v| apribile(v) && dichiarato(v).is_none() && per_nome(v) == Some(uso)))
 }
 /// Spam and trash, including their subfolders and duplicates recognised only by name. `None`: unknown folder.
@@ -34,7 +35,7 @@ pub(super) fn sospetta(l: &[VoceLista], cartella: &str) -> Option<bool> {
             && cartella.strip_prefix(v.path.as_str()).is_some_and(|r| r.is_empty() || !v.delim.is_empty() && r.starts_with(v.delim.as_str()))
     }))
 }
-pub(super) fn apribile(v: &VoceLista) -> bool { !v.attr.contains("\\noselect") && !v.attr.contains("\\nonexistent") }
+pub fn apribile(v: &VoceLista) -> bool { !v.attr.contains("\\noselect") && !v.attr.contains("\\nonexistent") }
 /// Some servers refuse complicated searches: try simpler and simpler ones.
 /// The folders searched for starred messages. Gmail's "All mail" has everything the labels have.
 pub(super) fn con_stelle(l: &[VoceLista]) -> Vec<String> {

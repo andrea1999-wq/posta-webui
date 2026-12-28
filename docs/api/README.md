@@ -23,6 +23,7 @@ The same description, in OpenAPI format: [`en.json`](../../server/src/openapi/en
 - [Reading mail](#reading-mail): Folders, lists, search, messages and attachments.
 - [Tidying up](#tidying-up): Marking, moving, deleting, subscriptions, spam, categories and rules.
 - [Writing and sending](#writing-and-sending): Sending, drafts, outbox, reading pixel and big files.
+- [Export and import](#export-and-import): A mailbox in a file, and back: a ZIP with one MBOX per folder.
 - [Images and tracking pixels](#images-and-tracking-pixels): Whose images are shown and who may know when a message is opened.
 - [Calendars](#calendars): CalDAV, read-only iCal addresses and Google.
 - [Alerts and live updates](#alerts-and-live-updates): Browser notifications, the apps’ channel and the page’s WebSocket.
@@ -1369,6 +1370,136 @@ No sign-in needed.
 **Get**: [Ok](#ok)
 
 **Errors**: 401, 403, 404, 502, 503
+
+## Export and import
+
+A mailbox in a file, and back: a ZIP with one MBOX per folder.
+
+### How far they are
+
+`GET /api/transfers`
+
+**Get**: list of [Transfer](#transfer)
+
+**Errors**: 401
+
+### Stop one, or forget how it ended
+
+`DELETE /api/transfers/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Its id. |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 401, 403
+
+### The password of the file about to be exported
+
+`POST /api/export`
+
+Optional. It lasts two minutes, for the export with the same `id`.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string |  |
+| `password` | string |  |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 400, 401, 403
+
+### Download a mailbox
+
+`GET /api/export`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Chosen by the caller, to follow it in /api/transfers. |
+| `accountId` | string |  |
+| `folder` (optional) | string | This folder only. |
+| `locked` (optional) | `1` | Refuses if the password didn’t arrive. |
+
+**Get**: `application/zip`
+
+**Errors**: 400, 401, 404, 409, 502
+
+### Announce a file to import
+
+`POST /api/import`
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `name` | string |  |
+| `size` | integer |  |
+
+**Get**: { id: string; chunk: integer }
+
+**Errors**: 400, 401, 403, 413
+
+### Send a piece
+
+`PUT /api/import/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | File id. |
+| `at` | integer | Which byte it starts from. |
+
+**Send**: file
+
+**Get**: { received: integer }
+
+**Errors**: 400, 401, 403, 404
+
+### Start importing
+
+`POST /api/import/{id}`
+
+423: the file has a password, or the one sent is wrong.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | File id. |
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `accountId` | string |  |
+| `folder` (optional) | string or null | Without it, the folders the file says. |
+| `password` (optional) | string |  |
+
+**Get**: [Transfer](#transfer)
+
+**Errors**: 400, 401, 403, 404, 409, 423
+
+### Throw the uploaded file away
+
+`DELETE /api/import/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | File id. |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 401, 403
 
 ## Images and tracking pixels
 
@@ -2858,6 +2989,22 @@ Which event: the values come from GET /api/events.
 | `checkedAt` | string or null |  |
 | `newer` | string or null |  |
 | `notes` | string |  |
+
+### Transfer
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string |  |
+| `kind` | `export`, `import` |  |
+| `accountId` | string |  |
+| `name` | string | File name. |
+| `state` | `running`, `done`, `failed`, `cancelled` |  |
+| `error` | string or null |  |
+| `done` | integer | Messages done. |
+| `skipped` | integer | Already there. |
+| `failed` | integer |  |
+| `folder` | string | The folder it is at. |
+| `percent` | integer |  |
 
 ---
 

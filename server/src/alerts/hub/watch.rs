@@ -86,6 +86,8 @@ impl Centro {
             let n = if ora != visti { Some((ora > visti, ora < visti)) } else { i.attendi(Duration::from_secs(if self.mostra(utente, casella) { 30 } else { 9 * 60 })).await?.map(|n| (n.arrivi, n.cambi)) };
             visti = i.aperta.as_ref().map_or(0, |a| a.esistono);
             let Some((arrivi, cambi)) = n else { continue };
+            // One notice per imported message would make every open page reload without pause.
+            if self.importa_adesso(casella) { for _ in 0..20 { sleep(Duration::from_secs(1)).await; if !self.importa_adesso(casella) { break } } i.noop().await?; visti = i.aperta.as_ref().map_or(0, |a| a.esistono) }
             // Our own changes, one notice per message: the page is told once, at the end.
             if !arrivi && self.posta.segna_in_corso(casella) { continue }
             ev("mailbox");
@@ -117,7 +119,7 @@ impl Centro {
         let corrette = self.db.categorie(utente)?;
         let mut nuovi: Vec<Novita> = m.into_iter().filter(|m| !m.flag.contains("\\seen")).filter_map(|m| {
             let r = msg::riepilogo(m.sezioni.first()?, m.arrivo, 0, None);
-            if r.filo.message_id.as_ref().is_some_and(|id| self.riemerso(&a.id, id)) { return None }
+            if r.filo.message_id.as_ref().is_some_and(|id| self.riemerso(&a.id, id) || self.e_importato(&a.id, id)) { return None }
             let c = r.from.first().and_then(|f| corrette.get(&f.address.to_lowercase())).copied().unwrap_or(r.category);
             if u.preferenze.notify_people_only && c != Categoria::Person { return None }
             Some(Novita { uid: Some(m.uid), validita: ap.validita.clone(), da: r.from.into_iter().next(), oggetto: r.subject, ..Default::default() })

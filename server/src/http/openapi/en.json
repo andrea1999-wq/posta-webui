@@ -44,6 +44,10 @@
    "description": "Sending, drafts, outbox, reading pixel and big files."
   },
   {
+   "name": "Export and import",
+   "description": "A mailbox in a file, and back: a ZIP with one MBOX per folder."
+  },
+  {
    "name": "Images and tracking pixels",
    "description": "Whose images are shown and who may know when a message is opened."
   },
@@ -7959,6 +7963,711 @@
     "x-posta-try": false
    }
   },
+  "/api/transfers": {
+   "get": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "getApiTransfers",
+    "summary": "How far they are",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Transfer"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/transfers/{id}": {
+   "delete": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "deleteApiTransfersId",
+    "summary": "Stop one, or forget how it ended",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Its id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/export": {
+   "post": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "postApiExport",
+    "summary": "The password of the file about to be exported",
+    "description": "Optional. It lasts two minutes, for the export with the same `id`.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "id",
+         "password"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "password": {
+          "type": "string",
+          "format": "password"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "get": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "getApiExport",
+    "summary": "Download a mailbox",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "required": true,
+      "description": "Chosen by the caller, to follow it in /api/transfers.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "folder",
+      "in": "query",
+      "required": false,
+      "description": "This folder only.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "locked",
+      "in": "query",
+      "required": false,
+      "description": "Refuses if the password didn’t arrive.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/zip": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/import": {
+   "post": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "postApiImport",
+    "summary": "Announce a file to import",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "name",
+         "size"
+        ],
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "size": {
+          "type": "integer"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id",
+          "chunk"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "chunk": {
+           "type": "integer",
+           "description": "Bytes of each piece."
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Too large.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/import/{id}": {
+   "put": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "putApiImportId",
+    "summary": "Send a piece",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "File id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "at",
+      "in": "query",
+      "required": true,
+      "description": "Which byte it starts from.",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "received"
+         ],
+         "properties": {
+          "received": {
+           "type": "integer",
+           "description": "How much arrived: go on from there."
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "post": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "postApiImportId",
+    "summary": "Start importing",
+    "description": "423: the file has a password, or the one sent is wrong.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "File id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "accountId"
+        ],
+        "properties": {
+         "accountId": {
+          "type": "string"
+         },
+         "folder": {
+          "type": "string",
+          "nullable": true,
+          "description": "Without it, the folders the file says."
+         },
+         "password": {
+          "type": "string",
+          "format": "password"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Transfer"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "423": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "deleteApiImportId",
+    "summary": "Throw the uploaded file away",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "File id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/image-domains": {
    "get": {
     "tags": [
@@ -15496,6 +16205,72 @@
      },
      "notes": {
       "type": "string"
+     }
+    }
+   },
+   "Transfer": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "accountId",
+     "name",
+     "state",
+     "error",
+     "done",
+     "skipped",
+     "failed",
+     "folder",
+     "percent"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "export",
+       "import"
+      ]
+     },
+     "accountId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string",
+      "description": "File name."
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "running",
+       "done",
+       "failed",
+       "cancelled"
+      ]
+     },
+     "error": {
+      "type": "string",
+      "nullable": true
+     },
+     "done": {
+      "type": "integer",
+      "description": "Messages done."
+     },
+     "skipped": {
+      "type": "integer",
+      "description": "Already there."
+     },
+     "failed": {
+      "type": "integer"
+     },
+     "folder": {
+      "type": "string",
+      "description": "The folder it is at."
+     },
+     "percent": {
+      "type": "integer"
      }
     }
    }

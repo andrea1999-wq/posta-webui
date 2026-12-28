@@ -268,4 +268,8 @@ export const schemas = {
   Link: o({ url: d(S, 'Si vede solo adesso: vale una volta.', 'Only seen now: it works once.'), expiresAt: TIME }),
   ServerOauth: o({ provider: PROVIDER, clientId: nul(S), fixed: d(B, 'Viene dalla configurazione del server: da qui non si cambia.', 'Comes from the server’s configuration: it can’t be changed from here.'), redirect: d(S, 'L’indirizzo di ritorno da scrivere da Google o Microsoft.', 'The return address to register with Google or Microsoft.') }),
   ServerVersion: o({ version: S, check: d(B, 'Lo chiede a GitHub una volta al giorno.', 'It asks GitHub once a day.'), checkedAt: nul(TIME), newer: nul(S), notes: S }),
+  Transfer: o({
+    id: S, kind: uno('export', 'import'), accountId: S, name: d(S, 'Nome del file.', 'File name.'), state: uno('running', 'done', 'failed', 'cancelled'), error: nul(S), done: d(I, 'Messaggi fatti.', 'Messages done.'),
+    skipped: d(I, 'C’erano già.', 'Already there.'), failed: I, folder: d(S, 'La cartella a cui è arrivato.', 'The folder it is at.'), percent: I,
+  }),
 };

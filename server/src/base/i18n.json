@@ -1962,5 +1962,77 @@
   "È una busta PEC che {0} dice di aver scritto per conto di {1}. La firma del gestore non è verificata.": [
     "This is a certified mail (PEC) envelope that {0} says it wrote on behalf of {1}. The provider’s signature isn’t verified.",
     "Dies ist ein Umschlag einer zertifizierten E-Mail (PEC), den {0} nach eigener Angabe im Auftrag von {1} geschrieben hat. Die Signatur des Anbieters wird nicht überprüft."
+  ],
+  "C'è già un'esportazione in corso: aspetta che finisca o fermala.": [
+    "An export is already running: wait for it to finish or stop it.",
+    "Es läuft schon ein Export: Warte, bis er fertig ist, oder stoppe ihn."
+  ],
+  "C'è già un'importazione in corso: aspetta che finisca o fermala.": [
+    "An import is already running: wait for it to finish or stop it.",
+    "Es läuft schon ein Import: Warte, bis er fertig ist, oder stoppe ihn."
+  ],
+  "Cartella non trovata": [
+    "Folder not found",
+    "Ordner nicht gefunden"
+  ],
+  "I file .gz e .tgz non si possono importare: estraili prima, o scegli il formato ZIP.": [
+    ".gz and .tgz files can't be imported: extract them first, or choose the ZIP format.",
+    ".gz- und .tgz-Dateien lassen sich nicht importieren: Entpacke sie zuerst oder wähle das ZIP-Format."
+  ],
+  "Il caricamento si è interrotto: ricomincia. I messaggi già importati non si ripetono.": [
+    "The upload was interrupted: start again. Messages already imported are not repeated.",
+    "Das Hochladen wurde unterbrochen: Fang noch einmal an. Schon importierte Nachrichten werden nicht wiederholt."
+  ],
+  "Il file è rovinato": [
+    "The file is damaged",
+    "Die Datei ist beschädigt"
+  ],
+  "Il file è vuoto": [
+    "The file is empty",
+    "Die Datei ist leer"
+  ],
+  "Importati": [
+    "Imported",
+    "Importiert"
+  ],
+  "La password del file non è arrivata: riprova.": [
+    "The file's password didn't arrive: try again.",
+    "Das Passwort der Datei ist nicht angekommen: Versuch es noch einmal."
+  ],
+  "La password del file non è giusta": [
+    "The file's password is not right",
+    "Das Passwort der Datei stimmt nicht"
+  ],
+  "Nessun messaggio importato: in questo file non ci sono mail che so leggere, o la casella le ha rifiutate. Servono uno ZIP, un MBOX o un EML.": [
+    "No messages imported: this file has no mail I can read, or the mailbox refused it. It must be a ZIP, MBOX or EML file.",
+    "Keine Nachricht importiert: In dieser Datei ist keine lesbare Mail, oder das Postfach hat sie abgelehnt. Es muss eine ZIP-, MBOX- oder EML-Datei sein."
+  ],
+  "Non esportati": [
+    "Not exported",
+    "Nicht exportiert"
+  ],
+  "Non riesco a creare la cartella {0}: {1}": [
+    "I can't create the folder {0}: {1}",
+    "Ich kann den Ordner {0} nicht anlegen: {1}"
+  ],
+  "Per il file serve una password di almeno {0} caratteri": [
+    "The file needs a password of at least {0} characters",
+    "Die Datei braucht ein Passwort mit mindestens {0} Zeichen"
+  ],
+  "Questo ZIP è compresso in un modo che non conosco.": [
+    "This ZIP is compressed in a way I don't know.",
+    "Diese ZIP-Datei ist auf eine unbekannte Weise komprimiert."
+  ],
+  "Questo file è protetto da una password": [
+    "This file is protected by a password",
+    "Diese Datei ist mit einem Passwort geschützt"
+  ],
+  "Sul server non c'è abbastanza spazio per questo file. Dividilo in parti più piccole, per esempio una cartella alla volta.": [
+    "There isn't enough space on the server for this file. Split it into smaller parts, for example one folder at a time.",
+    "Auf dem Server ist nicht genug Platz für diese Datei. Teile sie in kleinere Teile auf, zum Beispiel einen Ordner nach dem anderen."
+  ],
+  "messaggio troppo grande": [
+    "message too large",
+    "Nachricht zu groß"
   ]
 }

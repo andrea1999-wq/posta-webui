@@ -9,11 +9,13 @@ pub fn leggi_cursore(s: Option<&str>) -> Cursore {
 pub(super) fn scrivi_cursore(c: &Cursore) -> String { URL_SAFE_NO_PAD.encode(serde_json::to_vec(c).unwrap_or_default()) }
 
 /// Merges the pages by date. Each source is always consumed from the highest to the lowest UID, so the
-/// lowest consumed UID is an exact bookmark even if dates and UIDs disagree.
+/// lowest consumed UID is an exact bookmark even if dates and UIDs disagree. Folders listed by date go from the
+/// highest to the lowest (arrival, UID), and there the bookmark is both.
 pub(super) fn fondi(pagine: Vec<Pagina>, sorgenti: &[Sorgente], limite: usize, prima: &Cursore) -> (Vec<Voce>, Cursore, bool) {
     let mut code: Vec<_> = pagine.into_iter().map(|p| {
-        let primo = p.voci.first().map(|v| v.uid);
-        (p.s, p.validita, p.esaurita, p.azzerata, primo, p.voci.into_iter().peekable(), None::<u32>)
+        let per_data = p.per_data;
+        let primo = p.voci.first().map(|v| (v.uid.saturating_add(1), per_data.then_some(v.arrivo)));
+        (p.s, p.validita, p.esaurita, p.azzerata, primo, p.voci.into_iter().peekable(), None::<(u32, Option<i64>)>, per_data)
     }).collect();
     let mut scelte = vec![];
     while scelte.len() < limite {
@@ -23,17 +25,18 @@ pub(super) fn fondi(pagine: Vec<Pagina>, sorgenti: &[Sorgente], limite: usize, p
         }
         let Some((i, _)) = meglio else { break };
         let v = code[i].5.next().expect("appena vista");
-        code[i].6 = Some(v.uid);
+        code[i].6 = Some((v.uid, code[i].7.then_some(v.arrivo)));
         scelte.push(v);
     }
     let (mut cursore, mut altro) = (Cursore::new(), false);
-    for (s, uid_validity, esaurita, azzerata, primo, mut resto, ultimo) in code {
+    for (s, uid_validity, esaurita, azzerata, primo, mut resto, ultimo, _) in code {
         let k = sorgenti[s].chiave();
-        let vecchio = prima.get(&k).filter(|_| !azzerata).map(|p| p.before_uid);
+        let vecchio = prima.get(&k).filter(|_| !azzerata).map(|p| (p.before_uid, p.before_arrived));
         let tardi = prima.get(&k).is_some_and(|p| p.tardi);
         let done = resto.peek().is_none() && esaurita;
         altro |= !done;
-        cursore.insert(k, Posizione { uid_validity, before_uid: ultimo.or(vecchio).or(primo.map(|u| u.saturating_add(1))).unwrap_or(u32::MAX), done, tardi });
+        let (before_uid, before_arrived) = ultimo.or(vecchio).or(primo).unwrap_or((u32::MAX, None));
+        cursore.insert(k, Posizione { uid_validity, before_uid, before_arrived, done, tardi });
     }
     (scelte, cursore, altro)
 }

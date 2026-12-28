@@ -185,4 +185,7 @@ CREATE TABLE sends (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASC
 -- Il fuso di chi guarda il calendario, per gli avvisi degli eventi, e che cosa ha risposto agli inviti (dell'evento solo l'impronta).
 ALTER TABLE users ADD COLUMN tz TEXT NOT NULL DEFAULT '';
 CREATE TABLE invite_answers (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, event TEXT NOT NULL, answer TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, event)) WITHOUT ROWID;
+", "
+-- Cartelle dove si è importata posta: lì l'ordine di arrivo non è più quello delle date.
+CREATE TABLE mixed_folders (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, folder TEXT NOT NULL, PRIMARY KEY (account_id, folder)) WITHOUT ROWID;
 "];

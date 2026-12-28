@@ -104,6 +104,7 @@ impl Centro {
         let mut uids: Vec<u32> = i.prendi(&format!("{}:*", ultimo.saturating_add(1)), "UID", true).await?.into_iter().map(|m| m.uid).filter(|u| *u > ultimo).collect();
         uids.sort_unstable();
         let Some(&max) = uids.last() else { return Ok(0) };
+        self.solo_arrivati(casella, &mut uids);
         let fatte = match guarda(i, &uids[uids.len().saturating_sub(MAX_INDIETRO)..], &regole).await {
             Ok(l) => l,
             // Refused: trying again forever wouldn't help, and new messages must not wait for these.

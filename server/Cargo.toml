@@ -1,6 +1,6 @@
 [package]
 name = "posta"
-version = "1.25.0"
+version = "1.26.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Posta: server della webmail personale"
@@ -31,7 +31,7 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 ring = "0.17"
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 scrypt = "0.12"
@@ -55,6 +55,7 @@ resvg = { version = "0.51", default-features = false }
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
 yara-x = { version = "1.25", features = ["native-code-serialization"] }
 cfb = "0.17"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2", "aes-crypto"] }
 seccompiler = "0.5.0"
 libc = "0.2.192"
 
@@ -69,4 +70,8 @@ opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
 [profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.flate2]
 opt-level = 3

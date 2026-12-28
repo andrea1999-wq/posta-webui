@@ -44,6 +44,10 @@
    "description": "Invio, bozze, messaggi in uscita, pixel di lettura e file grandi."
   },
   {
+   "name": "Esportare e importare",
+   "description": "Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella."
+  },
+  {
    "name": "Immagini e pixel spia",
    "description": "Di chi si mostrano le immagini e chi può sapere quando si apre un messaggio."
   },
@@ -7959,6 +7963,711 @@
     "x-posta-try": false
    }
   },
+  "/api/transfers": {
+   "get": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "getApiTransfers",
+    "summary": "A che punto sono",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Transfer"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/transfers/{id}": {
+   "delete": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "deleteApiTransfersId",
+    "summary": "Ferma un lavoro, o dimentica com’è finito",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id del lavoro.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/export": {
+   "post": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "postApiExport",
+    "summary": "La password del file che sta per partire",
+    "description": "Facoltativa. Vale due minuti, per l’esportazione con lo stesso `id`.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "id",
+         "password"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "password": {
+          "type": "string",
+          "format": "password"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "get": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "getApiExport",
+    "summary": "Scarica una casella",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "required": true,
+      "description": "Lo sceglie chi chiama, per seguirla in /api/transfers.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "folder",
+      "in": "query",
+      "required": false,
+      "description": "Solo questa cartella.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "locked",
+      "in": "query",
+      "required": false,
+      "description": "Rifiuta se la password non è arrivata.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/zip": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Non va d’accordo con lo stato attuale. Con `stale` la cartella è cambiata: rileggi l’elenco.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "Il server di posta (o l’altro servizio) ha risposto male o non risponde.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/import": {
+   "post": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "postApiImport",
+    "summary": "Annuncia un file da importare",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "name",
+         "size"
+        ],
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "size": {
+          "type": "integer"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id",
+          "chunk"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "chunk": {
+           "type": "integer",
+           "description": "Byte di ogni pezzo."
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Troppo grande.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/import/{id}": {
+   "put": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "putApiImportId",
+    "summary": "Manda un pezzo",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id del file.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "at",
+      "in": "query",
+      "required": true,
+      "description": "Da che byte comincia.",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "received"
+         ],
+         "properties": {
+          "received": {
+           "type": "integer",
+           "description": "Quanto è arrivato: si continua da lì."
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "post": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "postApiImportId",
+    "summary": "Comincia a importare",
+    "description": "423: il file ha una password, o quella mandata non è giusta.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id del file.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "accountId"
+        ],
+        "properties": {
+         "accountId": {
+          "type": "string"
+         },
+         "folder": {
+          "type": "string",
+          "nullable": true,
+          "description": "Senza, le cartelle indicate dal file."
+         },
+         "password": {
+          "type": "string",
+          "format": "password"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Transfer"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Non va d’accordo con lo stato attuale. Con `stale` la cartella è cambiata: rileggi l’elenco.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "423": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "deleteApiImportId",
+    "summary": "Butta il file caricato",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id del file.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/image-domains": {
    "get": {
     "tags": [
@@ -15496,6 +16205,72 @@
      },
      "notes": {
       "type": "string"
+     }
+    }
+   },
+   "Transfer": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "accountId",
+     "name",
+     "state",
+     "error",
+     "done",
+     "skipped",
+     "failed",
+     "folder",
+     "percent"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "export",
+       "import"
+      ]
+     },
+     "accountId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string",
+      "description": "Nome del file."
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "running",
+       "done",
+       "failed",
+       "cancelled"
+      ]
+     },
+     "error": {
+      "type": "string",
+      "nullable": true
+     },
+     "done": {
+      "type": "integer",
+      "description": "Messaggi fatti."
+     },
+     "skipped": {
+      "type": "integer",
+      "description": "C’erano già."
+     },
+     "failed": {
+      "type": "integer"
+     },
+     "folder": {
+      "type": "string",
+      "description": "La cartella a cui è arrivato."
+     },
+     "percent": {
+      "type": "integer"
      }
     }
    }

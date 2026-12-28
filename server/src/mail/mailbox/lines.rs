@@ -56,6 +56,7 @@ impl Posta {
         self.iscrizioni.dimentica(casella);
         self.scorda_salvati(casella);
         blocca(&self.noti).retain(|k, _| k.0 != casella);
+        blocca(&self.date).retain(|k, _| k.0 != casella);
         blocca(&self.riposo).remove(casella);
         self.scorda_pronti(casella);
         blocca(&self.scorta).togli(|k| k.0 == casella);

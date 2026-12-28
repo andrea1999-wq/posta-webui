@@ -1,5 +1,5 @@
 use super::*;
-fn p(s: usize, l: &[(u32, i64)], esaurita: bool) -> Pagina { Pagina { s, validita: "1".into(), voci: l.iter().map(|&(uid, arrivo)| Voce { s, uid, arrivo, flag: HashSet::new() }).collect(), esaurita, azzerata: false } }
+fn p(s: usize, l: &[(u32, i64)], esaurita: bool) -> Pagina { Pagina { s, validita: "1".into(), voci: l.iter().map(|&(uid, arrivo)| Voce { s, uid, arrivo, flag: HashSet::new() }).collect(), esaurita, azzerata: false, per_data: false } }
 #[test]
 fn due_archivi_uno_solo_e_speciale() {
     let v = |p: &str, a: &[&str]| VoceLista { path: p.into(), delim: "/".into(), attr: a.iter().map(|x| x.to_string()).collect(), non_letti: None, totale: None };
@@ -39,4 +39,12 @@ fn fili() {
     let f = Filo { message_id: Some("<c@x>".into()), in_reply_to: Some("<b@x>".into()), references: vec!["<a@x>".into(), "<b@x>".into()] };
     assert_eq!(termini(&f), [(Campo::Riferimenti, "<a@x>".into()), (Campo::Id, "<a@x>".into()), (Campo::Risposta, "<c@x>".into()), (Campo::Id, "<b@x>".into())]);
     assert!(termini(&Filo { message_id: Some("<a b>".into()), ..Default::default() }).is_empty());
+}
+#[test]
+fn dove_si_e_importato_il_segno_ha_la_data() {
+    // The old message has the highest UID, yet it comes after.
+    let mescolata = Pagina { per_data: true, ..p(0, &[(3, 30), (9, 20), (1, 10)], true) };
+    let (l, c, altro) = fondi(vec![mescolata], &[Sorgente::nuova("a", "INBOX")], 2, &Cursore::new());
+    assert_eq!(l.iter().map(|v| v.uid).collect::<Vec<_>>(), [3, 9]);
+    assert_eq!((c["a\0INBOX"].before_uid, c["a\0INBOX"].before_arrived, altro), (9, Some(20), true));
 }

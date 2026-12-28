@@ -25,7 +25,7 @@ pub use actions::*;
 pub use writing::*;
 use live::*;
 
-pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, oauth: oauth::Richieste, pub passkey: crate::passkey::Usate, pub carichi: crate::drives::Carichi }
+pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, oauth: oauth::Richieste, pub passkey: crate::passkey::Usate, pub carichi: crate::drives::Carichi, pub trasferimenti: crate::transfer::Trasferimenti }
 pub type App = Arc<Stato>;
 type Risposta = Esito<Json<Value>>;
 
@@ -36,14 +36,15 @@ pub fn stato(c: Arc<Centro>) -> Esito<App> {
     let codice_avvio = (c.cfg.registrazione == Registrazione::Primo && c.db.quanti_utenti()? == 0 && !c.cfg.sviluppo).then(|| crypto::b64u(&crypto::casuali::<9>()));
     if let Some(x) = &codice_avvio { tracing::warn!("codice di avvio per creare il primo utente: {x}") }
     if c.cfg.sviluppo { tracing::warn!("POSTA_SVILUPPO attivo: chiunque può entrare senza password. Mai su un server vero.") }
-    Ok(Arc::new(Stato { c, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), oauth: Default::default(), passkey: Default::default(), carichi: Default::default() }))
+    let trasferimenti = crate::transfer::Trasferimenti::nuovi(&c.cfg.dati);
+    Ok(Arc::new(Stato { c, trasferimenti, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), oauth: Default::default(), passkey: Default::default(), carichi: Default::default() }))
 }
 pub fn rotte(a: App) -> Router {
     let grandi = DefaultBodyLimit::max(a.c.cfg.max_allegati + 12 * 1024 * 1024);
     let web = a.c.cfg.web.clone();
     let mut r = Router::new()
         .route("/healthz", get(|| async { Json(json!({"ok": true})) }))
-        .merge(auth::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(openings::rotte()).merge(crate::users::rotte()).merge(crate::updates::rotte())
+        .merge(auth::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(openings::rotte()).merge(crate::users::rotte()).merge(crate::transfer::rotte()).merge(crate::updates::rotte())
         .route("/api/me", get(io)).route("/api/preferences", put(preferenze))
         .route("/api/push", get(chiave_push)).route("/api/push/subscriptions", post(iscrivi).delete(disiscrivi)).route("/api/push/test", post(prova_push))
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))

@@ -53,6 +53,7 @@ import type {
   SendResult,
   SubscriptionsResponse,
   TrackedMessage,
+  Transfer,
   UndoInfo,
 } from '../../../shared/types';
 import { LINGUA_ORA, tr } from './language';
@@ -235,6 +236,14 @@ export const api = {
   updateEvent: (target: EventTarget, event: EventInput) => request<unknown>('PUT', '/api/events', { target, event }),
   /** `single`: only that occurrence, the others stay. */
   deleteEvent: (target: EventTarget, single: boolean, tz: string) => request<unknown>('POST', '/api/events/delete', { target, single, tz }),
+
+  transfers: () => request<Transfer[]>('GET', '/api/transfers'),
+  transferRemove: (id: string) => request<{ ok: boolean }>('DELETE', `/api/transfers/${id}`),
+  exportLock: (id: string, password: string) => request<{ ok: boolean }>('POST', '/api/export', { id, password }),
+  importStart: (name: string, size: number) => request<{ id: string; chunk: number }>('POST', '/api/import', { name, size }),
+  /** `password`: of the file, if it is protected (otherwise the server answers 423). */
+  importRun: (id: string, accountId: string, folder: string | null, password?: string) => request<Transfer>('POST', `/api/import/${id}`, { accountId, folder, password }),
+  importDiscard: (id: string) => request<{ ok: boolean }>('DELETE', `/api/import/${id}`),
 
   assistants: () => request<{ url: string; tokens: AssistantView[] }>('GET', '/api/assistants'),
   createAssistant: (a: { name: string; scopes: AssistantScope[]; accounts: string[] | null; days: number | null; password: string }) => request<{ token: string }>('POST', '/api/assistants', a),

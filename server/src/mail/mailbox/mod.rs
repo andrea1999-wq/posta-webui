@@ -23,6 +23,7 @@ mod lines;
 mod kept;
 mod background;
 mod pages;
+mod by_date;
 mod search;
 mod list;
 mod reading;
@@ -32,6 +33,7 @@ mod tests;
 
 pub use threads::*;
 use folders::*;
+pub use folders::{apribile, cartella_per, uso_del_nome, uso_di};
 use lines::*;
 use kept::*;
 use search::*;
@@ -69,7 +71,9 @@ impl Filtro {
 #[derive(Clone)]
 struct Voce { s: usize, uid: u32, arrivo: i64, flag: HashSet<String> }
 #[derive(Clone)]
-struct Pagina { s: usize, validita: String, voci: Vec<Voce>, esaurita: bool, azzerata: bool }
+struct Pagina { s: usize, validita: String, voci: Vec<Voce>, esaurita: bool, azzerata: bool, /** Listed by date: see `Posta::per_data`. */ per_data: bool }
+/// UIDVALIDITY of a folder listed by date, and its messages from the oldest: (arrival, UID).
+type Date = (String, Vec<(i64, u32)>);
 
 const MAX_COLLEGATI: usize = 200;
 /// How long the list waits for the rest of the conversations. If it takes longer it comes later, with a notice to the page.
@@ -175,6 +179,8 @@ pub struct Posta {
     pub argomenti: Arc<crate::topics::Argomenti>,
     /// When each folder was last gone through from top to bottom, to sort its mail.
     ripassate: Mutex<HashMap<(String, String), Instant>>,
+    /// For the folders listed by date.
+    date: Mutex<HashMap<(String, String), Date>>,
 }
 
 fn segna_lenta(s: &Sorgente, fase: &str, ora: Instant) {
@@ -207,6 +213,6 @@ fn blocca<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_
 
 impl Posta {
     pub fn nuova(db: Arc<Archivio>, interni: bool, max_messaggio: usize, nostre: String) -> Self {
-        Posta { usata: Default::default(), argomenti: Default::default(), cache: None, viste: Default::default(), pronte: Default::default(), a_meta: Default::default(), andati: Default::default(), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), cercate: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
+        Posta { usata: Default::default(), date: Default::default(), argomenti: Default::default(), cache: None, viste: Default::default(), pronte: Default::default(), a_meta: Default::default(), andati: Default::default(), ripassate: Default::default(), db, interni, max_messaggio, nostre, linee: Default::default(), ricordi: Default::default(), indice: Default::default(), noti: Default::default(), in_coda: Default::default(), riposo: Default::default(), pronti: Default::default(), anticipate: Default::default(), in_fila: Default::default(), cercate: Default::default(), avviso: OnceLock::new(), iscrizioni: Default::default(), scorta: Default::default(), segnando: Default::default(), salvati: Default::default() }
     }
 }

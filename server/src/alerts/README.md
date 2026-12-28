@@ -12,6 +12,7 @@ What goes on without anybody asking.
 | `hub/notices.rs` | notifications: what they say, and to whom they go |
 | `hub/outbox.rs` | outgoing messages, with their retries |
 | `hub/snoozed.rs` | snoozed messages |
+| `hub/imported.rs` | mail being imported, which isn’t new mail |
 | `push.rs` | browser notifications (Web Push) |
 
 ---
@@ -30,4 +31,5 @@ Ciò che va avanti senza che nessuno lo chieda.
 | `hub/notices.rs` | notifiche: che cosa dicono, e a chi vanno |
 | `hub/outbox.rs` | messaggi in uscita, con i nuovi tentativi |
 | `hub/snoozed.rs` | messaggi posticipati |
+| `hub/imported.rs` | la posta che si importa, che non è posta nuova |
 | `push.rs` | notifiche del browser (Web Push) |

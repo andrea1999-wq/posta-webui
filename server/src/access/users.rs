@@ -282,6 +282,7 @@ async fn elimina(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(d):
     let caselle = a.c.db.caselle(&u.id).unwrap_or_default();
     let fonti = a.c.db.fonti(&u.id).unwrap_or_default();
     let depositi: Vec<_> = a.c.db.depositi(&u.id).unwrap_or_default().into_iter().filter_map(|(d, ..)| Some((a.c.db.deposito(&u.id, &d).ok()?, d))).collect();
+    a.trasferimenti.via(&u.id);
     if !a.c.db.elimina_utente(&u.id)? { return Err(Errore::Assente(tr!("Utente non trovato"))) }
     a.c.stacca(&u.id, |_| true);
     for c in &caselle { a.c.casella_cambiata(&u.id, &c.id); a.c.posta.svuota_casella(&c.id) }

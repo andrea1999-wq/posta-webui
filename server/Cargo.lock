@@ -36,6 +36,7 @@ dependencies = [
  "cipher",
  "cpubits",
  "cpufeatures 0.3.2",
+ "zeroize",
 ]
 
 [[package]]
@@ -2874,7 +2875,7 @@ checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
 name = "posta"
-version = "1.25.0"
+version = "1.26.0"
 dependencies = [
  "aes-gcm",
  "ammonia",
@@ -2927,6 +2928,7 @@ dependencies = [
  "url",
  "webpki-roots",
  "yara-x",
+ "zip",
 ]
 
 [[package]]
@@ -5487,14 +5489,18 @@ version = "9.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
+ "aes",
  "constant_time_eq",
  "crc32fast",
  "flate2",
  "getrandom 0.4.4",
+ "hmac",
  "indexmap",
  "libc",
  "memchr",
  "nix",
+ "pbkdf2",
+ "sha1 0.11.0",
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",

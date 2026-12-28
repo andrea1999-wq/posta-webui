@@ -99,6 +99,13 @@ impl Archivio {
         self.esegui("INSERT INTO checks VALUES (?1, ?2, ?3, ?4) ON CONFLICT(account_id, message) DO UPDATE SET data = ?3, at = ?4", params![casella, messaggio, s, adesso()])?;
         self.esegui("DELETE FROM checks WHERE account_id = ?1 AND rowid NOT IN (SELECT rowid FROM checks WHERE account_id = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2)", params![casella, MAX_CONTROLLI]).map(drop)
     }
+    /// From now on this folder is listed by date (see `mixed_folders`).
+    pub fn segna_mescolata(&self, casella: &str, cartella: &str) -> Esito<()> {
+        self.esegui("INSERT OR IGNORE INTO mixed_folders SELECT id, ?2 FROM accounts WHERE id = ?1", params![casella, cartella]).map(drop)
+    }
+    pub fn mescolata(&self, casella: &str, cartella: &str) -> Esito<bool> {
+        Ok(self.db().query_row("SELECT 1 FROM mixed_folders WHERE account_id = ? AND folder = ?", [casella, cartella], |_| Ok(())).optional()?.is_some())
+    }
     pub fn elenco_salvato(&self, utente: &str) -> Esito<Option<String>> {
         let s = self.elenco("SELECT data FROM last_list WHERE user_id = ?", [utente], |r| r.get::<_, Vec<u8>>(0))?.pop();
         Ok(s.and_then(|b| crypto::decifra(&self.chiavi.credenziali, &b, &format!("elenco:{utente}")).ok()).and_then(|b| String::from_utf8(b).ok()))

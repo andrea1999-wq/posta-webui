@@ -166,7 +166,7 @@ impl Posta {
         let mut in_arrivo = vec![];
         for n in tarde {
             let k = sorgenti[n].chiave();
-            let mut p = prima.get(&k).cloned().unwrap_or(Posizione { uid_validity: validita.get(&n).cloned().unwrap_or_default(), before_uid: u32::MAX, done: false, tardi: false });
+            let mut p = prima.get(&k).cloned().unwrap_or(Posizione { uid_validity: validita.get(&n).cloned().unwrap_or_default(), before_uid: u32::MAX, before_arrived: None, done: false, tardi: false });
             if !p.done { p.tardi = true; altro = true; in_arrivo.push(sorgenti[n].casella.clone()) }
             nuovo.insert(k, p);
         }

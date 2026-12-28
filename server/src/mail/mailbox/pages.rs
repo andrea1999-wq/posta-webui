@@ -41,8 +41,10 @@ impl Posta {
         let a = if sorgente.cartella == "INBOX" && i.sa("X-GM-EXT-1") { i.apri("INBOX").await? } else { i.riapri(&sorgente.cartella).await? };
         let azzerata = cursore.is_some_and(|c| !c.uid_validity.is_empty() && c.uid_validity != a.validita);
         let cursore = cursore.filter(|_| !azzerata);
-        let mut p = Pagina { s, validita: a.validita.clone(), voci: vec![], esaurita: true, azzerata };
-        if a.esistono == 0 || cursore.is_some_and(|c| c.done || c.before_uid <= 1) { return Ok(p) }
+        let mut p = Pagina { s, validita: a.validita.clone(), voci: vec![], esaurita: true, azzerata, per_data: false };
+        if a.esistono == 0 || cursore.is_some_and(|c| c.done) { return Ok(p) }
+        if self.db.mescolata(&sorgente.casella, &sorgente.cartella)? { return self.per_data(i, a, p, sorgente, cursore, limite, filtro).await }
+        if cursore.is_some_and(|c| c.before_uid <= 1) { return Ok(p) }
         let sotto = cursore.filter(|c| c.before_uid != u32::MAX).map(|c| c.before_uid);
 
         let (quali, per_uid) = if !filtro.testo.is_empty() || filtro.non_letti || sorgente.stella {

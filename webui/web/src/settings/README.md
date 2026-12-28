@@ -2,7 +2,7 @@
 
 **English** · [Italiano](#impostazioni) · [all the components](../../../README.md)
 
-The sections and their colours are the same in the Android and PC apps, except “Calendar”: they don’t have it yet.
+The sections and their colours are the same in the Android and PC apps, except “Calendar” and “Export and import”: they don’t have them yet.
 
 | File | What it does |
 |---|---|
@@ -25,7 +25,7 @@ The sections and their colours are the same in the Android and PC apps, except �
 
 [English](#settings) · **Italiano** · [tutti i componenti](../../../README.md)
 
-Le sezioni e i loro colori sono gli stessi nelle app per Android e PC, tranne "Calendario": loro non ce l’hanno ancora.
+Le sezioni e i loro colori sono gli stessi nelle app per Android e PC, tranne "Calendario" ed "Esporta e importa": loro non le hanno ancora.
 
 | File | Che cosa fa |
 |---|---|
