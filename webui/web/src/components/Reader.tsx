@@ -47,7 +47,7 @@ import { appAndroid } from '../devices';
 import { paginaDelPdf } from '../openAfter';
 import { downloadFile, downloadLabel, downloadPercent, type DownloadState } from '../download';
 import { aTutti } from '../replies';
-import { fillInlineImages, htmlIntero, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
+import { conLeFoto, fillInlineImages, htmlIntero, pendingParts, useInlineImages, type InlineImageState } from '../inlineImages';
 import { tr } from '../language';
 import { esportaPdf, quantaPosta, stampa, type Stampabile } from '../print';
 
@@ -129,12 +129,11 @@ export function TextBody({ text, onMailto }: { text: string; onMailto: (mailto: 
 export type ReplyKind = 'reply' | 'replyAll' | 'forward' | 'editDraft';
 
 /**
- * The version of a message to quote in a reply/forward: without remote images, so downloaded
- * remote content (e.g. tracking pixels) isn't embedded in outgoing mail.
+ * The version of a message to quote in a reply/forward: with the pictures already seen, embedded.
+ * Nothing new is downloaded, tracking pixels stay out and no remote address leaves with the mail.
  */
 export async function quotableDetail(qc: QueryClient, d: MessageDetail): Promise<MessageDetail> {
-  if (!d.remoteContentLoaded) return d;
-  return qc.fetchQuery({ queryKey: ['message', refKey(d), 'block'], queryFn: () => api.message(d, 'block'), staleTime: 5 * 60_000 });
+  return conLeFoto(qc, d.remoteContentLoaded ? await qc.fetchQuery({ queryKey: ['message', refKey(d), 'block'], queryFn: () => api.message(d, 'block'), staleTime: 5 * 60_000 }) : d);
 }
 
 /** The message a reply goes to, like Gmail: the newest one of the conversation. */

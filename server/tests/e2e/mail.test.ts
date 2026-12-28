@@ -812,10 +812,11 @@ describe('sender-domain image allowlist', () => {
       expect(d.html).toContain(`data:image/png;base64,${PIXEL.toString('base64')}`);
       expect(d.html).not.toContain('img.example.com');
     }
-    // remote=0 still gets the blocked version (used for quoting in replies).
-    const blocked = await message('plain', '0');
-    expect(blocked.remoteContentLoaded).toBe(false);
-    expect(blocked.html).not.toContain('data:image/png');
+    // remote=0 (used for quoting in replies) asks nobody for anything, but keeps the pictures already seen.
+    const quoted = await message('plain', '0');
+    expect(quoted.remoteContentLoaded).toBe(false);
+    expect(quoted.html).toContain(`data:image/png;base64,${PIXEL.toString('base64')}`);
+    expect(quoted.html).not.toContain('img.example.com');
   });
 
   it('does not auto-load lookalike domains or messages that failed DMARC', async () => {

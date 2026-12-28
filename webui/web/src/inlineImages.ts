@@ -2,7 +2,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { AttachmentView, MessageDetail, MessageRef } from '../../shared/types';
 import { api, ApiError } from './api';
-import { refKey } from './util';
+import { refKey, toRef } from './util';
 import { tr } from './language';
 
 /**
@@ -126,6 +126,13 @@ export async function htmlIntero(qc: QueryClient, msgRef: MessageRef, d: Message
     }
   }
   return { html: d.html && d.partial ? fillInlineImages(d.html, stati) : (d.html ?? null), stati };
+}
+
+/** A message to write on top of (quoted, or a draft): the pictures of a large one are fetched, those that can't be go away. */
+export async function conLeFoto(qc: QueryClient, d: MessageDetail): Promise<MessageDetail> {
+  if (!d.partial || !d.html) return d;
+  const { html } = await htmlIntero(qc, toRef(d), d);
+  return { ...d, html: html!.replace(/<img\b[^>]*data-posta-state="[^>]*>/g, '') };
 }
 
 /**

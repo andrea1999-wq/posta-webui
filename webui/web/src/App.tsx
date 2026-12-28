@@ -12,6 +12,7 @@ import { CollegaApp } from './components/ConnectApp';
 import { Composer, type ComposerInit } from './components/Composer';
 import { Invito } from './components/Invitation';
 import { Login } from './components/Login';
+import { conLeFoto } from './inlineImages';
 import { invitoInAttesa } from './invitation';
 import { MessageList } from './components/MessageList';
 import { OpeningsDialog } from './components/OpeningsDialog';
@@ -598,7 +599,7 @@ export function App() {
       refreshMail();
       const account = accountMap.get(accountId);
       if (!draft || !account || (composerRef.current && composerDirty.current)) return void push(tr`Invio annullato: il messaggio è in Bozze.`);
-      const d = await api.message(draft, 'block');
+      const d = await conLeFoto(qc, await api.message(draft, 'block'));
       startCompose({ ...composerFor('editDraft', d, account), answering });
       push(tr`Invio annullato`);
     });

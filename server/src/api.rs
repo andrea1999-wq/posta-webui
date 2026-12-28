@@ -1037,8 +1037,8 @@ async fn bozza(State(a): State<App>, io: Io, m: Multipart) -> Risposta {
     if let Some(x) = &b.autosave { a.c.db.togli_a_meta(&io.u.id, x)? }
     Ok(Json(r))
 }
-/// Text and quoted part of an unfinished message; the attachments aren't there.
-const MAX_A_META: usize = 8 * 1024 * 1024;
+/// Text and quoted part of an unfinished message, with the pictures of the original (images.rs keeps them within 15 MB); the attachments aren't there.
+const MAX_A_META: usize = 24 * 1024 * 1024;
 async fn a_meta(State(a): State<App>, io: Io) -> Risposta {
     let mut l = vec![];
     for (id, t, c) in a.c.db.a_meta(&io.u.id)? { if let Ok(m) = serde_json::from_slice::<AMeta>(&c) { l.push(json!({"id": id, "updatedAt": iso(t), "subject": m.subject, "to": m.to})) } }

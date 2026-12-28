@@ -14,6 +14,14 @@ const MAX_MEMORIA: usize = 64 * 1024 * 1024;
 pub struct Immagine { pub tipo: String, pub dati: Vec<u8> }
 type Voce = (Option<Immagine>, Instant, Instant);
 
+/// As `data:`, until the message weighs too much.
+fn in_dati(v: impl IntoIterator<Item = (String, Option<Immagine>)>) -> HashMap<String, Option<String>> {
+    let mut resta = MAX_TOTALE;
+    v.into_iter().map(|(u, i)| {
+        let d = i.filter(|i| i.dati.len() <= resta).map(|i| { resta -= i.dati.len(); format!("data:{};base64,{}", i.tipo, crypto::b64(&i.dati)) });
+        (u, d)
+    }).collect()
+}
 pub struct Immagini { http: reqwest::Client, finte: Option<Url>, /** What was already found, even before a restart. */ disco: Option<Icone>, /** Pictures of opened messages. */ pub cache: Option<std::sync::Arc<crate::cache::Cache>>, memoria: Mutex<HashMap<(String, String), Voce>>, /** How many times in a row each one failed. */ mancate: Mutex<HashMap<(String, String), u32>> }
 
 const MAX_LOGO: usize = 256 * 1024;
@@ -191,11 +199,14 @@ impl Immagini {
             self.ricorda(k, i.clone(), per);
             (u, i)
         }).buffered(6).collect().await;
-        let mut resta = MAX_TOTALE;
-        v.into_iter().map(|(u, i)| {
-            let d = i.filter(|i| i.dati.len() <= resta).map(|i| { resta -= i.dati.len(); format!("data:{};base64,{}", i.tipo, crypto::b64(&i.dati)) });
-            (u, d)
-        }).collect()
+        in_dati(v)
+    }
+    /// Only those this user has already seen, without asking anyone for anything: for quoting a message as it was on screen.
+    pub fn gia_scaricate(&self, utente: &str, urls: Vec<String>) -> HashMap<String, Option<String>> {
+        in_dati(urls.into_iter().take(100).filter_map(|u| {
+            let i = self.ricordata(&(utente.to_string(), u.clone())).flatten().or_else(|| self.cache.as_ref().filter(|_| self.finte.is_none())?.immagine(utente, &u, adesso()))?;
+            Some((u, Some(i)))
+        }))
     }
     async fn icona(&self, u: &str) -> Option<Immagine> { pronta(self.chiedi(Url::parse(u).ok()?).await.filter(|i| i.dati.len() <= 512 * 1024)?).await }
     /// Photo of a sender: Gravatar, Libravatar, official logo (BIMI) or icon of their domain (not for public mail services), asked of the site and then of DuckDuckGo.
@@ -245,6 +256,16 @@ mod prove {
         assert_eq!([1, 2, 3, 4, 5].map(|_| riprova_fra(i.mancata(&k, true)).as_secs()), [60, 600, 7200, 43200, 43200]);
         i.mancata(&k, false);
         assert_eq!(i.mancata(&k, true), 1);
+    }
+    #[test]
+    fn da_citare_solo_quelle_gia_viste() {
+        let i = Immagini::nuove(None, None);
+        let u = |n: &str| format!("https://x.example/{n}.png");
+        i.ricorda(("io".into(), u("vista")), Some(Immagine { tipo: "image/png".into(), dati: vec![1, 2, 3] }), Duration::from_secs(600));
+        i.ricorda(("io".into(), u("mancata")), None, Duration::from_secs(600));
+        let tutte = || vec![u("vista"), u("mancata"), u("mai")];
+        assert_eq!(i.gia_scaricate("io", tutte()), HashMap::from([(u("vista"), Some("data:image/png;base64,AQID".into()))]));
+        assert!(i.gia_scaricate("un altro", tutte()).is_empty(), "ognuno le sue");
     }
     #[tokio::test]
     async fn niente_indirizzi_interni() {

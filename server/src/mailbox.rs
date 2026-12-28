@@ -1500,12 +1500,15 @@ impl Posta {
         let mut scaricate = HashMap::new();
         // A message that can't be read the first time isn't tried again: each attempt may take up all the time allowed.
         let mut leggibile = true;
-        if carica && m.html.is_some() {
+        // Expressly without pictures: that's how a message is asked for to be quoted. Nothing is downloaded, but those already seen stay.
+        if (carica || remoto == Some(false)) && m.html.is_some() {
             let p = pulisci_a_parte(m.html.as_deref().unwrap_or(""), &Fonti { nostre: self.nostre.clone(), lascia_pixel: !ferma_pixel, ..msg::fonti(&m, parti.as_deref(), false, HashMap::new()) }).await;
             leggibile = p.is_some();
-            scaricate = immagini.scarica_tutte(utente, p.map(|p| p.remote).unwrap_or_default()).await;
+            let quali = p.map(|p| p.remote).unwrap_or_default();
+            scaricate = if carica { immagini.scarica_tutte(utente, quali).await } else { immagini.gia_scaricate(utente, quali) };
         }
-        let p = match &m.html { Some(h) if leggibile => pulisci_a_parte(h, &Fonti { nostre: self.nostre.clone(), lascia_pixel: !ferma_pixel, ..msg::fonti(&m, parti.as_deref(), carica, scaricate) }).await, _ => None };
+        let con_immagini = carica || !scaricate.is_empty();
+        let p = match &m.html { Some(h) if leggibile => pulisci_a_parte(h, &Fonti { nostre: self.nostre.clone(), lascia_pixel: !ferma_pixel, ..msg::fonti(&m, parti.as_deref(), con_immagini, scaricate) }).await, _ => None };
         let allegati = msg::allegati(&m, parti.as_deref(), p.as_ref());
         // Without a readable version we say why, instead of showing an empty page.
         let testo = m.testo.or_else(|| (m.html.is_some() && p.is_none()).then(|| tr!("Questo messaggio non si può mostrare: è costruito in modo anomalo, forse apposta per bloccare i programmi di posta.")));
