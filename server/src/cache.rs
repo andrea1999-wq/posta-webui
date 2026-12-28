@@ -8,7 +8,8 @@ use hmac::{Hmac, KeyInit, Mac};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{collections::HashMap, io::{Read, Write}, path::Path, sync::{Mutex, MutexGuard}};
 
-const VERSIONE: i64 = 1;
+/// 2: the rows kept before had addresses and tags in their previews.
+const VERSIONE: i64 = 2;
 const GIORNO: i64 = 86_400_000;
 /// A picture is asked for again after a month.
 const VALE_IMMAGINE: i64 = 30 * GIORNO;

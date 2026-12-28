@@ -399,13 +399,13 @@ impl Centro {
         // The text gives the preview and the one-time code. Past a certain number there's a single notification, without
         // either. If it can't be read we alert all the same.
         if nuovi.len() <= MAX_SINGOLE { for n in &mut nuovi {
-            // In an HTML message the styles come first: a few KB wouldn't reach the text.
+            // In an HTML message the styles come first, and a plain one may be mostly addresses: a few KB wouldn't reach the words.
             if let Some((u, p)) = n.uid.and_then(|u| parti.remove_entry(&u))
-                && let Ok(t) = i.prendi(&u.to_string(), &format!("UID BODY.PEEK[{}]<0.{}>", p.numero, if p.tipo == "text/html" { 32_768 } else { 4096 }), true).await
+                && let Ok(t) = i.prendi(&u.to_string(), &format!("UID BODY.PEEK[{}]<0.{}>", p.numero, if p.tipo == "text/html" { 32_768 } else { 16_384 }), true).await
                 && let Some(b) = t.iter().find(|t| t.uid == u).and_then(|t| t.sezioni.first()) {
                 let testo = msg::testo_di(b, &p);
                 n.codice = crate::codes::trova(&n.oggetto, &testo);
-                if con_testo { n.anteprima = testo.chars().take(ANTEPRIMA + 1).collect() }
+                if con_testo { n.anteprima = msg::solo_parole(&testo).chars().take(ANTEPRIMA + 1).collect() }
             }
         } }
         if !nuovi.is_empty() { let (s, u, a) = (self.clone(), u, a.clone()); tokio::spawn(async move { s.avvisa(&u.id, &a.id, nuovi, false).await }); }

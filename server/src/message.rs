@@ -210,7 +210,7 @@ pub fn testo(b: &[u8], charset: &str) -> String {
 }
 /// Characters of text in a list row: enough for the five lines one can choose in the settings.
 const ANTEPRIMA: usize = 320;
-pub fn anteprima(b: &[u8], p: &Parte) -> String { testo_di(b, p).chars().take(ANTEPRIMA).collect() }
+pub fn anteprima(b: &[u8], p: &Parte) -> String { solo_parole(&testo_di(b, p)).chars().take(ANTEPRIMA).collect() }
 /// The readable text of a part, even cut in half, on one line and without quotes.
 pub fn testo_di(b: &[u8], p: &Parte) -> String {
     let mut t = testo(&decodifica(b, &p.codifica), &p.charset);
@@ -233,6 +233,32 @@ pub fn una_riga(t: &str) -> String {
     let t = SCRITTE.replace_all(&t, |c: &regex::Captures| html_to_text(&c[0]));
     // The invisible fillers of newsletters say nothing.
     t.split(|c: char| c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{34f}' | '\u{ad}' | '\u{feff}' | '\u{180e}' | '\u{2060}' | '\u{fffd}')).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// Only the words, for the rows of the lists and for notifications: tags written in the plain text or encoded twice, addresses
+/// between brackets, names of pictures and lines of dashes say nothing there. Of an address written by itself the site stays.
+/// The open message, the rules and the one-time codes don't pass through here.
+pub fn solo_parole(t: &str) -> String {
+    static VIA: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| [
+        // Styles, scripts and comments with what they hold; tags inside a word, then the others, also cut in half at the end.
+        (r#"(?is)<!--.*?(?:-->|$)|<(?:style\b.*?(?:</style\s*>|$)|script\b.*?(?:</script\s*>|$)|head\b.*?(?:</head\s*>|$)|title\b.*?(?:</title\s*>|$))|<[!?][a-z\[][^<>]*>"#, " "),
+        (r#"(?i)</?(?:b|i|u|em|strong|font|span|sup|sub|small|big)(?:\s[^<>]*)?/?>"#, ""),
+        (r#"(?i)</?(?:html|body|head|meta|link|base|div|p|br|hr|a|img|table|tbody|thead|tfoot|tr|td|th|center|h[1-6]|ul|ol|li|dl|dt|dd|pre|code|blockquote|section|article|header|footer|main|nav|figure|figcaption|picture|source|video|button|form|input|label|map|area|abbr|address|cite|del|ins|s|strike|mark|wbr|o:p|v:[a-z]+|w:[a-z]+)(?:\s[^<>]*)?/?>|</?[a-z][a-z0-9:]*\s+[a-z-]+\s*=[^<>]*$|</[a-z]*$"#, " "),
+        // "[words](address)", "[image: name]", "(address)".
+        (r#"\[([^\[\]]{1,300})\]\(\s*(?:https?://|mailto:|www\.)[^\s()]*(?:\([^\s()]*\)[^\s()]*)*\s*(?:\)|$)"#, "$1"),
+        (r#"(?i)\[(?:image|immagine|bild|cid|img)\s*:[^\[\]]*(?:\]|$)"#, " "),
+        (r#"(?i)\(\s*(?:https?://|mailto:|tel:|www\.)[^\s()]*(?:\([^\s()]*\)[^\s()]*)*\s*(?:\)|$)|\[\s*(?:https?://|mailto:|tel:|www\.)[^\s\[\]]*\s*(?:\]|$)|<\s*(?:https?://|mailto:|tel:|www\.)[^\s<>]*\s*(?:>|$)"#, " "),
+    ].map(|(r, con)| (Regex::new(r).expect("regex"), con)).into());
+    static NUDO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)https?://(?:[^\s/@]*@)?(?:www\.)?([^\s/?#<>()\[\]"']+)[^\s<>()\[\]"']*"#).expect("regex"));
+    static FREGI: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| [(r#"(^|[\s(])\*{1,2}([^*\s](?:[^*]*[^*\s])?)\*{1,2}"#, "$1$2"), (r#"[-_=*~#•·–—|+]{3,}|\(\s*\)|\[\s*\]|<\s*>"#, " "), (r#"\s+([.,;])(\s|$)"#, "$1$2")].map(|(r, con)| (Regex::new(r).expect("regex"), con)).into());
+    let mut t = t.to_string();
+    for (r, con) in VIA.iter() { t = r.replace_all(&t, *con).into_owned() }
+    t = NUDO.replace_all(&t, |c: &regex::Captures| {
+        let segno = |x: &char| matches!(x, '.' | ',' | ';' | ':' | '!' | '?');
+        c[1].trim_end_matches(|x| segno(&x)).chars().chain(c[0].chars().last().filter(segno)).collect::<String>()
+    }).into_owned();
+    for (r, con) in FREGI.iter() { t = r.replace_all(&t, *con).into_owned() }
+    t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The one-time code in a message, if there is one.
@@ -463,6 +489,34 @@ mod prove {
         assert_eq!(anteprima(b"<p>BBVA &amp;zwnj; &zwnj; &#8204; Ciao</p>", &p("text/html")), "BBVA Ciao");
         assert_eq!(anteprima(b"Tom & Zoe, R&D; 5 < 6", &p("text/plain")), "Tom & Zoe, R&D; 5 < 6");
         assert_eq!(anteprima("Ok\u{200b}\u{200b} va\n> citato\nbene".as_bytes(), &p("text/plain")), "Ok va bene");
+    }
+    #[test]
+    fn anteprime_di_sole_parole() {
+        for (t, atteso) in [
+            (r#"Scopri le offerte (https://x.it/a?b=1&c=(2)) di Natale"#, r#"Scopri le offerte di Natale"#),
+            (r#"Ciao <https://x.it/a> Anna <mailto:a@b.it>, come va"#, r#"Ciao Anna, come va"#),
+            (r#"[image: Logo] Il tuo ordine [https://t.co/aa] è partito"#, r#"Il tuo ordine è partito"#),
+            (r#"[Vedi ordine](https://x.it/o/1) entro oggi"#, r#"Vedi ordine entro oggi"#),
+            (r#"<div style="a">Ciao <b>An</b>na<br/>bene</div> <a href="https://x.it"#, r#"Ciao Anna bene"#),
+            (r#"Guarda https://www.youtube.com/watch?v=1, è bello"#, r#"Guarda youtube.com, è bello"#),
+            (r#"Vai su https://example.com."#, r#"Vai su example.com."#),
+            (r#"5 < 6 e 7 > 3, ti voglio bene <3"#, r#"5 < 6 e 7 > 3, ti voglio bene <3"#),
+            (r#"Tom & Zoe, R&D; 5 < 6"#, r#"Tom & Zoe, R&D; 5 < 6"#),
+            (r#"*Novità* ---- ******** 3*4*5 (vedi sotto) :)"#, r#"Novità 3*4*5 (vedi sotto) :)"#),
+            (r#"<!DOCTYPE html><html><head><title>x</title><style>a{}</style></head><body>Ciao"#, r#"Ciao"#),
+            (r#"<!--[if mso]><p>no</p><![endif]-->Sì"#, r#"Sì"#),
+            (r#"Offerta (https://x.it/lungo-tagl"#, r#"Offerta"#),
+            (r#"Mario <mario@x.it> ha scritto"#, r#"Mario <mario@x.it> ha scritto"#),
+            (r#"Ciao (www.x.it) e chiama (tel:+39055)"#, r#"Ciao e chiama"#),
+            (r#"a <b"#, r#"a <b"#),
+            (r#"Leggi [1] e (nota)"#, r#"Leggi [1] e (nota)"#),
+            (r#"Scrivi x<y"#, r#"Scrivi x<y"#),
+        ] { assert_eq!(solo_parole(t), atteso, "{t}") }
+        let p = |t: &str| Parte { numero: "1".into(), tipo: t.into(), nome: None, misura: 0, cid: None, disposizione: None, codifica: "7bit".into(), charset: "utf-8".into() };
+        assert_eq!(anteprima(b"Ciao Anna,\r\nleggi qui (\r\nhttps://example.com/a?b=c ) e dimmi", &p("text/plain")), "Ciao Anna, leggi qui e dimmi");
+        assert_eq!(anteprima(b"<p>Ciao &lt;b&gt;Anna&lt;/b&gt; <a href=\"https://example.com/x\">apri</a></p>", &p("text/html")), "Ciao Anna apri");
+        // Rules and codes still see everything.
+        assert!(testo_di(b"Vai (https://example.com/a)", &p("text/plain")).contains("https://example.com/a"));
     }
     #[test]
     fn messaggi_interi() {
