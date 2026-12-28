@@ -169,7 +169,8 @@ describe('iscrizioni', () => {
     const manda = async (to: string, subject: string) => {
       const form = new FormData();
       form.set('payload', JSON.stringify({ accountId: id[UNA], to, subject, html: '<p>via</p>' }));
-      const res = await ctx.inject({ method: 'POST', url: '/api/send', headers: { cookie, 'x-posta': '1' }, payload: form });
+      const q = new Response(form);
+      const res = await ctx.inject({ method: 'POST', url: '/api/send', headers: { cookie, 'x-posta': '1', 'content-type': q.headers.get('content-type')! }, payload: Buffer.from(await q.arrayBuffer()) });
       expect(res.statusCode, res.body).toBe(200);
     };
     const quante = async () => (await inArrivo(UNA)).filter((m) => m.from[0]!.address === 'giornale@stampa.example').length;
