@@ -18,18 +18,20 @@ In each folder of `web/src/` the logic comes first, without screens and with its
 
 | Folder | What it is |
 |---|---|
-| `web/src/main.tsx`, `App.tsx`, `styles.css` | the start, the page that holds everything together, and the style |
+| `web/src/main.tsx`, `App.tsx` | the start and the page that holds everything together |
 | [`web/src/core/`](web/src/core/README.md) | What every screen uses: `api.ts`, `hooks.ts`, `router.ts`, `routing.ts`, `language.ts`, `i18n`, `dialogs.tsx`, `devices.ts`, `push.ts`, `outcome.ts`, `util.ts`, `ServerDown.tsx`, `ToastView.tsx` |
 | [`web/src/appearance/`](web/src/appearance/README.md) | Appearance: `themes.ts`, `themeColor.ts`, `textSize.ts`, `uiSize.ts`, `columns.ts`, `paneWidths.ts`, `previewLines.ts`, `menuPlace.ts`, `sheets.ts`, `pinch.ts`, `AccentColor.tsx`, `ColumnsButton.tsx`, `PaneDivider.tsx` |
 | [`web/src/sign-in/`](web/src/sign-in/README.md) | Signing in: `passkey.ts`, `connectApp.ts`, `invitation.ts`, `Login.tsx`, `ConnectApp.tsx`, `Invitation.tsx` |
-| [`web/src/mailboxes/`](web/src/mailboxes/README.md) | Mailboxes: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
+| [`web/src/mailboxes/`](web/src/mailboxes/README.md) | Mailboxes: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountForm.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
 | [`web/src/list/`](web/src/list/README.md) | Menu and message list: `smart.ts`, `filters.ts`, `messageActions.ts`, `arrivals.ts`, `sticky.ts`, `swipe.ts`, `snooze.ts`, `Sidebar.tsx`, `MessageList.tsx`, `SwipeRow.tsx`, `SearchBox.tsx`, `Avatar.tsx`, `MoveMenu.tsx`, `SnoozeMenu.tsx`, `CategoryMenu.tsx` |
-| [`web/src/reading/`](web/src/reading/README.md) | The open message: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pdf.ts`, `Reader.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
-| [`web/src/writing/`](web/src/writing/README.md) | Writing and sending: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
+| [`web/src/reading/`](web/src/reading/README.md) | The open message: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pdf.ts`, `Reader.tsx`, `MessageCard.tsx`, `MessageParts.tsx`, `AttachmentChip.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
+| [`web/src/writing/`](web/src/writing/README.md) | Writing and sending: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
 | [`web/src/sorting/`](web/src/sorting/README.md) | Categories, rules, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
 | [`web/src/calendar/`](web/src/calendar/README.md) | Calendar: `calendar.ts`, `CalendarView.tsx`, `CalendarsDialog.tsx` |
-| [`web/src/settings/`](web/src/settings/README.md) | Settings: `SettingsDialog.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
+| [`web/src/settings/`](web/src/settings/README.md) | Settings: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | [`web/src/apiDocs/`](web/src/apiDocs/README.md) | Documentation of the API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
+| [`web/src/app/`](web/src/app/README.md) | The main page: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
+| [`web/src/styles/`](web/src/styles/README.md) | Style: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `accounts.css`, `panes.css` |
 | `web/api-docs/` | the page of the API documentation |
 | `web/scaleFonts.ts` | build step: every font size follows the text size chosen in the settings |
 | `web/public/` | icons, manifest, service worker for notifications |
@@ -60,18 +62,20 @@ In ogni cartella di `web/src/` c’è prima la logica, senza schermate e con le 
 
 | Cartella | Che cos'è |
 |---|---|
-| `web/src/main.tsx`, `App.tsx`, `styles.css` | l’avvio, la pagina che tiene insieme tutto e lo stile |
+| `web/src/main.tsx`, `App.tsx` | l’avvio e la pagina che tiene insieme tutto |
 | [`web/src/core/`](web/src/core/README.md) | Ciò che usano tutte le schermate: `api.ts`, `hooks.ts`, `router.ts`, `routing.ts`, `language.ts`, `i18n`, `dialogs.tsx`, `devices.ts`, `push.ts`, `outcome.ts`, `util.ts`, `ServerDown.tsx`, `ToastView.tsx` |
 | [`web/src/appearance/`](web/src/appearance/README.md) | Aspetto: `themes.ts`, `themeColor.ts`, `textSize.ts`, `uiSize.ts`, `columns.ts`, `paneWidths.ts`, `previewLines.ts`, `menuPlace.ts`, `sheets.ts`, `pinch.ts`, `AccentColor.tsx`, `ColumnsButton.tsx`, `PaneDivider.tsx` |
 | [`web/src/sign-in/`](web/src/sign-in/README.md) | Accesso: `passkey.ts`, `connectApp.ts`, `invitation.ts`, `Login.tsx`, `ConnectApp.tsx`, `Invitation.tsx` |
-| [`web/src/mailboxes/`](web/src/mailboxes/README.md) | Caselle: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
+| [`web/src/mailboxes/`](web/src/mailboxes/README.md) | Caselle: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountForm.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
 | [`web/src/list/`](web/src/list/README.md) | Menu ed elenco dei messaggi: `smart.ts`, `filters.ts`, `messageActions.ts`, `arrivals.ts`, `sticky.ts`, `swipe.ts`, `snooze.ts`, `Sidebar.tsx`, `MessageList.tsx`, `SwipeRow.tsx`, `SearchBox.tsx`, `Avatar.tsx`, `MoveMenu.tsx`, `SnoozeMenu.tsx`, `CategoryMenu.tsx` |
-| [`web/src/reading/`](web/src/reading/README.md) | Il messaggio aperto: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pdf.ts`, `Reader.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
-| [`web/src/writing/`](web/src/writing/README.md) | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
+| [`web/src/reading/`](web/src/reading/README.md) | Il messaggio aperto: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pdf.ts`, `Reader.tsx`, `MessageCard.tsx`, `MessageParts.tsx`, `AttachmentChip.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
+| [`web/src/writing/`](web/src/writing/README.md) | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
 | [`web/src/sorting/`](web/src/sorting/README.md) | Categorie, regole, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
 | [`web/src/calendar/`](web/src/calendar/README.md) | Calendario: `calendar.ts`, `CalendarView.tsx`, `CalendarsDialog.tsx` |
-| [`web/src/settings/`](web/src/settings/README.md) | Impostazioni: `SettingsDialog.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
+| [`web/src/settings/`](web/src/settings/README.md) | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | [`web/src/apiDocs/`](web/src/apiDocs/README.md) | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
+| [`web/src/app/`](web/src/app/README.md) | La pagina principale: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
+| [`web/src/styles/`](web/src/styles/README.md) | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `accounts.css`, `panes.css` |
 | `web/api-docs/` | la pagina della documentazione delle API |
 | `web/scaleFonts.ts` | passo della build: ogni carattere segue la dimensione del testo scelta nelle impostazioni |
 | `web/public/` | icone, manifest, service worker per le notifiche |

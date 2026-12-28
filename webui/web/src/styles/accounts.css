@@ -1,0 +1,140 @@
+/* ---- flat list and accounts on the left (private copy) ------------------------ */
+.list { background: var(--surface); }
+.list .card { border-radius: 0; box-shadow: none; margin-bottom: 0; }
+.list .card + .card { border-top: 1px solid var(--border); }
+.list .search .input, .list .chip:not(.on), .list .list-title .gruppo { background: var(--fill); box-shadow: none; }
+/* All mailboxes together: whose service it is, in the colour of the mailbox. */
+.row-subject .acct-logo { flex: none; display: inline-flex; overflow: visible; }
+.acct-logo .logo-mono { width: 1em; height: 1em; }
+.acct-barra { display: inline-block; width: 4px; height: 1em; margin-right: 7px; border-radius: 2px; vertical-align: -0.13em; }
+.nav-heading { cursor: default; padding: 0; gap: 0; }
+.nav-account { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--text); font-weight: 650; text-align: left; cursor: pointer; }
+.nav-account:hover, .nav-apri:hover { background: var(--hover); }
+.nav-account .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-account .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.nav-apri { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.sidebar.rail .nav-account { justify-content: center; padding: 0; }
+/* The menu is a column like the list, flush, a shade away from it. Each mailbox has its own box, with a hint of its colour. */
+.sidebar { --menu: color-mix(in srgb, var(--text) 6%, var(--surface)); margin: 0; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); background: var(--menu); }
+.nav-section, .nav-gruppo.generali { padding: 4px; border-radius: 22px; background: var(--surface); }
+.nav-section { background: color-mix(in srgb, var(--casella, var(--accent)) 10%, var(--surface)); }
+/* On dark a veil of colour only looks dirty: the box is a clean grey, and the colour goes where it shows, on the edge and on the logo. */
+[data-theme='dark'] .sidebar { --menu: color-mix(in srgb, var(--text) 3%, var(--surface)); --riquadro: color-mix(in srgb, var(--text) 9%, var(--surface)); }
+[data-theme='dark'] :is(.nav-section, .nav-gruppo.generali) { background: var(--riquadro); }
+[data-theme='dark'] .nav-section { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--casella, var(--accent)) 55%, var(--riquadro)); }
+.nav-section, .nav-section + .generali, .generali + .nav-section { margin-top: 10px; }
+.codice { margin-left: 6px; font-size: 17px; letter-spacing: 0.08em; color: var(--text); font-variant-numeric: tabular-nums; user-select: all; }
+.nav-item:not(.active, .alert) svg, .nav-account .logo-mono { color: var(--text-2); }
+[data-theme='dark'] .nav-section .nav-account .logo-mono { color: color-mix(in srgb, var(--casella, var(--accent)) 65%, #fff); }
+.logo-mono { flex: none; width: 18px; height: 18px; }
+.sidebar.rail .nav-heading .logo-mono { display: block; }
+.temi { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.temi button { display: grid; justify-items: center; gap: 7px; padding: 8px 4px; border: 0; border-radius: 16px; background: none; color: var(--text); font-size: 13px; cursor: pointer; }
+.temi button:hover { background: var(--hover); }
+.temi button.on { background: var(--active); color: var(--accent); font-weight: 600; }
+.tema-campione { position: relative; width: 72px; height: 46px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.tema-campione i { position: absolute; left: 10px; right: 10px; top: 11px; height: 10px; border-radius: 5px; box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.3); }
+.tema-campione b { position: absolute; left: 10px; bottom: 10px; width: 24px; height: 8px; border-radius: 4px; }
+
+@media (max-width: 860px) {
+  .app .pane.sidebar {
+    z-index: 30; inset: 0 auto 0 0; width: min(330px, 86vw); margin: 0; border-radius: 0 28px 28px 0; background: var(--menu); box-shadow: var(--shadow-lg);
+    padding-bottom: var(--sotto); transform: translateX(-104%); transition: transform 0.3s var(--posa), visibility 0s 0.3s;
+  }
+  .app[data-view='nav'] .pane.sidebar { transform: none; transition: transform 0.3s var(--posa), visibility 0s; }
+  .app[data-view='nav'] .list, .app[data-view='nav'] .calendario { visibility: visible; }
+  .velo { display: block; position: absolute; inset: 0; z-index: 29; background: rgba(0, 0, 0, 0.5); opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+  .app[data-view='nav'] .velo { opacity: 1; pointer-events: auto; }
+  .sidebar .compose-btn { display: none; }
+  .sidebar .nav-item, .nav-account { height: 48px; font-size: 16px; }
+  .nav-apri { width: 48px; height: 48px; }
+  .nav-section { margin-top: 10px; }
+  .nav-item svg, .logo-mono { width: 20px; height: 20px; }
+  .settings-corpo { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-menu { position: relative; flex-direction: row; gap: 6px; padding: 4px 14px 12px; overflow-x: auto; scrollbar-width: none; }
+  .settings-menu button { gap: 8px; padding: 0 14px 0 6px; background: var(--surface); }
+  .settings-menu button.stacco { margin: 0 0 0 9px; }
+  .sidebar .sidebar-footer { border-top: 1px solid var(--border); }
+  .list-header { padding: 6px 8px; gap: 6px; }
+  .list-header .search { margin: 0 6px 4px; }
+  .testata { display: flex; align-items: center; gap: 2px; min-height: 60px; }
+  .testata > .icon-btn { width: 46px; height: 46px; flex: none; color: var(--text-2); }
+  .testata > .menu-wrap { flex: 1; min-width: 0; }
+  .testata-titolo { max-width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+  .testata h1 { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 22px; font-weight: 500; line-height: 1.2; }
+  .testata h1 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .testata h1 svg { flex: none; }
+  .testata small { display: block; color: var(--accent); font-size: 13px; font-weight: 500; }
+  .riga-account { display: flex; align-items: center; padding-right: 6px; }
+  .riga-account > .icon-btn { flex: none; color: var(--muted); }
+  .riga-apri { display: flex; align-items: center; gap: 22px; flex: 1; min-width: 0; height: 54px; padding: 0 8px 0 21px; border: 0; background: none; color: var(--text-2); font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
+  .riga-apri svg { flex: none; color: var(--muted); }
+  .riga-account .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .riga-account .count { font-size: 13.5px; color: var(--muted); }
+  .list .swipe + .swipe::before { content: none; }
+  .rows > .banner { margin-left: 12px; margin-right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .app .pane.sidebar, .velo { transition: none !important; } }
+
+/* ---- questions and pixels -------------------------------------------------- */
+.overlay.domanda { z-index: 90; }
+.domanda .dialog { width: min(420px, 100%); padding: 24px; gap: 12px; overflow-y: auto; }
+.domanda h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.domanda p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.domanda-scelte { display: flex; flex-direction: column; gap: 8px; }
+.domanda-scelte button { display: flex; align-items: center; gap: 14px; padding: 13px 16px; border: 0; border-radius: 18px; background: var(--fill); color: var(--text); text-align: left; cursor: pointer; }
+.domanda-scelte button:hover { background: var(--fill-hover); }
+.domanda-scelte svg { flex: none; color: var(--accent); }
+.domanda-scelte b, .domanda-scelte small { display: block; }
+.domanda-scelte b { font-weight: 600; }
+.domanda-scelte small { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.domanda-piede { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.btn.pieno-rosso { background: #d92d20; color: #ffffff; }
+.btn.pieno-rosso:hover { background: #b42318; }
+.pixel { flex: none; }
+.pixel .check-btn { color: var(--muted); }
+.pixel .check-btn.passa { color: #d97706; }
+.pixel-menu { width: min(340px, calc(100vw - 20px)); }
+.pixel-menu p { margin: 0; padding: 2px 13px 8px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.pixel-menu ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 13px 8px; list-style: none; }
+.pixel-menu li { padding: 3px 10px; border-radius: 99px; background: var(--fill); font-size: 12.5px; overflow-wrap: anywhere; }
+.pixel-menu .grow { min-width: 0; overflow-wrap: anywhere; }
+.pixel-menu button svg { flex: none; }
+@media (max-width: 860px) {
+  .domanda .dialog { width: 100%; padding: 26px 20px calc(20px + var(--sotto)); }
+  .menu.pixel-menu { width: auto; }
+  .domanda-piede .btn { flex: 1; justify-content: center; }
+}
+
+/* Google's and Microsoft's sign-ins: the server's manager sets them up only once. */
+.da-fare { position: absolute; top: 5px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: #d97706; }
+.settings .dialog-body > .notice.warn { display: flex; background: color-mix(in srgb, #d97706 14%, var(--surface)); }
+.accesso-server { display: grid; gap: 10px; }
+.accesso-server .hint { margin: 0; }
+.accesso-server > .btn { justify-self: start; }
+.accesso-server form { display: grid; gap: 10px; }
+.accesso-server-testa { display: flex; align-items: center; gap: 10px; }
+.accesso-server-testa .grow { flex: 1; min-width: 0; }
+.accesso-server .stato { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.accesso-server .stato.ok { color: var(--success); }
+.accesso-server .stato.manca { color: var(--notification); }
+.accesso-server-azioni { display: flex; justify-content: flex-end; gap: 8px; }
+.passi { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13.5px; color: var(--text-2); }
+.passi a { color: var(--link, var(--accent)); }
+.campi { margin: 8px 0 0; display: grid; gap: 8px; }
+.campi > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.campi dt { font-size: 12px; }
+.campi dd { margin: 2px 0 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.avviso-google { margin-top: 10px; }
+.avviso-google .passi { margin-top: 6px; gap: 4px; font-size: inherit; }
+.avviso-calendari { align-items: flex-start; margin: 0; }
+.avviso-calendari > svg { color: var(--notification); flex: none; margin-top: 2px; }
+.avviso-calendari a:not(.btn) { color: var(--link, var(--accent)); }
+.avviso-calendari .grow { min-width: 0; display: grid; gap: 10px; }
+.accesso-server summary { cursor: pointer; }
+.accesso-server summary + .passi { margin-top: 8px; }
+.da-copiare { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.da-copiare code { overflow-wrap: anywhere; font-size: 12.5px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2); color: var(--text); user-select: all; }
+.carica-file { justify-self: start; position: relative; overflow: hidden; }
+.carica-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.prima-configurazione > .accesso-server { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }

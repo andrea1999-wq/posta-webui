@@ -2,8 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TEMI } from '../src/appearance/themes';
-
-const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+import { css } from './css';
 const rust = path.resolve(import.meta.dirname, '../../../server/src/base/types.rs');
 const luce = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i]!, 0);
 const contrasto = (a: string, b: string) => { const [x, y] = [luce(a), luce(b)].sort((m, n) => n - m); return (x! + 0.05) / (y! + 0.05); };

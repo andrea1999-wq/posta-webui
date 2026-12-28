@@ -11,5 +11,5 @@ export const scalaSchermo = (css: string): string =>
 export const scalaCaratteri = (): Plugin => ({
   name: 'posta-text-size',
   enforce: 'pre',
-  transform: (codice, id) => (/\/src\/styles\.css(\?|$)/.test(id) ? { code: scalaSchermo(scala(codice)), map: null } : undefined),
+  transform: (codice, id) => (/\/src\/styles\/[\w-]+\.css(\?|$)/.test(id) ? { code: scalaSchermo(scala(codice)), map: null } : undefined),
 });

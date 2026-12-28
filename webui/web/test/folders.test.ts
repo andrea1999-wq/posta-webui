@@ -5,12 +5,22 @@ import { describe, expect, it } from 'vitest';
 const ROOT = path.join(import.meta.dirname, '../../..');
 const SERVER = path.join(ROOT, 'server/src');
 const WEB = path.join(ROOT, 'webui/web/src');
+/** Beyond this a file is split by subject. */
+const MAX_LINES = 500;
 const read = (...p: string[]) => readFileSync(path.join(...p), 'utf8');
 const list = (d: string) => readdirSync(d, { withFileTypes: true });
 const folders = [SERVER, WEB].flatMap((d) => list(d).filter((x) => x.isDirectory()).map((x) => path.join(d, x.name)));
 
-/** What a component is made of, as its README writes it: "db.rs", "imap/", "components/Login.tsx". */
-const pieces = (d: string) => list(d).flatMap((x) => (x.name === 'README.md' ? [] : x.name === 'components' ? list(path.join(d, x.name)).map((y) => `components/${y.name}`) : [x.isDirectory() ? `${x.name}/` : x.name])).sort();
+/** What a component is made of, as its README writes it: "db/users.rs", "i18n/", "components/Login.tsx". A module split in files is told file by file, tests aside. */
+const pieces = (d: string) =>
+  list(d)
+    .flatMap((x) => {
+      if (x.name === 'README.md') return [];
+      if (!x.isDirectory()) return [x.name];
+      const inside = list(path.join(d, x.name)).map((y) => y.name);
+      return x.name === 'components' || inside.includes('mod.rs') ? inside.filter((y) => y !== 'tests.rs').map((y) => `${x.name}/${y}`) : [`${x.name}/`];
+    })
+    .sort();
 const named = (readme: string) => [...readme.matchAll(/^\| `([^`]+)` \|/gm)].map((m) => m[1]!).sort();
 
 describe('cartelle per componente', () => {
@@ -22,7 +32,7 @@ describe('cartelle per componente', () => {
   it('niente file sciolti fuori dai componenti', () => {
     const loose = (d: string) => list(d).filter((x) => x.isFile()).map((x) => x.name).sort();
     expect(loose(SERVER)).toEqual(['main.rs']);
-    expect(loose(WEB)).toEqual(['App.tsx', 'main.tsx', 'styles.css']);
+    expect(loose(WEB)).toEqual(['App.tsx', 'main.tsx']);
   });
   it('i README principali rimandano a ogni componente', () => {
     for (const [f, d] of [['server', SERVER], ['webui', WEB]] as const) {
@@ -36,8 +46,24 @@ describe('cartelle per componente', () => {
       expect(existsSync(path.join(SERVER, f!)), f).toBe(true);
       expect([`${name}.rs`, 'mod.rs']).toContain(path.basename(f!));
     }
-    const files = folders.filter((d) => d.startsWith(SERVER)).flatMap((d) => list(d).filter((x) => x.name.endsWith('.rs')).map((x) => `${path.basename(d)}/${x.name}`));
-    expect(declared.map((m) => m[1]).sort()).toEqual([...files, 'mail/imap/mod.rs'].sort());
+    const files = readdirSync(SERVER, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.rs') && f !== 'main.rs');
+    const split = files.filter((f) => f.endsWith('/mod.rs')).map((f) => path.dirname(f));
+    expect(declared.map((m) => m[1]).sort()).toEqual(files.filter((f) => f.endsWith('/mod.rs') || !split.includes(path.dirname(f))).sort());
+    // A split module declares its own pieces.
+    for (const d of split) {
+      const inner = [...read(SERVER, d, 'mod.rs').matchAll(/^(?:pub )?mod (\w+);/gm)].map((m) => `${d}/${m[1]}.rs`);
+      expect(inner.sort(), d).toEqual(files.filter((f) => path.dirname(f) === d && !f.endsWith('/mod.rs')).sort());
+    }
+  });
+  it('nessun file di codice così lungo da non potersi leggere', () => {
+    const roots = [SERVER, path.join(ROOT, 'server/api-docs'), path.join(ROOT, 'webui/shared'), WEB];
+    const long = roots.flatMap((r) =>
+      readdirSync(r, { recursive: true, encoding: 'utf8' })
+        .filter((f) => /\.(rs|tsx?|mjs|css)$/.test(f))
+        .map((f) => [path.relative(ROOT, path.join(r, f)), read(r, f).split('\n').length - 1] as const)
+        .filter(([, n]) => n > MAX_LINES),
+    );
+    expect(long).toEqual([]);
   });
   it('i file inclusi nel programma ci sono', () => {
     const rust = readdirSync(SERVER, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.rs'));

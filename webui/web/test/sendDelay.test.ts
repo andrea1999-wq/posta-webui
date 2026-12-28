@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ATTESE, nomeAttesa, partenza } from '../src/writing/sendDelay';
+import { css } from './css';
 
 describe("attesa dopo l'invio", () => {
   it('nelle impostazioni si legge in secondi o in minuti', () => {
@@ -15,7 +14,6 @@ describe("attesa dopo l'invio", () => {
 
 describe('Programma l’invio', () => {
   it('le regole della barra in fondo non toccano le voci del riquadro, che uscivano dallo schermo', () => {
-    const css = readFileSync(path.join(import.meta.dirname, '../src/styles.css'), 'utf8');
     expect(css).toContain('.composer-foot > .grow');
     expect(css).not.toMatch(/\.composer-foot \.grow/);
   });

@@ -9,7 +9,8 @@ Connecting and changing mailboxes. The services listed here are copied by the An
 | `accountForm.ts` | the services and their servers |
 | `monoLogos.ts` | single-colour logos, for the menu |
 | `logos/` | logos of the services |
-| `components/AccountsDialog.tsx` | the mailboxes: add, change, remove |
+| `components/AccountsDialog.tsx` | the mailboxes: list, order, removal |
+| `components/AccountForm.tsx` | adding or changing one |
 | `components/AccountColor.tsx` | a mailbox’s colour |
 | `components/SiteSignIn.tsx` | connecting through Google’s or Microsoft’s site |
 | `components/Logo.tsx` | draws a logo |
@@ -27,7 +28,8 @@ Collegare e cambiare le caselle. I servizi elencati qui li ricopiano le app per 
 | `accountForm.ts` | i servizi e i loro server |
 | `monoLogos.ts` | loghi a un colore, per il menu |
 | `logos/` | loghi dei servizi |
-| `components/AccountsDialog.tsx` | le caselle: aggiungere, cambiare, togliere |
+| `components/AccountsDialog.tsx` | le caselle: elenco, ordine, eliminazione |
+| `components/AccountForm.tsx` | aggiungerne o cambiarne una |
 | `components/AccountColor.tsx` | il colore di una casella |
 | `components/SiteSignIn.tsx` | collegamento dal sito di Google o Microsoft |
 | `components/Logo.tsx` | disegna un logo |

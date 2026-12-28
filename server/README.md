@@ -19,14 +19,14 @@ still `crate::auth`, whatever the folder: the changes of the original project, w
 | File in `src/` | What it does |
 |---|---|
 | `src/main.rs` | start and commands |
-| [`src/http/`](src/http/README.md) | What the server answers: `api.rs`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
+| [`src/http/`](src/http/README.md) | What the server answers: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
 | [`src/access/`](src/access/README.md) | Who gets in: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
-| [`src/mail/`](src/mail/README.md) | The mail: `mailbox.rs`, `imap`, `message.rs`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
-| [`src/sorting/`](src/sorting/README.md) | Sorting the mail: `topics.rs`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
-| [`src/content/`](src/content/README.md) | What is inside a message: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check.rs`, `virus.rs`, `codes.rs`, `invoices.rs` |
+| [`src/mail/`](src/mail/README.md) | The mail: `mailbox/`, `imap/`, `message/`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| [`src/sorting/`](src/sorting/README.md) | Sorting the mail: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
+| [`src/content/`](src/content/README.md) | What is inside a message: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | [`src/calendars/`](src/calendars/README.md) | Calendars: `calendar.rs`, `caldav.rs` |
-| [`src/alerts/`](src/alerts/README.md) | Alerts and background work: `hub.rs`, `push.rs` |
-| [`src/storage/`](src/storage/README.md) | What is kept: `db.rs`, `cache.rs`, `crypto.rs` |
+| [`src/alerts/`](src/alerts/README.md) | Alerts and background work: `hub/`, `push.rs` |
+| [`src/storage/`](src/storage/README.md) | What is kept: `db/`, `cache.rs`, `crypto.rs` |
 | [`src/base/`](src/base/README.md) | What everyone uses: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
 | [`api-docs/`](api-docs) | where the documentation of the API is written |
 | [`tests/`](tests/README.md) | tests of the whole program |
@@ -74,14 +74,14 @@ restano `crate::auth`, qualunque sia la cartella: così si possono ancora unire 
 | File in `src/` | Che cosa fa |
 |---|---|
 | `src/main.rs` | avvio e comandi |
-| [`src/http/`](src/http/README.md) | Che cosa risponde il server: `api.rs`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
+| [`src/http/`](src/http/README.md) | Che cosa risponde il server: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
 | [`src/access/`](src/access/README.md) | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
-| [`src/mail/`](src/mail/README.md) | La posta: `mailbox.rs`, `imap`, `message.rs`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
-| [`src/sorting/`](src/sorting/README.md) | Mettere in ordine la posta: `topics.rs`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
-| [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check.rs`, `virus.rs`, `codes.rs`, `invoices.rs` |
+| [`src/mail/`](src/mail/README.md) | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| [`src/sorting/`](src/sorting/README.md) | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
+| [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | [`src/calendars/`](src/calendars/README.md) | Calendari: `calendar.rs`, `caldav.rs` |
-| [`src/alerts/`](src/alerts/README.md) | Avvisi e lavori di fondo: `hub.rs`, `push.rs` |
-| [`src/storage/`](src/storage/README.md) | Che cosa si conserva: `db.rs`, `cache.rs`, `crypto.rs` |
+| [`src/alerts/`](src/alerts/README.md) | Avvisi e lavori di fondo: `hub/`, `push.rs` |
+| [`src/storage/`](src/storage/README.md) | Che cosa si conserva: `db/`, `cache.rs`, `crypto.rs` |
 | [`src/base/`](src/base/README.md) | Ciò che usano tutti: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
 | [`api-docs/`](api-docs) | dove si scrive la documentazione delle API |
 | [`tests/`](tests/README.md) | prove del programma intero |

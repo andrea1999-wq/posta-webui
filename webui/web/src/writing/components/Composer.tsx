@@ -1,36 +1,18 @@
-import {
-  Bold,
-  CalendarClock,
-  Eye,
-  EyeOff,
-  Italic,
-  Link,
-  List,
-  ListOrdered,
-  Maximize2,
-  Minimize2,
-  Paperclip,
-  Quote,
-  RemoveFormatting,
-  Send,
-  Strikethrough,
-  Trash2,
-  Underline,
-  X,
-} from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Bold, CalendarClock, Eye, EyeOff, Italic, Link, List, ListOrdered, Maximize2, Minimize2, Paperclip, Quote, RemoveFormatting, Send, Strikethrough, Trash2, Underline, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../../shared/types';
 import { api } from '../../core/api';
 import { DISCHI, mettiLink, togliLink, type FileInLink } from '../bigFiles';
 import { conAllegati, entrano, troppo } from '../attachmentLimit';
 import { Autosalva, type StatoSalvataggio } from '../autosave';
-import { conferma, scegli, scrivi, type Scelta } from '../../core/dialogs';
+import { conferma, scegli, scrivi } from '../../core/dialogs';
 import { cambiaFirma } from '../replies';
-import { formatAddress, formatSize, LINGUA } from '../../core/util';
+import { formatSize, LINGUA } from '../../core/util';
 import { FileGrandi } from './BigFiles';
 import { AddressInput } from './Recipients';
 import { SnoozeMenu } from '../../list/components/SnoozeMenu';
 import { ORA, tr } from '../../core/language';
+import { TRACCIA, Tool, type Traccia } from './ComposerParts';
 
 export interface ComposerInit {
   accountId: string;
@@ -47,31 +29,6 @@ export interface ComposerInit {
   answering: MessageRef | null;
   /** Resumed from an autosave: its id. */
   autosave?: string;
-}
-
-type Traccia = 'no' | 'nascosto' | 'avviso';
-const TRACCIA = (invia: boolean): Scelta<Traccia>[] => [
-  { valore: 'no', testo: invia ? tr`No, invia e basta` : tr`No, senza pixel`, nota: tr`Nessun tracciamento.`, icona: invia ? <Send size={18} /> : <EyeOff size={18} /> },
-  { valore: 'nascosto', testo: tr`Sì, nascosto`, nota: tr`Chi riceve non viene avvisato, ma può scoprirlo.`, icona: <EyeOff size={18} /> },
-  { valore: 'avviso', testo: tr`Sì, con un avviso`, nota: tr`Una riga in fondo al messaggio lo dice a chi riceve.`, icona: <Eye size={18} /> },
-];
-
-function Tool({ title, cmd, arg, children, onRun }: { title: string; cmd?: string; arg?: string; children: ReactNode; onRun?: () => void }) {
-  return (
-    <button
-      type="button"
-      className="icon-btn"
-      title={title}
-      onMouseDown={(e) => {
-        e.preventDefault(); // keep the editor selection
-        if (onRun) onRun();
-        // execCommand is deprecated but remains the only dependency-free rich text primitive.
-        else if (cmd) document.execCommand(cmd, false, arg);
-      }}
-    >
-      {children}
-    </button>
-  );
 }
 
 interface Props {

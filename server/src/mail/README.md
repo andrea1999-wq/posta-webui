@@ -6,9 +6,24 @@ Reading, searching, writing and sending. Received mail stays in the mailbox: her
 
 | File | What it does |
 |---|---|
-| `mailbox.rs` | folders, lists, conversations, actions |
-| `imap/` | the IMAP client |
-| `message.rs` | reading a message |
+| `mailbox/mod.rs` | types, limits and what is kept in memory for the mailboxes |
+| `mailbox/lines.rs` | connections to the mail servers, kept open and lent out |
+| `mailbox/folders.rs` | folders and what each is for |
+| `mailbox/list.rs` | the list as it is asked for, one or more folders together |
+| `mailbox/pages.rs` | a page of one folder, and the rest of its conversations |
+| `mailbox/threads.rs` | merging several mailboxes; which messages belong together |
+| `mailbox/search.rs` | searching, also on servers that refuse a criterion |
+| `mailbox/reading.rs` | one message, with its images and attachments |
+| `mailbox/actions.rs` | read, star, move, delete, append |
+| `mailbox/kept.rs` | what is remembered to answer at once |
+| `mailbox/background.rs` | filling the categories while nobody is using the mail |
+| `imap/mod.rs` | the IMAP client: connection, sign-in, reading and writing |
+| `imap/commands.rs` | what is asked of the server: folders, messages, flags, waiting for news |
+| `imap/values.rs` | the values in the answers |
+| `imap/dates.rs` | dates as IMAP writes them |
+| `message/mod.rs` | a whole message, and its row in the list |
+| `message/parts.rs` | the structure of a message and the text of its parts |
+| `message/domains.rs` | domains and senders, and whether they are who they say (DMARC) |
 | `compose.rs` | composing and sending (SMTP) |
 | `query.rs` | search filters, in three languages |
 | `contacts.rs` | addresses suggested while writing |
@@ -28,9 +43,24 @@ Leggere, cercare, scrivere e inviare. La posta ricevuta resta nella casella: qui
 
 | File | Che cosa fa |
 |---|---|
-| `mailbox.rs` | cartelle, elenchi, conversazioni, azioni |
-| `imap/` | il client IMAP |
-| `message.rs` | lettura di un messaggio |
+| `mailbox/mod.rs` | tipi, limiti e ciò che si tiene in memoria per le caselle |
+| `mailbox/lines.rs` | collegamenti ai server di posta, tenuti aperti e prestati |
+| `mailbox/folders.rs` | cartelle, e a che cosa serve ognuna |
+| `mailbox/list.rs` | l’elenco come lo si chiede, una o più cartelle insieme |
+| `mailbox/pages.rs` | una pagina di una cartella, e il resto delle sue conversazioni |
+| `mailbox/threads.rs` | unione di più caselle; quali messaggi stanno insieme |
+| `mailbox/search.rs` | ricerca, anche sui server che rifiutano un criterio |
+| `mailbox/reading.rs` | un messaggio, con immagini e allegati |
+| `mailbox/actions.rs` | letto, stella, spostamento, eliminazione, aggiunta |
+| `mailbox/kept.rs` | ciò che si ricorda per rispondere subito |
+| `mailbox/background.rs` | riempimento delle categorie quando nessuno usa la posta |
+| `imap/mod.rs` | il client IMAP: collegamento, accesso, lettura e scrittura |
+| `imap/commands.rs` | ciò che si chiede al server: cartelle, messaggi, segni, attesa di novità |
+| `imap/values.rs` | i valori nelle risposte |
+| `imap/dates.rs` | le date come le scrive IMAP |
+| `message/mod.rs` | un messaggio intero, e la sua riga nell’elenco |
+| `message/parts.rs` | la struttura di un messaggio e il testo delle sue parti |
+| `message/domains.rs` | domini e mittenti, e se sono chi dicono di essere (DMARC) |
 | `compose.rs` | composizione e invio (SMTP) |
 | `query.rs` | filtri della ricerca, in tre lingue |
 | `contacts.rs` | indirizzi suggeriti mentre si scrive |

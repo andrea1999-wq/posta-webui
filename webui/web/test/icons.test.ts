@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { css } from './css';
 
 const pub = path.resolve(import.meta.dirname, '../public');
 const read = (p: string) => fs.readFileSync(path.join(pub, p));
@@ -85,7 +86,6 @@ describe('app icons', () => {
   });
 
   it('le icone usano il blu dei pulsanti, uguale nei due temi, finché non se ne sceglie un altro', () => {
-    const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
     const fill = css.match(/--accent-fill: #[^;]*;/g)!;
     expect(fill).toHaveLength(1);
     const blu = fill[0]!.match(/#[0-9a-f]{6}/)![0];

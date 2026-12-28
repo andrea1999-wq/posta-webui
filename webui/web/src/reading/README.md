@@ -12,6 +12,9 @@ The message’s HTML is shown in an isolated frame: never add `allow-scripts` th
 | `print.ts` | printing |
 | `pdf.ts` | export to PDF, written here |
 | `components/Reader.tsx` | the open conversation |
+| `components/MessageCard.tsx` | one message of the conversation |
+| `components/MessageParts.tsx` | plain text, one-time code, unsubscribe, “looks like spam” |
+| `components/AttachmentChip.tsx` | an attachment, with its download |
 | `components/MessageFrame.tsx` | the isolated frame |
 | `components/MessageMenu.tsx` | the “More” menu |
 | `components/MessageCheck.tsx` | the shield, which opens by itself when orange or red |
@@ -36,6 +39,9 @@ L’HTML del messaggio si mostra in un riquadro isolato: non aggiungerci mai `al
 | `print.ts` | stampa |
 | `pdf.ts` | esportazione in PDF, scritta qui |
 | `components/Reader.tsx` | la conversazione aperta |
+| `components/MessageCard.tsx` | un messaggio della conversazione |
+| `components/MessageParts.tsx` | testo semplice, codice monouso, disiscrizione, “sembra spam” |
+| `components/AttachmentChip.tsx` | un allegato, con il suo scaricamento |
 | `components/MessageFrame.tsx` | il riquadro isolato |
 | `components/MessageMenu.tsx` | il menu “Altro” |
 | `components/MessageCheck.tsx` | lo scudo, che si apre da solo quando è arancione o rosso |

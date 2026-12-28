@@ -14,6 +14,7 @@
 | `sendDelay.ts` | seconds to change one’s mind |
 | `openings.ts` | what is known about a followed message |
 | `components/Composer.tsx` | the writing window |
+| `components/ComposerParts.tsx` | its buttons, and the question about the reading pixel |
 | `components/Recipients.tsx` | To, Cc and Bcc, in boxes |
 | `components/BigFiles.tsx` | connecting Drive or OneDrive |
 | `components/Countdown.tsx` | “Leaves in 12 seconds” |
@@ -38,6 +39,7 @@
 | `sendDelay.ts` | secondi per ripensarci |
 | `openings.ts` | che cosa si sa di un messaggio seguito |
 | `components/Composer.tsx` | la finestra per scrivere |
+| `components/ComposerParts.tsx` | i suoi pulsanti, e la domanda sul pixel di lettura |
 | `components/Recipients.tsx` | A, Cc e Ccn, in riquadri |
 | `components/BigFiles.tsx` | collegamento di Drive o OneDrive |
 | `components/Countdown.tsx` | “Parte fra 12 secondi” |

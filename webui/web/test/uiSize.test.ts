@@ -5,9 +5,9 @@ import { scalaSchermo } from '../scaleFonts';
 import { scalaValida } from '../src/appearance/uiSize';
 import { SABBIERA } from '../src/reading/components/MessageFrame';
 import { conRotella, entroZoom, nuovoScorrimento } from '../src/appearance/pinch';
+import { css } from './css';
 
 const leggi = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '..', f), 'utf8');
-const css = leggi('src/styles.css');
 
 describe('dimensione dell\'interfaccia', () => {
   it('accetta solo i valori della barra', () => {

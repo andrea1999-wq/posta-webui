@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AttachmentView } from '../../shared/types';
-import { AttachmentChip } from '../src/reading/components/Reader';
+import { AttachmentChip } from '../src/reading/components/AttachmentChip';
 import { downloadFile, downloadLabel, type DownloadState } from '../src/reading/download';
 
 /** A response whose body arrives in the given chunks. */

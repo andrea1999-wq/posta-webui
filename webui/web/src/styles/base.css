@@ -1,0 +1,105 @@
+/* The size of the whole interface (see uiSize.ts). The page itself never zooms with the fingers: only the message does. */
+html { zoom: var(--scala, 1); touch-action: pan-x pan-y; }
+body {
+  font-family: var(--font);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2 { font-family: var(--font-title); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--link); }
+svg { flex-shrink: 0; }
+
+/* ---- primitives ---------------------------------------------------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 36px; padding: 0 16px;
+  border: 0; border-radius: 999px;
+  background: var(--fill); color: var(--text);
+  cursor: pointer; white-space: nowrap; font-weight: 600;
+  transition: background 0.15s, transform 0.25s var(--posa);
+}
+.btn:hover { background: var(--fill-hover); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .fab:active { transform: scale(0.95); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.primary { background: var(--accent-fill); color: var(--accent-text); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.danger { color: var(--danger); }
+.btn.ghost { background: transparent; color: var(--accent); }
+.btn.ghost:hover { background: var(--hover); }
+a.btn { text-decoration: none; }
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 50%;
+  border: 0; background: transparent; color: var(--text-2); cursor: pointer;
+  transition: background 0.15s, transform 0.25s var(--posa);
+}
+.icon-btn:hover { background: var(--fill); color: var(--text); }
+.icon-btn.active { color: var(--accent); }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+/* Neighbouring buttons gathered in a capsule. */
+.gruppo { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); }
+.input.area { height: auto; padding: 10px 14px; resize: vertical; }
+.input.code { font-family: ui-monospace, monospace; letter-spacing: 0.08em; }
+.input, .select {
+  width: 100%; height: 40px; padding: 0 14px;
+  border: 0; border-radius: var(--radius-sm);
+  background: var(--fill); outline: none; transition: box-shadow 0.15s;
+}
+.select option { background: var(--surface); color: var(--text); }
+.input:focus, .select:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+/* The glass sits behind, on its own layer: on the element itself it would trap the menus opening from there. */
+.vetro { isolation: isolate; box-shadow: var(--shadow-float); }
+.vetro::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--glass); border: 1px solid var(--glass-edge);
+  -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
+}
+.label { display: block; font-size: 13px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
+.muted { color: var(--muted); }
+.error-text { color: var(--danger); }
+.hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.domain-list { list-style: none; margin: 0; padding: 0; background: var(--fill); border-radius: var(--radius-sm); max-height: 180px; overflow: auto; }
+.domain-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 2px 14px; font-size: 13.5px; }
+.domain-list li + li { border-top: 1px solid var(--border); }
+.domain-list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.domain-add { display: flex; gap: 8px; margin-top: 8px; }
+.notify-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.spinner {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid var(--border-strong); border-top-color: var(--accent);
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.sta-cercando { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px; color: var(--muted); font-size: 13.5px; }
+.fermo { max-width: 380px; display: grid; justify-items: center; gap: 10px; color: var(--text-2); }
+.fermo h2 { margin: 6px 0 0; font-size: 21px; color: var(--text); }
+.fermo p { margin: 0 0 10px; line-height: 1.5; }
+.center { display: grid; place-items: center; height: 100%; padding: 24px; text-align: center; }
+.kbd { font-size: 11px; color: var(--muted); }
+
+/* ---- layout -------------------------------------------------------------- */
+.app {
+  display: grid;
+  position: relative;
+  /* Chosen by dragging, if at all; the message always keeps room for itself. */
+  --col-lista: minmax(min(350px, 35vw, var(--larghezza-lista, 350px)), var(--larghezza-lista, 430px));
+  grid-template-columns: min(var(--larghezza-menu, 264px), 30vw) var(--col-lista) minmax(300px, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+.pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* Out of the flow, inside the area of its own column. */
+.separatore { position: absolute; top: 0; bottom: 0; right: -5px; width: 10px; z-index: 5; cursor: col-resize; touch-action: none; }
+.separatore.dopo-menu { grid-column: 1 / 2; }
+.separatore.dopo-lista { grid-column: 2 / 3; }
+.separatore::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: var(--accent); opacity: 0; transition: opacity 0.15s; }
+.separatore:hover::after, .separatore:active::after, .separatore:focus-visible::after { opacity: 1; }
+.separatore:focus-visible { outline: none; }
+.app:has(.sidebar.rail) .separatore.dopo-menu { display: none; }

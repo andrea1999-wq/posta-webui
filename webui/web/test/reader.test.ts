@@ -6,10 +6,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { groupConversations } from '../../shared/threads';
 import type { AccountView, MessageDetail, MessageSummary } from '../../shared/types';
-import { Codice, Disiscrivi, listedAttachments, LoadingMessage, Reader, replyTarget } from '../src/reading/components/Reader';
+import { listedAttachments } from '../src/reading/components/AttachmentChip';
+import { Codice, Disiscrivi, LoadingMessage } from '../src/reading/components/MessageParts';
+import { Reader, replyTarget } from '../src/reading/components/Reader';
 import { aTutti } from '../src/writing/replies';
 import type { ResolvedTheme } from '../src/core/hooks';
 import { refKey } from '../src/core/util';
+import { css } from './css';
 
 // MessageFrame reads theme colours from the page; give it an empty stylesheet.
 beforeAll(() => {
@@ -113,7 +116,6 @@ describe('message header', () => {
   it('reply buttons have their text, float over the message and are small only on phones', () => {
     const html = renderToStaticMarkup(createElement(QuickButton, { nome: 'Rispondi (r)', testo: 'Rispondi', icona: null, onClick: () => {} }));
     expect(html).toContain('<span class="rapido-testo">Rispondi</span>');
-    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     expect(css).toMatch(/\n\.reply-bar \{ position: absolute/);
     // Hidden once, inside the rules for phones.
     expect(css.match(/\.rapido-testo \{ display: none/g)).toHaveLength(1);
@@ -124,7 +126,7 @@ describe('message header', () => {
 
   it('opens from the sender and from the recipients', () => {
     // Sender and recipients share the same click, which must not fold the message.
-    const src = readFileSync(new URL('../src/reading/components/Reader.tsx', import.meta.url), 'utf8');
+    const src = readFileSync(new URL('../src/reading/components/MessageCard.tsx', import.meta.url), 'utf8');
     expect(src.match(/onClick=\{mostraIndirizzi\}/g)).toHaveLength(2);
   });
 

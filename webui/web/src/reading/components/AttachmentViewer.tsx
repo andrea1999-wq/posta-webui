@@ -11,7 +11,8 @@ import { nomeStampa, stampa } from '../print';
 import { displayName, formatFullDate, refKey } from '../../core/util';
 import { FatturaAllegata } from './InvoiceView';
 import { MessageFrame } from './MessageFrame';
-import { AttachmentChip, TextBody } from './Reader';
+import { AttachmentChip } from './AttachmentChip';
+import { TextBody } from './MessageParts';
 import { Destinatari } from '../../writing/components/Recipients';
 
 export type Lettore = 'eml' | 'pdf' | 'fattura';

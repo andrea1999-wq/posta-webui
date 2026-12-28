@@ -6,7 +6,15 @@ The addresses of the server and who answers them. Each component adds its own ro
 
 | File | What it does |
 |---|---|
-| `api.rs` | routes, HTTP and WebSocket, and the checks every request goes through |
+| `api/mod.rs` | every route, and the checks every request goes through |
+| `api/extractors.rs` | address, body and query of a request, checked |
+| `api/preferences.rs` | who I am, preferences, searches, rules, categories, notifications, trusted domains |
+| `api/accounts.rs` | mailboxes, and connecting them with Google and Microsoft |
+| `api/messages.rs` | folders, lists, a message with its check and attachments |
+| `api/actions.rs` | actions on messages, spam, “mark all as read”, suggested recipients |
+| `api/writing.rs` | sending, drafts, big files, unfinished messages, outbox |
+| `api/calendars.rs` | calendars and events |
+| `api/live.rs` | live updates: WebSocket of the pages, alerts for the apps |
 | `mcp.rs` | access for assistants (Model Context Protocol) |
 | `pages.rs` | public pages: what Posta is, privacy, terms |
 | `updates.rs` | whether a newer version of the server is out |
@@ -22,7 +30,15 @@ Gli indirizzi del server e chi risponde. Ogni componente aggiunge le sue rotte; 
 
 | File | Che cosa fa |
 |---|---|
-| `api.rs` | rotte HTTP e WebSocket, e i controlli per cui passa ogni richiesta |
+| `api/mod.rs` | tutte le rotte, e i controlli per cui passa ogni richiesta |
+| `api/extractors.rs` | indirizzo, corpo e parametri di una richiesta, controllati |
+| `api/preferences.rs` | chi sono, preferenze, ricerche, regole, categorie, notifiche, domini fidati |
+| `api/accounts.rs` | caselle, e il loro collegamento con Google e Microsoft |
+| `api/messages.rs` | cartelle, elenchi, un messaggio con il suo controllo e gli allegati |
+| `api/actions.rs` | azioni sui messaggi, spam, “segna tutto letto”, destinatari suggeriti |
+| `api/writing.rs` | invio, bozze, file grandi, messaggi a metà, posta in uscita |
+| `api/calendars.rs` | calendari ed eventi |
+| `api/live.rs` | aggiornamenti in diretta: WebSocket delle pagine, avvisi per le app |
 | `mcp.rs` | accesso per gli assistenti (Model Context Protocol) |
 | `pages.rs` | pagine pubbliche: che cos’è Posta, privacy, condizioni |
 | `updates.rs` | se è uscita una versione nuova del server |

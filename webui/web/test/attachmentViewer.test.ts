@@ -7,7 +7,7 @@ import { Elenco, lettorePer } from '../src/reading/components/AttachmentViewer';
 import { FatturaLetta, fatturaDaStampare } from '../src/reading/components/InvoiceView';
 import { paginaDelPdf } from '../src/reading/openAfter';
 import { MessageMenu, type Comandi } from '../src/reading/components/MessageMenu';
-import { AttachmentChip } from '../src/reading/components/Reader';
+import { AttachmentChip } from '../src/reading/components/AttachmentChip';
 import { nomeStampa, paginaDaStampare, type Stampabile } from '../src/reading/print';
 
 const ref: MessageRef = { accountId: 'a1', folder: 'INBOX', uid: 7, uidValidity: '1' };

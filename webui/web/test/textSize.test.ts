@@ -1,12 +1,9 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildSrcdoc } from '../../shared/srcdoc';
 import { scala } from '../scaleFonts';
 import { RIGHE, righeValide, TELEFONO } from '../src/appearance/previewLines';
 import { DIMENSIONI, valida } from '../src/appearance/textSize';
-
-const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+import { css } from './css';
 
 describe('dimensione del testo', () => {
   it('moltiplica i caratteri e nient\'altro', () => {

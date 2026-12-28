@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applyThemeColor, THEME_COLORS } from '../src/appearance/themeColor';
+import { css } from './css';
 
 const read = (file: string) => fs.readFileSync(path.resolve(import.meta.dirname, file), 'utf8');
 
@@ -19,7 +20,6 @@ describe('Android system bar colours', () => {
   });
 
   it('the bar colours match the page background of each theme', () => {
-    const css = read('../src/styles.css');
     const bg = (block: string) => css.slice(css.indexOf(block)).match(/--bg: (#[0-9a-f]{6});/)![1];
     expect(THEME_COLORS.light).toBe(bg(':root {'));
     expect(THEME_COLORS.dark).toBe(bg("[data-theme='dark'] {"));

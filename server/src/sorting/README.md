@@ -6,7 +6,10 @@ What Posta understands about messages by itself, and what it learns from correct
 
 | File | What it does |
 |---|---|
-| `topics.rs` | categories: clues, rules, a model that learns |
+| `topics/mod.rs` | categories: how one is chosen for a message |
+| `topics/defaults.rs` | the ready-made categories and their clues |
+| `topics/model.rs` | the model that learns |
+| `topics/requests.rs` | what the pages and the apps ask |
 | `links.rs` | which category each message is in: where it is, never what it says |
 | `rules.rs` | rules that star arriving messages |
 | `spam.rs` | “Looks like spam” |
@@ -23,7 +26,10 @@ Che cosa Posta capisce da sola dei messaggi, e che cosa impara dalle correzioni.
 
 | File | Che cosa fa |
 |---|---|
-| `topics.rs` | categorie: indizi, regole, un modello che impara |
+| `topics/mod.rs` | categorie: come si sceglie quella di un messaggio |
+| `topics/defaults.rs` | le categorie già pronte e i loro indizi |
+| `topics/model.rs` | il modello che impara |
+| `topics/requests.rs` | ciò che chiedono le pagine e le app |
 | `links.rs` | in che categoria sta ogni messaggio: dov’è, mai che cosa dice |
 | `rules.rs` | regole che contrassegnano la posta in arrivo |
 | `spam.rs` | “Sembra spam” |

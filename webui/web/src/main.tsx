@@ -11,7 +11,7 @@ import { avviaFogli } from './appearance/sheets';
 import { fermaZoomPagina } from './appearance/pinch';
 import { applicaDimensione } from './appearance/textSize';
 import { applicaScala } from './appearance/uiSize';
-import './styles.css';
+import './styles';
 
 // Apply the system theme before the first render to avoid a flash.
 document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
