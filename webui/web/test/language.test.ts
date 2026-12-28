@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { decidi } from '../src/language';
-import de from '../src/i18n/de.json';
-import en from '../src/i18n/en.json';
+import { decidi } from '../src/core/language';
+import de from '../src/core/i18n/de.json';
+import en from '../src/core/i18n/en.json';
 
 const SRC = path.join(import.meta.dirname, '../src');
 
@@ -30,7 +30,7 @@ function leggi(s: string, i: number): [string, number] {
 const chiavi = (s: string) => [...s.matchAll(/\btrn?`/g)].map((m) => leggi(s, m.index + m[0].length)[0]);
 const usate = new Set(
   readdirSync(SRC, { recursive: true, encoding: 'utf8' })
-    .filter((f) => /\.tsx?$/.test(f) && f !== 'language.ts')
+    .filter((f) => /\.tsx?$/.test(f) && path.basename(f) !== 'language.ts')
     .flatMap((f) => chiavi(readFileSync(path.join(SRC, f), 'utf8'))),
 );
 const segnaposto = (s: string) => (s.match(/\{\d\}/g) ?? []).sort().join();

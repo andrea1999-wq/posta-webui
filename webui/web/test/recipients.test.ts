@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AddressInput, Destinatari, Dettagli, TestoDestinatario } from '../src/components/Recipients';
-import { chiusoDaSpazio, indirizzi, leggiIndirizzo, sembraValido } from '../src/recipients';
+import { AddressInput, Destinatari, Dettagli, TestoDestinatario } from '../src/writing/components/Recipients';
+import { chiusoDaSpazio, indirizzi, leggiIndirizzo, sembraValido } from '../src/writing/recipients';
 
 const p = (name: string, address: string) => ({ name, address });
 const caselle = (h: string) => [...h.matchAll(/<(?:span|button) class="dest"[^>]*>(.*?)<\/(?:span|button)>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ''));

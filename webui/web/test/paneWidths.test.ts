@@ -3,8 +3,8 @@ import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Separatore } from '../src/components/PaneDivider';
-import { entro, leggiLarghezze } from '../src/paneWidths';
+import { Separatore } from '../src/appearance/components/PaneDivider';
+import { entro, leggiLarghezze } from '../src/appearance/paneWidths';
 
 describe('larghezza dei riquadri', () => {
   it('resta entro i limiti, così nessun riquadro sparisce', () => {

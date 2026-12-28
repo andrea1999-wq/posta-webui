@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ATTESE, nomeAttesa, partenza } from '../src/sendDelay';
+import { ATTESE, nomeAttesa, partenza } from '../src/writing/sendDelay';
 
 describe("attesa dopo l'invio", () => {
   it('nelle impostazioni si legge in secondi o in minuti', () => {

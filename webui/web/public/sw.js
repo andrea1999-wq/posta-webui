@@ -1,6 +1,6 @@
 // Posta service worker: phone/desktop notifications only. It deliberately has no fetch handler
 // and caches nothing, so the app stays a thin client that always talks to the server.
-// The payload formats are built in server/src/hub.rs.
+// The payload formats are built in server/src/alerts/hub.rs.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -62,7 +62,7 @@ self.addEventListener('notificationclick', (event) => {
       const existing = windows.find((w) => new URL(w.url).origin === self.location.origin);
       if (existing) {
         await existing.focus();
-        // The app listens for this and navigates without a reload (see web/src/push.ts).
+        // The app listens for this and navigates without a reload (see web/src/core/push.ts).
         existing.postMessage({ type: 'open', url });
         return;
       }

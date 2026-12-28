@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Autosalva, type StatoSalvataggio } from '../src/autosave';
+import { Autosalva, type StatoSalvataggio } from '../src/writing/autosave';
 
 describe('salvataggio automatico', () => {
   let testo = '';

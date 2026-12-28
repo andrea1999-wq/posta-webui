@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ToastView } from '../src/components/ToastView';
+import { ToastView } from '../src/core/components/ToastView';
 
 const run = () => {};
 const vista = (t: object) => renderToStaticMarkup(createElement(ToastView, { toast: { id: 1, text: 'Fatto', error: false, ...t }, onDismiss: run }));

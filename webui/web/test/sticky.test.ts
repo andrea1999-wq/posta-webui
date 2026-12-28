@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageSummary } from '../../shared/types';
-import { updateSticky, withSticky } from '../src/sticky';
+import { updateSticky, withSticky } from '../src/list/sticky';
 
 const msg = (uid: number, seen = false): MessageSummary => ({
   accountId: 'a', folder: 'INBOX', uid, uidValidity: '1', messageId: null, subject: `m${uid}`, from: [], to: [],

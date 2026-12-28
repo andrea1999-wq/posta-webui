@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError } from '../src/api';
-import { ServerFermo } from '../src/components/ServerDown';
+import { api, ApiError } from '../src/core/api';
+import { ServerFermo } from '../src/core/components/ServerDown';
 
 const risponde = (stato: number, corpo: string) => vi.stubGlobal('fetch', async () => new Response(corpo, { status: stato, statusText: 'Bad Gateway' }));
 const errore = () => api.me().then(() => null, (e: unknown) => e as ApiError);

@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ColoreCasella } from '../src/components/AccountColor';
-import { ACCOUNT_COLORS, COLORI_SIMILI, distanzaColori, suggerisciColore } from '../src/util';
+import { ColoreCasella } from '../src/mailboxes/components/AccountColor';
+import { ACCOUNT_COLORS, COLORI_SIMILI, distanzaColori, suggerisciColore } from '../src/core/util';
 
 describe('colore delle caselle', () => {
   it('le tonalità proposte si distinguono fra loro', () => {

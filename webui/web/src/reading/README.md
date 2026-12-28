@@ -1,0 +1,45 @@
+# The open message
+
+**English** · [Italiano](#il-messaggio-aperto) · [all the components](../../../README.md)
+
+The message’s HTML is shown in an isolated frame: never add `allow-scripts` there.
+
+| File | What it does |
+|---|---|
+| `pixel.ts` | what to say about tracking pixels |
+| `download.ts` | downloading attachments |
+| `openAfter.ts` | what opens by itself once downloaded |
+| `print.ts` | printing |
+| `pdf.ts` | export to PDF, written here |
+| `components/Reader.tsx` | the open conversation |
+| `components/MessageFrame.tsx` | the isolated frame |
+| `components/MessageMenu.tsx` | the “More” menu |
+| `components/MessageCheck.tsx` | the shield, which opens by itself when orange or red |
+| `components/AttachmentViewer.tsx` | attachments that open here |
+| `components/InvoiceView.tsx` | an electronic invoice |
+| `components/Pixel.tsx` | the tracking pixel icon |
+| `components/QuickButton.tsx` | the reply buttons over the message |
+
+---
+
+# Il messaggio aperto
+
+[English](#the-open-message) · **Italiano** · [tutti i componenti](../../../README.md)
+
+L’HTML del messaggio si mostra in un riquadro isolato: non aggiungerci mai `allow-scripts`.
+
+| File | Che cosa fa |
+|---|---|
+| `pixel.ts` | che cosa dire dei pixel spia |
+| `download.ts` | scaricamento degli allegati |
+| `openAfter.ts` | che cosa si apre da solo appena scaricato |
+| `print.ts` | stampa |
+| `pdf.ts` | esportazione in PDF, scritta qui |
+| `components/Reader.tsx` | la conversazione aperta |
+| `components/MessageFrame.tsx` | il riquadro isolato |
+| `components/MessageMenu.tsx` | il menu “Altro” |
+| `components/MessageCheck.tsx` | lo scudo, che si apre da solo quando è arancione o rosso |
+| `components/AttachmentViewer.tsx` | allegati che si aprono qui |
+| `components/InvoiceView.tsx` | una fattura elettronica |
+| `components/Pixel.tsx` | l’icona dei pixel spia |
+| `components/QuickButton.tsx` | i tasti per rispondere sopra il messaggio |

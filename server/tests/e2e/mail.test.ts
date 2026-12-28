@@ -16,7 +16,7 @@ import type {
   SendResult,
   ServerEvent,
 } from '../../../webui/shared/types.js';
-import { undoPlan } from '../../../webui/web/src/swipe.js';
+import { undoPlan } from '../../../webui/web/src/list/swipe.js';
 
 /**
  * End-to-end tests of the HTTP API against a real IMAP/SMTP server (GreenMail, see

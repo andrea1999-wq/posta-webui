@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const conferma = vi.fn(async (..._: unknown[]) => false);
-vi.mock('../src/dialogs', async (vero) => ({ ...(await vero<object>()), conferma }));
-const { chiediSeBloccato } = await import('../src/components/MessageCheck');
+vi.mock('../src/core/dialogs', async (vero) => ({ ...(await vero<object>()), conferma }));
+const { chiediSeBloccato } = await import('../src/reading/components/MessageCheck');
 
 describe('allegati con un virus', () => {
   beforeEach(() => conferma.mockClear());

@@ -12,18 +12,26 @@ and Italian. The server already includes it: **to use Posta, start [there](https
 
 `web/` is the interface, `shared/` the types it shares with the server. Every [release](https://github.com/andrea1999-wq/posta-webui/releases) has the compiled files.
 It holds no address and no key: it only talks to the server it is opened from. Comments in the code are in English, texts in Italian: the texts are
-the keys of the translations in `web/src/i18n/`, and the tests fail if one is missing.
+the keys of the translations in `web/src/core/i18n/`, and the tests fail if one is missing.
+
+In each folder of `web/src/` the logic comes first, without screens and with its tests; the screens are in its `components/`.
 
 | Folder | What it is |
 |---|---|
-| `web/src/components/` | one file per screen or dialog |
-| `web/src/*.ts` | logic without screens (calendar, smart mail, themes, autosave…), each with its test |
-| `web/src/i18n/` | English and German texts |
-| `web/api-docs/`, `web/src/apiDocs/` | the documentation of the API (Swagger UI), a page of its own |
-| `web/src/logos/` | logos of the mail services |
+| `web/src/main.tsx`, `App.tsx`, `styles.css` | the start, the page that holds everything together, and the style |
+| [`web/src/core/`](web/src/core/README.md) | What every screen uses: `api.ts`, `hooks.ts`, `router.ts`, `routing.ts`, `language.ts`, `i18n`, `dialogs.tsx`, `devices.ts`, `push.ts`, `outcome.ts`, `util.ts`, `ServerDown.tsx`, `ToastView.tsx` |
+| [`web/src/appearance/`](web/src/appearance/README.md) | Appearance: `themes.ts`, `themeColor.ts`, `textSize.ts`, `uiSize.ts`, `columns.ts`, `paneWidths.ts`, `previewLines.ts`, `menuPlace.ts`, `sheets.ts`, `pinch.ts`, `AccentColor.tsx`, `ColumnsButton.tsx`, `PaneDivider.tsx` |
+| [`web/src/sign-in/`](web/src/sign-in/README.md) | Signing in: `passkey.ts`, `connectApp.ts`, `invitation.ts`, `Login.tsx`, `ConnectApp.tsx`, `Invitation.tsx` |
+| [`web/src/mailboxes/`](web/src/mailboxes/README.md) | Mailboxes: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
+| [`web/src/list/`](web/src/list/README.md) | Menu and message list: `smart.ts`, `filters.ts`, `messageActions.ts`, `arrivals.ts`, `sticky.ts`, `swipe.ts`, `snooze.ts`, `Sidebar.tsx`, `MessageList.tsx`, `SwipeRow.tsx`, `SearchBox.tsx`, `Avatar.tsx`, `MoveMenu.tsx`, `SnoozeMenu.tsx`, `CategoryMenu.tsx` |
+| [`web/src/reading/`](web/src/reading/README.md) | The open message: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pdf.ts`, `Reader.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
+| [`web/src/writing/`](web/src/writing/README.md) | Writing and sending: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
+| [`web/src/sorting/`](web/src/sorting/README.md) | Categories, rules, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
+| [`web/src/calendar/`](web/src/calendar/README.md) | Calendar: `calendar.ts`, `CalendarView.tsx`, `CalendarsDialog.tsx` |
+| [`web/src/settings/`](web/src/settings/README.md) | Settings: `SettingsDialog.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
+| [`web/src/apiDocs/`](web/src/apiDocs/README.md) | Documentation of the API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
+| `web/api-docs/` | the page of the API documentation |
 | `web/scaleFonts.ts` | build step: every font size follows the text size chosen in the settings |
-| `web/src/menuPlace.ts` | whether the menu's shared entries sit above or below the mailboxes, per device |
-| `web/src/columns.ts`, `previewLines.ts` | two or three columns on a computer and preview lines in the list, per device |
 | `web/public/` | icons, manifest, service worker for notifications |
 | `shared/` | types and functions shared with the server's tests |
 | `web/test/` | tests |
@@ -46,18 +54,26 @@ e tedesco. Il server la comprende già: **per usare Posta si parte [da lì](http
 
 I comandi sono quelli qui sopra. `web/` è l'interfaccia, `shared/` i tipi in comune con il server. Ogni [versione](https://github.com/andrea1999-wq/posta-webui/releases)
 ha i file compilati. Dentro non ci sono indirizzi né chiavi: parla solo con il server da cui viene aperta. I testi nel codice sono in
-italiano e fanno da chiave per le traduzioni in `web/src/i18n/`; se ne manca una, le prove non passano. I commenti sono in inglese.
+italiano e fanno da chiave per le traduzioni in `web/src/core/i18n/`; se ne manca una, le prove non passano. I commenti sono in inglese.
+
+In ogni cartella di `web/src/` c’è prima la logica, senza schermate e con le sue prove; le schermate stanno in `components/`.
 
 | Cartella | Che cos'è |
 |---|---|
-| `web/src/components/` | un file per schermata o finestra |
-| `web/src/*.ts` | logica senza schermate (calendario, posta smart, temi, salvataggio automatico…), ognuna con la sua prova |
-| `web/src/i18n/` | testi in inglese e tedesco |
-| `web/api-docs/`, `web/src/apiDocs/` | la documentazione delle API (Swagger UI), una pagina a parte |
-| `web/src/logos/` | loghi dei servizi di posta |
+| `web/src/main.tsx`, `App.tsx`, `styles.css` | l’avvio, la pagina che tiene insieme tutto e lo stile |
+| [`web/src/core/`](web/src/core/README.md) | Ciò che usano tutte le schermate: `api.ts`, `hooks.ts`, `router.ts`, `routing.ts`, `language.ts`, `i18n`, `dialogs.tsx`, `devices.ts`, `push.ts`, `outcome.ts`, `util.ts`, `ServerDown.tsx`, `ToastView.tsx` |
+| [`web/src/appearance/`](web/src/appearance/README.md) | Aspetto: `themes.ts`, `themeColor.ts`, `textSize.ts`, `uiSize.ts`, `columns.ts`, `paneWidths.ts`, `previewLines.ts`, `menuPlace.ts`, `sheets.ts`, `pinch.ts`, `AccentColor.tsx`, `ColumnsButton.tsx`, `PaneDivider.tsx` |
+| [`web/src/sign-in/`](web/src/sign-in/README.md) | Accesso: `passkey.ts`, `connectApp.ts`, `invitation.ts`, `Login.tsx`, `ConnectApp.tsx`, `Invitation.tsx` |
+| [`web/src/mailboxes/`](web/src/mailboxes/README.md) | Caselle: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
+| [`web/src/list/`](web/src/list/README.md) | Menu ed elenco dei messaggi: `smart.ts`, `filters.ts`, `messageActions.ts`, `arrivals.ts`, `sticky.ts`, `swipe.ts`, `snooze.ts`, `Sidebar.tsx`, `MessageList.tsx`, `SwipeRow.tsx`, `SearchBox.tsx`, `Avatar.tsx`, `MoveMenu.tsx`, `SnoozeMenu.tsx`, `CategoryMenu.tsx` |
+| [`web/src/reading/`](web/src/reading/README.md) | Il messaggio aperto: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pdf.ts`, `Reader.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
+| [`web/src/writing/`](web/src/writing/README.md) | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
+| [`web/src/sorting/`](web/src/sorting/README.md) | Categorie, regole, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
+| [`web/src/calendar/`](web/src/calendar/README.md) | Calendario: `calendar.ts`, `CalendarView.tsx`, `CalendarsDialog.tsx` |
+| [`web/src/settings/`](web/src/settings/README.md) | Impostazioni: `SettingsDialog.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
+| [`web/src/apiDocs/`](web/src/apiDocs/README.md) | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
+| `web/api-docs/` | la pagina della documentazione delle API |
 | `web/scaleFonts.ts` | passo della build: ogni carattere segue la dimensione del testo scelta nelle impostazioni |
-| `web/src/menuPlace.ts` | se le voci comuni del menu stanno sopra o sotto le caselle, per dispositivo |
-| `web/src/columns.ts`, `previewLines.ts` | due o tre colonne sul computer e righe di anteprima nell'elenco, per dispositivo |
 | `web/public/` | icone, manifest, service worker per le notifiche |
 | `shared/` | tipi e funzioni in comune con le prove del server |
 | `web/test/` | prove |

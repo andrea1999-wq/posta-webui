@@ -2,7 +2,7 @@
 import SwaggerUIBundle from 'swagger-ui-dist/swagger-ui-es-bundle.js';
 import 'swagger-ui-dist/swagger-ui.css';
 import './page.css';
-import { LINGUA_ORA } from '../language';
+import { LINGUA_ORA } from '../core/language';
 import { canTry, checked, docLang } from './rules';
 
 const lang = docLang(new URLSearchParams(location.search).get('lang'), LINGUA_ORA);

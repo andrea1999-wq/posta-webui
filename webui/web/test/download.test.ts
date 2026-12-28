@@ -2,8 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AttachmentView } from '../../shared/types';
-import { AttachmentChip } from '../src/components/Reader';
-import { downloadFile, downloadLabel, type DownloadState } from '../src/download';
+import { AttachmentChip } from '../src/reading/components/Reader';
+import { downloadFile, downloadLabel, type DownloadState } from '../src/reading/download';
 
 /** A response whose body arrives in the given chunks. */
 function streamed(chunks: string[], headers: Record<string, string> = {}): Response {

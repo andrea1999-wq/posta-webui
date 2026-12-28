@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chiudeGiu, versoGiu } from '../src/sheets';
+import { chiudeGiu, versoGiu } from '../src/appearance/sheets';
 
 describe('riquadri da trascinare giù', () => {
   it('si prendono solo andando verso il basso', () => {

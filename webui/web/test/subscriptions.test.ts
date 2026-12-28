@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AccountView, SubscriptionSender, SubscriptionsResponse } from '../../shared/types';
-import { avanzamento, scegliMittenti, scriveAncora, SubscriptionsDialog } from '../src/components/SubscriptionsDialog';
+import { avanzamento, scegliMittenti, scriveAncora, SubscriptionsDialog } from '../src/sorting/components/SubscriptionsDialog';
 
 const s = (address: string, altro: Partial<SubscriptionSender> = {}): SubscriptionSender => ({
   accountId: 'a1', address, name: '', count: 3, last: '2026-12-20T10:00:00.000Z', message: { accountId: 'a1', folder: 'INBOX', uid: 1, uidValidity: '1' }, unsubscribe: { kind: 'clic', host: 'x.it' }, unsubscribedAt: null, ...altro,

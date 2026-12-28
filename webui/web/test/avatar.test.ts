@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Avatar } from '../src/components/Avatar';
-import { avatarUrl } from '../src/util';
+import { Avatar } from '../src/list/components/Avatar';
+import { avatarUrl } from '../src/core/util';
 
 const render = (address: { name: string; address: string } | undefined, photos: boolean) =>
   renderToStaticMarkup(createElement(Avatar, { address, photos }));

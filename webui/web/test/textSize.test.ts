@@ -3,8 +3,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildSrcdoc } from '../../shared/srcdoc';
 import { scala } from '../scaleFonts';
-import { RIGHE, righeValide, TELEFONO } from '../src/previewLines';
-import { DIMENSIONI, valida } from '../src/textSize';
+import { RIGHE, righeValide, TELEFONO } from '../src/appearance/previewLines';
+import { DIMENSIONI, valida } from '../src/appearance/textSize';
 
 const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
 

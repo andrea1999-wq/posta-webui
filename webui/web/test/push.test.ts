@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isIosDevice, notificationTarget, obsoleteNotificationTags, pushAvailability, sameServerKey, type PushEnvironment } from '../src/push';
+import { isIosDevice, notificationTarget, obsoleteNotificationTags, pushAvailability, sameServerKey, type PushEnvironment } from '../src/core/push';
 
 const desktop: PushEnvironment = {
   secure: true,

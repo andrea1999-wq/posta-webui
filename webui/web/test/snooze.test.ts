@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { removesFromList } from '../src/swipe';
-import { updateSticky } from '../src/sticky';
-import { defaultCustomTime, formatSnoozeTime, fromLocalInput, snoozePresets, toLocalInput } from '../src/snooze';
+import { removesFromList } from '../src/list/swipe';
+import { updateSticky } from '../src/list/sticky';
+import { defaultCustomTime, formatSnoozeTime, fromLocalInput, snoozePresets, toLocalInput } from '../src/list/snooze';
 
 // All in local time: October 2026, the 12th is a Monday and the 18th a Sunday.
 const local = (day: number, hour: number, minute = 0) => new Date(2026, 9, day, hour, minute);

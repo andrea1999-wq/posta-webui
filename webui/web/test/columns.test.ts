@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cambiaColonne, colonneValide, scegliColonne, soloUno, tastoQui } from '../src/columns';
-import { TastoColonne } from '../src/components/ColumnsButton';
+import { cambiaColonne, colonneValide, scegliColonne, soloUno, tastoQui } from '../src/appearance/columns';
+import { TastoColonne } from '../src/appearance/components/ColumnsButton';
 
 describe('due o tre colonne', () => {
   const memoria = new Map<string, string>();

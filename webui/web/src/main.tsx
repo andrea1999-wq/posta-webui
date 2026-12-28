@@ -1,16 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { preparaLingua } from './language';
-import { PENDING_MAILTO_KEY, takeMailtoParam } from './mailto';
-import { prendiApp } from './connectApp';
-import { prendiInvito } from './invitation';
-import { applicaLarghezze } from './paneWidths';
-import { applicaRighe } from './previewLines';
-import { avviaFogli } from './sheets';
-import { fermaZoomPagina } from './pinch';
-import { applicaDimensione } from './textSize';
-import { applicaScala } from './uiSize';
+import { preparaLingua } from './core/language';
+import { PENDING_MAILTO_KEY, takeMailtoParam } from './writing/mailto';
+import { prendiApp } from './sign-in/connectApp';
+import { prendiInvito } from './sign-in/invitation';
+import { applicaLarghezze } from './appearance/paneWidths';
+import { applicaRighe } from './appearance/previewLines';
+import { avviaFogli } from './appearance/sheets';
+import { fermaZoomPagina } from './appearance/pinch';
+import { applicaDimensione } from './appearance/textSize';
+import { applicaScala } from './appearance/uiSize';
 import './styles.css';
 
 // Apply the system theme before the first render to avoid a flash.
@@ -42,7 +42,7 @@ const queryClient = new QueryClient({
 // Texts first, then the interface. If they don't arrive we go on in Italian: better than an empty page.
 void preparaLingua()
   .catch(console.error)
-  .then(() => Promise.all([import('./App'), import('./dialogs')]))
+  .then(() => Promise.all([import('./App'), import('./core/dialogs')]))
   .then(([{ App }, { Domande }]) =>
     createRoot(document.getElementById('root')!).render(
       <StrictMode>

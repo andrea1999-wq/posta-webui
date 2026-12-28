@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { azioni, quota, resta, usato } from '../src/components/UserSettings';
+import { azioni, quota, resta, usato } from '../src/settings/components/UserSettings';
 
 describe('la pagina degli utenti', () => {
   it('ognuno agisce solo su chi sta sotto, mai su se stesso', () => {

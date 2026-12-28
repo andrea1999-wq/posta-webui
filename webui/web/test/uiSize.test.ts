@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { scalaSchermo } from '../scaleFonts';
-import { scalaValida } from '../src/uiSize';
-import { SABBIERA } from '../src/components/MessageFrame';
-import { conRotella, entroZoom, nuovoScorrimento } from '../src/pinch';
+import { scalaValida } from '../src/appearance/uiSize';
+import { SABBIERA } from '../src/reading/components/MessageFrame';
+import { conRotella, entroZoom, nuovoScorrimento } from '../src/appearance/pinch';
 
 const leggi = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '..', f), 'utf8');
 const css = leggi('src/styles.css');

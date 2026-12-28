@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codiceInvito } from '../src/invitation';
+import { codiceInvito } from '../src/sign-in/invitation';
 
 describe('invito di chi gestisce il server', () => {
   it('prende solo un codice vero', () => {

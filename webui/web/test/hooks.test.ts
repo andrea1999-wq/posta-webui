@@ -21,7 +21,7 @@ it('nessun hook dopo un’uscita anticipata', () => {
   expect(tardivi('function A() {\n  if (!x) {\n    return null;\n  }\n  useEffect(() => {});\n}')).toHaveLength(1);
   expect(tardivi('function A() {\n  const [a, b] = useState(1);\n  if (!x) return null;\n}\nfunction B() {\n  useEffect(() => {});\n}')).toEqual([]);
   const qui = new URL('../src/', import.meta.url);
-  const file = [...readdirSync(qui), ...readdirSync(new URL('components/', qui)).map((f) => `components/${f}`)].filter((f) => /\.tsx?$/.test(f));
+  const file = readdirSync(qui, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
   expect(file.length).toBeGreaterThan(40);
   expect(file.flatMap((f) => tardivi(readFileSync(new URL(f, qui), 'utf8')).map((r) => `${f}: ${r}`))).toEqual([]);
 });

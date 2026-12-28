@@ -1,50 +1,98 @@
 //! Posta: personal webmail. A single program that speaks IMAP and SMTP with the user's mailboxes.
 // First: the others use its `tr!` macro.
+// Each folder is a component, explained in its README. Modules are declared here one by one, so that inside the code a module
+// is still `crate::auth` and not `crate::access::auth`: the original project has them all in one place, and its changes merge here.
 #[macro_use]
+#[path = "base/language.rs"]
 mod language;
-mod auth;
+#[path = "http/api.rs"]
 mod api;
-mod cache; mod caldav;
-mod calendar;
-mod habits;
-mod hub;
-mod crypto;
-mod config;
-mod contacts;
-mod check;
-mod codes;
-mod css;
-mod db;
-mod error;
-mod imap;
-mod icons;
-mod invoices;
-mod links;
-mod images;
-mod trackers;
-mod subscriptions;
-mod openings;
+#[path = "http/mcp.rs"]
 mod mcp;
-mod message;
-mod oauth;
+#[path = "http/pages.rs"]
 mod pages;
-mod passkey;
-mod mailbox;
-mod sanitize;
-mod push;
-mod query;
-mod rules;
-mod network;
-mod discover;
-mod drives;
-mod compose;
-mod spam;
-mod topics;
-mod types;
+#[path = "http/updates.rs"]
 mod updates;
+#[path = "access/auth.rs"]
+mod auth;
+#[path = "access/passkey.rs"]
+mod passkey;
+#[path = "access/users.rs"]
 mod users;
-mod virus;
+#[path = "access/oauth.rs"]
+mod oauth;
+#[path = "mail/mailbox.rs"]
+mod mailbox;
+#[path = "mail/message.rs"]
+mod message;
+#[path = "mail/compose.rs"]
+mod compose;
+#[path = "mail/query.rs"]
+mod query;
+#[path = "mail/contacts.rs"]
+mod contacts;
+#[path = "mail/openings.rs"]
+mod openings;
+#[path = "mail/drives.rs"]
+mod drives;
+#[path = "mail/discover.rs"]
+mod discover;
+#[path = "mail/zip.rs"]
 mod zip;
+#[path = "mail/imap/mod.rs"]
+mod imap;
+#[path = "sorting/topics.rs"]
+mod topics;
+#[path = "sorting/links.rs"]
+mod links;
+#[path = "sorting/rules.rs"]
+mod rules;
+#[path = "sorting/spam.rs"]
+mod spam;
+#[path = "sorting/subscriptions.rs"]
+mod subscriptions;
+#[path = "sorting/habits.rs"]
+mod habits;
+#[path = "content/sanitize.rs"]
+mod sanitize;
+#[path = "content/css.rs"]
+mod css;
+#[path = "content/images.rs"]
+mod images;
+#[path = "content/icons.rs"]
+mod icons;
+#[path = "content/trackers.rs"]
+mod trackers;
+#[path = "content/check.rs"]
+mod check;
+#[path = "content/virus.rs"]
+mod virus;
+#[path = "content/codes.rs"]
+mod codes;
+#[path = "content/invoices.rs"]
+mod invoices;
+#[path = "calendars/calendar.rs"]
+mod calendar;
+#[path = "calendars/caldav.rs"]
+mod caldav;
+#[path = "alerts/hub.rs"]
+mod hub;
+#[path = "alerts/push.rs"]
+mod push;
+#[path = "storage/db.rs"]
+mod db;
+#[path = "storage/cache.rs"]
+mod cache;
+#[path = "storage/crypto.rs"]
+mod crypto;
+#[path = "base/config.rs"]
+mod config;
+#[path = "base/network.rs"]
+mod network;
+#[path = "base/types.rs"]
+mod types;
+#[path = "base/error.rs"]
+mod error;
 
 use std::{net::SocketAddr, process::ExitCode};
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '../../shared/types';
-import { FORNITORI } from '../src/accountForm';
-import { conInizio, daModulo, eventiDelGiorno, giorniEvento, giorniMese, giorniSettimana, lunedi, moduloDi, moduloNuovo, piuGiorni, piuMesi, posti, SERVIZI, dataDi, giorniVista, GIORNI_ELENCO, periodo } from '../src/calendar';
+import { FORNITORI } from '../src/mailboxes/accountForm';
+import { conInizio, daModulo, eventiDelGiorno, giorniEvento, giorniMese, giorniSettimana, lunedi, moduloDi, moduloNuovo, piuGiorni, piuMesi, posti, SERVIZI, dataDi, giorniVista, GIORNI_ELENCO, periodo } from '../src/calendar/calendar';
 
 const ev = (title: string, start: string, end: string): CalendarEvent => ({
   calendarId: 'c', href: `/${title}`, etag: null, editable: true, uid: title, title, start, end, allDay: start.length === 10, location: '', description: '', tentative: false, recurring: false, repeat: null, repeatUntil: null, recurrenceId: null, organizer: null, attendees: [],

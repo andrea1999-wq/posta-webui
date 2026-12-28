@@ -2,9 +2,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Topic, TopicsResponse } from '../../shared/types';
-import { arrivate, sparite } from '../src/arrivals';
-import { ScelteCategoria, visibili } from '../src/components/Topics';
-import { buildUrl, cartellaCategoria, categoriaDi, daAprire, HOME, openMessageFolder, parseLocation } from '../src/routing';
+import { arrivate, sparite } from '../src/list/arrivals';
+import { ScelteCategoria, visibili } from '../src/sorting/components/Topics';
+import { buildUrl, cartellaCategoria, categoriaDi, daAprire, HOME, openMessageFolder, parseLocation } from '../src/core/routing';
 
 const tema = (id: string, builtin: boolean, total: number): Topic => ({ id, name: `Nome ${id}`, builtin, rules: [], total, unread: 0 });
 const risposta = (topics: Topic[], on = true): TopicsResponse => ({ on, available: true, topics, suggestions: [], removed: 0 });

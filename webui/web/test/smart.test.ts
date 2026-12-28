@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { groupConversations } from '../../shared/threads';
 import type { MessageSummary } from '../../shared/types';
-import { cercaDaQui, nomeDispositivo, piuNuova, versioneApp } from '../src/devices';
-import { smartSections } from '../src/smart';
+import { cercaDaQui, nomeDispositivo, piuNuova, versioneApp } from '../src/core/devices';
+import { smartSections } from '../src/list/smart';
 
 const msg = (uid: number, over: Partial<MessageSummary> = {}): MessageSummary => ({
   accountId: 'a', folder: 'INBOX', uid, uidValidity: '1', messageId: `<${uid}@x>`, inReplyTo: null, references: [], subject: `Oggetto ${uid}`,

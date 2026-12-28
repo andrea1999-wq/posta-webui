@@ -1,7 +1,7 @@
 import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ActionResult, ListResponse, MessageAction, MessageRef, MessageSummary } from '../../shared/types';
-import { actionsPending, fetchMessageList, runMessageAction, type MessagesData } from '../src/messageActions';
+import { actionsPending, fetchMessageList, runMessageAction, type MessagesData } from '../src/list/messageActions';
 
 const msg = (uid: number, over: Partial<MessageSummary> = {}): MessageSummary => ({
   accountId: 'a',

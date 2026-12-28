@@ -3,9 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Drives } from '../../shared/types';
-import { api, ApiError } from '../src/api';
-import { carica } from '../src/bigFiles';
-import { Dischi, FileGrandi } from '../src/components/BigFiles';
+import { api, ApiError } from '../src/core/api';
+import { carica } from '../src/writing/bigFiles';
+import { Dischi, FileGrandi } from '../src/writing/components/BigFiles';
 
 const file = new File([new Uint8Array(25)], 'film.mp4', { type: 'video/mp4' });
 const senzaAttesa = () => Promise.resolve();

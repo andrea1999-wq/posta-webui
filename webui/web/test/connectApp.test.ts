@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parametroApp } from '../src/connectApp';
+import { parametroApp } from '../src/sign-in/connectApp';
 
 describe('richiesta dell\'app per telefono', () => {
   it('prende solo un\'impronta vera e la toglie dall\'indirizzo', () => {

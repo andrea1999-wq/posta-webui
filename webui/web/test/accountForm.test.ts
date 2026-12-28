@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, idMicrosoft, leggiGoogle, mancanti } from '../src/accountForm';
+import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, idMicrosoft, leggiGoogle, mancanti } from '../src/mailboxes/accountForm';
 
 const server = (port: number) => ({ host: '', port, tls: 'tls' as const, user: '' });
 const defaults = { name: '', displayName: '', email: '', imap: server(993), smtp: server(465), password: false };

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CheckButton, daMostrare } from '../src/components/MessageCheck';
+import { CheckButton, daMostrare } from '../src/reading/components/MessageCheck';
 
 describe('controllo automatico di un messaggio', () => {
   it('si apre da solo con l’arancione e con il rosso, non con il verde', () => {

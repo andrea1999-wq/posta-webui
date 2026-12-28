@@ -1,0 +1,170 @@
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Download, ImageOff, Printer, ReceiptText, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { AttachmentView, MessageRef } from '../../../../shared/types';
+import { api } from '../../core/api';
+import { useStretto, type ResolvedTheme } from '../../core/hooks';
+import { tr } from '../../core/language';
+import { ePdf } from '../openAfter';
+import { nomeStampa, stampa } from '../print';
+import { displayName, formatFullDate, refKey } from '../../core/util';
+import { FatturaAllegata } from './InvoiceView';
+import { MessageFrame } from './MessageFrame';
+import { AttachmentChip, TextBody } from './Reader';
+import { Destinatari } from '../../writing/components/Recipients';
+
+export type Lettore = 'eml' | 'pdf' | 'fattura';
+
+/** Which attachments open here. PDFs need the browser's own reader, and room: on phones they are downloaded as before. */
+export function lettorePer(a: Pick<AttachmentView, 'filename' | 'mimeType' | 'invoice'>, stretto: boolean, leggePdf = globalThis.navigator?.pdfViewerEnabled !== false): Lettore | null {
+  if (a.mimeType === 'message/rfc822' || /\.eml$/i.test(a.filename)) return 'eml';
+  if (ePdf(a) && leggePdf && !stretto) return 'pdf';
+  return a.invoice ? 'fattura' : null;
+}
+
+interface Aperto {
+  allegato: AttachmentView;
+  url: string;
+  tipo: Lettore;
+}
+
+/** The attachments under a message: a click reads messages and PDFs here, the rest is downloaded. */
+export function Attachments({ msgRef, list, subject, theme, onMailto, permesso }: { /** Of the attachments of the message, by name: false leaves them closed. */ permesso?: (nomi: string[]) => Promise<boolean>; msgRef: MessageRef; list: AttachmentView[]; subject: string; theme: ResolvedTheme; onMailto: (mailto: string) => void }) {
+  const [aperto, setAperto] = useState<{ radice: AttachmentView; tipo: Lettore } | null>(null);
+  if (!list.length) return null;
+  return (
+    <>
+      <Elenco permesso={permesso} list={list} url={(a) => api.attachmentUrl(msgRef, a)} onApri={(radice, tipo) => setAperto({ radice, tipo })} tutti={{ url: api.attachmentsZipUrl(msgRef, list, subject), nome: nomeStampa(subject) }} />
+      {aperto && <AttachmentViewer key={refKey(msgRef)} msgRef={msgRef} radice={aperto.radice} tipo={aperto.tipo} theme={theme} onMailto={onMailto} onClose={() => setAperto(null)} />}
+    </>
+  );
+}
+
+export function Elenco({ list, url, onApri, tutti, permesso }: { permesso?: (nomi: string[]) => Promise<boolean>; list: AttachmentView[]; url: (a: AttachmentView) => string; onApri: (a: AttachmentView, tipo: Lettore) => void; /** From two on, all together: a page can't create a folder, so it's a .zip with the folder inside. */ tutti?: { url: string; nome: string } }) {
+  const stretto = useStretto();
+  return (
+    <div className="attachments">
+      {list.map((a) => {
+        const tipo = lettorePer(a, stretto);
+        return <AttachmentChip key={a.index} url={url(a)} attachment={a} permesso={permesso && (() => permesso([a.filename]))} onApri={tipo ? () => void (permesso?.([a.filename]) ?? Promise.resolve(true)).then((si) => si && onApri(a, tipo)) : undefined} />;
+      })}
+      {tutti && list.length > 1 && <AttachmentChip key="tutti" permesso={permesso && (() => permesso(list.map((a) => a.filename)))} url={tutti.url} etichetta={tr`Scarica tutti`} attachment={{ index: -1, filename: `${tutti.nome}.zip`, mimeType: 'application/zip', size: list.reduce((n, a) => n + a.size, 0), inline: false, contentId: null }} />}
+    </div>
+  );
+}
+
+function AttachmentViewer({ msgRef, radice, tipo, theme, onMailto, onClose }: { msgRef: MessageRef; radice: AttachmentView; tipo: Lettore; theme: ResolvedTheme; onMailto: (mailto: string) => void; onClose: () => void }) {
+  // One on top of the other: a message can carry other messages.
+  const [pila, setPila] = useState<(Aperto & { dentro: number[] })[]>([{ allegato: radice, tipo, dentro: [], url: api.attachmentUrl(msgRef, radice) }]);
+  const ora = pila[pila.length - 1]!;
+  const indietro = pila.length > 1 ? () => setPila((p) => p.slice(0, -1)) : undefined;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (indietro) indietro();
+      else onClose();
+    };
+    document.addEventListener('keydown', esc, true);
+    return () => document.removeEventListener('keydown', esc, true);
+  });
+  const urlDi = (a: AttachmentView) => api.attachmentUrl(msgRef, radice, [...ora.dentro, a.index]);
+  return createPortal(
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`dialog lettore ${ora.tipo}`} role="dialog" aria-modal="true" aria-label={ora.allegato.filename}>
+        <div className="dialog-head">
+          {indietro && (
+            <button className="icon-btn" onClick={indietro} title={tr`Indietro`} aria-label={tr`Indietro`}>
+              <ArrowLeft size={17} />
+            </button>
+          )}
+          <h2 title={ora.allegato.filename}>{ora.allegato.filename}</h2>
+          {ora.tipo === 'pdf' && ora.allegato.invoice && (
+            <button className="icon-btn" onClick={() => setPila((p) => [...p, { ...ora, tipo: 'fattura' }])} title={tr`Vedi la fattura`} aria-label={tr`Vedi la fattura`}>
+              <ReceiptText size={17} />
+            </button>
+          )}
+          <a className="icon-btn" href={ora.url} download={ora.allegato.filename} title={tr`Scarica`} aria-label={tr`Scarica`}>
+            <Download size={17} />
+          </a>
+          <button className="icon-btn" onClick={onClose} title={tr`Chiudi`} aria-label={tr`Chiudi`}>
+            <X size={17} />
+          </button>
+        </div>
+        {ora.tipo === 'pdf' ? (
+          <iframe key={ora.url} className="lettore-pdf" title={ora.allegato.filename} src={`${ora.url}&view=pdf`} />
+        ) : ora.tipo === 'fattura' ? (
+          <FatturaAllegata key={ora.url} url={ora.url} />
+        ) : (
+          <MessaggioAllegato
+            key={ora.url}
+            url={ora.url}
+            theme={theme}
+            onMailto={(m) => {
+              onClose();
+              onMailto(m);
+            }}
+            elenco={(list) => <Elenco list={list} url={urlDi} onApri={(a, t) => setPila((p) => [...p, { allegato: a, tipo: t, dentro: [...ora.dentro, a.index], url: urlDi(a) }])} />}
+          />
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function MessaggioAllegato({ url, theme, onMailto, elenco }: { url: string; theme: ResolvedTheme; onMailto: (mailto: string) => void; elenco: (l: AttachmentView[]) => React.ReactNode }) {
+  const [immagini, setImmagini] = useState(false);
+  const q = useQuery({ queryKey: ['attached', url, immagini], queryFn: () => api.attachedMessage(url, immagini), staleTime: Infinity, retry: false });
+  const m = q.data;
+  if (q.error)
+    return (
+      <div className="dialog-body">
+        <div className="error-text">{(q.error as Error).message}</div>
+      </div>
+    );
+  if (!m)
+    return (
+      <div className="dialog-body" role="status">
+        <div className="spinner" /> {tr`Carico…`}
+      </div>
+    );
+  const allegati = m.attachments.filter((a) => !a.inline || !m.html);
+  return (
+    <div className="dialog-body">
+      <div className="lettore-testa">
+        <div className="grow">
+          <h3>{m.subject || tr`(senza oggetto)`}</h3>
+          <div>
+            {displayName(m.from[0]) || tr`(mittente sconosciuto)`} {m.from[0]?.name && <span className="muted">&lt;{m.from[0].address}&gt;</span>}
+          </div>
+          <div className="msg-to">
+            <Destinatari to={m.to} cc={m.cc} />
+          </div>
+          {m.date && <div className="muted">{formatFullDate(m.date)}</div>}
+        </div>
+        <button className="icon-btn" onClick={() => stampa(m)} title={tr`Stampa`} aria-label={tr`Stampa`}>
+          <Printer size={17} />
+        </button>
+      </div>
+      {m.html && m.remoteContentBlocked > 0 && !m.remoteContentLoaded && (
+        <div className="notice">
+          <ImageOff size={16} />
+          <span className="grow">{tr`Contenuti esterni bloccati (${m.remoteContentBlocked}) per proteggere la tua privacy.`}</span>
+          <button className="btn" onClick={() => setImmagini(true)}>
+            {tr`Mostra immagini`}
+          </button>
+        </div>
+      )}
+      {allegati.length > 0 && elenco(allegati)}
+      {m.html ? (
+        <div className="msg-frame-wrap">
+          <MessageFrame html={m.html} css={m.css} mode={theme === 'light' ? 'light' : 'dark'} designed={m.htmlStyle === 'designed'} themeKey={theme} />
+        </div>
+      ) : (
+        <TextBody text={m.text ?? ''} onMailto={onMailto} />
+      )}
+    </div>
+  );
+}

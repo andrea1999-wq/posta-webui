@@ -1,4 +1,4 @@
-import { QuickButton } from '../src/components/QuickButton';
+import { QuickButton } from '../src/reading/components/QuickButton';
 import { readFileSync } from 'node:fs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
@@ -6,10 +6,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { groupConversations } from '../../shared/threads';
 import type { AccountView, MessageDetail, MessageSummary } from '../../shared/types';
-import { Codice, Disiscrivi, listedAttachments, LoadingMessage, Reader, replyTarget } from '../src/components/Reader';
-import { aTutti } from '../src/replies';
-import type { ResolvedTheme } from '../src/hooks';
-import { refKey } from '../src/util';
+import { Codice, Disiscrivi, listedAttachments, LoadingMessage, Reader, replyTarget } from '../src/reading/components/Reader';
+import { aTutti } from '../src/writing/replies';
+import type { ResolvedTheme } from '../src/core/hooks';
+import { refKey } from '../src/core/util';
 
 // MessageFrame reads theme colours from the page; give it an empty stylesheet.
 beforeAll(() => {
@@ -124,7 +124,7 @@ describe('message header', () => {
 
   it('opens from the sender and from the recipients', () => {
     // Sender and recipients share the same click, which must not fold the message.
-    const src = readFileSync(new URL('../src/components/Reader.tsx', import.meta.url), 'utf8');
+    const src = readFileSync(new URL('../src/reading/components/Reader.tsx', import.meta.url), 'utf8');
     expect(src.match(/onClick=\{mostraIndirizzi\}/g)).toHaveLength(2);
   });
 

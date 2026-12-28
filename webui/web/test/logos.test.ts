@@ -1,10 +1,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { FORNITORI } from '../src/accountForm';
-import { SERVIZI } from '../src/calendar';
+import { FORNITORI } from '../src/mailboxes/accountForm';
+import { SERVIZI } from '../src/calendar/calendar';
 import type { AccountView } from '../../shared/types';
-import { LogoMono, logoDi, monoDi, servizioDi } from '../src/components/Logo';
+import { LogoMono, logoDi, monoDi, servizioDi } from '../src/mailboxes/components/Logo';
 
 it('ogni servizio di posta ha il suo logo', () => {
   expect(FORNITORI.filter((f) => !logoDi(f.id)).map((f) => f.id)).toEqual([]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOZZE, buildUrl, CALENDAR, CESTINO, daAprire, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, SPAM, STELLE, viewKey, type Route } from '../src/routing';
+import { BOZZE, buildUrl, CALENDAR, CESTINO, daAprire, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, SPAM, STELLE, viewKey, type Route } from '../src/core/routing';
 
 const ACC = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const parse = (url: string) => {

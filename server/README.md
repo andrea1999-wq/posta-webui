@@ -13,32 +13,23 @@ interface, and keeps its data in a single SQLite database. A second one, `cache.
 ## Where things are
 
 Names in the code are Italian, as in the original project; comments are English.
+Every folder of `src/` is a component with its own README. `main.rs` declares the modules one by one with their path, so in the code they are
+still `crate::auth`, whatever the folder: the changes of the original project, where the files are all together, can still be merged.
 
 | File in `src/` | What it does |
 |---|---|
-| `main.rs`, `config.rs` | start, commands, settings from the environment |
-| `api.rs` | HTTP and WebSocket routes |
-| `auth.rs`, `passkey.rs` | sign-in: password, second factor, sessions, passkeys, protection against password guessing |
-| `oauth.rs` | signing in to mailboxes on Google's and Microsoft's site |
-| `db.rs`, `crypto.rs` | database with its migrations; all the cryptography |
-| `mailbox.rs`, `imap/` | folders, lists, conversations, actions; the IMAP client |
-| `message.rs`, `compose.rs` | reading messages; composing and sending them |
-| `hub.rs`, `push.rs` | background work: new mail, alerts, outbox, snoozed messages; Web Push |
-| `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | cleaning hostile HTML and CSS, remote images, tracking pixels |
-| `habits.rs` | learns which messages the user opens and downloads the likely ones ahead, in memory |
-| `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | openings of sent messages, newsletters, spam hints, antivirus and fraud check |
-| `codes.rs` | one-time codes in messages, to copy with one tap |
-| `links.rs` | which category each message is in: where it is, never what it says |
-| `rules.rs` | rules that star arriving messages |
-| `topics.rs` | categories: clues, rules, a model that learns from the mail as it goes by and from corrections |
-| `drives.rs` | files too big for a message: upload in pieces to the user's Google Drive or OneDrive, then a read-only link (`/api/drives`, `/api/uploads`) |
-| `contacts.rs` | addresses suggested while writing, read in the background from the mail |
-| `calendar.rs`, `caldav.rs` | iCalendar format; online calendars |
-| `mcp.rs` | access for assistants |
-| `discover.rs`, `network.rs` | finding a mailbox's servers; connections to public addresses only |
-| `language.rs`, `i18n.json`, `pages.rs` | languages of what the server says; public pages |
-| `types.rs`, `error.rs` | types shared with the interface; errors |
-| `openapi/` | the description of the API, answered by `/api/openapi.json`: generated, see below |
+| `src/main.rs` | start and commands |
+| [`src/http/`](src/http/README.md) | What the server answers: `api.rs`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
+| [`src/access/`](src/access/README.md) | Who gets in: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
+| [`src/mail/`](src/mail/README.md) | The mail: `mailbox.rs`, `imap`, `message.rs`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| [`src/sorting/`](src/sorting/README.md) | Sorting the mail: `topics.rs`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
+| [`src/content/`](src/content/README.md) | What is inside a message: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check.rs`, `virus.rs`, `codes.rs`, `invoices.rs` |
+| [`src/calendars/`](src/calendars/README.md) | Calendars: `calendar.rs`, `caldav.rs` |
+| [`src/alerts/`](src/alerts/README.md) | Alerts and background work: `hub.rs`, `push.rs` |
+| [`src/storage/`](src/storage/README.md) | What is kept: `db.rs`, `cache.rs`, `crypto.rs` |
+| [`src/base/`](src/base/README.md) | What everyone uses: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
+| [`api-docs/`](api-docs) | where the documentation of the API is written |
+| [`tests/`](tests/README.md) | tests of the whole program |
 
 ## Rules worth knowing
 
@@ -77,32 +68,23 @@ I comandi sono quelli qui sopra: prove, compilazione, copia, verifica e ripristi
 ## Dove sono le cose
 
 I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono in inglese.
+Ogni cartella di `src/` è un componente con il suo README. `main.rs` dichiara i moduli uno per uno con il loro percorso, quindi nel codice
+restano `crate::auth`, qualunque sia la cartella: così si possono ancora unire le novità del progetto originale, dove i file stanno tutti insieme.
 
 | File in `src/` | Che cosa fa |
 |---|---|
-| `main.rs`, `config.rs` | avvio, comandi, configurazione dalle variabili d'ambiente |
-| `api.rs` | rotte HTTP e WebSocket |
-| `auth.rs`, `passkey.rs` | accesso: password, secondo fattore, sessioni, passkey, difesa da chi prova password |
-| `oauth.rs` | accesso alle caselle dal sito di Google e Microsoft |
-| `db.rs`, `crypto.rs` | database con le sue migrazioni; tutta la crittografia |
-| `mailbox.rs`, `imap/` | cartelle, elenchi, conversazioni, azioni; il client IMAP |
-| `message.rs`, `compose.rs` | lettura dei messaggi; composizione e invio |
-| `hub.rs`, `push.rs` | lavoro in secondo piano: posta nuova, avvisi, posta in uscita, posticipi; Web Push |
-| `sanitize.rs`, `css.rs`, `images.rs`, `trackers.rs` | pulizia di HTML e CSS ostili, immagini remote, pixel di tracciamento |
-| `habits.rs` | impara quali messaggi apre l'utente e scarica prima i più probabili, in memoria |
-| `openings.rs`, `subscriptions.rs`, `spam.rs`, `check.rs` | aperture dei messaggi spediti, newsletter, sospetto spam, antivirus e truffe |
-| `codes.rs` | codici monouso nei messaggi, da copiare con un tocco |
-| `links.rs` | in quale categoria sta ogni mail: dove si trova, mai che cosa dice |
-| `rules.rs` | regole che contrassegnano le mail in arrivo |
-| `topics.rs` | categorie: indizi, regole, un modello che impara dalle mail che passano e dalle correzioni |
-| `drives.rs` | file troppo grandi per una mail: caricati a pezzi nel Google Drive o OneDrive dell'utente, poi un link di sola lettura (`/api/drives`, `/api/uploads`) |
-| `contacts.rs` | indirizzi suggeriti mentre si scrive, letti in background dalla posta |
-| `calendar.rs`, `caldav.rs` | formato iCalendar; calendari in rete |
-| `mcp.rs` | accesso per gli assistenti |
-| `discover.rs`, `network.rs` | ricerca dei server di una casella; collegamenti solo verso indirizzi pubblici |
-| `language.rs`, `i18n.json`, `pages.rs` | lingue di ciò che dice il server; pagine pubbliche |
-| `types.rs`, `error.rs` | tipi in comune con la pagina web; errori |
-| `openapi/` | la descrizione delle API, data da `/api/openapi.json`: generata, vedi sotto |
+| `src/main.rs` | avvio e comandi |
+| [`src/http/`](src/http/README.md) | Che cosa risponde il server: `api.rs`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
+| [`src/access/`](src/access/README.md) | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
+| [`src/mail/`](src/mail/README.md) | La posta: `mailbox.rs`, `imap`, `message.rs`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| [`src/sorting/`](src/sorting/README.md) | Mettere in ordine la posta: `topics.rs`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
+| [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check.rs`, `virus.rs`, `codes.rs`, `invoices.rs` |
+| [`src/calendars/`](src/calendars/README.md) | Calendari: `calendar.rs`, `caldav.rs` |
+| [`src/alerts/`](src/alerts/README.md) | Avvisi e lavori di fondo: `hub.rs`, `push.rs` |
+| [`src/storage/`](src/storage/README.md) | Che cosa si conserva: `db.rs`, `cache.rs`, `crypto.rs` |
+| [`src/base/`](src/base/README.md) | Ciò che usano tutti: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
+| [`api-docs/`](api-docs) | dove si scrive la documentazione delle API |
+| [`tests/`](tests/README.md) | prove del programma intero |
 
 ## Regole da sapere
 

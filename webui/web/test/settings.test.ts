@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEZIONI, versoDi } from '../src/components/SettingsDialog';
+import { SEZIONI, versoDi } from '../src/settings/components/SettingsDialog';
 
 describe('sezioni delle impostazioni', () => {
   it('ognuna ha nome, descrizione e un colore tutto suo', () => {

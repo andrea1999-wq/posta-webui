@@ -1,5 +1,5 @@
 // Writes the description of the API from schemas.mjs and paths.mjs: `node server/api-docs/build.mjs`, after every change.
-// Out come server/src/openapi/{it,en}.json, which the server answers with, and docs/api/README{.it,}.md, to read on GitHub.
+// Out come server/src/http/openapi/{it,en}.json, which the server answers with, and docs/api/README{.it,}.md, to read on GitHub.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { groups } from './paths.mjs';
@@ -161,7 +161,7 @@ export function markdown(l) {
 
 /** Every file made from here, with what must be in it: a test compares them. */
 export const files = () => Object.fromEntries(['it', 'en'].flatMap((l) => [
-  [`server/src/openapi/${l}.json`, `${JSON.stringify(openapi(l), null, 1)}\n`],
+  [`server/src/http/openapi/${l}.json`, `${JSON.stringify(openapi(l), null, 1)}\n`],
   [`docs/api/README${l === 'en' ? '' : `.${l}`}.md`, markdown(l)],
 ]));
 

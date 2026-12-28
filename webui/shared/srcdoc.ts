@@ -3,7 +3,7 @@
  *
  * The iframe is created with `sandbox="allow-popups allow-popups-to-escape-sandbox"`: no scripts,
  * no same-origin access, no forms, no top navigation. On touch screens the page can reach into the frame,
- * to enlarge the message with two fingers (see web/src/pinch.ts): scripts stay forbidden there too. The CSP below is a second, independent
+ * to enlarge the message with two fingers (see web/src/appearance/pinch.ts): scripts stay forbidden there too. The CSP below is a second, independent
  * layer: even if markup slipped through sanitization, nothing may load except inline styles and
  * data: images. The frame makes no network requests at all (remote images, when allowed, are
  * fetched by the server and inlined), so it also works behind cookie-based auth proxies.

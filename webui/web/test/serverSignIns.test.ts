@@ -2,8 +2,8 @@ import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ServerOauth } from '../../shared/types';
-import { AvvisoCalendari, AvvisoDrive, passi } from '../src/components/ServerSignIns';
-import { AccessoSito } from '../src/components/SiteSignIn';
+import { AvvisoCalendari, AvvisoDrive, passi } from '../src/settings/components/ServerSignIns';
+import { AccessoSito } from '../src/mailboxes/components/SiteSignIn';
 
 /** The guide shown in the settings, with the names one reads on the other site. */
 const guida = (provider: ServerOauth['provider']) =>

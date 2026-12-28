@@ -2,8 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AccountView } from '../../shared/types';
-import { Sidebar } from '../src/components/Sidebar';
-import { postoValido } from '../src/menuPlace';
+import { Sidebar } from '../src/list/components/Sidebar';
+import { postoValido } from '../src/appearance/menuPlace';
 
 beforeAll(() => {
   (globalThis as { localStorage?: unknown }).localStorage ??= { getItem: () => null, setItem: () => {} };

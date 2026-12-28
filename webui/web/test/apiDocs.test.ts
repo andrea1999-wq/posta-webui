@@ -43,8 +43,8 @@ describe('documentazione delle API', () => {
     for (const [f, s] of Object.entries(files() as Record<string, string>)) expect(read(f) === s, f).toBe(true);
   });
   it('il server trova dove scrivere la sua versione', () => {
-    for (const l of ['it', 'en']) expect(read(`server/src/openapi/${l}.json`).split('"version": "latest"')).toHaveLength(2);
-    expect(read('server/src/api.rs')).toContain(String.raw`"\"version\": \"latest\""`);
+    for (const l of ['it', 'en']) expect(read(`server/src/http/openapi/${l}.json`).split('"version": "latest"')).toHaveLength(2);
+    expect(read('server/src/http/api.rs')).toContain(String.raw`"\"version\": \"latest\""`);
   });
   it('ogni rimando porta a una forma che esiste, e ogni forma serve', () => {
     const used = new Set([...JSON.stringify(it_).matchAll(/#\/components\/schemas\/(\w+)/g)].map((m) => m[1]));

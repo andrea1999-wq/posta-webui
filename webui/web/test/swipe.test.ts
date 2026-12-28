@@ -10,7 +10,7 @@ import {
   removesFromList,
   swipeToAction,
   undoPlan,
-} from '../src/swipe';
+} from '../src/list/swipe';
 
 const both = { left: true, right: true };
 

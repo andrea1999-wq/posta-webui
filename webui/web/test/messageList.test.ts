@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ConversationRow } from '../../shared/threads';
 import type { AccountView } from '../../shared/types';
-import { MessageList } from '../src/components/MessageList';
-import { LOGHI_MONO } from '../src/monoLogos';
+import { MessageList } from '../src/list/components/MessageList';
+import { LOGHI_MONO } from '../src/mailboxes/monoLogos';
 
 const conto = (id: string, email: string, host: string) => ({ id, name: `Casella ${id}`, email, color: '#3b82f6', imap: { host } }) as AccountView;
 const conti = new Map([['g', conto('g', 'a@gmail.com', 'imap.gmail.com')], ['o', conto('o', 'a@outlook.com', 'outlook.office365.com')], ['x', conto('x', 'a@example.com', 'mail.example.com')]]);

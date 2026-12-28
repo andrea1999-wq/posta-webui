@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyThemeColor, THEME_COLORS } from '../src/themeColor';
+import { applyThemeColor, THEME_COLORS } from '../src/appearance/themeColor';
 
 const read = (file: string) => fs.readFileSync(path.resolve(import.meta.dirname, file), 'utf8');
 

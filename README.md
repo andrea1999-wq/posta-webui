@@ -353,7 +353,7 @@ whoever uses the feature is responsible for it.
 
 - people who block images don't show up, even if they read the message;
 - programs download images too: Apple Mail as soon as the message arrives, and the filters that check mail for viruses. What comes in the first
-  two minutes (20 seconds for Gmail), from data centres and mail filters (`server/src/networks.txt`), or from something that also follows a link
+  two minutes (20 seconds for Gmail), from data centres and mail filters (`server/src/mail/networks.txt`), or from something that also follows a link
   nobody can press, doesn't count: Posta says "Downloaded automatically, maybe not read". Otherwise it says "Probably read", never more;
 - there is one image per message: with several recipients you know that somebody opened it, not who;
 - reading your own copy in Posta doesn't count, but in another program (Gmail, Spark…) it does;
@@ -403,7 +403,7 @@ Without the apps you can still install Posta from the browser ("Add to Home Scre
 `cargo test` tests the parts of the server, `npm run test:e2e` the whole program against a fake mail server
 (variables `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` for calendars), attacks included (`attacks.test.ts`).
 
-The texts in the code are in Italian and are the keys of their translations, in `server/src/i18n.json`
+The texts in the code are in Italian and are the keys of their translations, in `server/src/base/i18n.json`
 and in the other repositories; the tests fail if one is missing.
 
 ## License
@@ -755,7 +755,7 @@ chi usa la funzione ne risponde.
 
 - chi blocca le immagini non risulta, anche se ha letto;
 - anche i programmi scaricano le immagini: Apple Mail appena arriva il messaggio, e i filtri che controllano la posta. Quello che arriva nei primi
-  due minuti (20 secondi per Gmail), dai data center e dai filtri di posta (`server/src/networks.txt`), o da chi segue anche un collegamento che
+  due minuti (20 secondi per Gmail), dai data center e dai filtri di posta (`server/src/mail/networks.txt`), o da chi segue anche un collegamento che
   nessuno può premere, non conta: Posta dice "Scaricata in automatico, forse non letta". Altrimenti dice "Probabilmente letta", mai di più;
 - l'immagine è una per messaggio: con più destinatari si sa che qualcuno ha aperto, non chi;
 - rileggere la propria copia in Posta non conta, in un altro programma (Gmail, Spark…) sì;
@@ -805,7 +805,7 @@ Senza app si può comunque installare Posta dal browser ("Aggiungi a schermata H
 `cargo test` prova le parti del server, `npm run test:e2e` il programma intero contro un server di posta finto
 (variabili `POSTA_BIN`, `JAVA`, `GREENMAIL_JAR`; `RADICALE` per i calendari), attacchi compresi (`attacks.test.ts`).
 
-I testi nel codice sono in italiano e fanno da chiave per le traduzioni, in `server/src/i18n.json`
+I testi nel codice sono in italiano e fanno da chiave per le traduzioni, in `server/src/base/i18n.json`
 e negli altri repo; se ne manca una, le prove non passano.
 
 ## Licenza

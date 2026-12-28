@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caselleCon, con, conCasella, conPersona, recentiPer, senza, staScegliendo, staScrivendo, valoreDi } from '../src/filters';
+import { caselleCon, con, conCasella, conPersona, recentiPer, senza, staScegliendo, staScrivendo, valoreDi } from '../src/list/filters';
 
 describe('filtri della ricerca', () => {
   it('li riconosce nelle tre lingue, con o senza spazio', () => {

@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import type { AttachmentView, MessageDetail } from '../../shared/types';
-import { api } from '../src/api';
+import { api } from '../src/core/api';
 import {
   conLeFoto,
   FAILED_IMAGE,
@@ -12,8 +12,8 @@ import {
   MAX_INLINE_IMAGE_BYTES,
   pendingParts,
   type InlineImageState,
-} from '../src/inlineImages';
-import { refKey, toRef } from '../src/util';
+} from '../src/writing/inlineImages';
+import { refKey, toRef } from '../src/core/util';
 
 const ref = { accountId: 'a1', folder: 'INBOX', uid: 7, uidValidity: '1' };
 const att = (part: string, over: Partial<AttachmentView> = {}): AttachmentView => ({

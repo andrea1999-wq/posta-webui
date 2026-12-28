@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountView, MessageDetail } from '../../shared/types';
-import { descrivi } from '../src/components/AssistantSettings';
-import { blankComposer, composerFor, firmaDi } from '../src/replies';
-import { versoUscita } from '../src/routing';
+import { descrivi } from '../src/settings/components/AssistantSettings';
+import { blankComposer, composerFor, firmaDi } from '../src/writing/replies';
+import { versoUscita } from '../src/core/routing';
 
 describe('firma per casella', () => {
   const p = { signature: 'Anna', signatures: { lavoro: 'Anna, ufficio', muta: '' } };

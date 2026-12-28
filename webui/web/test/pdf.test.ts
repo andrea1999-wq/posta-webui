@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scriviPdf, stringaPdf, tagli, type Foglio } from '../src/pdf';
+import { scriviPdf, stringaPdf, tagli, type Foglio } from '../src/reading/pdf';
 
 describe('PDF di un messaggio', () => {
   it('taglia le pagine fra una riga e l’altra', () => {

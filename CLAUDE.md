@@ -26,7 +26,7 @@ posta-android (madre) ──merge──▶ posta-android ◀──────�
 - Le versioni sono nostre dalla 1.0 (27/12/2026), nella forma X.Y, e non seguono più quelle della madre: nelle unioni resta la nostra. Y sale a ogni APK consegnato, X per i cambiamenti grandi. L'app ha `1.0` in `package.json`; qui `package.json`, `webui/package.json` e `server/Cargo.toml` vogliono tre numeri, quindi `1.0.0` con l'ultimo sempre zero: immagine, `compose.yml` e pagina mostrano `1.0`. Il codice interno di Android si calcola sempre su tre numeri (1.0 → 10000), altrimenti il telefono rifiuta l'aggiornamento.
 - `SETUP.md` è la guida passo per passo per chi installa da zero, in inglese e italiano: va aggiornata se cambiano `compose.yml`, `.env.example`, i comandi di `/posta` o i messaggi d'errore dell'avvio.
 
-Se cambi qui, controlla anche nell'app: temi (`webui/web/src/themes.ts` e `[data-tema]` in `styles.css` → `Themes.kt`), servizi di posta (`accountForm.ts` → `Providers.kt`), icone delle categorie (`Topics.tsx` → `Categories.kt`), loghi (`logos/`, `monoLogos.ts` → `res/`, `Logos.kt`), testi (`i18n/*.json` → `Texts.kt`).
+Se cambi qui, controlla anche nell'app: temi (`webui/web/src/appearance/themes.ts` e `[data-tema]` in `styles.css` → `Themes.kt`), servizi di posta (`accountForm.ts` → `Providers.kt`), icone delle categorie (`Topics.tsx` → `Categories.kt`), loghi (`logos/`, `monoLogos.ts` → `res/`, `Logos.kt`), testi (`i18n/*.json` → `Texts.kt`).
 
 ## Prendere le novità dalle madri
 
@@ -39,9 +39,9 @@ git fetch madre && git merge madre/main
 git fetch madre-webui && git subtree pull --prefix webui madre-webui main
 ```
 
-Le madri usano ancora i nomi vecchi (tabella sotto). Git segue da solo i file rinominati, ma un file **nuovo** della madre arriva nella cartella vecchia: dopo ogni unione `git ls-files motore installazione webui/web/src/testi webui/web/src/loghi` deve essere vuoto, altrimenti si sposta a mano con `git mv` e si correggono i percorsi. I commenti qui sono in inglese: quando una riga di commento è in conflitto si tiene la nostra, tradotta se il significato è cambiato.
+Le madri usano ancora i nomi vecchi (tabella sotto). Git segue da solo i file rinominati, ma un file **nuovo** della madre arriva nella cartella vecchia: dopo ogni unione `git ls-files motore installazione webui/web/src/testi webui/web/src/loghi webui/web/src/components` deve essere vuoto, altrimenti si sposta a mano con `git mv` e si correggono i percorsi. I commenti qui sono in inglese: quando una riga di commento è in conflitto si tiene la nostra, tradotta se il significato è cambiato.
 
-Nei conflitti restano le nostre scelte (sotto). Le **migrazioni** in `server/src/db.rs` si applicano per posizione: quelle già andate sul server non cambiano posto né testo, le nuove, anche della madre, vanno in fondo. La migrazione `invites` della madre (0.32.0) **va saltata**: la nostra, insieme a ruoli e limiti, c'è già.
+Nei conflitti restano le nostre scelte (sotto). Le **migrazioni** in `server/src/storage/db.rs` si applicano per posizione: quelle già andate sul server non cambiano posto né testo, le nuove, anche della madre, vanno in fondo. La migrazione `invites` della madre (0.32.0) **va saltata**: la nostra, insieme a ruoli e limiti, c'è già.
 
 ## Corrispondenze con le repo originali
 
@@ -49,7 +49,7 @@ Nei conflitti restano le nostre scelte (sotto). Le **migrazioni** in `server/src
 |---|---|
 | repo `andrea1999-wq/posta-api` e `andrea1999-wq/posta-webui` | un'unica repo, `vinciraia99/posta-webui` |
 | `motore/` | `server/` |
-| `motore/src/testi.json` | `server/src/i18n.json` |
+| `motore/src/testi.json` | `server/src/base/i18n.json` |
 | `motore/prove/server/` | `server/tests/e2e/` |
 | `motore/prove/server/motore.ts`, `preparazione.ts`, `oauth-finto.ts` | `server/tests/e2e/engine.ts`, `setup.ts`, `fake-oauth.ts` |
 | `motore/prove/ostili/`, `motore/prove/mime/` | `server/tests/hostile/`, `server/tests/mime/` |
@@ -61,7 +61,7 @@ Nei conflitti restano le nostre scelte (sotto). Le **migrazioni** in `server/src
 | `vitest.motore.config.ts`, `npm run test:server` | `vitest.e2e.config.ts`, `npm run test:e2e` |
 | `.github/workflows/versione.yml` | `.github/workflows/release.yml` |
 | non c'è | `.github/workflows/build.yml` (la nostra, prima `immagine.yml`) |
-| posta-webui: `web/src/testi/`, `web/src/loghi/` | `webui/web/src/i18n/`, `webui/web/src/logos/` |
+| posta-webui: `web/src/testi/`, `web/src/loghi/` | `webui/web/src/core/i18n/`, `webui/web/src/mailboxes/logos/` |
 
 File rinominati, stesso contenuto:
 
@@ -70,6 +70,12 @@ File rinominati, stesso contenuto:
 - `webui/web/src/`: `aperture` → `openings`, `attesa` → `sendDelay`, `autosalva` → `autosave`, `calendario` → `calendar`, `collegaApp` → `connectApp`, `dispositivi` → `devices`, `domande` → `dialogs`, `esito` → `outcome`, `lingua` → `language`, `loghiMono` → `monoLogos`, `temi` → `themes`.
 - `webui/web/src/components/`: `AccessiServer` → `ServerSignIns`, `AccessoSito` → `SiteSignIn`, `CollegaApp` → `ConnectApp`, `Colore` → `AccentColor`, `Conto` → `Countdown`. Il componente dentro il file ha ancora il nome italiano.
 - `webui/shared/`: `pagine` → `pages`, `scuro` → `darkMode`. `webui/web/test/`: `attesa` → `sendDelay`, `autosalva` → `autosave`, `calendario` → `calendar`, `collegaApp` → `connectApp`, `iscrizioni` → `subscriptions`, `lingua` → `language`, `loghi` → `logos`, `novita` → `features`, `pagine` → `pages`, `scuro` → `darkMode`, `temi` → `themes`, `italiano` → `italian`.
+
+**Cartelle per componente** (dal 28/12/2026, chieste dall'utente): nella madre i file stanno tutti insieme, qui in cartelle, ognuna con il suo README.
+
+- `server/src/`: `http`, `access`, `mail`, `sorting`, `content`, `calendars`, `alerts`, `storage`, `base`. I moduli si dichiarano in `main.rs` con `#[path = "…"]` e nel codice restano `crate::auth`, mai `crate::access::auth`: è ciò che permette le unioni.
+- `webui/web/src/`: `core`, `appearance`, `sign-in`, `mailboxes`, `list`, `reading`, `writing`, `sorting`, `calendar`, `settings`, `apiDocs`: logica nella cartella, schermate nel suo `components/`. Fuori restano `main.tsx`, `App.tsx`, `styles.css`.
+- Un file nuovo, anche della madre, va nella cartella del suo componente e nel README di quella cartella: `folders.test.ts` fallisce se manca. Nelle tabelle qui sopra i nomi sono senza cartella.
 
 Non rinominati apposta, perché li usano il server acceso, l'app o Google e Microsoft: variabili `POSTA_*`, comandi del programma (`copia`, `verifica`, `ripristina`…), indirizzi `/api`, `/auth`, `/informazioni`, `/privacy`, cartella `/dati`, SQL delle migrazioni. Funzioni, tipi e variabili dentro il codice hanno ancora i nomi italiani dell'originale, così le unioni restano possibili: che cosa fa ogni file è in `server/README.md`.
 
@@ -147,14 +153,14 @@ Non rinominati apposta, perché li usano il server acceso, l'app o Google e Micr
 - **Rispondere e inoltrare tengono le foto già viste** (1.20.0): `remote=0`, con cui sito e app chiedono una mail da citare, non scarica niente ma lascia le immagini che l'utente ha già aperto (`gia_scaricate` in `images.rs`), incorporate; i pixel spia restano fuori. Nella madre spariscono tutte. Di una mail grande quelle interne le aggiunge la pagina (`conLeFoto`) e il PC (`embed`); **manca in Android** (`Compose.kt`).
 - Password da 8 caratteri, nessun promemoria sulla verifica in due passaggi, finestre nostre al posto di quelle del browser (`dialogs.tsx`).
 
-- **Documentazione delle API** (`server/api-docs`, `/api/openapi.json`, pagina `/api-docs/`, `docs/api`): scelta dell'utente del 28/12/2026, dentro Posta (dopo l'accesso) e nella repo, in italiano e inglese; dalla pagina si provano solo le GET. Una rotta nuova o cambiata si descrive in `paths.mjs` e `schemas.mjs`, poi `node server/api-docs/build.mjs`: senza, `apiDocs.test.ts` fallisce. I file in `server/src/openapi` e `docs/api` non si toccano a mano. Swagger UI si installa sempre con `--ignore-scripts` (una sua dipendenza manda statistiche all'installazione).
+- **Documentazione delle API** (`server/api-docs`, `/api/openapi.json`, pagina `/api-docs/`, `docs/api`): scelta dell'utente del 28/12/2026, dentro Posta (dopo l'accesso) e nella repo, in italiano e inglese; dalla pagina si provano solo le GET. Una rotta nuova o cambiata si descrive in `paths.mjs` e `schemas.mjs`, poi `node server/api-docs/build.mjs`: senza, `apiDocs.test.ts` fallisce. I file in `server/src/http/openapi` e `docs/api` non si toccano a mano. Swagger UI si installa sempre con `--ignore-scripts` (una sua dipendenza manda statistiche all'installazione).
 
 ## Regole
 
 - **Scudo arancione o rosso: aprendo la mail l'avviso con i motivi compare da solo**, senza toccare niente. Vale per sito, Android e PC, e per ogni esito diverso da `ok`; con il verde resta chiuso dietro lo scudo. Chi legge lo può chiudere, ma riaprendo la mail ricompare. È stato chiesto più volte: non tornare a mostrarlo solo per il rosso. Qui lo decide `daMostrare` in `MessageCheck.tsx`, prova in `messageCheck.test.ts`.
 - Ogni cosa nuova esce con le sue prove: Rust accanto al codice, web in `webui/web/test`, server vero in `server/tests/e2e`.
 - Commenti nel codice in inglese; un README bilingue (inglese e italiano) per ogni componente, da aggiornare insieme al codice.
-- I testi sono in italiano nel codice, dentro `tr`; inglese e tedesco in `webui/web/src/i18n` e `server/src/i18n.json`. Una prova fallisce se ne manca o ne avanza uno.
+- I testi sono in italiano nel codice, dentro `tr`; inglese e tedesco in `webui/web/src/core/i18n` e `server/src/base/i18n.json`. Una prova fallisce se ne manca o ne avanza uno.
 - Non compilare sul Raspberry né sul server: Rust e immagine li fa GitHub Actions. Per la pagina web basta un contenitore `node:22-slim`.
 - **La repo è pubblica**: commit, rami, registri e artefatti delle pipeline li vede chiunque.
 - Niente segreti, indirizzi veri o dati personali nel codice, nelle prove e nei commit; come esempio `posta.example.com`.

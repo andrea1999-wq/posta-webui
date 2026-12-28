@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { AccountView } from '../../shared/types';
-import { composeUrl, handlerTemplate, linkify, parseMailto, rewriteMailtoLinks, takeMailtoParam } from '../src/mailto';
-import { composerForMailto } from '../src/replies';
+import { composeUrl, handlerTemplate, linkify, parseMailto, rewriteMailtoLinks, takeMailtoParam } from '../src/writing/mailto';
+import { composerForMailto } from '../src/writing/replies';
 
 describe('reading mailto: links', () => {
   it('takes the recipient from the address part', () => {

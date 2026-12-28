@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { TrackedMessage } from '../../shared/types';
-import { OpeningsDialog, scegliTracciate } from '../src/components/OpeningsDialog';
+import { OpeningsDialog, scegliTracciate } from '../src/writing/components/OpeningsDialog';
 
 const m = (messageId: string, altro: Partial<TrackedMessage> = {}): TrackedMessage => ({
   accountId: 'a', messageId, subject: `Oggetto ${messageId}`, to: [{ name: 'Anna', address: 'anna@example.com' }], sentAt: '2026-01-02T10:00:00.000Z', reads: { opens: 0, first: null, last: null, auto: false }, ...altro,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conAllegati, entrano, troppo } from '../src/attachmentLimit';
+import { conAllegati, entrano, troppo } from '../src/writing/attachmentLimit';
 
 const MB = 1024 * 1024;
 const f = (name: string, mb: number) => ({ name, size: mb * MB });
