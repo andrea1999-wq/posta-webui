@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decidi } from '../src/core/language';
@@ -51,4 +51,22 @@ describe('lingue', () => {
     expect(Object.keys(testi).filter((k) => !usate.has(k))).toEqual([]);
     expect(Object.entries(testi).filter(([k, t]) => segnaposto(k) !== segnaposto(t))).toEqual([]);
   });
+});
+
+it('ciò che si carica prima della lingua non legge testi mentre si carica', () => {
+  // main.tsx is read before the chosen language is ready: a text in a constant there would stay in Italian for good.
+  const src = path.resolve(import.meta.dirname, '../src');
+  const seen = new Set<string>();
+  const visit = (f: string) => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    for (const m of readFileSync(f, 'utf8').matchAll(/^import (?!type )[^;]*? from '(\.[^']+)';$/gm)) {
+      const t = ['.ts', '.tsx'].map((e) => path.resolve(path.dirname(f), m[1]! + e)).find((x) => existsSync(x));
+      if (t) visit(t);
+    }
+  };
+  visit(path.join(src, 'main.tsx'));
+  expect(seen.size).toBeGreaterThan(8);
+  const early = [...seen].flatMap((f) => readFileSync(f, 'utf8').split('\n').filter((r) => /^(export )?const .*tr`/.test(r) && !r.includes('=>')).map((r) => `${path.relative(src, f)}: ${r}`));
+  expect(early).toEqual([]);
 });

@@ -100,9 +100,10 @@ mod prove {
         while let Some(c) = cartelle.pop() {
             for f in std::fs::read_dir(c).unwrap().map(|f| f.unwrap().path()) {
                 if f.is_dir() { cartelle.push(f); continue }
-                if f.extension().is_none_or(|e| e != "rs") { continue }
+                if f.extension().is_none_or(|e| e != "rs") || f.ends_with("tests.rs") { continue }
                 let s = std::fs::read_to_string(&f).unwrap();
-                let s = s.split("#[cfg(test)]").next().unwrap();
+                // The tests are below the code, or in a file of their own.
+                let s = s.split("#[cfg(test)]\nmod prove {").next().unwrap();
                 for m in re.captures_iter(s).filter(|m| !s[..m.get(0).unwrap().start()].ends_with("/// `")) {
                     let k: String = serde_json::from_str(&format!("\"{}\"", &m[1])).unwrap();
                     assert_eq!(k.contains("{0}"), !m[2].is_empty(), "valori e segnaposto non tornano: {k}");

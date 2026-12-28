@@ -41,7 +41,7 @@ git fetch madre-webui && git subtree pull --prefix webui madre-webui main
 
 Le madri usano ancora i nomi vecchi (tabella sotto). Git segue da solo i file rinominati, ma un file **nuovo** della madre arriva nella cartella vecchia: dopo ogni unione `git ls-files motore installazione webui/web/src/testi webui/web/src/loghi webui/web/src/components` deve essere vuoto, altrimenti si sposta a mano con `git mv` e si correggono i percorsi. I commenti qui sono in inglese: quando una riga di commento è in conflitto si tiene la nostra, tradotta se il significato è cambiato.
 
-Nei conflitti restano le nostre scelte (sotto). Le **migrazioni** in `server/src/storage/db.rs` si applicano per posizione: quelle già andate sul server non cambiano posto né testo, le nuove, anche della madre, vanno in fondo. La migrazione `invites` della madre (0.32.0) **va saltata**: la nostra, insieme a ruoli e limiti, c'è già.
+Nei conflitti restano le nostre scelte (sotto). Le **migrazioni** in `server/src/storage/db/migrations.rs` si applicano per posizione: quelle già andate sul server non cambiano posto né testo, le nuove, anche della madre, vanno in fondo. La migrazione `invites` della madre (0.32.0) **va saltata**: la nostra, insieme a ruoli e limiti, c'è già.
 
 ## Corrispondenze con le repo originali
 

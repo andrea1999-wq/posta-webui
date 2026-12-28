@@ -27,5 +27,5 @@ export const useRighe = (): number =>
     ascolta.add(f);
     return () => void ascolta.delete(f);
   }, () => righe() ?? (window.matchMedia(TELEFONO).matches ? 2 : 1), () => 1);
-/** The same width as in styles.css. */
+/** The same width as in styles/list.css. */
 export const TELEFONO = '(max-width: 860px)';

@@ -2,7 +2,7 @@
 
 **English** · [Italiano](#aspetto) · [all the components](../../../README.md)
 
-Themes, sizes and panes. The colours are in `styles.css`; almost every choice is kept on the single device.
+Themes, sizes and panes. The colours are in `styles/themes.css`; almost every choice is kept on the single device.
 
 | File | What it does |
 |---|---|
@@ -26,7 +26,7 @@ Themes, sizes and panes. The colours are in `styles.css`; almost every choice is
 
 [English](#appearance) · **Italiano** · [tutti i componenti](../../../README.md)
 
-Temi, dimensioni e colonne. I colori stanno in `styles.css`; quasi tutte le scelte restano sul singolo dispositivo.
+Temi, dimensioni e colonne. I colori stanno in `styles/themes.css`; quasi tutte le scelte restano sul singolo dispositivo.
 
 | File | Che cosa fa |
 |---|---|

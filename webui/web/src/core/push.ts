@@ -151,7 +151,7 @@ export function setAppBadge(count: number) {
 
 /**
  * Tags of this device's new-mail notifications that `action` makes obsolete: the message was read,
- * or left the inbox. Same tags as buildNotification in server/src/alerts/hub.rs. Summaries of
+ * or left the inbox. Same tags as buildNotification in server/src/alerts/hub/notices.rs. Summaries of
  * several messages are left to the server, which knows whether the others are still unread.
  */
 export function obsoleteNotificationTags(refs: MessageRef[], action: MessageAction): string[] {

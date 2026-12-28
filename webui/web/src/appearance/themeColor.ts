@@ -1,6 +1,6 @@
 import type { ResolvedTheme } from '../core/hooks';
 
-// The browser chrome colour per theme: the page background (--bg in styles.css), so Android's status and navigation
+// The browser chrome colour per theme: the page background (--bg in styles/themes.css), so Android's status and navigation
 // bars blend into the app.
 export const THEME_COLORS: Record<ResolvedTheme, string> = { light: '#f2f3f7', dark: '#000000' };
 

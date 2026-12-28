@@ -8,7 +8,7 @@ import { tr } from '../core/language';
  */
 export const DIMENSIONI = { piccolo: 0.9, normale: 1, grande: 1.15, molto: 1.3 } as const;
 export type Dimensione = keyof typeof DIMENSIONI;
-export const NOMI_DIMENSIONI: Record<Dimensione, string> = { piccolo: tr`Piccolo`, normale: tr`Normale`, grande: tr`Grande`, molto: tr`Massimo` };
+export const NOMI_DIMENSIONI: Record<Dimensione, () => string> = { piccolo: () => tr`Piccolo`, normale: () => tr`Normale`, grande: () => tr`Grande`, molto: () => tr`Massimo` };
 
 const CHIAVE = 'posta-testo';
 const ascolta = new Set<() => void>();

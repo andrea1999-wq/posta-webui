@@ -1,5 +1,5 @@
 /**
- * Two fingers, on the screen or on the touchpad, enlarge the message and nothing else: the page around it stays still (see index.html and styles.css).
+ * Two fingers, on the screen or on the touchpad, enlarge the message and nothing else: the page around it stays still (see index.html and styles/base.css).
  * The message's frame runs no scripts, so it's the page that listens inside it.
  */
 export const ZOOM = { min: 0.5, max: 4 } as const;

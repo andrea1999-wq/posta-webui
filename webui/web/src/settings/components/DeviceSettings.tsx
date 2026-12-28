@@ -64,7 +64,7 @@ export function DimensioneTesto() {
       <div className="segmented wide" role="group" aria-label={tr`Dimensione del testo`}>
         {(Object.keys(DIMENSIONI) as Dimensione[]).map((d) => (
           <button type="button" key={d} className={scelta === d ? 'on' : ''} aria-pressed={scelta === d} onClick={() => scegliDimensione(d)}>
-            {NOMI_DIMENSIONI[d]}
+            {NOMI_DIMENSIONI[d]()}
           </button>
         ))}
       </div>
