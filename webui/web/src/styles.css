@@ -304,6 +304,7 @@ a.btn { text-decoration: none; }
 .stelle-nuove { position: relative; }
 .stelle-nuove svg { fill: var(--accent); color: var(--accent); }
 .stelle-nuove b { position: absolute; top: 2px; right: 0; min-width: 17px; padding: 0 4px; font-size: 10.5px; line-height: 17px; }
+.domain-list.categorie > li > .grow { flex: 1; }
 .regole-apri { margin: 4px 12px 8px; }
 .domain-list.categorie { max-height: none; }
 .domain-list.categorie li { justify-content: flex-start; min-height: 40px; }
@@ -628,7 +629,7 @@ button.dest { cursor: pointer; color: var(--accent); font-weight: 600; }
 .menu .menu-label { padding: 8px 13px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .overlay { position: fixed; inset: 0; z-index: 40; background: rgba(10, 12, 20, 0.42); display: grid; place-items: center; padding: 16px; animation: sfuma 0.2s ease-out; }
 .dialog { width: min(640px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--surface); border-radius: 30px; box-shadow: var(--shadow-lg); overflow: hidden; animation: apre 0.28s var(--posa); }
-.dialog.settings { width: min(680px, 100%); height: min(720px, calc(100dvh - 32px)); }
+.dialog.settings { width: min(900px, 100%); height: min(720px, calc(100dvh - 32px)); }
 .dialog-head { display: flex; align-items: center; gap: 8px; padding: 18px 16px 10px 24px; }
 .dialog-head h2 { flex: 1; margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
 .dialog-head .icon-btn { background: var(--fill); }
@@ -734,7 +735,29 @@ legend + * { clear: both; }
 .tabs { display: flex; gap: 6px; padding: 4px 20px 12px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .tabs button { height: 36px; padding: 0 15px; border: 0; border-radius: 999px; background: var(--surface); color: var(--text-2); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tabs button.on { background: var(--accent-fill); color: var(--accent-text); }
-.settings > .tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 0 auto; padding: 0 12px; }
+/* Sections beside their page, each with its own colour (--sezione); on a phone a strip above it. */
+[data-theme='dark'] .settings-corpo { --forza: 30%; }
+.settings-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 208px minmax(0, 1fr); }
+.settings-menu { display: flex; flex-direction: column; gap: 3px; padding: 4px 8px 20px 14px; overflow-y: auto; }
+.settings-menu button { position: relative; flex: none; display: flex; align-items: center; gap: 11px; height: 44px; padding: 0 12px 0 7px; border: 0; border-radius: 16px; background: none; color: var(--text-2); font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer; transition: background .2s, color .2s; }
+.settings-menu button.stacco { margin-top: 13px; }
+.settings-menu button:hover { background: var(--hover); }
+.settings-menu button.on { background: color-mix(in srgb, var(--sezione) var(--forza, 17%), var(--surface)); color: var(--text); }
+.sezione-icona { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: var(--sezione); color: #fff; }
+.settings-pagine { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.settings-pagine > .dialog-body { position: absolute; inset: 0; }
+.settings .dialog-body > header.sezione-testa { display: flex; align-items: center; gap: 13px; background: color-mix(in srgb, var(--sezione) var(--forza, 15%), var(--surface)); }
+.sezione-testa .sezione-icona { width: 40px; height: 40px; border-radius: 13px; }
+.sezione-testa h3 { margin: 0; font-size: 17px; }
+.sezione-testa div > span { font-size: 13px; color: var(--text-2); }
+.settings-pagine .label { color: color-mix(in srgb, var(--sezione) 62%, var(--text)); }
+.settings-pagine > .entra { animation: sezione-entra .28s var(--posa); }
+.settings-pagine > .esce { animation: sezione-esce .28s var(--posa) forwards; pointer-events: none; }
+.settings-pagine > .avanti { --da: 100%; }
+.settings-pagine > .indietro { --da: -100%; }
+@keyframes sezione-entra { from { transform: translateX(var(--da)); opacity: .4; } }
+@keyframes sezione-esce { to { transform: translateX(calc(var(--da) * -1)); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .settings-pagine > .entra { animation: none; } }
 [data-tema='amoled'] .dialog.settings { background: #000000; }
 /* Settings are boxes on a grey background, one per topic. */
 .dialog.settings { background: var(--bg); }
@@ -1145,8 +1168,10 @@ legend + * { clear: both; }
   .nav-apri { width: 48px; height: 48px; }
   .nav-section { margin-top: 10px; }
   .nav-item svg, .logo-mono { width: 20px; height: 20px; }
-  .settings > .tabs { gap: 4px; padding: 4px 12px 12px; }
-  .settings > .tabs button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 3px; height: 54px; padding: 0 2px; border-radius: 18px; font-size: 11px; }
+  .settings-corpo { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-menu { position: relative; flex-direction: row; gap: 6px; padding: 4px 14px 12px; overflow-x: auto; scrollbar-width: none; }
+  .settings-menu button { gap: 8px; padding: 0 14px 0 6px; background: var(--surface); }
+  .settings-menu button.stacco { margin: 0 0 0 9px; }
   .sidebar .sidebar-footer { border-top: 1px solid var(--border); }
   .list-header { padding: 6px 8px; gap: 6px; }
   .list-header .search { margin: 0 6px 4px; }
@@ -1200,7 +1225,6 @@ legend + * { clear: both; }
 }
 
 /* Google's and Microsoft's sign-ins: the server's manager sets them up only once. */
-.settings > .tabs button { position: relative; }
 .da-fare { position: absolute; top: 5px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: #d97706; }
 .settings .dialog-body > .notice.warn { display: flex; background: color-mix(in srgb, #d97706 14%, var(--surface)); }
 .accesso-server { display: grid; gap: 10px; }

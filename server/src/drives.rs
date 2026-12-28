@@ -48,7 +48,7 @@ fn spiega(c: &Cliente, codice: u16, corpo: &str) -> Errore {
     if spenta(corpo) { return Errore::Server(tr!("Nel progetto di Google manca l'API di Drive: chi gestisce il server deve aprire \"Google Drive API\" e premere \"Abilita\"")) }
     if codice == 507 || ha(&["storageQuotaExceeded", "quotaLimitReached", "insufficientStorage"]) { return Errore::Server(tr!("Su {0} non c'è più spazio", n)) }
     match codice {
-        401 | 403 => Errore::Server(tr!("{0} non ha accettato la richiesta: scollegalo e ricollegalo da Impostazioni, Posta ({1})", n, codice)),
+        401 | 403 => Errore::Server(tr!("{0} non ha accettato la richiesta: scollegalo e ricollegalo da Impostazioni, Scrittura ({1})", n, codice)),
         404 | 410 => Errore::Server(tr!("Il caricamento su {0} è scaduto: ricomincia", n)),
         429 | 500..=599 => Errore::Codice(503, tr!("{0} in questo momento non risponde", n)),
         x => Errore::Server(tr!("{0} ha rifiutato la richiesta ({1})", n, x)),

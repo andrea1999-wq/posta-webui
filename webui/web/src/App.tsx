@@ -607,9 +607,9 @@ export function App() {
     }
   };
 
-  /** Settings, at one of the sections of the mail page. */
+  /** Settings, at one of the boxes of the filters page. */
   const versoImpostazioni = (sezione: string) => {
-    openSettings('posta');
+    openSettings('filtri');
     window.setTimeout(() => document.getElementById(sezione)?.scrollIntoView({ block: 'start' }), 350);
   };
 

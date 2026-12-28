@@ -168,7 +168,7 @@ pub fn spiega(chi: Chi, uso: Scopo, errore: &str, descrizione: &str) -> String {
         (Chi::Google, "admin_policy_enforced", _) => tr!("L'amministratore dell'organizzazione non permette a Posta di entrare"),
         (_, "access_denied", "") => tr!("Hai annullato l'accesso con {0}", n),
         (_, "invalid_grant" | "interaction_required" | "consent_required", _) if uso == Scopo::Calendario => tr!("{0} ha chiuso l'accesso ai calendari: ricollegali da Calendari con \"Continua con {0}\"", n),
-        (_, "invalid_grant" | "interaction_required" | "consent_required", _) if uso == Scopo::File => tr!("{0} ha chiuso l'accesso: scollegalo e ricollegalo da Impostazioni, Posta", chi.disco()),
+        (_, "invalid_grant" | "interaction_required" | "consent_required", _) if uso == Scopo::File => tr!("{0} ha chiuso l'accesso: scollegalo e ricollegalo da Impostazioni, Scrittura", chi.disco()),
         (_, "invalid_grant" | "interaction_required" | "consent_required", _) => tr!("{0} ha chiuso l'accesso a questa casella: ricollegala da Caselle con \"Continua con {0}\"{1}", n, if c.is_empty() { String::new() } else { format!(" ({c})") }),
         (_, e, _) => tr!("{0} ha rifiutato la richiesta ({1})", n, if c.is_empty() { e.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect() } else { c }),
     }

@@ -1,7 +1,7 @@
 import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../devices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Bot, CalendarDays, KeyRound, Layers, Mail, Palette, ShieldCheck, Star, TriangleAlert, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Bell, Bot, CalendarDays, Funnel, KeyRound, Layers, List, Mail, MailOpen, Palette, PenLine, ShieldCheck, Star, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
 import { Dischi } from './BigFiles';
@@ -36,15 +36,37 @@ const SWIPE_OPTIONS: [SwipeAction, string][] = [
   ['snooze', tr`Posticipa a domani`],
 ];
 
-export type Tab = 'aspetto' | 'posta' | 'notifiche' | 'sicurezza' | 'assistenti' | 'accessi';
-const TABS: [Tab, string, ReactNode][] = [
-  ['aspetto', tr`Aspetto`, <Palette size={17} />],
-  ['posta', tr`Posta`, <Mail size={17} />],
-  ['notifiche', tr`Notifiche`, <Bell size={17} />],
-  ['sicurezza', tr`Sicurezza`, <ShieldCheck size={17} />],
-  ['assistenti', tr`Assistenti`, <Bot size={17} />],
-  ['accessi', tr`Accessi`, <KeyRound size={17} />],
+export type Tab = 'aspetto' | 'elenco' | 'lettura' | 'scrittura' | 'filtri' | 'notifiche' | 'sicurezza' | 'assistenti' | 'accessi';
+/** Each section has its own colour, the same in the Android and PC apps. `stacco`: a gap in the menu before it. */
+export const SEZIONI: { id: Tab; nome: string; che: string; colore: string; icona: ReactNode; stacco?: boolean }[] = [
+  { id: 'aspetto', nome: tr`Aspetto`, che: tr`Tema, colore, dimensioni e lingua`, colore: '#8b5cf6', icona: <Palette size={17} /> },
+  { id: 'elenco', nome: tr`Elenco`, che: tr`Come si vedono i messaggi e il menu`, colore: '#2563eb', icona: <List size={17} /> },
+  { id: 'lettura', nome: tr`Lettura`, che: tr`Immagini, pixel e allegati di ciò che ricevi`, colore: '#0e7f9c', icona: <MailOpen size={17} />, stacco: true },
+  { id: 'scrittura', nome: tr`Scrittura`, che: tr`Firma, invio e file grandi`, colore: '#c2570c', icona: <PenLine size={17} /> },
+  { id: 'filtri', nome: tr`Filtri`, che: tr`Gruppi, categorie, contrassegni e spam`, colore: '#15803d', icona: <Funnel size={17} /> },
+  { id: 'notifiche', nome: tr`Notifiche`, che: tr`Quando avvisarti e che cosa mostrare`, colore: '#dc2626', icona: <Bell size={17} />, stacco: true },
+  { id: 'sicurezza', nome: tr`Sicurezza`, che: tr`Password, verifica in due passaggi e passkey`, colore: '#4f46e5', icona: <ShieldCheck size={17} /> },
+  { id: 'assistenti', nome: tr`Assistenti`, che: tr`Chi può usare la tua posta al posto tuo`, colore: '#be185d', icona: <Bot size={17} />, stacco: true },
+  { id: 'accessi', nome: tr`Accessi`, che: tr`Google e Microsoft, per tutto il server`, colore: '#a16207', icona: <KeyRound size={17} /> },
 ];
+/** Which way the pages move going from one section to another: like turning towards the one chosen. */
+export const versoDi = (da: Tab, a: Tab): 'avanti' | 'indietro' => (SEZIONI.findIndex((x) => x.id === a) > SEZIONI.findIndex((x) => x.id === da) ? 'avanti' : 'indietro');
+
+/** A picture of the page being left, which slides away while the new one comes in. */
+function scivolaVia(pagina: HTMLElement | null, verso: string) {
+  if (!pagina?.parentElement || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const copia = pagina.cloneNode(true) as HTMLElement;
+  copia.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+  const scelte = pagina.querySelectorAll('select');
+  copia.querySelectorAll('select').forEach((x, i) => (x.selectedIndex = scelte[i]!.selectedIndex));
+  copia.className = `dialog-body esce ${verso}`;
+  copia.inert = true;
+  copia.setAttribute('aria-hidden', 'true');
+  pagina.parentElement.append(copia);
+  copia.scrollTop = pagina.scrollTop;
+  copia.addEventListener('animationend', (e) => e.target === copia && copia.remove());
+  window.setTimeout(() => copia.remove(), 1000);
+}
 
 /** Only inside the PC and Android apps: they update from GitHub releases. */
 function VersioneApp({ server }: { server: string }) {
@@ -284,7 +306,22 @@ function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => 
 
 export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, initialTab = 'aspetto', onClose }: { prefs: Preferences; hasPassword: boolean; version: string; /** Manages the server: can turn on Google's and Microsoft's sign-ins. */ gestore: boolean; mancano: OauthProvider[]; initialTab?: Tab; onClose: () => void }) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [{ tab, verso }, setPagina] = useState<{ tab: Tab; verso: string }>({ tab: initialTab, verso: '' });
+  const pagina = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const setTab = (t: Tab) => {
+    if (t === tab) return;
+    const verso = versoDi(tab, t);
+    scivolaVia(pagina.current, verso);
+    setPagina({ tab: t, verso });
+  };
+  // On a phone the menu is a strip: the chosen section stays in sight.
+  useEffect(() => {
+    const m = menu.current;
+    const b = m?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (m && b) m.scrollTo({ left: b.offsetLeft - (m.clientWidth - b.offsetWidth) / 2, behavior: verso ? 'smooth' : 'auto' });
+  }, [tab, verso]);
+  const sezione = SEZIONI.find((x) => x.id === tab)!;
   const [v, setV] = useState(prefs);
   const [error, setError] = useState<string | null>(null);
 
@@ -310,16 +347,25 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
             <X size={17} />
           </button>
         </div>
-        <div className="tabs" role="tablist">
-          {TABS.filter(([t]) => t === 'accessi' ? gestore : (t !== 'sicurezza' && t !== 'assistenti') || hasPassword).map(([t, label, icona]) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-              {icona}
-              <span>{label}</span>
-              {t === 'accessi' && mancano.length > 0 && <i className="da-fare" aria-label={tr`Da configurare`} />}
+        <div className="settings-corpo">
+        <div className="settings-menu" role="tablist" ref={menu}>
+          {SEZIONI.filter(({ id }) => (id === 'accessi' ? gestore : (id !== 'sicurezza' && id !== 'assistenti') || hasPassword)).map(({ id, nome, colore, icona, stacco }) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`${tab === id ? 'on' : ''} ${stacco ? 'stacco' : ''}`} style={{ '--sezione': colore } as CSSProperties} onClick={() => setTab(id)}>
+              <span className="sezione-icona">{icona}</span>
+              <span>{nome}</span>
+              {id === 'accessi' && mancano.length > 0 && <i className="da-fare" aria-label={tr`Da configurare`} />}
             </button>
           ))}
         </div>
-        <div className="dialog-body">
+        <div className="settings-pagine" style={{ '--sezione': sezione.colore } as CSSProperties}>
+        <div className={`dialog-body ${verso && `entra ${verso}`}`} key={tab} ref={pagina}>
+          <header className="sezione-testa">
+            <span className="sezione-icona">{sezione.icona}</span>
+            <div>
+              <h3>{sezione.nome}</h3>
+              <span>{sezione.che}</span>
+            </div>
+          </header>
           {gestore && mancano.length > 0 && tab !== 'accessi' && (
             <div className="notice warn">
               <TriangleAlert size={17} />
@@ -353,10 +399,6 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               </div>
               <DimensioneInterfaccia />
               <DimensioneTesto />
-              <RigheAnteprima />
-              <Disposizione />
-              <PostoDelMenu />
-              <LarghezzaRiquadri />
               <div>
                 <label className="label" htmlFor="lingua">{tr`Lingua`}</label>
                 <select id="lingua" className="select" value={v.language ?? ''} onChange={(e) => void save({ ...v, language: (e.target.value || null) as Lingua | null })}>
@@ -364,13 +406,13 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                   {NOMI_LINGUE.map(([l, nome]) => <option key={l} value={l} lang={l}>{nome}</option>)}
                 </select>
               </div>
-              <div>
-                <label className="check">
-                  <input type="checkbox" checked={v.smartInbox} onChange={(e) => void save({ ...v, smartInbox: e.target.checked })} />
-                  {tr`Posta smart`}
-                </label>
-                <div className="hint">{tr`Divide la posta nuova in Persone, Notifiche e Newsletter. Il gruppo di un mittente si corregge dal messaggio aperto.`}</div>
-              </div>
+              <AvvioConIlPc />
+              <VersioneApp server={version} />
+            </>
+          )}
+          {tab === 'elenco' && (
+            <>
+              <RigheAnteprima />
               <div>
                 <label className="check">
                   <input type="checkbox" checked={v.contactPhotos} onChange={(e) => void save({ ...v, contactPhotos: e.target.checked })} />
@@ -379,6 +421,16 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 <div className="hint">
                   {tr`Il server le cerca su Gravatar, Libravatar, DuckDuckGo o sul sito del mittente: quei servizi vedono di chi si chiede la foto, mai il tuo indirizzo IP. Spenta, si vedono le iniziali.`}
                 </div>
+              </div>
+              <div>
+                <label className="label">{tr`Messaggi per pagina`}</label>
+                <select className="select" value={v.pageSize} onChange={(e) => void save({ ...v, pageSize: Number(e.target.value) })}>
+                  {[25, 50, 100].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="grid2">
                 {(['swipeRight', 'swipeLeft'] as const).map((key) => (
@@ -394,27 +446,43 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                   </div>
                 ))}
               </div>
-              <div>
-                <label className="label">{tr`Messaggi per pagina`}</label>
-                <select className="select" value={v.pageSize} onChange={(e) => void save({ ...v, pageSize: Number(e.target.value) })}>
-                  {[25, 50, 100].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <AvvioConIlPc />
-              <VersioneApp server={version} />
+              <Disposizione />
+              <PostoDelMenu />
+              <LarghezzaRiquadri />
             </>
           )}
-          {tab === 'posta' && (
+          {tab === 'lettura' && (
             <>
               <label className="check">
                 <input type="checkbox" checked={v.markReadOnOpen} onChange={(e) => void save({ ...v, markReadOnOpen: e.target.checked })} />
                 {tr`Segna come letti i messaggi aperti`}
               </label>
+              <div>
+                <label className="check">
+                  <input type="checkbox" checked={v.alwaysShowImages} onChange={(e) => void save({ ...v, alwaysShowImages: e.target.checked })} />
+                  {tr`Mostra sempre le immagini`}
+                </label>
+                <div className="hint">
+                  {tr`Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.`}
+                </div>
+              </div>
+              {!v.alwaysShowImages && <ImageDomains />}
+              <div>
+                <label className="check">
+                  <input type="checkbox" checked={v.blockTrackers} onChange={(e) => void save({ ...v, blockTrackers: e.target.checked })} />
+                  {tr`Blocca i pixel di tracciamento degli altri`}
+                </label>
+                <div className="hint">
+                  {tr`Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.`}
+                </div>
+              </div>
+              {v.blockTrackers && <PixelPermessi />}
               <ApriScaricati />
+            </>
+          )}
+          {tab === 'scrittura' && (
+            <>
+              <Firme prefs={v} save={save} />
               <div>
                 <label className="label" htmlFor="attesa">{tr`Dopo “Invia” aspetta`}</label>
                 <select id="attesa" className="select" value={v.undoSendSeconds} onChange={(e) => void save({ ...v, undoSendSeconds: Number(e.target.value) })}>
@@ -433,38 +501,30 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 </label>
                 <div className="hint">{tr`Se è spento il messaggio parte subito, senza pixel. Per metterlo c’è l’occhio in basso, accanto ad “Allega file”.`}</div>
               </div>
-              <div>
-                <label className="check">
-                  <input type="checkbox" checked={v.alwaysShowImages} onChange={(e) => void save({ ...v, alwaysShowImages: e.target.checked })} />
-                  {tr`Mostra sempre le immagini`}
-                </label>
-                <div className="hint">
-                  {tr`Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.`}
-                </div>
-              </div>
-              <div>
-                <label className="check">
-                  <input type="checkbox" checked={v.blockTrackers} onChange={(e) => void save({ ...v, blockTrackers: e.target.checked })} />
-                  {tr`Blocca i pixel di tracciamento degli altri`}
-                </label>
-                <div className="hint">
-                  {tr`Le immagini invisibili di Amazon, Google, Mailchimp e simili non si scaricano mai, nemmeno quando mostri le immagini o le permetti a un dominio. Il messaggio aperto ti avvisa se ce n'è uno.`}
-                </div>
-              </div>
               <Dischi gestore={gestore} />
-              {v.blockTrackers && <PixelPermessi />}
+              <EmailLinks />
+            </>
+          )}
+          {tab === 'filtri' && (
+            <>
+              <div>
+                <label className="check">
+                  <input type="checkbox" checked={v.smartInbox} onChange={(e) => void save({ ...v, smartInbox: e.target.checked })} />
+                  {tr`Posta smart`}
+                </label>
+                <div className="hint">{tr`Divide la posta nuova in Persone, Notifiche e Newsletter. Il gruppo di un mittente si corregge dal messaggio aperto.`}</div>
+              </div>
               <Categorie />
               <StarRules />
               <SpamSettings prefs={v} save={save} />
-              <Firme prefs={v} save={save} />
-              {!v.alwaysShowImages && <ImageDomains />}
-              <EmailLinks />
             </>
           )}
           {tab === 'notifiche' && <Notifications prefs={v} save={save} />}
           {tab === 'assistenti' && <AssistantSettings />}
           {tab === 'sicurezza' && <SecuritySettings />}
           {error && <div className="error-text">{error}</div>}
+        </div>
+        </div>
         </div>
       </div>
     </div>

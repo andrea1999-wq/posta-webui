@@ -236,7 +236,6 @@
   "La tua password di Posta": "Dein Posta-Passwort",
   "Crea la chiave": "Schlüssel erstellen",
   "Collega un assistente": "Assistenten verbinden",
-  "Posta": "E-Mail",
   "Calendario": "Kalender",
   "Collega un calendario": "Kalender verbinden",
   "Calendari": "Kalender",
@@ -989,5 +988,16 @@
   "Allegato pericoloso": "Gefährlicher Anhang",
   "Scarica lo stesso": "Trotzdem herunterladen",
   "L'antivirus ha bloccato {0}. Aprilo solo se sai per certo cos'è.": "Der Virenschutz hat {0} blockiert. Nur öffnen, wenn du genau weißt, was es ist.",
-  "Data": "Datum"
+  "Data": "Datum",
+  "Lettura": "Lesen",
+  "Scrittura": "Schreiben",
+  "Tema, colore, dimensioni e lingua": "Design, Farbe, Größen und Sprache",
+  "Come si vedono i messaggi e il menu": "Wie Nachrichten und Menü aussehen",
+  "Immagini, pixel e allegati di ciò che ricevi": "Bilder, Pixel und Anhänge in dem, was du bekommst",
+  "Firma, invio e file grandi": "Signatur, Senden und große Dateien",
+  "Gruppi, categorie, contrassegni e spam": "Gruppen, Kategorien, Markierungen und Spam",
+  "Quando avvisarti e che cosa mostrare": "Wann du benachrichtigt wirst und was zu sehen ist",
+  "Password, verifica in due passaggi e passkey": "Passwort, Bestätigung in zwei Schritten und Passkeys",
+  "Chi può usare la tua posta al posto tuo": "Wer deine E-Mails für dich nutzen darf",
+  "Google e Microsoft, per tutto il server": "Google und Microsoft, für den ganzen Server"
 }

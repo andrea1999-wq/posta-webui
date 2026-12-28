@@ -56,8 +56,8 @@ It speaks English, German and Italian and follows the language of the device. Co
 - One view for all mailboxes, for starred messages, sent mail, drafts, spam and trash too, menu and list as wide as you drag them, two or three columns, preview lines as you like, conversations, search, touch gestures, light and dark look in the style of iOS and One UI.
 - **Search**: latest searches, the same on every device, and contacts while you type. Filters as buttons or typed: `from:anna@example.com mailbox:work subject:hello has:attachment is:unread after:1/12/2026`, in English, Italian and German together
 - **Categories**: work, orders, bank, bills, payslips, travel and more, in the menu. The server sorts the mail by itself, learning from what you receive
-  and from your corrections; add your own with exact rules, delete the ones you don't need or turn it all off (Settings → Mail).
-- **Starred by themselves**: words in the subject, in the text or in the sender, alone or combined, star arriving mail (Settings → Mail).
+  and from your corrections; add your own with exact rules, delete the ones you don't need or turn it all off (Settings → Filters).
+- **Starred by themselves**: words in the subject, in the text or in the sender, alone or combined, star arriving mail (Settings → Filters).
   Unread starred messages are counted in the menu and, on a phone, at the top. Rules work while a page is open or notifications are on;
   otherwise they catch up, on the latest 500 messages of each mailbox, the next time you open Posta.
 - **Undo send**: messages wait before leaving, up to 10 minutes as you choose (10 seconds by default, or not at all), with a countdown to stop them. **Scheduled send**, snooze, drafts, text saved while you write, attachments, one signature for all mailboxes or one each.
@@ -108,7 +108,7 @@ It speaks English, German and Italian and follows the language of the device. Co
 - **Messages**: every mail is treated as hostile. HTML is cleaned in a separate process, without keys and with time and
   memory limits; that process can't open files, use the network or start programs (seccomp). The result is shown in an
   isolated frame without scripts and without network.
-- **Remote images** are blocked; Settings → Mail can show them always, except in spam, in the trash and when the sender looks forged. If you want them, the server downloads them: the sender doesn't see your address or your
+- **Remote images** are blocked; Settings → Reading can show them always, except in spam, in the trash and when the sender looks forged. If you want them, the server downloads them: the sender doesn't see your address or your
   device, but can still tell that the message was opened, because an image can be made for a single recipient.
 - **Ready before the click**: Posta learns which messages you usually open (sender, subject and preview, like the spam warning) and downloads the most likely new ones ahead,
   up to 15 at a time and 24 MB in all. Nothing is marked as read and no image is requested. What it learned is kept on disk as keyed fingerprints, separately for each user.
@@ -116,9 +116,9 @@ It speaks English, German and Italian and follows the language of the device. Co
   checks and disguised senders, and learns from what you mark as "It's spam" and "Not spam" (what you archive counts as good mail). It works
   on sender, subject and preview only, separately for each user, and nothing leaves the server. What it learned is kept on disk as keyed
   fingerprints, not words: whoever has both data and key could still check whether a given word is there. What assistants move doesn't teach
-  it anything. It can be turned off or made to forget in Settings → Mail.
+  it anything. It can be turned off or made to forget in Settings → Filters.
 - **Tracking pixels** (Amazon, Google, Meta, Mailchimp, SendGrid and others, plus images that are clearly invisible) are not downloaded, not even when you
-  show images, and the open message says who was behind them. On by default; it can be turned off in Settings → Mail. If you show images, one that doesn't
+  show images, and the open message says who was behind them. On by default; it can be turned off in Settings → Reading. If you show images, one that doesn't
   state its size can only be recognised after loading it: then Posta warns you that it got through. A visible image from an unknown
   service can't be told apart from a photo, and links that pass through a tracking address still work as they are.
 - **Opened messages**: only for the messages you choose, Posta keeps when and how many times they were opened, never by whom or
@@ -234,7 +234,7 @@ Whoever runs the server does this once, with their own Google or Microsoft accou
 6. For calendars, turn on two APIs in the same project: [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
    and [CalDAV API](https://console.cloud.google.com/apis/library/caldav.googleapis.com). Mail doesn't need them.
 7. To send big files as links, also turn on [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
-   Posta asks for `drive.file`: it only sees the files it creates. Then each user connects from Settings, Mail.
+   Posta asks for `drive.file`: it only sees the files it creates. Then each user connects from Settings, Writing.
 
 **Microsoft** (not tried with a real account yet)
 
@@ -333,7 +333,7 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 
 ## Knowing whether a message was opened
 
-Posta asks at every send: no, yes but hidden, or yes with a line at the end of the message that tells the recipient. If you turn the question off in Settings, Mail, messages leave without it, and the eye at the bottom of the composer adds it to that message only. In Sent, an
+Posta asks at every send: no, yes but hidden, or yes with a line at the end of the message that tells the recipient. If you turn the question off in Settings, Writing, messages leave without it, and the eye at the bottom of the composer adds it to that message only. In Sent, an
 open eye means that the message was opened and a crossed-out one that no opening is known; inside the message you find when and how many times. **Read pixels**, in the menu, lists all the messages sent this way.
 
 **How it works.** The message carries an invisible 1×1 image (a "tracking pixel") with a random address of its own on your server,
@@ -451,9 +451,9 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
 - Vista unica di tutte le caselle, anche per contrassegnate, inviati, bozze, spam e cestino, larghezza di menu ed elenco da trascinare, due o tre colonne, righe di anteprima a scelta, conversazioni, ricerca, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI.
 - **Ricerca**: le ultime ricerche, uguali su tutti i dispositivi, e i contatti mentre scrivi. Filtri con i tasti o scritti: `da:anna@example.com casella:lavoro oggetto:ciao ha:allegato è:nonletto dopo:1/12/2026`, in italiano, inglese e tedesco insieme
 - **Categorie**: lavoro, acquisti, banca, bollette, busta paga, viaggi e altre, nel menu. Il server divide le mail da solo, imparando da quelle che ricevi
-  e dalle tue correzioni; se ne aggiungono altre con regole precise, si eliminano quelle che non servono o si spegne tutto (Impostazioni, Posta).
+  e dalle tue correzioni; se ne aggiungono altre con regole precise, si eliminano quelle che non servono o si spegne tutto (Impostazioni, Filtri).
 - **Contrassegnate da sole**: parole nell'oggetto, nel testo o nel mittente, da sole o combinate, contrassegnano le mail in arrivo
-  (Impostazioni → Posta). Quante sono da leggere si vede nel menu e, sul telefono, in alto. Le regole lavorano mentre una pagina è aperta
+  (Impostazioni → Filtri). Quante sono da leggere si vede nel menu e, sul telefono, in alto. Le regole lavorano mentre una pagina è aperta
   o le notifiche sono accese; altrimenti recuperano alla prossima apertura, sulle ultime 500 mail di ogni casella.
 - **Annulla invio**: i messaggi aspettano prima di partire, fino a 10 minuti a scelta (di serie 10 secondi, oppure niente attesa), con un conto alla rovescia per fermarli. **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati, una firma per tutte le caselle o una per ognuna.
 - **Peso degli allegati controllato** mentre li aggiungi, secondo il limite della casella da cui spedisci
@@ -503,7 +503,7 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
 - **Messaggi**: ogni mail è considerata ostile. L'HTML viene ripulito in un processo a parte, senza chiavi e con
   limiti di tempo e memoria; quel processo non può aprire file, usare la rete o avviare programmi (seccomp). Il risultato
   si vede in un riquadro isolato senza programmi e senza rete.
-- **Immagini remote** bloccate; da Impostazioni → Posta si possono mostrare sempre, tranne nello spam, nel cestino e quando il mittente sembra falso. Se le si vuole, le scarica il server: il mittente non vede indirizzo né dispositivo, ma può
+- **Immagini remote** bloccate; da Impostazioni → Lettura si possono mostrare sempre, tranne nello spam, nel cestino e quando il mittente sembra falso. Se le si vuole, le scarica il server: il mittente non vede indirizzo né dispositivo, ma può
   capire lo stesso che il messaggio è stato aperto, perché un'immagine può essere fatta apposta per un solo destinatario.
 - **Pronte prima del clic**: Posta impara quali messaggi apri di solito (mittente, oggetto e anteprima, come l'avviso di spam) e scarica prima i nuovi più probabili,
   al massimo 15 per volta e 24 MB in tutto. Niente viene segnato come letto e nessuna immagine viene chiesta. Quello che ha imparato resta su disco come impronte con chiave, separate per ogni utente.
@@ -511,9 +511,9 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
   mittente falliti e i mittenti travestiti, e impara da ciò che segni con "È spam" e "Non è spam" (quello che archivi vale come posta buona).
   Usa solo mittente, oggetto e anteprima, separatamente per ogni utente, e niente esce dal server. Quello che ha imparato resta su disco come
   impronte con chiave, non come parole: chi ha sia i dati sia la chiave potrebbe comunque controllare se una certa parola c'è. Ciò che spostano
-  gli assistenti non gli insegna niente. Si spegne o si azzera da Impostazioni → Posta.
+  gli assistenti non gli insegna niente. Si spegne o si azzera da Impostazioni → Filtri.
 - **Pixel di tracciamento** (Amazon, Google, Meta, Mailchimp, SendGrid e altri, più le immagini chiaramente invisibili): non si scaricano, nemmeno
-  mostrando le immagini, e il messaggio aperto dice chi c'era dietro. Acceso di serie, si spegne in Impostazioni → Posta. Se si mostrano le immagini, una che
+  mostrando le immagini, e il messaggio aperto dice chi c'era dietro. Acceso di serie, si spegne in Impostazioni → Lettura. Se si mostrano le immagini, una che
   non dichiara la misura si riconosce solo dopo averla caricata: allora Posta avvisa che è passata. Un'immagine visibile di un
   servizio sconosciuto non si distingue da una foto, e i link che passano da un indirizzo di tracciamento restano come sono.
 - **Messaggi aperti**: solo per i messaggi che si scelgono, Posta conserva quando e quante volte sono stati aperti, mai da chi né da
@@ -633,7 +633,7 @@ pulsanti "Continua con Google" e "Continua con Microsoft". Nei passi, al posto d
 6. Per i calendari si attivano due API nello stesso progetto: [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
    e [CalDAV API](https://console.cloud.google.com/apis/library/caldav.googleapis.com). Per la posta non servono.
 7. Per mandare i file grandi con un link si attiva anche [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
-   Posta chiede `drive.file`: vede solo i file che crea lei. Poi ogni utente si collega da Impostazioni, Posta.
+   Posta chiede `drive.file`: vede solo i file che crea lei. Poi ogni utente si collega da Impostazioni, Scrittura.
 
 **Microsoft** (non ancora provato con un account vero)
 
@@ -732,7 +732,7 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 
 ## Sapere se un messaggio è stato aperto
 
-Posta lo chiede a ogni invio: no, sì ma nascosto, oppure sì con una riga in fondo al messaggio che lo dice a chi riceve. Se spegni la domanda in Impostazioni, Posta, i messaggi partono senza, e l'occhio in fondo a chi scrive lo mette solo a quel messaggio. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte. **Pixel di lettura**, nel menu, elenca tutti i messaggi mandati così.
+Posta lo chiede a ogni invio: no, sì ma nascosto, oppure sì con una riga in fondo al messaggio che lo dice a chi riceve. Se spegni la domanda in Impostazioni, Scrittura, i messaggi partono senza, e l'occhio in fondo a chi scrive lo mette solo a quel messaggio. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte. **Pixel di lettura**, nel menu, elenca tutti i messaggi mandati così.
 
 **Come funziona.** Il messaggio porta un'immagine invisibile di 1×1 (un "tracking pixel") con un indirizzo casuale tutto suo sul proprio
 server, `https://posta.example.com/i/….gif`. Quando il programma del destinatario mostra le immagini la chiede al server, e Posta segna l'ora.

@@ -1463,9 +1463,9 @@
     "There is no space left on {0}",
     "Auf {0} ist kein Platz mehr"
   ],
-  "{0} non ha accettato la richiesta: scollegalo e ricollegalo da Impostazioni, Posta ({1})": [
-    "{0} did not accept the request: disconnect it and connect it again from Settings, Mail ({1})",
-    "{0} hat die Anfrage nicht angenommen: trenne es und verbinde es neu unter Einstellungen, E-Mail ({1})"
+  "{0} non ha accettato la richiesta: scollegalo e ricollegalo da Impostazioni, Scrittura ({1})": [
+    "{0} did not accept the request: disconnect it and connect it again from Settings, Writing ({1})",
+    "{0} hat die Anfrage nicht angenommen: trenne es und verbinde es neu unter Einstellungen, Schreiben ({1})"
   ],
   "Il caricamento su {0} è scaduto: ricomincia": [
     "The upload to {0} has expired: start again",
@@ -1483,9 +1483,9 @@
     "{0} does not allow public links: with a work account the administrator decides",
     "{0} erlaubt keine öffentlichen Links: bei einem Arbeitskonto entscheidet der Administrator"
   ],
-  "{0} ha chiuso l'accesso: scollegalo e ricollegalo da Impostazioni, Posta": [
-    "{0} closed the access: disconnect it and connect it again from Settings, Mail",
-    "{0} hat den Zugriff geschlossen: trenne es und verbinde es neu unter Einstellungen, E-Mail"
+  "{0} ha chiuso l'accesso: scollegalo e ricollegalo da Impostazioni, Scrittura": [
+    "{0} closed the access: disconnect it and connect it again from Settings, Writing",
+    "{0} hat den Zugriff geschlossen: trenne es und verbinde es neu unter Einstellungen, Schreiben"
   ],
   "Non hai dato a Posta il permesso di caricare file: riprova e lascia tutte le spunte": [
     "You did not give Posta permission to upload files: try again and leave everything ticked",
