@@ -41,6 +41,7 @@ mod compose;
 mod spam;
 mod topics;
 mod types;
+mod users;
 mod virus;
 mod zip;
 

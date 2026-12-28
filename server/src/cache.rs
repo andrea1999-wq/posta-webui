@@ -73,6 +73,8 @@ impl Cache {
                 prova()?.ok_or_else(|| Errore::Interno("cache delle mail non creata".into()))?
             }
         };
+        // Added later: how much belongs to whom, without going through the messages.
+        db.execute_batch("CREATE INDEX IF NOT EXISTS items_weight ON items(account, used, size, who);")?;
         let note = db.prepare("SELECT who, used, size FROM items INDEXED BY items_note")?.query_map([], |r| Ok((r.get::<_, Impronta>(0)?, (r.get(1)?, r.get(2)?))))?.collect::<Result<HashMap<_, _>, _>>()?;
         Ok(Cache { db: Mutex::new(db), chiave, massimo: massimo_mb as i64 * 1024 * 1024, note: Mutex::new(note) })
     }
@@ -181,6 +183,29 @@ impl Cache {
         for u in uids { for k in q.query_map(params![casella, cartella, u], |r| r.get::<_, Impronta>(0))? { occupa(&self.note).remove(&k?); } }
         Ok(())
     }) }
+    /// Bytes for each mailbox or user.
+    pub fn pesi(&self) -> Esito<HashMap<String, i64>> { aspetta(|| {
+        Ok(occupa(&self.db).prepare_cached("SELECT account, SUM(size) FROM items INDEXED BY items_weight GROUP BY account")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+    }) }
+    /// What belongs to these stays within `massimo` bytes. A tenth more goes, as for the whole.
+    pub fn sfoltisci(&self, di: &[String], massimo: i64) -> Esito<()> { aspetta(|| {
+        let mut db = occupa(&self.db);
+        let mut l: Vec<(i64, i64, Impronta)> = vec![];
+        {
+            let mut q = db.prepare_cached("SELECT used, size, who FROM items INDEXED BY items_weight WHERE account = ?")?;
+            for x in di { for r in q.query_map([x], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? { l.push(r?) } }
+        }
+        let mut totale: i64 = l.iter().map(|x| x.1).sum();
+        if totale <= massimo { return Ok(()) }
+        l.sort_unstable();
+        let t = db.transaction()?;
+        let mut via = vec![];
+        for (_, p, k) in l { if totale <= massimo / 10 * 9 { break } totale -= p; t.execute("DELETE FROM items WHERE who = ?", [k])?; via.push(k) }
+        t.commit()?;
+        let mut n = occupa(&self.note);
+        for k in via { n.remove(&k); }
+        Ok(())
+    }) }
     /// The searches go too: they may have found its mail.
     pub fn togli_casella(&self, casella: &str) -> Esito<()> { aspetta(|| {
         let db = occupa(&self.db);
@@ -227,6 +252,23 @@ mod prove {
         assert!(!d.ha(&k("a", 1)) && d.ha(&k("a", 8)));
         assert!(d.note.lock().unwrap().values().map(|x| x.1).sum::<i64>() <= d.massimo);
         assert_eq!(d.db.lock().unwrap().query_row("SELECT COUNT(*) FROM items", [], |r| r.get::<_, i64>(0)).unwrap() as usize, d.note.lock().unwrap().len());
+    }
+    #[test]
+    fn a_ciascuno_il_suo() {
+        let d = Cache::apri(Path::new(":memory:"), &chiavi("k"), 10).unwrap();
+        for n in 0..6 { d.metti_mail(&k("a", n), None, &caso(100_000), n as i64).unwrap() }
+        d.metti_mail(&k("b", 1), None, &caso(100_000), 0).unwrap();
+        d.metti_ricerca("io", "io ciao", &caso(1000), 9).unwrap();
+        let prima = d.pesi().unwrap();
+        assert!(prima["a"] > prima["b"] * 5 && prima["io"] > 0);
+        d.sfoltisci(&["a".into(), "io".into()], 10_000_000).unwrap();
+        assert_eq!(d.pesi().unwrap(), prima, "c'è posto: non si toglie niente");
+        d.sfoltisci(&["a".into(), "io".into()], prima["b"] * 3).unwrap();
+        // The oldest go, and only theirs.
+        assert!(!d.ha(&k("a", 0)) && d.ha(&k("a", 5)) && d.ha(&k("b", 1)) && d.ricerca("io ciao", 9).is_some());
+        let dopo = d.pesi().unwrap();
+        assert!(dopo["a"] + dopo["io"] <= prima["b"] * 3 && dopo["b"] == prima["b"]);
+        assert_eq!(d.note.lock().unwrap().values().map(|x| x.1).sum::<i64>(), dopo.values().sum::<i64>());
     }
     #[test]
     fn righe_degli_elenchi() {

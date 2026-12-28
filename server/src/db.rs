@@ -173,6 +173,19 @@ ALTER TABLE tracked ADD COLUMN counted_at INTEGER;
 ALTER TABLE tracked ADD COLUMN prev_open INTEGER;
 ALTER TABLE tracked ADD COLUMN trap_at INTEGER;
 UPDATE tracked SET left_at = created_at;
+", "
+-- Più persone sullo stesso server: chi è il proprietario, chi lo gestisce con lui e quanto può prendere ognuno. I limiti sono JSON; NULL: quelli di tutti.
+ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user';
+ALTER TABLE users ADD COLUMN limits TEXT;
+UPDATE users SET role = 'owner' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+CREATE UNIQUE INDEX users_owner ON users(role) WHERE role = 'owner';
+CREATE TABLE server_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- I collegamenti per chi e invitato (senza utente) o deve rientrare. Del segreto resta solo l'impronta.
+CREATE TABLE invites (
+  id TEXT PRIMARY KEY, hash BLOB NOT NULL UNIQUE, user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  created_by TEXT REFERENCES users(id) ON DELETE CASCADE, note TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+-- Quanti messaggi ha spedito ognuno nell'ultimo giorno in cui l'ha fatto.
+CREATE TABLE sends (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, day INTEGER NOT NULL, n INTEGER NOT NULL);
 "];
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -248,7 +261,7 @@ impl Archivio {
         Ok(Archivio { db: Arc::new(Mutex::new(db)), chiavi, oauth: Default::default() })
     }
     pub(crate) fn db(&self) -> MutexGuard<'_, Connection> { crate::cache::occupa(&self.db) }
-    fn elenco<T>(&self, sql: &str, p: impl rusqlite::Params, f: impl FnMut(&Row) -> rusqlite::Result<T>) -> Esito<Vec<T>> {
+    pub(crate) fn elenco<T>(&self, sql: &str, p: impl rusqlite::Params, f: impl FnMut(&Row) -> rusqlite::Result<T>) -> Esito<Vec<T>> {
         let db = self.db();
         let mut s = db.prepare_cached(sql)?;
         let r = s.query_map(p, f)?.collect::<Result<Vec<_>, _>>()?;
@@ -259,10 +272,10 @@ impl Archivio {
     }
 
     // ---- utenti -----------------------------------------------------------------------------
-    /// False if the name is already taken.
+    /// Nothing if the name is already taken. The first one owns the server.
     pub fn crea_utente(&self, username: &str, hash: Option<&str>) -> Esito<Option<String>> {
         let id = crypto::nuovo_id();
-        let n = self.esegui("INSERT INTO users (id, username, password_hash, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", params![id, username, hash, adesso()])?;
+        let n = self.esegui("INSERT INTO users (id, username, password_hash, created_at, role) SELECT ?1, ?2, ?3, ?4, CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'user' ELSE 'owner' END WHERE true ON CONFLICT DO NOTHING", params![id, username, hash, adesso()])?;
         Ok((n > 0).then_some(id))
     }
     pub fn utente(&self, id: &str) -> Esito<Option<Utente>> {
@@ -445,6 +458,7 @@ impl Archivio {
         let (ip, sp) = (chiudi(&a.imap.password, "imap"), chiudi(&a.smtp.password, "smtp"));
         let (i, s) = (serde_json::to_string(&a.imap).unwrap_or_default(), serde_json::to_string(&a.smtp).unwrap_or_default());
         if nuova {
+            self.posto_per_casella(utente)?;
             self.esegui("INSERT INTO accounts SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11, COALESCE(MAX(position),-1)+1, ?12, ?13 FROM accounts WHERE user_id = ?2",
                 params![id, utente, a.name, a.display_name, a.email, a.color, i, ip, s, sp, a.append_sent, adesso(), a.oauth.map(Chi::sigla)])?;
         } else {
@@ -484,10 +498,6 @@ impl Archivio {
     }
 
     // ---- Google and Microsoft -------------------------------------------------------------------
-    /// The server's manager: the first to have signed up.
-    pub fn gestore(&self) -> Esito<Option<String>> {
-        Ok(self.db().query_row("SELECT id FROM users ORDER BY created_at, rowid LIMIT 1", [], |r| r.get(0)).optional()?)
-    }
     /// At startup: first what the configuration says, then what was set from the settings.
     pub fn accendi(&self, fissi: HashMap<Chi, Cliente>) -> Esito<()> {
         let mut tutti: HashMap<Chi, (Cliente, bool)> = fissi.into_iter().map(|(k, c)| (k, (c, true))).collect();
@@ -1018,6 +1028,7 @@ impl Archivio {
     /// A message leaving right away, while the user waits. Born `sending`: if the server stops something is known about it, but it doesn't leave again by itself.
     pub fn accoda_subito(&self, casella: &str, contenuto: &[u8]) -> Esito<Option<String>> { self.metti_in_uscita(casella, adesso(), false, contenuto, "sending", i64::MAX) }
     fn metti_in_uscita(&self, casella: &str, quando: i64, programmato: bool, contenuto: &[u8], stato: &str, massimo: i64) -> Esito<Option<String>> {
+        self.conta_invio(casella)?;
         let id = crypto::nuovo_id();
         let s = crypto::cifra(&self.chiavi.uscita, contenuto, &format!("uscita:{id}"));
         let n = self.esegui("INSERT INTO outbox (id, account_id, due, state, scheduled, sealed, created_at) SELECT ?1,?2,?3,?4,?5,?6,?7
@@ -1323,10 +1334,10 @@ mod prove {
         let d = std::env::temp_dir().join(format!("posta-accessi-{}", crypto::nuovo_id()));
         let apri = || Archivio::apri(&d.join("posta.db"), Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
         let a = apri();
-        assert_eq!(a.gestore().unwrap(), None);
+        assert_eq!(a.proprietario().unwrap(), None);
         let anna = a.crea_utente("anna", None).unwrap().unwrap();
         a.crea_utente("bruno", None).unwrap();
-        assert_eq!(a.gestore().unwrap().as_ref(), Some(&anna));
+        assert_eq!(a.proprietario().unwrap().as_ref(), Some(&anna));
         let g = "1-a.apps.googleusercontent.com";
         a.imposta_accesso(Chi::Google, Some((g, "segretissimo"))).unwrap();
         assert!(!a.db().query_row("SELECT secret FROM server_oauth", [], |r| r.get::<_, Vec<u8>>(0)).unwrap().windows(12).any(|w| w == b"segretissimo"));

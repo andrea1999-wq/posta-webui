@@ -182,6 +182,8 @@ impl Centro {
                     c.prepara(&u);
                     if let Err(e) = c.posta.completa_tracciati(&u).await { tracing::info!(errore = %e, "pixel non preparati") }
                     c.calendari.ripassa(&u).await;
+                    // One user alone must not push everybody else's mail out of the shared room.
+                    if let Ok(crate::users::Tetti { cache: Some(mb @ 1..), .. }) = c.db.tetti(&u) { c.posta.sfoltisci(&u, mb) }
                 }
                 sleep(GIRO).await;
             }
@@ -263,6 +265,8 @@ impl Centro {
     pub fn presenza(&self, utente: &str, n: u64, attivo: bool) {
         if let Some(p) = b(&self.presenti).get_mut(utente).and_then(|l| l.get_mut(&n)) { p.attivo = attivo }
     }
+    /// The user no longer exists: nor do their latest alerts.
+    pub fn scorda_utente(&self, utente: &str) { b(&self.presenti).remove(utente); b(&self.mostrate).remove(utente); b(&self.recenti).remove(utente); }
     fn davanti(&self, utente: &str) -> bool { b(&self.presenti).get(utente).is_some_and(|l| l.values().any(|p| p.attivo)) }
     pub fn evento(&self, utente: &str, v: Value) {
         for p in b(&self.presenti).get(utente).into_iter().flat_map(|l| l.values()).filter(|p| !p.dispositivo) { let _ = p.invia.try_send(Spinta::Evento(v.clone())); }
@@ -587,7 +591,7 @@ impl Centro {
                 Ok(via) => { let _ = dillo.send(Ok(c.dopo_invio(&utente, &a, &via, busta.answering.as_ref(), &id).await)); }
                 Err(e) => {
                     let m = e.to_string();
-                    if dillo.send(Err(e)).is_ok() { let _ = c.insisti(|db| db.togli_uscita(&id)).await; }
+                    if dillo.send(Err(e)).is_ok() { let _ = c.insisti(|db| db.ritira_uscita(&id)).await; }
                     else { let _ = c.insisti(|db| db.stato_uscita(&id, "sending", "failed", None, Some(&m))).await; }
                 }
             }

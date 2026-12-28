@@ -25,7 +25,7 @@ pub fn rotte(a: App) -> Router {
     let web = a.c.cfg.web.clone();
     let mut r = Router::new()
         .route("/healthz", get(|| async { Json(json!({"ok": true})) }))
-        .merge(auth::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(openings::rotte())
+        .merge(auth::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(openings::rotte()).merge(crate::users::rotte())
         .route("/api/me", get(io)).route("/api/preferences", put(preferenze))
         .route("/api/push", get(chiave_push)).route("/api/push/subscriptions", post(iscrivi).delete(disiscrivi)).route("/api/push/test", post(prova_push))
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))
@@ -150,10 +150,10 @@ pub fn rif_valido(r: &Rif) -> Esito<()> {
 async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
     // Alerts speak the language of the last device Posta was opened on.
     if let Some(l) = Lingua::detta(&h).filter(|l| *l != io.u.lingua) { a.c.db.salva_lingua(&io.u.id, l)?; }
-    let accesi = a.c.db.accesi();
+    let (accesi, ruolo) = (a.c.db.accesi(), a.c.db.ruolo(&io.u.id)?);
     let s = |porta: u16, tls: &str| json!({"host": "", "port": porta, "tls": tls, "user": ""});
     Ok(Json(json!({"id": io.u.id, "name": io.u.username, "email": "", "preferences": io.u.preferenze, "hasPassword": a.c.db.hash_utente(&io.u.id)?.is_some(), "twoFactor": io.u.totp, "version": concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR")),
-        "oauth": Vec::from_iter([Chi::Google, Chi::Microsoft].into_iter().filter(|c| accesi.contains_key(c))), "manager": a.c.db.gestore()?.as_ref() == Some(&io.u.id),
+        "oauth": Vec::from_iter([Chi::Google, Chi::Microsoft].into_iter().filter(|c| accesi.contains_key(c))), "manager": ruolo >= crate::users::Ruolo::Manager, "role": ruolo,
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }
 async fn preferenze(State(a): State<App>, io: Io, Corpo(p): Corpo<Preferenze>) -> Esito<Json<Preferenze>> {
@@ -328,7 +328,7 @@ async fn cerca_casella(State(a): State<App>, io: Io, Corpo(d): Corpo<DaCercare>)
     Ok(Json(json!({"found": crate::discover::cerca(&d.email, a.c.cfg.ricerca_finta.as_ref()).await?})))
 }
 async fn crea_casella(State(a): State<App>, io: Io, Corpo(mut n): Corpo<Account>) -> Esito<Json<Account>> {
-    if a.c.db.caselle(&io.u.id)?.len() >= 50 { return Err(Errore::Dati(tr!("Al massimo 50 caselle"))) }
+    a.c.db.posto_per_casella(&io.u.id)?;
     verifica(&a, &mut n, None).await?;
     let n = a.c.db.salva_casella(&io.u.id, &n)?;
     a.c.guardie(&io.u.id);
@@ -351,12 +351,9 @@ async fn cambia_casella(State(a): State<App>, io: Io, Path(id): Path<String>, Co
 
 fn servizio(s: &str) -> Esito<Chi> { Chi::da(s).ok_or_else(|| Errore::Assente(tr!("Non trovato"))) }
 fn indirizzo_ritorno(a: &App, chi: Chi) -> String { a.c.cfg.base.join(&format!("/auth/{}/ritorno", chi.sigla())).expect("indirizzo").into() }
-/// Which apps are used to sign in with Google and Microsoft: only the server's manager sets them. The secret never comes back.
-fn solo_gestore(a: &App, io: &Io) -> Esito<()> {
-    if a.c.db.gestore()?.as_ref() == Some(&io.u.id) { Ok(()) } else { Err(Errore::Codice(403, tr!("Può farlo solo chi gestisce il server"))) }
-}
+/// Which apps are used to sign in with Google and Microsoft: only those who manage the server set them. The secret never comes back.
 async fn accessi_server(State(a): State<App>, io: Io) -> Risposta {
-    solo_gestore(&a, &io)?;
+    crate::users::solo_gestore(&a, &io)?;
     let accesi = a.c.db.accesi();
     Ok(Json(json!([Chi::Google, Chi::Microsoft].map(|c| { let x = accesi.get(&c); json!({"provider": c, "clientId": x.map(|x| &x.0), "fixed": x.is_some_and(|x| x.1), "redirect": indirizzo_ritorno(&a, c)}) }))))
 }
@@ -364,7 +361,7 @@ async fn accessi_server(State(a): State<App>, io: Io) -> Risposta {
 #[serde(rename_all = "camelCase")]
 struct NuovoAccesso { client_id: String, #[serde(default)] secret: String }
 async fn accendi_accesso(State(a): State<App>, io: Io, Path(chi): Path<String>, Corpo(d): Corpo<NuovoAccesso>) -> Risposta {
-    solo_gestore(&a, &io)?;
+    crate::users::solo_gestore(&a, &io)?;
     let chi = servizio(&chi)?;
     let (mut id, segreto) = (d.client_id.trim().to_string(), d.secret.trim());
     if chi == Chi::Microsoft { id = id.to_lowercase() }
@@ -374,7 +371,7 @@ async fn accendi_accesso(State(a): State<App>, io: Io, Path(chi): Path<String>, 
     accessi_server(State(a), io).await
 }
 async fn spegni_accesso(State(a): State<App>, io: Io, Path(chi): Path<String>) -> Risposta {
-    solo_gestore(&a, &io)?;
+    crate::users::solo_gestore(&a, &io)?;
     a.c.db.imposta_accesso(servizio(&chi)?, None)?;
     accessi_server(State(a), io).await
 }
@@ -460,7 +457,7 @@ async fn collega_oauth(a: &App, chi: Chi, r: &oauth::Ritorno, codice: &str) -> E
     // enough: a Microsoft account can be opened with a Gmail address, and those are two different mailboxes.
     let vecchia = caselle.iter().find(|x| x.oauth == Some(chi) && x.imap.user.eq_ignore_ascii_case(&g.utente))
         .or(caselle.iter().find(|x| x.oauth.is_none() && x.imap.host.eq_ignore_ascii_case(&imap.host) && [&g.email, &g.utente].iter().any(|e| x.email.eq_ignore_ascii_case(e)))).cloned();
-    if vecchia.is_none() && caselle.len() >= 50 { return Err(Errore::Dati(tr!("Al massimo 50 caselle"))) }
+    if vecchia.is_none() { a.c.db.posto_per_casella(&r.utente)? }
     let gia = vecchia.as_ref().is_some_and(|v| v.oauth == Some(chi));
     let prima = vecchia.as_ref().map(|v| (v.imap.host.clone(), v.imap.user.clone()));
     let mut n = vecchia.unwrap_or(Account { id: String::new(), name: g.email.clone(), display_name: r.nome.clone(), email: g.email.clone(), color: r.colore.clone(), imap: imap.clone(), smtp: smtp.clone(), append_sent: false, oauth: Some(chi) });
@@ -1083,7 +1080,7 @@ async fn annulla_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) ->
     if x.state == "sending" || !a.c.db.stato_uscita(&id, &x.state, "sending", None, None)? { return Err(Errore::Codice(410, tr!("Il messaggio sta già partendo"))) }
     let esito = async { let (crudo, _) = a.c.busta(&x)?; in_bozze(&a, &io.u.id, &x.account_id, &crudo).await }.await;
     match esito {
-        Ok(v) => { mai_partito(&a, &io.u.id, &x)?; a.c.db.togli_uscita(&id)?; a.c.evento(&io.u.id, json!({"type": "outbox"})); via_avviso(&a, &io.u.id, &id); Ok(Json(v)) }
+        Ok(v) => { mai_partito(&a, &io.u.id, &x)?; a.c.db.ritira_uscita(&id)?; a.c.evento(&io.u.id, json!({"type": "outbox"})); via_avviso(&a, &io.u.id, &id); Ok(Json(v)) }
         // It neither leaves nor gets lost: it waits for a decision.
         Err(e) => { a.c.db.stato_uscita(&id, "sending", "failed", None, Some(&tr!("Invio annullato, ma non è stato possibile salvarlo in Bozze")))?; Err(e) }
     }
@@ -1100,8 +1097,7 @@ async fn scarta_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) -> 
     let x = mio(&a, &io.u.id, &id)?;
     let intanto = if x.state == "sent" { "saving" } else { "sending" };
     if ["sending", "saving"].contains(&x.state.as_str()) || !a.c.db.stato_uscita(&id, &x.state, intanto, None, None)? { return Err(Errore::Codice(410, tr!("Il messaggio sta già partendo"))) }
-    if x.state != "sent" { mai_partito(&a, &io.u.id, &x)? }
-    a.c.db.togli_uscita(&id)?;
+    if x.state != "sent" { mai_partito(&a, &io.u.id, &x)?; a.c.db.ritira_uscita(&id)? } else { a.c.db.togli_uscita(&id)? }
     a.c.evento(&io.u.id, json!({"type": "outbox"}));
     via_avviso(&a, &io.u.id, &id);
     Ok(Json(json!({"ok": true})))

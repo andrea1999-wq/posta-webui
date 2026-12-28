@@ -88,7 +88,7 @@ pub fn rete_di(ip: &str) -> String {
 }
 
 /// scrypt uses 64 MB each time: at most two computations at once, off the threads serving requests.
-async fn lento<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Esito<T> {
+pub async fn lento<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Esito<T> {
     static POSTI: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     let _p = POSTI.acquire().await;
     language::fuori(f).await.map_err(|e| Errore::Interno(e.to_string()))
@@ -102,7 +102,8 @@ fn nome_utente(s: &str) -> Option<String> {
     let s = s.trim().to_lowercase();
     ((2..=64).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || b"._@-".contains(&c))).then_some(s)
 }
-fn password_nuova(s: &str, nome: &str) -> Esito<()> {
+pub fn nome_nuovo(s: &str) -> Esito<String> { nome_utente(s).ok_or_else(|| Errore::Dati(tr!("Il nome utente può avere da 2 a 64 lettere senza accenti, numeri e . _ @ -"))) }
+pub fn password_nuova(s: &str, nome: &str) -> Esito<()> {
     if s.chars().count() < 8 { return Err(Errore::Dati(tr!("La password deve avere almeno 8 caratteri"))) }
     if s.len() > 1000 { return Err(Errore::Dati(tr!("La password è troppo lunga"))) }
     if banale(s, nome) { return Err(Errore::Dati(tr!("Questa password è fra le prime che si provano: usa per esempio quattro parole a caso"))) }
@@ -174,6 +175,12 @@ pub fn segna(a: &App, utente: &str, cosa: &'static str, ip: &str, agente: &str, 
         "2fa-off" => tr!("Verifica in due passaggi disattivata"),
         "passkey-added" => tr!("Nuova passkey per Posta"),
         "assistant-added" => tr!("Nuovo assistente collegato a Posta"),
+        "access-link" => tr!("Chi gestisce il server ha creato un collegamento per entrare nel tuo utente"),
+        "user-joined" => tr!("Un invitato si è iscritto a Posta"),
+        "manager-on" => tr!("Ora gestisci anche tu il server di Posta"),
+        "manager-off" => tr!("Non gestisci più il server di Posta"),
+        "owner-received" => tr!("Il server di Posta ora è tuo"),
+        "owner-given" => tr!("Hai ceduto il server di Posta"),
         _ => return None,
     });
     // Recipients are chosen now: whoever steals the access and disconnects the others must not be able to keep them in the dark.
@@ -274,7 +281,7 @@ async fn registra(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Cor
     if a.codice_avvio.as_ref().is_some_and(|x| crypto::sha256(x.as_bytes()) != crypto::sha256(c.code.trim().as_bytes())) {
         return Err(Errore::Codice(403, tr!("Codice di avvio errato: è scritto nel registro del server")));
     }
-    let nome = nome_utente(&c.username).ok_or_else(|| Errore::Dati(tr!("Il nome utente può avere da 2 a 64 lettere senza accenti, numeri e . _ @ -")))?;
+    let nome = nome_nuovo(&c.username)?;
     password_nuova(&c.password, &nome)?;
     let hash = lento(move || crypto::hash_password(&c.password)).await?;
     // Again after the slow computation: two simultaneous first users must not both get through.

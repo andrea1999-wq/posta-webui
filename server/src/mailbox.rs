@@ -357,6 +357,16 @@ impl Posta {
         if let Some(d) = &self.cache && let Err(e) = d.togli_casella(casella) { tracing::warn!(errore = %e, "mail della casella non tolte dalla cache") }
         if let Err(e) = self.db.solo_luoghi(casella, &HashSet::new()) { tracing::warn!(errore = %e, "categorie della casella non tolte") }
     }
+    /// How many bytes each mailbox, and each user for their searches and pictures, keeps on disk.
+    pub fn pesi_in_cache(&self) -> HashMap<String, i64> {
+        self.cache.as_ref().map(|c| c.pesi().unwrap_or_else(|e| { tracing::warn!(errore = %e, "spazio della cache non letto"); HashMap::new() })).unwrap_or_default()
+    }
+    /// Within `mb` for this user: what they haven't opened for longest goes.
+    pub fn sfoltisci(&self, utente: &str, mb: u32) {
+        let Some(c) = &self.cache else { return };
+        let suoi: Vec<String> = self.db.caselle(utente).unwrap_or_default().into_iter().map(|c| c.id).chain([utente.to_string()]).collect();
+        if let Err(e) = c.sfoltisci(&suoi, mb as i64 * 1024 * 1024) { tracing::warn!(errore = %e, "cache di un utente non sfoltita") }
+    }
     /// Rows wanted and not in memory: back from the disk, if they are there.
     fn righe_dal_disco(&self, s: &Sorgente, validita: &str, uids: &[u32]) {
         let Some(c) = &self.cache else { return };

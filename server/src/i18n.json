@@ -1778,5 +1778,65 @@
   "Posta mostra che cosa c'è scritto nel file: non controlla la firma né se la fattura è vera.": [
     "Posta shows what is written in the file: it doesn't check the signature or whether the invoice is genuine.",
     "Posta zeigt, was in der Datei steht: Weder die Signatur noch die Echtheit der Rechnung wird geprüft."
+  ],
+  "Ci sono già troppi inviti in attesa: prima togline qualcuno": [
+    "There are already too many pending invitations: remove some first",
+    "Es gibt schon zu viele offene Einladungen: Entferne zuerst einige"
+  ],
+  "Il nome è troppo lungo": [
+    "The name is too long",
+    "Der Name ist zu lang"
+  ],
+  "Questo sei tu: non puoi farlo su te stesso": [
+    "This is you: you can’t do it to yourself",
+    "Das bist du: Bei dir selbst geht das nicht"
+  ],
+  "Utente non trovato": [
+    "User not found",
+    "Benutzer nicht gefunden"
+  ],
+  "Può farlo solo il proprietario del server": [
+    "Only the owner of the server can do this",
+    "Das kann nur der Besitzer des Servers"
+  ],
+  "Limiti non validi": [
+    "Invalid limits",
+    "Ungültige Grenzen"
+  ],
+  "Questo collegamento è scaduto o è già stato usato: chiedine un altro a chi gestisce il server": [
+    "This link has expired or was already used: ask whoever manages the server for another one",
+    "Dieser Link ist abgelaufen oder wurde schon benutzt: Bitte die Person, die den Server verwaltet, um einen neuen"
+  ],
+  "Su questo server puoi collegare al massimo {0} caselle. Per averne di più chiedi a chi lo gestisce.": [
+    "On this server you can connect at most {0} mailboxes. For more, ask whoever manages it.",
+    "Auf diesem Server kannst du höchstens {0} Postfächer verbinden. Für mehr frag die Person, die ihn verwaltet."
+  ],
+  "Hai raggiunto il massimo di {0} messaggi in un giorno. Riprova domani, o chiedi a chi gestisce il server.": [
+    "You’ve reached the maximum of {0} messages in a day. Try again tomorrow, or ask whoever manages the server.",
+    "Du hast das Maximum von {0} Nachrichten pro Tag erreicht. Versuch es morgen wieder oder frag die Person, die den Server verwaltet."
+  ],
+  "Chi gestisce il server ha creato un collegamento per entrare nel tuo utente": [
+    "Whoever manages the server created a link to get into your user",
+    "Wer den Server verwaltet, hat einen Link für den Zugang zu deinem Benutzer erstellt"
+  ],
+  "Un invitato si è iscritto a Posta": [
+    "Someone you invited joined Posta",
+    "Eine eingeladene Person ist Posta beigetreten"
+  ],
+  "Ora gestisci anche tu il server di Posta": [
+    "You now manage the Posta server too",
+    "Du verwaltest jetzt auch den Posta-Server"
+  ],
+  "Non gestisci più il server di Posta": [
+    "You no longer manage the Posta server",
+    "Du verwaltest den Posta-Server nicht mehr"
+  ],
+  "Il server di Posta ora è tuo": [
+    "The Posta server is now yours",
+    "Der Posta-Server gehört jetzt dir"
+  ],
+  "Hai ceduto il server di Posta": [
+    "You handed over the Posta server",
+    "Du hast den Posta-Server abgegeben"
   ]
 }
