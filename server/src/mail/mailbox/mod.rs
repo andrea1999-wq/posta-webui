@@ -8,6 +8,15 @@ use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet}, ops::{Deref, DerefMut}, panic::Location, sync::{Arc, Mutex, OnceLock}, time::{Duration, Instant}};
 use tokio::{sync::{Mutex as MutexA, broadcast, OnceCell, OwnedMutexGuard, oneshot}, time::timeout};
 
+/// Servers close idle connections whenever they like: readers retry once with a new one.
+/// Only if it dropped right away: a server that doesn't answer shouldn't be waited for twice.
+macro_rules! riprova {
+    ($e:expr) => {{
+        let ora = Instant::now();
+        match $e { Err(Errore::Rete(_)) if ora.elapsed() < Duration::from_secs(5) => $e, r => r }
+    }};
+}
+
 mod threads;
 mod folders;
 mod lines;
@@ -25,7 +34,6 @@ pub use threads::*;
 use folders::*;
 use lines::*;
 use kept::*;
-use background::*;
 use search::*;
 pub use reading::*;
 
@@ -169,14 +177,6 @@ pub struct Posta {
     ripassate: Mutex<HashMap<(String, String), Instant>>,
 }
 
-/// Servers close idle connections whenever they like: readers retry once with a new one.
-/// Only if it dropped right away: a server that doesn't answer shouldn't be waited for twice.
-macro_rules! riprova {
-    ($e:expr) => {{
-        let ora = Instant::now();
-        match $e { Err(Errore::Rete(_)) if ora.elapsed() < Duration::from_secs(5) => $e, r => r }
-    }};
-}
 fn segna_lenta(s: &Sorgente, fase: &str, ora: Instant) {
     let t = ora.elapsed();
     if t > LENTA { tracing::info!(casella = s.casella, fase, ms = t.as_millis() as u64, "casella lenta") }

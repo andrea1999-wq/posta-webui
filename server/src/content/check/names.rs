@@ -1,5 +1,4 @@
 //! Domains that pass themselves off as others.
-use super::*;
 
 /// The part you buy: "a.b.example.co.uk" → "example.co.uk". An approximation is enough.
 pub(super) fn proprietario(d: &str) -> &str {

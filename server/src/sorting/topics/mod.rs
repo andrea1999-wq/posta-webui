@@ -16,7 +16,6 @@ mod tests;
 
 use defaults::*;
 use model::*;
-use requests::*;
 
 pub const MASSIMO: usize = 40;
 /// What the user said, remembered at most: the oldest go.

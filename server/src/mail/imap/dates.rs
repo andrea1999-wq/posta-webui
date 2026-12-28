@@ -1,5 +1,4 @@
 //! Dates as IMAP writes them.
-use super::*;
 
 pub(super) const MESI: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /// " 1-Jan-2026 12:00:00 +0100" -> ms

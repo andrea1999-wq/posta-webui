@@ -1,5 +1,4 @@
 //! The migrations, applied by position: never move or edit one already released, new ones go at the end.
-use super::*;
 
 pub(super) const MIGRAZIONI: &[&str] = &["
 CREATE TABLE users (

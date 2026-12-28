@@ -6,7 +6,7 @@ pub(super) fn conta(p: &str) -> u32 { let h = p.bytes().fold(0xcbf2_9ce4_8422_23
 
 /// Multinomial Bayes over the same clues as the spam filter. The class with an empty name is "none".
 #[derive(Default, Serialize, Deserialize)]
-pub(super) struct Modello { classi: Vec<String>, quanti: Vec<f32>, parole: HashMap<u32, Vec<(u16, f32)>> }
+pub(super) struct Modello { pub(super) classi: Vec<String>, pub(super) quanti: Vec<f32>, pub(super) parole: HashMap<u32, Vec<(u16, f32)>> }
 
 impl Modello {
     pub(super) fn parole_di(r: &Riepilogo) -> Vec<u32> { spam::indizi(r).iter().map(|p| conta(p)).chain([conta(&format!("v:{}", dominio(r)))]).collect() }
