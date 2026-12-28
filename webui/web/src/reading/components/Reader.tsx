@@ -71,6 +71,8 @@ interface Props {
   /** Categories, when they are on, and how to correct one. */
   topics?: Topic[];
   onTopic?: (m: MessageRef, id: string | null, mittente: boolean) => void;
+  /** Makes an event out of a message; absent without a calendar to write in. */
+  onEvento?: (m: MessageRef) => void;
   /** A mailto: link in a plain-text body was clicked. */
   onMailto: (mailto: string) => void;
   onBack: () => void;
@@ -80,7 +82,7 @@ interface Props {
 
 export const retry = (n: number, err: Error) => !(err instanceof ApiError && err.status < 500) && n < 1;
 
-export function Reader({ openRef, conversation, account, multipleAccounts, miei, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, topics, onTopic, onCategory, onMailto, onBack, onGone }: Props) {
+export function Reader({ openRef, conversation, account, multipleAccounts, miei, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, topics, onTopic, onCategory, onMailto, onEvento, onBack, onGone }: Props) {
   const key = openRef ? refKey(openRef) : '';
   const due = useColonne() === 'due';
   const [busy, setBusy] = useState(false);
@@ -214,6 +216,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
     flagged,
     fai: (a) => onAction([ref], a),
     onInoltra: isDrafts || !d ? undefined : () => replyWith('forward', d),
+    onEvento: onEvento && !isDrafts ? () => onEvento(ref) : undefined,
     account: folders,
     cartella: ref.folder,
     spam,

@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { FORNITORI } from '../src/mailboxes/accountForm';
-import { SERVIZI } from '../src/calendar/calendar';
+import { SERVIZI } from '../src/calendar/services';
 import type { AccountView } from '../../shared/types';
 import { LogoMono, logoDi, monoDi, servizioDi } from '../src/mailboxes/components/Logo';
 

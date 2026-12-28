@@ -77,7 +77,8 @@ It speaks English, German and Italian and follows the language of the device. Co
 - Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
   Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
 - **Calendars**: Google with the same button, CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
-  (Outlook and others) read-only.
+  (Outlook and others) read-only. Invitations to send and to answer, reminders with their own settings, dragging, search, events made
+  out of a mail, online meetings. Places are searched on OpenStreetMap and opened in Google Maps.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
 - **Check**: every message is checked by itself, once, when you open it: viruses (an antivirus is built in, and it can use your own ClamAV too) and signs of fraud.
   When the shield is orange or red the warning opens by itself, with the reasons; when it is green, touch it for the details.
@@ -136,8 +137,8 @@ Found a problem? See [SECURITY.md](SECURITY.md).
 Known limits: this is a personal project without an external audit; newsletters lose overlapping elements (`position`).
 iCloud, Yahoo and others require an "app password". The Google and Microsoft buttons appear once whoever runs the server has
 [turned them on](#google-and-microsoft-sign-in-optional); a company may not allow them. Google's app stays "unverified":
-it warns you once per mailbox and once for calendars, and allows up to 100 accounts. For Gmail an app password works too. Calendars have no
-reminders and no invitations; rules more complex than "every day, week, month or year" can be kept or replaced, not edited.
+it warns you once per mailbox and once for calendars, and allows up to 100 accounts. For Gmail an app password works too. Calendar
+reminders reach browsers, not the Android and PC apps yet; rules more complex than "every day, week, month or year" can be kept or replaced, not edited.
 
 ## Installation
 
@@ -328,6 +329,7 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | turn on [sign-in with Google and Microsoft](#google-and-microsoft-sign-in-optional) | off |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
 | `POSTA_CACHE_MB` | room for the small cache (`cache.db`): messages opened or arrived in the last day, their pictures, the rows of the lists and repeated searches, encrypted; when full, what is used least goes; 0 turns it off and deletes it | 150 |
+| `POSTA_LUOGHI` | the service that finds places and addresses while writing an event, compatible with Photon, `https://…`; 0 turns it off | `https://photon.komoot.io/api/` |
 | `POSTA_PUSH_CONTATTO` | contact given to the browsers' push services, `https://…` or `mailto:…` | the public address |
 | `POSTA_DIARIO` | `debug` for a more detailed log | normal |
 
@@ -476,7 +478,8 @@ Parla italiano, inglese e tedesco e segue la lingua del dispositivo. I commenti 
 - Aggiungere una casella è facile: basta l'indirizzo. I servizi più usati sono già pronti (Gmail, Outlook, Microsoft 365,
   iCloud, Yahoo, Libero, Aruba, GMX…), per gli altri domini trova da sola i server; si possono anche scrivere a mano.
 - **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Yahoo, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
-  iCal (Outlook e altri) in sola lettura.
+  iCal (Outlook e altri) in sola lettura. Inviti da mandare e a cui rispondere, promemoria con le loro impostazioni, trascinamento,
+  ricerca, eventi ricavati da una mail, riunioni online. I luoghi si cercano su OpenStreetMap e si aprono in Google Maps.
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
 - **Controlla**: ogni messaggio si controlla da solo, una volta, quando lo apri: virus (un antivirus è integrato, e può usare anche un ClamAV proprio) e segni di truffa.
   Se lo scudo è arancione o rosso l'avviso si apre da solo, con i motivi; se è verde i dettagli si vedono toccandolo.
@@ -536,7 +539,7 @@ Limiti noti: è un progetto personale, senza una revisione esterna; le newslette
 (`position`). iCloud, Yahoo e altri vogliono una "password per le app". I pulsanti di Google e Microsoft compaiono quando chi
 gestisce il server [li accende](#accesso-con-google-e-microsoft-facoltativo); un'azienda può non permetterli. L'app di Google resta
 "non verificata": avvisa una volta per casella e una per i calendari, e vale fino a 100 account. Con Gmail va bene anche la password per le app.
-Nei calendari mancano promemoria e inviti; le regole più complesse di "ogni giorno, settimana, mese o anno" si possono tenere o
+I promemoria del calendario arrivano ai browser, non ancora alle app per Android e PC; le regole più complesse di "ogni giorno, settimana, mese o anno" si possono tenere o
 sostituire, non modificare.
 
 ## Installazione
@@ -731,6 +734,7 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | accendono [l'accesso con Google e Microsoft](#accesso-con-google-e-microsoft-facoltativo) | spento |
 | `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | misure massime | 50, 25 |
 | `POSTA_CACHE_MB` | spazio per la piccola cache (`cache.db`): messaggi aperti o arrivati nell'ultimo giorno, le loro immagini, le righe degli elenchi e le ricerche ripetute, cifrati; quando è piena esce ciò che si usa meno; 0 la spegne e la cancella | 150 |
+| `POSTA_LUOGHI` | il servizio che trova posti e indirizzi mentre scrivi un evento, compatibile con Photon, `https://…`; 0 lo spegne | `https://photon.komoot.io/api/` |
 | `POSTA_PUSH_CONTATTO` | contatto dato ai servizi di notifica dei browser, `https://…` o `mailto:…` | l'indirizzo pubblico |
 | `POSTA_DIARIO` | `debug` per un registro più dettagliato | normale |
 

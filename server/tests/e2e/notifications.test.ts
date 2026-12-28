@@ -120,6 +120,16 @@ describe('phone notifications for new mail', () => {
     await api('PUT', '/api/preferences', { notificationContent: 'full' });
   });
 
+  it('stays quiet about mail when only its notifications are off, also after an older app saves', async () => {
+    await api('PUT', '/api/preferences', { notificationContent: 'full', mailAlerts: false, inviteTarget: 'app' });
+    expect((await api('PUT', '/api/preferences', { notificationContent: 'full' })).json).toMatchObject({ mailAlerts: false, inviteTarget: 'app' });
+    sent.length = 0;
+    await deliver('Nobody hears this');
+    await new Promise((r) => setTimeout(r, 4000));
+    expect(sent).toEqual([]);
+    await api('PUT', '/api/preferences', { notificationContent: 'full', mailAlerts: true, inviteTarget: '' });
+  });
+
   it('carries the one-time code, unless the content is minimal', async () => {
     sent.length = 0;
     await deliver('Your login code is 482913');

@@ -96,4 +96,10 @@ describe('routing', () => {
     expect(readHistoryState({ app: true, overlay: 'compose' })).toEqual({ app: true, overlay: 'compose' });
     expect(readHistoryState({ app: true, overlay: 'evil' })).toEqual({ app: true });
   });
+
+  it('opens the calendar on the day of a reminder, if it is a day', () => {
+    expect(parse('/calendar?day=2026-12-28')).toMatchObject({ calendar: true, day: '2026-12-28' });
+    expect(buildUrl(parse('/calendar?day=2026-12-28'))).toBe('/calendar?day=2026-12-28');
+    expect(parse('/calendar?day=2026-13-99').day).toBeUndefined();
+  });
 });

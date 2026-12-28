@@ -5,6 +5,8 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
+const meeting = (url) => (typeof url === 'string' && url.startsWith('https://') ? url : null);
+
 function sameOriginPath(url) {
   try {
     const u = new URL(url, self.location.origin);
@@ -46,7 +48,9 @@ self.addEventListener('push', (event) => {
         tag: typeof data.tag === 'string' ? data.tag : undefined,
         icon: '/icons/icon-192.png',
         badge: '/icons/badge-96.png',
-        data: { url: sameOriginPath(data.url || '/') },
+        data: { url: sameOriginPath(data.url || '/'), join: meeting(data.join) },
+        // An online meeting starting: straight into it.
+        ...(meeting(data.join) && { actions: [{ action: 'join', title: { it: 'Partecipa', de: 'Teilnehmen' }[self.navigator.language.slice(0, 2)] || 'Join' }] }),
       });
       await setBadge();
     })(),
@@ -55,6 +59,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  if (event.action === 'join' && event.notification.data?.join) return event.waitUntil(self.clients.openWindow(event.notification.data.join));
   const url = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
     (async () => {

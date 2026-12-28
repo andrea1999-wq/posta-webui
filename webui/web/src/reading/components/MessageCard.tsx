@@ -17,6 +17,7 @@ import { formatSnoozeTime } from '../../list/snooze';
 import { fillInlineImages, htmlIntero, useInlineImages } from '../../writing/inlineImages';
 import { tr } from '../../core/language';
 import { esportaPdf, quantaPosta, stampa, type Stampabile } from '../print';
+import { Invites } from '../../calendar/components/Invites';
 import { listedAttachments } from './AttachmentChip';
 import { Codice, Disiscrivi, LoadingMessage, SembraSpam, TextBody } from './MessageParts';
 import { SLOW_LOAD_MS, retry, useTakingLong } from './Reader';
@@ -285,6 +286,7 @@ export function MessageCard({
           {d.unsubscribe && <Disiscrivi msgRef={msgRef} come={d.unsubscribe} gia={!!d.unsubscribedAt} onFatto={() => void Promise.all([['message'], ['subscriptions']].map((queryKey) => qc.invalidateQueries({ queryKey })))} onMailto={onMailto} onNonLista={d.from[0] && (() => onNonLista(d.from[0]!.address))} />}
           {d.code && <Codice codice={d.code} />}
 
+          <Invites msgRef={msgRef} list={d.attachments} />
           <Attachments permesso={permesso} msgRef={msgRef} list={listedAttachments(d, images)} subject={d.subject} theme={theme} onMailto={onMailto} />
 
           {html && !showText ? (

@@ -9,5 +9,8 @@ import './composer.css';
 import './settings.css';
 import './responsive.css';
 import './calendar.css';
+import './events.css';
+import './snooze.css';
+import './connecting.css';
 import './accounts.css';
 import './panes.css';

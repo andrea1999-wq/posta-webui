@@ -2181,6 +2181,7 @@ Senza accesso.
 | `smartInbox` | boolean |  |
 | `trackOpens` | boolean | Non più usato dal sito, resta per le app. |
 | `askTracking` | boolean |  |
+| `mailAlerts` | boolean | Avvisi della posta nuova, su ogni dispositivo. Quelli del calendario sono a parte. |
 | `notifyPeopleOnly` | boolean |  |
 | `signature` | string |  |
 | `signatures` | object | Firme diverse per singole caselle: id della casella → testo. |

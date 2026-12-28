@@ -127,9 +127,10 @@ const isActive = () => document.visibilityState === 'visible' && document.hasFoc
 export type SnoozeEndedEvent = Extract<ServerEvent, { type: 'snoozeEnded' }>;
 export type OutboxEvent = Extract<ServerEvent, { type: 'outbox' }>;
 export type ReadAllEvent = Extract<ServerEvent, { type: 'readAll' }>;
+export type ReminderEvent = Extract<ServerEvent, { type: 'reminder' }>;
 
 /** One WebSocket per browser session; reconnects with backoff. Reports presence to the server. */
-export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void, onReadAll?: (ev: ReadAllEvent) => void) {
+export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void, onReadAll?: (ev: ReadAllEvent) => void, onReminder?: (ev: ReminderEvent) => void) {
   const qc = useQueryClient();
   const timer = useRef<number | null>(null);
   const snoozeEnded = useRef(onSnoozeEnded);
@@ -138,6 +139,8 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
   outbox.current = onOutbox;
   const readAll = useRef(onReadAll);
   readAll.current = onReadAll;
+  const reminder = useRef(onReminder);
+  reminder.current = onReminder;
   useEffect(() => {
     if (!enabled) return;
     let ws: WebSocket | null = null;
@@ -181,6 +184,7 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
           refresh(true);
           readAll.current?.(ev);
         }
+        else if (ev.type === 'reminder') reminder.current?.(ev);
         else if (ev.type === 'threads') refresh();
         else if (ev.type === 'reads') {
           const suo = (m: { accountId: string; messageId: string | null }) => m.accountId === ev.accountId && m.messageId === ev.messageId;

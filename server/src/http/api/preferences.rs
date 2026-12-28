@@ -19,9 +19,12 @@ pub(super) async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
         "oauth": Vec::from_iter([Chi::Google, Chi::Microsoft].into_iter().filter(|c| accesi.contains_key(c))), "manager": ruolo >= crate::users::Ruolo::Manager, "role": ruolo,
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }
-pub(super) async fn preferenze(State(a): State<App>, io: Io, Corpo(mut p): Corpo<Preferenze>) -> Esito<Json<Preferenze>> {
-    if !p.valide() { return Err(Errore::Dati(tr!("Preferenze non valide"))) }
-    if p.calendar_alerts.is_none() { p.calendar_alerts = io.u.preferenze.calendar_alerts.clone() }
+/// Preferences that stay as they were when missing: the apps older than them don't send them.
+const RESTANO: [&str; 3] = ["mailAlerts", "calendarAlerts", "inviteTarget"];
+pub(super) async fn preferenze(State(a): State<App>, io: Io, Corpo(mut nuove): Corpo<serde_json::Map<String, Value>>) -> Esito<Json<Preferenze>> {
+    let prima = json!(io.u.preferenze);
+    for nome in RESTANO { nuove.entry(nome).or_insert_with(|| prima[nome].clone()); }
+    let p: Preferenze = serde_json::from_value(Value::Object(nuove)).ok().filter(Preferenze::valide).ok_or_else(|| Errore::Dati(tr!("Preferenze non valide")))?;
     a.c.db.salva_preferenze(&io.u.id, &p)?;
     if p.calendar_alerts != io.u.preferenze.calendar_alerts { a.c.calendari.mosso(&io.u.id) }
     Ok(Json(p))

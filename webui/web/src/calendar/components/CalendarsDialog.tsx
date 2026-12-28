@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { conferma } from '../../core/dialogs';
 import type { AccountView, CalendarSource, CalendarView, OauthProvider } from '../../../../shared/types';
 import { api } from '../../core/api';
-import { SERVIZI, type ServizioCalendario } from '../calendar';
+import { SERVIZI, type ServizioCalendario } from '../services';
 import { useCalendars } from '../../core/hooks';
 import { tr } from '../../core/language';
 import { AccessoSito } from '../../mailboxes/components/SiteSignIn';

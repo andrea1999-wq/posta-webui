@@ -14,6 +14,7 @@ The addresses of the server and who answers them. Each component adds its own ro
 | `api/actions.rs` | actions on messages, spam, “mark all as read”, suggested recipients |
 | `api/writing.rs` | sending, drafts, big files, unfinished messages, outbox |
 | `api/calendars.rs` | calendars and events |
+| `api/invitations.rs` | appointments received by mail |
 | `api/live.rs` | live updates: WebSocket of the pages, alerts for the apps |
 | `mcp.rs` | access for assistants (Model Context Protocol) |
 | `pages.rs` | public pages: what Posta is, privacy, terms |
@@ -38,6 +39,7 @@ Gli indirizzi del server e chi risponde. Ogni componente aggiunge le sue rotte; 
 | `api/actions.rs` | azioni sui messaggi, spam, “segna tutto letto”, destinatari suggeriti |
 | `api/writing.rs` | invio, bozze, file grandi, messaggi a metà, posta in uscita |
 | `api/calendars.rs` | calendari ed eventi |
+| `api/invitations.rs` | appuntamenti ricevuti per posta |
 | `api/live.rs` | aggiornamenti in diretta: WebSocket delle pagine, avvisi per le app |
 | `mcp.rs` | accesso per gli assistenti (Model Context Protocol) |
 | `pages.rs` | pagine pubbliche: che cos’è Posta, privacy, condizioni |

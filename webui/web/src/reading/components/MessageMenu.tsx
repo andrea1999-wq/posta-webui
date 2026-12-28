@@ -1,4 +1,4 @@
-import { AlignLeft, Archive, ArrowLeft, ChevronRight, AlarmClock, FileDown, FolderInput, Forward, Mail, MailOpen, PanelsTopLeft, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Shapes, Tags, Trash2, type LucideIcon } from 'lucide-react';
+import { AlignLeft, Archive, ArrowLeft, ChevronRight, AlarmClock, CalendarPlus, FileDown, FolderInput, Forward, Mail, MailOpen, PanelsTopLeft, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Shapes, Tags, Trash2, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountFolders, Address, Category, MessageAction, Topic } from '../../../../shared/types';
 import { tr } from '../../core/language';
@@ -16,6 +16,8 @@ export interface Comandi {
   fai: (a: MessageAction) => void;
   /** Absent for drafts. */
   onInoltra?: () => void;
+  /** Makes an event out of the message; absent without a calendar to write in. */
+  onEvento?: () => void;
   account: AccountFolders | undefined;
   cartella: string;
   spam: ReturnType<typeof azioneSpam>;
@@ -136,6 +138,7 @@ export function MessageMenu({
                   {voce(c.flagged ? tr`Togli il contrassegno` : tr`Contrassegna`, Star, () => c.fai({ type: 'flagged', value: !c.flagged }), { pieno: c.flagged })}
                   {voce(tr`Archivia`, Archive, () => c.fai({ type: 'archive' }))}
                   {voce(tr`Posticipa`, AlarmClock, () => setPannello('posticipa'), { apre: true })}
+                  {c.onEvento && voce(tr`Crea un evento`, CalendarPlus, c.onEvento)}
                   {voce(tr`Sposta in…`, FolderInput, () => setPannello('sposta'), { apre: true })}
                   {!!c.topics?.length && c.onTopic && voce(tr`Categoria`, Shapes, () => setPannello('categoria'), { apre: true })}
                   {c.sender && c.onCategory && voce(tr`Gruppo del mittente`, Tags, () => setPannello('gruppo'), { apre: true })}

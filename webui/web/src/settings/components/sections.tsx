@@ -1,9 +1,9 @@
-import { Bell, Bot, Funnel, KeyRound, List, MailOpen, Palette, PenLine, ShieldCheck, Users } from 'lucide-react';
+import { Bell, Bot, CalendarDays, Funnel, KeyRound, List, MailOpen, Palette, PenLine, ShieldCheck, Users } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { tr } from '../../core/language';
 import { type Tema } from '../../appearance/themes';
 
-export type Tab = 'aspetto' | 'elenco' | 'lettura' | 'scrittura' | 'filtri' | 'notifiche' | 'sicurezza' | 'assistenti' | 'utenti' | 'accessi';
+export type Tab = 'aspetto' | 'elenco' | 'lettura' | 'scrittura' | 'filtri' | 'notifiche' | 'calendario' | 'sicurezza' | 'assistenti' | 'utenti' | 'accessi';
 /** Each section has its own colour, the same in the Android and PC apps. `stacco`: a gap in the menu before it. */
 export const SEZIONI: { id: Tab; nome: string; che: string; colore: string; icona: ReactNode; stacco?: boolean }[] = [
   { id: 'aspetto', nome: tr`Aspetto`, che: tr`Tema, colore, dimensioni e lingua`, colore: '#8b5cf6', icona: <Palette size={17} /> },
@@ -11,7 +11,8 @@ export const SEZIONI: { id: Tab; nome: string; che: string; colore: string; icon
   { id: 'lettura', nome: tr`Lettura`, che: tr`Immagini, pixel e allegati di ciò che ricevi`, colore: '#0e7f9c', icona: <MailOpen size={17} />, stacco: true },
   { id: 'scrittura', nome: tr`Scrittura`, che: tr`Firma, invio e file grandi`, colore: '#c2570c', icona: <PenLine size={17} /> },
   { id: 'filtri', nome: tr`Filtri`, che: tr`Gruppi, categorie, contrassegni e spam`, colore: '#15803d', icona: <Funnel size={17} /> },
-  { id: 'notifiche', nome: tr`Notifiche`, che: tr`Quando avvisarti e che cosa mostrare`, colore: '#dc2626', icona: <Bell size={17} />, stacco: true },
+  { id: 'notifiche', nome: tr`Notifiche`, che: tr`Quando avvisarti della posta e che cosa mostrare`, colore: '#dc2626', icona: <Bell size={17} />, stacco: true },
+  { id: 'calendario', nome: tr`Calendario`, che: tr`Notifiche degli appuntamenti, promemoria e inviti`, colore: '#0f766e', icona: <CalendarDays size={17} /> },
   { id: 'sicurezza', nome: tr`Sicurezza`, che: tr`Password, verifica in due passaggi e passkey`, colore: '#4f46e5', icona: <ShieldCheck size={17} /> },
   { id: 'assistenti', nome: tr`Assistenti`, che: tr`Chi può usare la tua posta al posto tuo`, colore: '#be185d', icona: <Bot size={17} />, stacco: true },
   { id: 'utenti', nome: tr`Utenti`, che: tr`Chi usa questo server, chi lo gestisce e quanto può usare`, colore: '#a21caf', icona: <Users size={17} /> },

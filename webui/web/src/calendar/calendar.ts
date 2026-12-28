@@ -1,12 +1,11 @@
-import type { CalendarEvent, EventInput, EventTarget, OauthProvider } from '../../../shared/types';
+import type { CalendarEvent, CalendarView, EventTarget } from '../../../shared/types';
 import { LINGUA } from '../core/util';
 import { ORA, tr } from '../core/language';
-import { YAHOO } from '../mailboxes/accountForm';
 
 /** Calendar arithmetic, without DOM. Days are "YYYY-MM-DD" in the viewer's time zone. */
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
 
-const due = (n: number) => String(n).padStart(2, '0');
+export const due = (n: number) => String(n).padStart(2, '0');
 export const giornoDi = (d: Date) => `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}`;
 /** Local midnight. With clock changes a day doesn't always last 24 hours: count days, not hours. */
 export function dataDi(g: string): Date {
@@ -110,92 +109,18 @@ export function posti(l: CalendarEvent[], g: string): Posto[] {
 
 export const ora = (iso: string) => new Date(iso).toLocaleTimeString(LINGUA, ORA);
 export const nomeGiorno = (g: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => dataDi(g).toLocaleDateString(LINGUA, o);
-export function quando(e: CalendarEvent): string {
+export type Tempi = Pick<CalendarEvent, 'start' | 'end' | 'allDay'>;
+export function quando(e: Tempi): string {
   const [p, u] = giorniEvento(e);
   if (e.allDay) return p === u ? tr`Tutto il giorno` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })}`;
   return p === u ? `${ora(e.start)} – ${ora(e.end)}` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} ${ora(e.start)} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })} ${ora(e.end)}`;
 }
 
-/** An event's form, as it's written: here the last day is included. */
-export interface Modulo {
-  calendarId: string;
-  title: string;
-  allDay: boolean;
-  dal: string;
-  alleDa: string;
-  al: string;
-  alleA: string;
-  location: string;
-  description: string;
-  /** `custom`: a rule born elsewhere, which can only be left as is or replaced. */
-  repeat: '' | 'custom' | NonNullable<EventInput['repeat']>;
-  repeatUntil: string;
-}
-const oraLocale = (d: Date) => `${due(d.getHours())}:${due(d.getMinutes())}`;
-
-export function moduloNuovo(g: string, calendarId: string, adesso = new Date(), alle?: number): Modulo {
-  // Today the next full hour is offered; on other days, nine o'clock.
-  const h = alle ?? (g === giornoDi(adesso) ? Math.min(23, adesso.getHours() + 1) : 9);
-  const fine = h === 23 ? { al: piuGiorni(g, 1), alleA: '00:00' } : { al: g, alleA: `${due(h + 1)}:00` };
-  return { calendarId, title: '', allDay: false, dal: g, alleDa: `${due(h)}:00`, ...fine, location: '', description: '', repeat: '', repeatUntil: '' };
-}
-export function moduloDi(e: CalendarEvent): Modulo {
-  const base = { calendarId: e.calendarId, title: e.title, allDay: e.allDay, location: e.location, description: e.description, repeat: e.repeat ?? ('' as const), repeatUntil: e.repeatUntil ?? '' };
-  if (e.allDay) {
-    const [dal, al] = giorniEvento(e);
-    return { ...base, dal, al, alleDa: '09:00', alleA: '10:00' };
-  }
-  const [p, u] = [new Date(e.start), new Date(e.end)];
-  return { ...base, dal: giornoDi(p), alleDa: oraLocale(p), al: giornoDi(u), alleA: oraLocale(u) };
-}
-/** What to send to the server, or what's wrong. `prima`: how it was, if the event already exists. */
-export function daModulo(m: Modulo, prima?: Modulo): { evento: EventInput } | { errore: string } {
-  if (!m.title.trim()) return { errore: tr`Dai un titolo all’evento.` };
-  if (!m.dal || !m.al || (!m.allDay && (!m.alleDa || !m.alleA))) return { errore: tr`Mancano la data o l’ora.` };
-  const start = m.allDay ? m.dal : new Date(`${m.dal}T${m.alleDa}`).toISOString();
-  const end = m.allDay ? piuGiorni(m.al, 1) : new Date(`${m.al}T${m.alleA}`).toISOString();
-  if (m.allDay ? m.al < m.dal : end < start) return { errore: tr`La fine viene prima dell’inizio.` };
-  // Any occurrence of a series can be opened: if the end comes before the real start the server says so.
-  if (!prima?.repeat && m.repeat && m.repeatUntil && m.repeatUntil < m.dal) return { errore: tr`La ripetizione finisce prima di cominciare.` };
-  const cambiata = !!prima && (m.repeat !== prima.repeat || (!!m.repeat && m.repeatUntil !== prima.repeatUntil));
-  const regola = m.repeat === 'custom' ? '' : m.repeat;
-  return { evento: { title: m.title.trim(), start, end, allDay: m.allDay, tz: FUSO, location: m.location.trim(), description: m.description.trim(), repeat: regola || null, repeatUntil: (regola && m.repeatUntil) || null, ...(cambiata && m.repeat !== 'custom' && { changeRepeat: true }) } };
-}
-/** Moving the start moves the end too, so the duration stays. */
-export function conInizio(m: Modulo, dal: string, alleDa: string): Modulo {
-  if (!dal || !alleDa || !m.dal || !m.al) return { ...m, dal, alleDa };
-  const giorni = Math.round((dataDi(dal).getTime() - dataDi(m.dal).getTime()) / 86_400_000);
-  if (m.allDay || !m.alleDa || !m.alleA) return { ...m, dal, alleDa, al: piuGiorni(m.al, giorni) };
-  const durata = new Date(`${m.al}T${m.alleA}`).getTime() - new Date(`${m.dal}T${m.alleDa}`).getTime();
-  const fine = new Date(new Date(`${dal}T${alleDa}`).getTime() + Math.max(0, durata));
-  return { ...m, dal, alleDa, al: giornoDi(fine), alleA: oraLocale(fine) };
-}
 export const bersaglio = (e: CalendarEvent): EventTarget => ({ calendarId: e.calendarId, href: e.href, etag: e.etag, recurrenceId: e.recurrenceId, occurrence: e.start });
+export const chiaveEvento = (e: Pick<CalendarEvent, 'calendarId' | 'href' | 'start'>): string => `${e.calendarId}${e.href}${e.start}`;
 
-/** Calendar services with the address ready. */
-export interface ServizioCalendario {
-  id: string;
-  nome: string;
-  kind: 'caldav' | 'ics';
-  url?: string;
-  domini?: string[];
-  nota?: string;
-  /** If the server has the sign-in on, you sign in on its site, without copying anything. */
-  oauth?: OauthProvider;
-}
-export const SERVIZI: ServizioCalendario[] = [
-  { id: 'icloud', nome: 'iCloud', kind: 'caldav', url: 'https://caldav.icloud.com/', domini: ['icloud.com', 'me.com', 'mac.com'], nota: tr`Serve una password specifica per le app, da creare su account.apple.com.` },
-  { id: 'google', nome: 'Google', kind: 'ics', oauth: 'google', domini: ['gmail.com', 'googlemail.com'], nota: tr`Sola lettura. In Google Calendar, dal computer: Impostazioni del calendario, «Integra calendario», copia l’«Indirizzo segreto in formato iCal».` },
-  { id: 'microsoft', nome: tr`Outlook e Microsoft 365`, kind: 'ics', domini: ['outlook.com', 'outlook.it', 'hotmail.com', 'hotmail.it', 'live.com', 'live.it', 'msn.com'], nota: tr`Sola lettura. In Outlook sul web: Impostazioni, Calendario, «Calendari condivisi», «Pubblica un calendario», copia il collegamento ICS. L’azienda può averlo disattivato.` },
-  { id: 'yahoo', nome: 'Yahoo', kind: 'caldav', url: 'https://caldav.calendar.yahoo.com/', domini: YAHOO, nota: tr`Serve una password per le app.` },
-  { id: 'infomaniak', nome: 'Infomaniak', kind: 'caldav', url: 'https://sync.infomaniak.com/', domini: ['ik.me', 'ikmail.com', 'etik.com'], nota: tr`Il nome utente e la password per le app sono nella pagina «Sincronizza» del calendario Infomaniak.` },
-  { id: 'nextcloud', nome: 'Nextcloud', kind: 'caldav', nota: tr`Scrivi l’indirizzo del tuo Nextcloud; serve una password per le app, da Impostazioni, Sicurezza.` },
-  { id: 'fastmail', nome: 'Fastmail', kind: 'caldav', url: 'https://caldav.fastmail.com/dav/calendars', domini: ['fastmail.com', 'fastmail.fm'], nota: tr`Serve una password per le app.` },
-  { id: 'gmx', nome: 'GMX', kind: 'caldav', url: 'https://caldav.gmx.net/begenda/dav/users/', domini: ['gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch'] },
-  { id: 'webde', nome: 'WEB.DE', kind: 'caldav', url: 'https://caldav.web.de/begenda/dav/users/', domini: ['web.de'] },
-  { id: 'posteo', nome: 'Posteo', kind: 'caldav', url: 'https://posteo.de:8443/', domini: ['posteo.de', 'posteo.net'] },
-  { id: 'aruba', nome: 'Aruba', kind: 'caldav', url: 'https://syncdav.aruba.it/' },
-  { id: 'aol', nome: 'AOL', kind: 'caldav', url: 'https://caldav.aol.com/', domini: ['aol.com'] },
-  { id: 'caldav', nome: tr`Altro CalDAV`, kind: 'caldav' },
-  { id: 'ics', nome: tr`Indirizzo iCal (.ics)`, kind: 'ics', nota: tr`Sola lettura: festività, turni, calendari pubblicati.` },
-];
+export const scrivibili = (fonti: { calendars: CalendarView[] }[] | undefined): CalendarView[] => (fonti ?? []).flatMap((f) => f.calendars).filter((c) => c.writable);
+const ULTIMO = 'ultimoCalendario';
+/** Where a new event goes: the calendar used last, or the first one shown. */
+export const calendarioSolito = (l: CalendarView[]): CalendarView | undefined => l.find((c) => c.id === localStorage.getItem(ULTIMO)) ?? l.find((c) => c.visible) ?? l[0];
+export const ricordaCalendario = (id: string) => localStorage.setItem(ULTIMO, id);

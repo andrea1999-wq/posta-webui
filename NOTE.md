@@ -1,9 +1,13 @@
-- **Writing a mail**: the bar above the text now has the font, the size (also typed as a number), the colour of the text and the highlighter, alignment and indents, large and medium headings, a separating line, tables (rows and columns can be added and removed later, and Tab moves from cell to cell) and pictures in the text, with the width you want.
-- **Newsletters**: once you unsubscribe, the sender leaves the Subscriptions page and their mail stays where it is. They come back only if they still write more than three days later. This also holds when the request leaves as a mail.
-- **Open mail**: after unsubscribing, a newsletter just says that you have already done it.
+- **Calendar, invitations**: add guests to an event and Posta sends the invitation. An appointment received by mail shows at the top of the message: answer yes, maybe or no, and it goes into the calendar you choose.
+- **Calendar, notifications**: reminders have their own section in Settings, apart from the mail ones: what they show, the usual reminders, which calendars notify, how late they may arrive. For now they reach browsers, not the Android and PC apps.
+- **Calendar, places**: while you type the place, Posta searches for addresses on OpenStreetMap; from the event it opens in Google Maps.
+- **Calendar, by hand**: drag an event to move it, pull its lower edge to lengthen it, search among all the events, make an event out of a mail ("Create an event" in its menu), and join online meetings with one button.
+- **Mail notifications**: they can be turned off on their own, on every device.
 
 ---
 
-- **Scrivere una mail**: la barra sopra il testo ha ora il carattere, la grandezza (anche scritta come numero), il colore del testo e l'evidenziatore, allineamento e rientri, titolo grande e medio, una linea di separazione, le tabelle (righe e colonne si aggiungono e si tolgono anche dopo, e con Tab si passa da una cella all'altra) e le immagini nel testo, larghe quanto vuoi.
-- **Newsletter**: quando ti disiscrivi, il mittente sparisce dalla pagina Iscrizioni e le sue mail restano dove sono. Torna solo se scrive ancora oltre tre giorni dopo. Vale anche quando la richiesta parte come mail.
-- **Mail aperta**: dopo la disiscrizione, una newsletter dice solo che l'hai già fatto.
+- **Calendario, inviti**: aggiungi gli invitati a un evento e Posta manda l'invito. Un appuntamento ricevuto per posta si vede in cima al messaggio: rispondi sì, forse o no, e va nel calendario che scegli.
+- **Calendario, notifiche**: i promemoria hanno una sezione tutta loro nelle Impostazioni, separata da quella della posta: che cosa mostrano, i promemoria di serie, quali calendari avvisano, con quanto ritardo possono arrivare. Per ora arrivano ai browser, non alle app per Android e PC.
+- **Calendario, luoghi**: mentre scrivi il luogo, Posta cerca gli indirizzi su OpenStreetMap; dall'evento si apre in Google Maps.
+- **Calendario, a mano**: trascina un evento per spostarlo, tira il bordo in basso per allungarlo, cerca fra tutti gli eventi, crea un evento da una mail ("Crea un evento" nel suo menu) ed entra nelle riunioni online con un pulsante.
+- **Notifiche della posta**: si possono spegnere da sole, su tutti i dispositivi.

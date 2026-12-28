@@ -12125,6 +12125,7 @@
      "smartInbox",
      "trackOpens",
      "askTracking",
+     "mailAlerts",
      "notifyPeopleOnly",
      "signature",
      "signatures",
@@ -12223,6 +12224,10 @@
      },
      "askTracking": {
       "type": "boolean"
+     },
+     "mailAlerts": {
+      "type": "boolean",
+      "description": "Avvisi della posta nuova, su ogni dispositivo. Quelli del calendario sono a parte."
      },
      "notifyPeopleOnly": {
       "type": "boolean"

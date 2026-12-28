@@ -12125,6 +12125,7 @@
      "smartInbox",
      "trackOpens",
      "askTracking",
+     "mailAlerts",
      "notifyPeopleOnly",
      "signature",
      "signatures",
@@ -12223,6 +12224,10 @@
      },
      "askTracking": {
       "type": "boolean"
+     },
+     "mailAlerts": {
+      "type": "boolean",
+      "description": "New mail alerts, on every device. Those of the calendar are apart."
      },
      "notifyPeopleOnly": {
       "type": "boolean"

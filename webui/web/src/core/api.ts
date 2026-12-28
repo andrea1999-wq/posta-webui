@@ -14,7 +14,12 @@ import type {
   CalendarSource,
   CalendarSourceInput,
   CalendarView,
+  Invite,
+  InviteAnswer,
+  InviteResult,
+  PlacesResponse,
   EventInput,
+  EventProposal,
   EventsResponse,
   EventTarget,
   OauthProvider,
@@ -52,6 +57,7 @@ import type {
 } from '../../../shared/types';
 import { LINGUA_ORA, tr } from './language';
 import { categoriaDi, usoUnica } from './routing';
+import { FUSO } from '../calendar/calendar';
 
 export class ApiError extends Error {
   constructor(
@@ -129,6 +135,10 @@ export type RemoteMode = 'auto' | 'load' | 'pixel' | 'block';
 /** Until when first pages of message lists ask the server to check with the mail server first (after Refresh). */
 let freshUntil = 0;
 
+/** An attachment: its number, or its part in large messages. */
+type Piece = Pick<AttachmentView, 'index' | 'part'>;
+const inviteRef = (r: MessageRef, a: Piece) => ({ accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, ...(a.part ? { part: a.part } : { index: a.index }), tz: FUSO });
+
 export const api = {
   me: () => request<Me>('GET', '/api/me'),
   savePreferences: (p: Preferences) => request<Preferences>('PUT', '/api/preferences', p),
@@ -191,6 +201,17 @@ export const api = {
   deleteCalendarSource: (id: string) => request<CalendarSource[]>('DELETE', `/api/calendar-sources/${encodeURIComponent(id)}`),
   refreshCalendarSource: (id: string) => request<CalendarSource[]>('POST', `/api/calendar-sources/${encodeURIComponent(id)}/refresh`),
   events: (from: string, to: string, tz: string, fast = false) => request<EventsResponse>('GET', `/api/events?${new URLSearchParams({ from, to, tz, ...(fast ? { fast: '1' } : {}) }).toString()}`),
+  searchEvents: (q: string) => request<EventsResponse>('GET', `/api/events/search?${new URLSearchParams({ q, tz: FUSO })}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  places: (q: string) => request<PlacesResponse>('GET', `/api/places?${new URLSearchParams({ q })}`),
+  /** The event a message talks about, to fill in the form. */
+  messageEvent: (r: MessageRef) => request<EventProposal>('GET', `/api/message/event?${refQuery(r)}&tz=${encodeURIComponent(FUSO)}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  /** The appointments of an attached .ics; `saved`: also whether they are in a calendar already. */
+  invite: (r: MessageRef, a: Piece, saved: boolean) =>
+    request<Invite>('GET', `/api/invite?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}&tz=${encodeURIComponent(FUSO)}${saved ? '&saved=1' : ''}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  acceptInvite: (r: MessageRef, a: Piece, calendarId: string) => request<InviteResult>('POST', '/api/invite', { calendarId, message: inviteRef(r, a) }, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  /** `calendarId`: where to keep it; `null`: only the answer leaves. */
+  answerInvite: (r: MessageRef, a: Piece, answer: InviteAnswer, calendarId: string | null) =>
+    request<InviteResult>('POST', '/api/invite/answer', { answer, calendarId, message: inviteRef(r, a) }, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   createEvent: (calendarId: string, event: EventInput) => request<{ uid: string }>('POST', '/api/events', { calendarId, event }),
   updateEvent: (target: EventTarget, event: EventInput) => request<unknown>('PUT', '/api/events', { target, event }),
   /** `single`: only that occurrence, the others stay. */

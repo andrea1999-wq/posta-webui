@@ -34,6 +34,8 @@ export interface Preferences {
   trackOpens: boolean;
   /** "Send" asks about the reading pixel; otherwise a button in the composer turns it on. */
   askTracking: boolean;
+  /** Notifications of new mail, on every device; those of the calendar are apart. */
+  mailAlerts: boolean;
   /** Notifications only for messages written by people. */
   notifyPeopleOnly: boolean;
   /** Plain text signature, added to new messages and replies. */

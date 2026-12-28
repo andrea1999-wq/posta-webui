@@ -53,6 +53,7 @@ export const schemas = {
     smartInbox: B,
     trackOpens: d(B, 'Non più usato dal sito, resta per le app.', 'No longer used by the website, kept for the apps.'),
     askTracking: B,
+    mailAlerts: d(B, 'Avvisi della posta nuova, su ogni dispositivo. Quelli del calendario sono a parte.', 'New mail alerts, on every device. Those of the calendar are apart.'),
     notifyPeopleOnly: B,
     signature: { type: 'string', maxLength: 5000 },
     signatures: d({ type: 'object', additionalProperties: S }, 'Firme diverse per singole caselle: id della casella → testo.', 'Different signatures for single mailboxes: mailbox id → text.'),

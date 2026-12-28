@@ -8,7 +8,7 @@
  *   /starred                              starred messages, whatever folder they are in (`in`: the open one's)
  *   /category/<id>                        messages of a category, whatever folder they are in
  *   /mail/<accountId>/<folder>            a folder of one account (folder is URI-encoded)
- *   /calendar                             the calendar
+ *   /calendar[?day=2026-12-28]            the calendar, on a day
  *   ...?q=<text>                          server-side search in that view
  *   ...&unread=1                          only unread messages (IMAP UNSEEN, on the server)
  *   ...?open=<accountId>.<uidValidity>.<uid>
@@ -37,6 +37,8 @@ export interface Route {
   open: OpenMessage | null;
   /** The calendar is shown in place of the mail. */
   calendar?: true;
+  /** The day it opens on; without, today. */
+  day?: string;
 }
 
 export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars' | 'subscriptions' | 'openings';
@@ -89,7 +91,10 @@ export function parseLocation(pathname: string, search: string): Route {
   const unread = params.get('unread') === '1';
   const open = parseOpen(params.get('open'));
   const parts = pathname.split('/').filter(Boolean);
-  if (parts[0] === 'calendar' && parts.length === 1) return { ...CALENDAR };
+  if (parts[0] === 'calendar' && parts.length === 1) {
+    const day = params.get('day') ?? '';
+    return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day) ? { ...CALENDAR, day } : { ...CALENDAR };
+  }
   const unica = parts.length === 1 && Object.keys(UNICHE).find((f) => UNICHE[f]!.url === `/${parts[0]}`);
   if (unica) {
     const dove = (params.get('in') ?? '').slice(0, 1000);
@@ -122,7 +127,7 @@ export const versoSicurezza = (search: string): boolean => new URLSearchParams(s
 export const versoUscita = (search: string): boolean => new URLSearchParams(search).get('outbox') === '1';
 
 export function buildUrl(route: Route): string {
-  if (route.calendar) return '/calendar';
+  if (route.calendar) return route.day ? `/calendar?day=${route.day}` : '/calendar';
   const categoria = categoriaDi(route.folder);
   const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : categoria ? `/category/${categoria}` : (UNICHE[route.folder]?.url ?? '/');
   const params = new URLSearchParams();

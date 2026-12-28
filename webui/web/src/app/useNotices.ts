@@ -1,7 +1,7 @@
 import type { AccountView } from '../../../shared/types';
 import { useCallback, useEffect, useRef } from 'react';
 import { type Tab as SettingsTab } from '../settings/components/sections';
-import { useLiveUpdates, useToasts, type OutboxEvent, type ReadAllEvent, type SnoozeEndedEvent } from '../core/hooks';
+import { useLiveUpdates, useToasts, type OutboxEvent, type ReadAllEvent, type ReminderEvent, type SnoozeEndedEvent } from '../core/hooks';
 import { takeMailtoParam } from '../writing/mailto';
 import { useRouter } from '../core/router';
 import { notificationTarget, registerServiceWorker, syncPush } from '../core/push';
@@ -61,7 +61,15 @@ export function useNotices({ loggedIn, accounts, accountMap, push, dismiss, go, 
     },
     [push, accountMap],
   );
-  useLiveUpdates(loggedIn && accounts.length > 0, onSnoozeEnded, onOutboxEvent, onReadAllEvent);
+  const onReminder = useCallback(
+    (ev: ReminderEvent) => {
+      const { join } = ev;
+      const run = () => (join ? void window.open(join, '_blank', 'noopener') : go(parseLocation('/calendar', new URL(ev.url, window.location.origin).search)));
+      push([ev.title, ev.body].filter(Boolean).join(': '), false, { label: join ? tr`Partecipa` : tr`Vedi`, run }, 30_000);
+    },
+    [push, go],
+  );
+  useLiveUpdates(loggedIn, onSnoozeEnded, onOutboxEvent, onReadAllEvent, onReminder);
 
   // Opened from a security alert when the page wasn't there yet.
   useEffect(() => {

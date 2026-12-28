@@ -47,6 +47,7 @@ impl Centro {
     pub(super) async fn avvisa(self: &Arc<Self>, utente: &str, casella: &str, l: Vec<Novita>, ritorno: bool) {
         if l.is_empty() { return }
         let (Ok(Some(u)), Ok(caselle)) = (self.db.utente(utente), self.db.caselle(utente)) else { return };
+        if !u.preferenze.mail_alerts { return }
         let Some(a) = caselle.iter().find(|a| a.id == casella) else { return };
         let mut v = language::qui(u.lingua, || notifica(a, &l, u.preferenze.notification_content != "minimal", ritorno));
         v["account"] = a.email.clone().into();

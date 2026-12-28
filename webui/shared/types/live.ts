@@ -15,6 +15,8 @@ export type ServerEvent =
   | { type: 'reads'; accountId: string; messageId: string; reads: Reads }
   /** "Mark all as read" that took too long to wait for has finished. */
   | { type: 'readAll'; marked: number; errors: { accountId: string; error: string }[] }
+  /** An appointment is about to start. */
+  | { type: 'reminder'; title: string; body: string; url: string; join: string | null }
   | { type: 'hello' };
 
 /**

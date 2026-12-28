@@ -75,7 +75,7 @@ mod invoices;
 mod calendar;
 #[path = "calendars/caldav/mod.rs"]
 mod caldav;
-#[path = "calendars/alerts.rs"]
+#[path = "calendars/calendar_alerts.rs"]
 mod calendar_alerts;
 #[path = "calendars/scheduling/mod.rs"]
 mod scheduling;

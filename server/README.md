@@ -24,7 +24,7 @@ still `crate::auth`, whatever the folder: the changes of the original project, w
 | [`src/mail/`](src/mail/README.md) | The mail: `mailbox/`, `imap/`, `message/`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | [`src/sorting/`](src/sorting/README.md) | Sorting the mail: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
 | [`src/content/`](src/content/README.md) | What is inside a message: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
-| [`src/calendars/`](src/calendars/README.md) | Calendars: `calendar.rs`, `caldav.rs` |
+| [`src/calendars/`](src/calendars/README.md) | Calendars: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | [`src/alerts/`](src/alerts/README.md) | Alerts and background work: `hub/`, `push.rs` |
 | [`src/storage/`](src/storage/README.md) | What is kept: `db/`, `cache.rs`, `crypto.rs` |
 | [`src/base/`](src/base/README.md) | What everyone uses: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
@@ -79,7 +79,7 @@ restano `crate::auth`, qualunque sia la cartella: così si possono ancora unire 
 | [`src/mail/`](src/mail/README.md) | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | [`src/sorting/`](src/sorting/README.md) | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
 | [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
-| [`src/calendars/`](src/calendars/README.md) | Calendari: `calendar.rs`, `caldav.rs` |
+| [`src/calendars/`](src/calendars/README.md) | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | [`src/alerts/`](src/alerts/README.md) | Avvisi e lavori di fondo: `hub/`, `push.rs` |
 | [`src/storage/`](src/storage/README.md) | Che cosa si conserva: `db/`, `cache.rs`, `crypto.rs` |
 | [`src/base/`](src/base/README.md) | Ciò che usano tutti: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |

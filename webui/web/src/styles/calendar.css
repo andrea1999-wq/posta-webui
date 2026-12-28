@@ -1,51 +1,4 @@
-/* ---- snooze ----------------------------------------------------------------- */
-.snooze-menu { min-width: 250px; }
-.snooze-menu .grow { flex: 1; }
-.snooze-menu button .muted { font-size: 12px; font-variant-numeric: tabular-nums; }
-.snooze-custom { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-top: 1px solid var(--border); margin-top: 6px; }
-.snooze-custom .menu-label { padding: 4px 4px 0; }
-.menu .snooze-custom .btn.primary { justify-content: center; background: var(--accent-fill); }
-.menu .snooze-custom .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
-.row-date.snoozed { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); }
-
-.password-form { display: flex; flex-direction: column; gap: 8px; }
-.password-form .label { margin: 0; }
-
-/* Signing in on Google's or Microsoft's site */
-.accesso-sito { display: grid; gap: 8px; justify-items: start; }
-.siti { display: grid; gap: 8px; }
-.accesso-sito + .link-btn { justify-self: start; align-self: flex-start; font-size: 13px; }
-.btn.sito { justify-content: center; gap: 10px; min-height: 44px; background: var(--surface); color: inherit; box-shadow: inset 0 0 0 1px var(--border); text-decoration: none; }
-.btn.sito:hover { background: var(--surface-2); }
-.siti .btn.sito { width: 100%; }
-.siti .accesso-sito { justify-items: stretch; }
-.btn.sito.spento { opacity: .55; pointer-events: none; }
-
-/* Adding a mailbox or a calendar */
-.dialog-form { display: flex; flex-direction: column; min-height: 0; }
-.ok-text { color: var(--success); }
-.input.grande { height: 48px; font-size: max(1rem, 16px); }
-.servizi { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
-.servizio { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 18px; background: var(--fill); font-weight: 600; font-size: 14px; text-align: start; cursor: pointer; }
-.servizio:hover { background: var(--fill-hover); }
-.logo-servizio { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; overflow: hidden; background: var(--fill); color: var(--muted); }
-.logo-servizio:has(img) { background: #fff; }
-.logo-servizio img { width: 100%; height: 100%; object-fit: contain; }
-.scelto { display: flex; align-items: center; gap: 6px; font-size: 15px; }
-.altro summary { cursor: pointer; color: var(--accent); font-size: 13px; }
-.altro[open] summary { margin-bottom: 12px; }
-.altro .check, .altro .trovati { margin-top: 12px; }
-.trovati .link-btn { justify-self: start; }
-.fonte { display: flex; align-items: center; gap: 4px; }
-.fonte .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.fonte .sub { font-size: 12.5px; color: var(--muted); }
-.riga-cal { display: flex; align-items: center; gap: 10px; }
-.riga-cal input[type=color] { flex: none; width: 32px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; }
-.riga-cal input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; }
-.riga-cal input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
-.check.rientro { margin-left: 22px; }
-
-/* ---- calendario -------------------------------------------------------------- */
+/* ---- calendar -------------------------------------------------------------- */
 .calendario { grid-column: 2 / -1; position: relative; padding: 0 18px 18px 14px; }
 .cal-testa { display: flex; align-items: center; gap: 6px; padding: 18px 0 12px; }
 .cal-testa h1 { flex: 1; min-width: 0; margin: 0; padding-left: 4px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -122,6 +75,3 @@
   .puntini { display: flex; justify-content: center; gap: 3px; margin-top: 3px; }
   .puntini i { width: 6px; height: 6px; border-radius: 50%; background: var(--cal); }
 }
-
-/* Right-click menu on folders */
-.menu.folder-menu { position: fixed; right: auto; z-index: 50; }

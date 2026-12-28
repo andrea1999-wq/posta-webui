@@ -2181,6 +2181,7 @@ No sign-in needed.
 | `smartInbox` | boolean |  |
 | `trackOpens` | boolean | No longer used by the website, kept for the apps. |
 | `askTracking` | boolean |  |
+| `mailAlerts` | boolean | New mail alerts, on every device. Those of the calendar are apart. |
 | `notifyPeopleOnly` | boolean |  |
 | `signature` | string |  |
 | `signatures` | object | Different signatures for single mailboxes: mailbox id → text. |

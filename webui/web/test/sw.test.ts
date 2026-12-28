@@ -8,6 +8,8 @@ const source = fs.readFileSync(path.resolve(import.meta.dirname, '../public/sw.j
 interface FakeNotification {
   title: string;
   tag?: string;
+  data?: { join: string | null };
+  actions?: { action: string; title: string }[];
   closed: boolean;
   close(): void;
 }
@@ -21,13 +23,14 @@ function serviceWorker() {
     location: { origin: 'https://mail.example.com' },
     addEventListener: (type: string, fn: (event: unknown) => void) => listeners.set(type, fn),
     registration: {
-      showNotification: async (title: string, opts: { tag?: string }) => {
-        const n: FakeNotification = { title, tag: opts.tag, closed: false, close: () => (n.closed = true) };
+      showNotification: async (title: string, opts: Pick<FakeNotification, 'tag' | 'data' | 'actions'>) => {
+        const n: FakeNotification = { title, tag: opts.tag, data: opts.data, actions: opts.actions, closed: false, close: () => (n.closed = true) };
         notifications.push(n);
       },
       getNotifications: async () => notifications.filter((n) => !n.closed),
     },
     navigator: {
+      language: 'it-IT',
       setAppBadge: async (n: number) => void badges.push(n),
       clearAppBadge: async () => void badges.push('cleared'),
     },
@@ -40,7 +43,7 @@ function serviceWorker() {
     await done;
   };
   const open = () => notifications.filter((n) => !n.closed).map((n) => n.tag);
-  return { push, open, badges };
+  return { push, open, badges, notifications };
 }
 
 describe('service worker', () => {
@@ -65,5 +68,13 @@ describe('service worker', () => {
     await sw.push({ type: 'clear', tags: ['acc1:7'], badge: 0 });
     expect(sw.badges).toEqual(['cleared']);
     expect(sw.open()).toEqual([]);
+  });
+
+  it('offers to join a meeting that is starting, only at a safe address', async () => {
+    const sw = serviceWorker();
+    await sw.push({ title: 'Call', tag: 'a', url: '/calendar', join: 'https://meet.example.com/x' });
+    await sw.push({ title: 'Call', tag: 'b', url: '/calendar', join: 'javascript:alert(1)' });
+    expect(sw.notifications.map((n) => n.data?.join)).toEqual(['https://meet.example.com/x', null]);
+    expect(sw.notifications.map((n) => n.actions?.[0]?.title)).toEqual(['Partecipa', undefined]);
   });
 });

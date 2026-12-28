@@ -7,6 +7,8 @@ import { api, ApiError, SCADUTA, type MailboxSel } from './core/api';
 import { AccountsDialog } from './mailboxes/components/AccountsDialog';
 import { CalendarsDialog } from './calendar/components/CalendarsDialog';
 import { CalendarView } from './calendar/components/CalendarView';
+import { EventFromMessage } from './calendar/components/EventFromMessage';
+import { scrivibili } from './calendar/calendar';
 import { CollegaApp } from './sign-in/components/ConnectApp';
 import { Composer, type ComposerInit } from './writing/components/Composer';
 import { Invito } from './sign-in/components/Invitation';
@@ -24,7 +26,7 @@ import { ServerFermo } from './core/components/ServerDown';
 import { Sidebar } from './list/components/Sidebar';
 import { ToastView } from './core/components/ToastView';
 import { SubscriptionsDialog } from './sorting/components/SubscriptionsDialog';
-import { useAccounts, useFolders, useMe, useOutbox, usePronti, useStarredUnread, useTheme, useToasts } from './core/hooks';
+import { useAccounts, useCalendars, useFolders, useMe, useOutbox, usePronti, useStarredUnread, useTheme, useToasts } from './core/hooks';
 import { firmaDi } from './writing/replies';
 import { useRouter, type Location } from './core/router';
 import { disablePush, setAppBadge } from './core/push';
@@ -71,6 +73,9 @@ export function App() {
   /** Bumped for every new composer, so it starts fresh even if the previous one looked alike. */
   const [composeId, setComposeId] = useState(0);
   const [lastOpenKey, setLastOpenKey] = useState<string | null>(null);
+  /** The message to make an event out of. */
+  const [eventoDa, setEventoDa] = useState<MessageRef | null>(null);
+  const conCalendario = scrivibili(useCalendars(!!me.data).data).length > 0;
   const [snoozeSignal, setSnoozeSignal] = useState(0);
   const composerDirty = useRef(false);
   // The chosen language follows the user on every device. Changing it reloads the page: not while writing.
@@ -287,7 +292,7 @@ export function App() {
       <Separatore quale="menu" />
       <div className="velo" aria-hidden="true" onClick={() => closeOverlay('nav')} />
       {route.calendar ? (
-        <CalendarView onMenu={() => openOverlay('nav')} onManage={() => openOverlay('calendars')} onToast={push} />
+        <CalendarView onMenu={() => openOverlay('nav')} day={route.day} onManage={() => openOverlay('calendars')} onSettings={() => openSettings('calendario')} onToast={push} />
       ) : (
         <>
           <MessageList
@@ -390,12 +395,22 @@ export function App() {
             onTopic={(m, id, mittente) => void setTopic(m, id, mittente)}
             onCategory={smart ? (address, category) => void setCategory(address, category) : undefined}
             snoozeSignal={snoozeSignal}
+            onEvento={conCalendario ? setEventoDa : undefined}
             onReply={reply}
             onMailto={(m) => void composeMailto(m, open?.accountId)}
             onBack={() => back(listRoute(route))}
             onGone={open ? onGone : () => {}}
           />
         </>
+      )}
+      {eventoDa && (
+        <EventFromMessage
+          msgRef={eventoDa}
+          onClose={(detto) => {
+            setEventoDa(null);
+            if (detto) push(detto, false, { label: tr`Vedi`, run: () => go(CALENDAR) });
+          }}
+        />
       )}
       {composer && (
         <Composer

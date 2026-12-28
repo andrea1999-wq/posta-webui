@@ -16,7 +16,10 @@ The style of every screen. `index.ts` loads the files in order, and the order ma
 | `composer.css` | writing |
 | `settings.css` | settings and reply buttons |
 | `responsive.css` | phones and narrow windows |
-| `calendar.css` | calendar, snooze, adding a mailbox |
+| `calendar.css` | calendar |
+| `events.css` | an event: invitations, place, reminders, guests |
+| `snooze.css` | snooze, folder menu |
+| `connecting.css` | adding a mailbox or a calendar |
 | `accounts.css` | mailboxes in the menu, questions, pixels |
 | `panes.css` | two columns, search, server version |
 
@@ -40,6 +43,9 @@ Lo stile di tutte le schermate. `index.ts` carica i file in ordine, e l’ordine
 | `composer.css` | scrittura |
 | `settings.css` | impostazioni e tasti di risposta |
 | `responsive.css` | telefoni e finestre strette |
-| `calendar.css` | calendario, posticipo, aggiunta di una casella |
+| `calendar.css` | calendario |
+| `events.css` | un evento: inviti, luogo, promemoria, invitati |
+| `snooze.css` | posticipo, menu delle cartelle |
+| `connecting.css` | aggiunta di una casella o di un calendario |
 | `accounts.css` | caselle nel menu, domande, pixel |
 | `panes.css` | due colonne, ricerca, versione del server |
