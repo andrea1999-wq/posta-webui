@@ -10,7 +10,7 @@ impl Archivio {
     }
     pub fn utente(&self, id: &str) -> Esito<Option<Utente>> {
         Ok(self.db().query_row("SELECT id, username, preferences, totp_attivo, lingua FROM users WHERE id = ?", [id], |r| {
-            Ok(Utente { id: r.get(0)?, username: r.get(1)?, preferenze: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(), totp: r.get(3)?, lingua: Lingua::da(&r.get::<_, String>(4)?).unwrap_or_default() })
+            Ok(Utente { id: r.get(0)?, username: r.get(1)?, preferenze: { let mut p: Preferenze = serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(); p.calendar_alerts.get_or_insert_default(); p }, totp: r.get(3)?, lingua: Lingua::da(&r.get::<_, String>(4)?).unwrap_or_default() })
         }).optional()?)
     }
     pub fn lingua(&self, id: &str) -> Lingua { self.utente(id).ok().flatten().map_or_else(Lingua::default, |u| u.lingua) }

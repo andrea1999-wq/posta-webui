@@ -9077,6 +9077,783 @@
     "x-posta-try": false
    }
   },
+  "/api/events/search": {
+   "get": {
+    "tags": [
+     "Calendari"
+    ],
+    "operationId": "getApiEventsSearch",
+    "summary": "Cerca fra gli eventi",
+    "description": "Da un anno fa a fra un anno, nel titolo, nel luogo, nelle note e fra gli invitati. Di una serie solo la prossima volta.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     {
+      "name": "tz",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "example": "Europe/Rome"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Events"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/places": {
+   "get": {
+    "tags": [
+     "Calendari"
+    ],
+    "operationId": "getApiPlaces",
+    "summary": "Cerca un luogo",
+    "description": "Dati di OpenStreetMap. Chiede il server, non il browser. Sotto i tre caratteri non cerca.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "example": "Colosseo Roma"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "available",
+          "places"
+         ],
+         "properties": {
+          "available": {
+           "type": "boolean",
+           "description": "false: chi gestisce il server l’ha spenta."
+          },
+          "places": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Place"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Troppe richieste o tentativi.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "Il server di posta (o l’altro servizio) ha risposto male o non risponde.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/message/event": {
+   "get": {
+    "tags": [
+     "Calendari"
+    ],
+    "operationId": "getApiMessageEvent",
+    "summary": "Evento proposto da un messaggio",
+    "description": "Giorno, ora e luogo trovati nel testo. Non crea niente.",
+    "parameters": [
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "description": "Id della casella.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "folder",
+      "in": "query",
+      "required": true,
+      "description": "`path` della cartella.",
+      "schema": {
+       "type": "string",
+       "example": "INBOX"
+      }
+     },
+     {
+      "name": "uid",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     {
+      "name": "uidValidity",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tz",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "example": "Europe/Rome"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventProposal"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Non va d’accordo con lo stato attuale. Con `stale` la cartella è cambiata: rileggi l’elenco.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "Il server di posta (o l’altro servizio) ha risposto male o non risponde.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/invite": {
+   "get": {
+    "tags": [
+     "Calendari"
+    ],
+    "operationId": "getApiInvite",
+    "summary": "Leggi un invito",
+    "description": "Un allegato .ics di un messaggio.",
+    "parameters": [
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "description": "Id della casella.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "folder",
+      "in": "query",
+      "required": true,
+      "description": "`path` della cartella.",
+      "schema": {
+       "type": "string",
+       "example": "INBOX"
+      }
+     },
+     {
+      "name": "uid",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     {
+      "name": "uidValidity",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "index",
+      "in": "query",
+      "required": false,
+      "description": "Numero dell’allegato (`index` nel messaggio).",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "part",
+      "in": "query",
+      "required": false,
+      "description": "Oppure la sua parte (`part`), per i messaggi grandi.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "inside",
+      "in": "query",
+      "required": false,
+      "description": "La strada fino a un allegato dentro un messaggio allegato.",
+      "schema": {
+       "type": "string",
+       "example": "0.2"
+      }
+     },
+     {
+      "name": "tz",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "example": "Europe/Rome"
+      }
+     },
+     {
+      "name": "saved",
+      "in": "query",
+      "required": false,
+      "description": "Guarda anche se è già in un calendario.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Invite"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Non va d’accordo con lo stato attuale. Con `stale` la cartella è cambiata: rileggi l’elenco.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "Il server di posta (o l’altro servizio) ha risposto male o non risponde.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "post": {
+    "tags": [
+     "Calendari"
+    ],
+    "operationId": "postApiInvite",
+    "summary": "Metti un invito in calendario",
+    "description": "Senza rispondere a chi invita. Se era annullato, lo toglie.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "message",
+         "calendarId"
+        ],
+        "properties": {
+         "message": {
+          "type": "object",
+          "required": [
+           "accountId",
+           "folder",
+           "uid",
+           "uidValidity",
+           "tz"
+          ],
+          "properties": {
+           "accountId": {
+            "type": "string",
+            "description": "Id della casella."
+           },
+           "folder": {
+            "type": "string",
+            "example": "INBOX",
+            "description": "`path` della cartella."
+           },
+           "uid": {
+            "type": "integer",
+            "minimum": 1
+           },
+           "uidValidity": {
+            "type": "string"
+           },
+           "index": {
+            "type": "integer",
+            "description": "Numero dell’allegato (`index` nel messaggio)."
+           },
+           "part": {
+            "type": "string",
+            "description": "Oppure la sua parte (`part`), per i messaggi grandi."
+           },
+           "inside": {
+            "type": "string",
+            "example": "0.2",
+            "description": "La strada fino a un allegato dentro un messaggio allegato."
+           },
+           "tz": {
+            "type": "string",
+            "example": "Europe/Rome"
+           }
+          }
+         },
+         "calendarId": {
+          "type": "string",
+          "description": "Vuoto se c’è già: si aggiorna dov’è."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InviteResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Non va d’accordo con lo stato attuale. Con `stale` la cartella è cambiata: rileggi l’elenco.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "Il server di posta (o l’altro servizio) ha risposto male o non risponde.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/invite/answer": {
+   "post": {
+    "tags": [
+     "Calendari"
+    ],
+    "operationId": "postApiInviteAnswer",
+    "summary": "Rispondi a un invito",
+    "description": "La risposta parte per posta, da «In uscita».",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "message",
+         "answer"
+        ],
+        "properties": {
+         "message": {
+          "type": "object",
+          "required": [
+           "accountId",
+           "folder",
+           "uid",
+           "uidValidity",
+           "tz"
+          ],
+          "properties": {
+           "accountId": {
+            "type": "string",
+            "description": "Id della casella."
+           },
+           "folder": {
+            "type": "string",
+            "example": "INBOX",
+            "description": "`path` della cartella."
+           },
+           "uid": {
+            "type": "integer",
+            "minimum": 1
+           },
+           "uidValidity": {
+            "type": "string"
+           },
+           "index": {
+            "type": "integer",
+            "description": "Numero dell’allegato (`index` nel messaggio)."
+           },
+           "part": {
+            "type": "string",
+            "description": "Oppure la sua parte (`part`), per i messaggi grandi."
+           },
+           "inside": {
+            "type": "string",
+            "example": "0.2",
+            "description": "La strada fino a un allegato dentro un messaggio allegato."
+           },
+           "tz": {
+            "type": "string",
+            "example": "Europe/Rome"
+           }
+          }
+         },
+         "answer": {
+          "type": "string",
+          "enum": [
+           "accepted",
+           "declined",
+           "tentative"
+          ]
+         },
+         "calendarId": {
+          "type": "string",
+          "nullable": true,
+          "description": "Dove tenerlo; senza, parte solo la risposta."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InviteResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Non va d’accordo con lo stato attuale. Con `stale` la cartella è cambiata: rileggi l’elenco.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "Il server di posta (o l’altro servizio) ha risposto male o non risponde.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/ws": {
    "get": {
     "tags": [
@@ -11350,7 +12127,8 @@
      "askTracking",
      "notifyPeopleOnly",
      "signature",
-     "signatures"
+     "signatures",
+     "inviteTarget"
     ],
     "properties": {
      "theme": {
@@ -11459,8 +12237,91 @@
        "type": "string"
       },
       "description": "Firme diverse per singole caselle: id della casella → testo."
+     },
+     "inviteTarget": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Dove vanno gli appuntamenti ricevuti: id di un calendario, `app` per un’altra app, vuoto per chiedere."
+     },
+     "calendarAlerts": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/CalendarAlerts"
+       }
+      ],
+      "description": "Senza, restano quelli di prima."
      }
     }
+   },
+   "CalendarAlerts": {
+    "type": "object",
+    "required": [
+     "enabled",
+     "content",
+     "timed",
+     "allDay",
+     "forAll",
+     "muted",
+     "lateMinutes",
+     "refreshMinutes"
+    ],
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "content": {
+      "type": "string",
+      "enum": [
+       "full",
+       "minimal"
+      ],
+      "description": "Titolo, ora e luogo, oppure solo che c’è un appuntamento."
+     },
+     "timed": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+       "type": "integer",
+       "minimum": -1440,
+       "maximum": 40320
+      },
+      "description": "Promemoria soliti di un evento nuovo con un orario."
+     },
+     "allDay": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+       "type": "integer",
+       "minimum": -1440,
+       "maximum": 40320
+      },
+      "description": "Promemoria soliti di un evento che dura tutto il giorno, contati dalla mezzanotte."
+     },
+     "forAll": {
+      "type": "boolean",
+      "description": "I soliti valgono anche per gli eventi che non ne hanno."
+     },
+     "muted": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Id dei calendari che non avvisano."
+     },
+     "lateMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440,
+      "description": "Quanto dopo un avviso vale ancora, se il server era spento."
+     },
+     "refreshMinutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 120,
+      "description": "Ogni quanto si rileggono i calendari."
+     }
+    },
+    "description": "Le notifiche del calendario, separate da quelle della posta."
    },
    "SwipeAction": {
     "type": "string",
@@ -13596,6 +14457,259 @@
      "changeRepeat": {
       "type": "boolean",
       "description": "Su un evento che c’è già: vale la ripetizione scritta qui."
+     },
+     "reminders": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+       "type": "integer",
+       "minimum": -1440,
+       "maximum": 40320
+      },
+      "description": "Minuti prima dell’inizio. Senza, restano quelli che ha."
+     },
+     "guests": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Indirizzi da invitare: ricevono una mail. Senza, restano quelli che ha."
+     },
+     "from": {
+      "type": "string",
+      "description": "Casella da cui partono gli inviti."
+     }
+    }
+   },
+   "Guest": {
+    "type": "object",
+    "required": [
+     "address",
+     "name",
+     "state"
+    ],
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "accepted",
+       "declined",
+       "tentative",
+       "waiting"
+      ]
+     }
+    }
+   },
+   "Place": {
+    "type": "object",
+    "required": [
+     "title",
+     "detail",
+     "address"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "address": {
+      "type": "string",
+      "description": "Tutto su una riga, da scrivere nell’evento."
+     }
+    }
+   },
+   "EventProposal": {
+    "type": "object",
+    "required": [
+     "title",
+     "start",
+     "end",
+     "allDay",
+     "location",
+     "description"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "start": {
+      "type": "string",
+      "description": "Vuoto se nel testo non c’è un giorno."
+     },
+     "end": {
+      "type": "string"
+     },
+     "allDay": {
+      "type": "boolean"
+     },
+     "location": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     }
+    }
+   },
+   "Invite": {
+    "type": "object",
+    "required": [
+     "checked",
+     "events"
+    ],
+    "properties": {
+     "checked": {
+      "type": "boolean",
+      "description": "Tutti i calendari hanno detto se ce l’hanno già."
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "uid",
+        "title",
+        "start",
+        "end",
+        "allDay",
+        "location",
+        "description",
+        "recurring",
+        "organizer",
+        "guests",
+        "join",
+        "cancelled",
+        "asks",
+        "reply",
+        "answer",
+        "saved"
+       ],
+       "properties": {
+        "uid": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "start": {
+         "type": "string"
+        },
+        "end": {
+         "type": "string"
+        },
+        "allDay": {
+         "type": "boolean"
+        },
+        "location": {
+         "type": "string"
+        },
+        "description": {
+         "type": "string"
+        },
+        "recurring": {
+         "type": "boolean"
+        },
+        "organizer": {
+         "type": "string",
+         "nullable": true
+        },
+        "guests": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Guest"
+         }
+        },
+        "join": {
+         "type": "string",
+         "nullable": true
+        },
+        "cancelled": {
+         "type": "boolean"
+        },
+        "asks": {
+         "type": "boolean",
+         "description": "Chi l’ha mandato aspetta una risposta."
+        },
+        "reply": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Guest"
+          }
+         ],
+         "nullable": true,
+         "description": "È la risposta di un invitato a un invito nostro."
+        },
+        "answer": {
+         "type": "string",
+         "enum": [
+          "accepted",
+          "declined",
+          "tentative",
+          ""
+         ],
+         "description": "Che cosa si è già risposto."
+        },
+        "saved": {
+         "type": "object",
+         "required": [
+          "calendarId",
+          "calendar",
+          "start",
+          "end",
+          "allDay",
+          "same"
+         ],
+         "properties": {
+          "calendarId": {
+           "type": "string"
+          },
+          "calendar": {
+           "type": "string"
+          },
+          "start": {
+           "type": "string"
+          },
+          "end": {
+           "type": "string"
+          },
+          "allDay": {
+           "type": "boolean"
+          },
+          "same": {
+           "type": "boolean"
+          }
+         },
+         "nullable": true,
+         "description": "Dov’è già; `same`: da allora non è cambiato niente."
+        }
+       }
+      }
+     }
+    }
+   },
+   "InviteResult": {
+    "type": "object",
+    "required": [
+     "added",
+     "updated",
+     "removed"
+    ],
+    "properties": {
+     "added": {
+      "type": "integer"
+     },
+     "updated": {
+      "type": "integer"
+     },
+     "removed": {
+      "type": "integer"
      }
     }
    },
@@ -13656,7 +14770,10 @@
         "repeatUntil",
         "recurrenceId",
         "organizer",
-        "attendees"
+        "attendees",
+        "guests",
+        "reminders",
+        "join"
        ],
        "properties": {
         "calendarId": {
@@ -13729,6 +14846,23 @@
          "items": {
           "type": "string"
          }
+        },
+        "guests": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Guest"
+         }
+        },
+        "reminders": {
+         "type": "array",
+         "items": {
+          "type": "integer"
+         }
+        },
+        "join": {
+         "type": "string",
+         "nullable": true,
+         "description": "Indirizzo della riunione online, se c’è."
         }
        }
       }

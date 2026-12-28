@@ -93,8 +93,8 @@ pub(super) async fn tracciati(State(a): State<App>, io: Io) -> Risposta {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Quale { account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, pixel: Option<String>, index: Option<usize>, part: Option<String>, inside: Option<String>, view: Option<String>, all: Option<String>, name: Option<String> }
-impl Quale { fn rif(&self) -> Esito<Rif> { let r = Rif { account_id: self.account_id.clone(), folder: self.folder.clone(), uid: self.uid, uid_validity: self.uid_validity.clone() }; rif_valido(&r).map(|_| r) } }
+pub(super) struct Quale { pub(super) account_id: String, folder: String, uid: u32, uid_validity: String, remote: Option<String>, pixel: Option<String>, index: Option<usize>, part: Option<String>, inside: Option<String>, /** Of an invitation: the reader's time zone, and whether to look for it in the calendars. */ pub(super) tz: Option<String>, pub(super) saved: Option<String>, view: Option<String>, all: Option<String>, name: Option<String> }
+impl Quale { pub(super) fn rif(&self) -> Esito<Rif> { let r = Rif { account_id: self.account_id.clone(), folder: self.folder.clone(), uid: self.uid, uid_validity: self.uid_validity.clone() }; rif_valido(&r).map(|_| r) } }
 pub(super) async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
     let remoto = match q.remote.as_deref() { None => None, Some("1") => Some(true), Some("0") => Some(false), _ => return Err(Errore::Dati(tr!("Richiesta non valida"))) };
     let r = q.rif()?;
@@ -190,7 +190,7 @@ pub(super) async fn allegati_insieme(State(a): State<App>, io: Io, Domanda(q): D
     let (mut file, mut pesa) = (vec![], 0);
     for s in scelti {
         let (index, part) = match s.strip_prefix('p') { Some(p) => (None, Some(p.to_string())), None => (Some(s.parse().map_err(|_| sbagliato())?), None) };
-        let f = trova_allegato(&a, &io.u.id, &Quale { account_id: q.account_id.clone(), folder: q.folder.clone(), uid_validity: q.uid_validity.clone(), index, part, inside: None, remote: None, pixel: None, view: None, all: None, name: None, ..q }).await?;
+        let f = trova_allegato(&a, &io.u.id, &Quale { account_id: q.account_id.clone(), folder: q.folder.clone(), uid_validity: q.uid_validity.clone(), index, part, inside: None, tz: None, saved: None, remote: None, pixel: None, view: None, all: None, name: None, ..q }).await?;
         pesa += f.dati.len() as u64;
         a.c.posta.troppo_grande(pesa)?;
         file.push(f);

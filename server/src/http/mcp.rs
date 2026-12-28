@@ -323,13 +323,15 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
         "create_event" | "update_event" => {
             let q: Appuntamento = leggi(x)?;
             let utc = |s: &str| if s.len() == 10 { Ok(s.to_string()) } else { da_iso(s).map(iso).ok_or_else(|| Errore::Dati(tr!("Le date vanno scritte come 2026-05-01T09:00:00+02:00, oppure 2026-05-01 per un giorno intero"))) };
-            let n = calendar::Nuovo { title: q.title, start: utc(&q.start)?, end: utc(&q.end)?, all_day: q.start.len() == 10, tz: q.timezone, location: q.location, description: q.description, change_repeat: q.repeat.is_some(), repeat: q.repeat, repeat_until: q.repeat_until };
+            let n = calendar::Nuovo { title: q.title, start: utc(&q.start)?, end: utc(&q.end)?, all_day: q.start.len() == 10, tz: q.timezone, location: q.location, description: q.description, change_repeat: q.repeat.is_some(), repeat: q.repeat, repeat_until: q.repeat_until, reminders: None, guests: None, from: None, invito: None };
             if nome == "create_event" { a.c.calendari.crea(u, &q.calendar_id, &n).await?; json!({"created": true}) }
-            else { a.c.calendari.modifica(u, &apri::<caldav::Quale>(&q.id)?, &n).await?; json!({"updated": true}) }
+            else { let k = apri::<caldav::Quale>(&q.id)?; a.c.calendari.senza_invitati(u, &k).await?; a.c.calendari.modifica(u, &k, &n, &[]).await?; json!({"updated": true}) }
         }
         "delete_event" => {
             let q: Via = leggi(x)?;
-            a.c.calendari.elimina(u, &apri::<caldav::Quale>(&q.id)?, q.only_this, &q.timezone).await?;
+            let k = apri::<caldav::Quale>(&q.id)?;
+            a.c.calendari.senza_invitati(u, &k).await?;
+            a.c.calendari.elimina(u, &k, q.only_this, &q.timezone).await?;
             json!({"deleted": true})
         }
         _ => return Err(Errore::Dati(tr!("Strumento sconosciuto"))),

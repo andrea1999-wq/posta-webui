@@ -34,6 +34,10 @@ impl Centro {
     pub(super) fn da_annunciare(&self, utente: &str) -> usize {
         self.db.iscrizioni(utente).map_or(0, |l| l.len()) + b(&self.presenti).get(utente).map_or(0, |l| l.values().filter(|p| p.dispositivo).count())
     }
+    /// Someone to tell about an appointment: a subscribed browser, or an open page.
+    pub fn has_browsers(&self, utente: &str) -> bool {
+        self.db.iscrizioni(utente).is_ok_and(|l| !l.is_empty()) || b(&self.presenti).get(utente).is_some_and(|l| l.values().any(|p| !p.dispositivo))
+    }
     pub fn esce(self: &Arc<Self>, utente: &str, n: u64) {
         let mut p = b(&self.presenti);
         if let Some(l) = p.get_mut(utente) { l.remove(&n); if l.is_empty() { p.remove(utente); } }

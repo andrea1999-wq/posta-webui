@@ -181,4 +181,8 @@ CREATE TABLE invites (
   created_by TEXT REFERENCES users(id) ON DELETE CASCADE, note TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 -- Quanti messaggi ha spedito ognuno nell'ultimo giorno in cui l'ha fatto.
 CREATE TABLE sends (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, day INTEGER NOT NULL, n INTEGER NOT NULL);
+", "
+-- Il fuso di chi guarda il calendario, per gli avvisi degli eventi, e che cosa ha risposto agli inviti (dell'evento solo l'impronta).
+ALTER TABLE users ADD COLUMN tz TEXT NOT NULL DEFAULT '';
+CREATE TABLE invite_answers (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, event TEXT NOT NULL, answer TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, event)) WITHOUT ROWID;
 "];

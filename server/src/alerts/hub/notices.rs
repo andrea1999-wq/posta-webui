@@ -109,6 +109,11 @@ impl Centro {
         self.spingi(utente, &v, DURATA_NOTIFICA, false).await;
     }
     pub async fn spingi(&self, utente: &str, v: &Value, durata: u32, urgente: bool) -> usize { self.manda(utente, self.imbusta(utente, v), durata, urgente).await }
+    /// Only to the browsers, not to the apps.
+    pub async fn to_browsers(&self, utente: &str, v: &Value, durata: u32) -> usize {
+        let l = self.db.iscrizioni(utente).unwrap_or_default();
+        self.manda(utente, (v.clone(), l, 0), durata, true).await
+    }
     /// With the page open in front of the user, browsers stay quiet: it's already there. The phone in a pocket doesn't
     /// know that, so the apps are always told; what gets read meanwhile closes by itself.
     pub(super) async fn spingi_altrove(&self, utente: &str, v: &Value) -> usize {

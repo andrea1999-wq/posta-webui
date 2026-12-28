@@ -1,7 +1,7 @@
 //! Composing outgoing messages and SMTP sending.
 use crate::{crypto, error::{Errore, Esito}, network, types::*};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor, address::Envelope, transport::smtp::{authentication::{Credentials, Mechanism}, client::{Tls as LTls, TlsParameters}}};
-use mail_builder::{MessageBuilder, headers::{address::Address, message_id::MessageId}, mime::MimePart};
+use mail_builder::{MessageBuilder, headers::{address::Address, content_type::ContentType, message_id::MessageId}, mime::MimePart};
 use mail_parser::{MessageParser, DateTime};
 use regex::Regex;
 use std::{collections::HashMap, sync::{LazyLock, Mutex}, time::{Duration, Instant}};
@@ -62,7 +62,13 @@ pub fn componi(a: &Account, b: &Bozza, (mut html, testo): (String, String), file
         p.extend(incollate);
         MimePart::new("multipart/related", p)
     };
-    let mut corpo = MimePart::new("multipart/alternative", vec![MimePart::new("text/plain", testo), corpo_html]);
+    let mut modi = vec![MimePart::new("text/plain", testo), corpo_html];
+    // An invitation is another way to read the same message: that's how the other programs show its buttons.
+    modi.extend(file.iter().filter_map(|f| {
+        let tipo = ContentType::new("text/calendar").attribute("method", f.tipo.strip_prefix("text/calendar; method=")?.to_string()).attribute("charset", "utf-8");
+        Some(MimePart::new(tipo, String::from_utf8_lossy(&f.dati).into_owned()))
+    }));
+    let mut corpo = MimePart::new("multipart/alternative", modi);
     if !file.is_empty() {
         let mut p = vec![corpo];
         p.extend(file.iter().map(|f| {

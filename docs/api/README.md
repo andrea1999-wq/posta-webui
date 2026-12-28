@@ -1574,6 +1574,118 @@ Repeating ones already arrive one at a time.
 
 **Errors**: 400, 401, 403, 404, 409, 502
 
+### Search the events
+
+`GET /api/events/search`
+
+From a year ago to a year from now, in title, place, notes and guests. Of a series only the next time.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `q` | string |  |
+| `tz` | string |  |
+
+**Get**: [Events](#events)
+
+**Errors**: 400, 401
+
+### Search for a place
+
+`GET /api/places`
+
+OpenStreetMap data. The server asks, not the browser. Below three characters it doesn’t search.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `q` | string |  |
+
+**Get**: { available: boolean; places: list of [Place](#place) }
+
+**Errors**: 400, 401, 429, 502
+
+### Event proposed from a message
+
+`GET /api/message/event`
+
+Day, time and place found in the text. It creates nothing.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `accountId` | string | Mailbox id. |
+| `folder` | string | `path` of the folder. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `tz` | string |  |
+
+**Get**: [EventProposal](#eventproposal)
+
+**Errors**: 400, 401, 404, 409, 502
+
+### Read an invitation
+
+`GET /api/invite`
+
+An .ics attached to a message.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `accountId` | string | Mailbox id. |
+| `folder` | string | `path` of the folder. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `index` (optional) | integer | Attachment number (`index` in the message). |
+| `part` (optional) | string | Or its part (`part`), for large messages. |
+| `inside` (optional) | string | The way down to an attachment of an attached message. |
+| `tz` | string |  |
+| `saved` (optional) | `1` | Also look whether it’s already in a calendar. |
+
+**Get**: [Invite](#invite)
+
+**Errors**: 400, 401, 404, 409, 502
+
+### Put an invitation in a calendar
+
+`POST /api/invite`
+
+Without answering whoever invites. If it was cancelled, it’s removed.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `message` | { accountId: string; folder: string; uid: integer; uidValidity: string; index?: integer; part?: string; inside?: string; tz: string } |  |
+| `calendarId` | string | Empty if it’s already there: it’s updated where it is. |
+
+**Get**: [InviteResult](#inviteresult)
+
+**Errors**: 400, 401, 403, 404, 409, 502
+
+### Answer an invitation
+
+`POST /api/invite/answer`
+
+The answer leaves by mail, through the outbox.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `message` | { accountId: string; folder: string; uid: integer; uidValidity: string; index?: integer; part?: string; inside?: string; tz: string } |  |
+| `answer` | `accepted`, `declined`, `tentative` |  |
+| `calendarId` (optional) | string or null | Where to keep it; without, only the answer leaves. |
+
+**Get**: [InviteResult](#inviteresult)
+
+**Errors**: 400, 401, 403, 404, 409, 502
+
 ## Alerts and live updates
 
 Browser notifications, the apps’ channel and the page’s WebSocket.
@@ -2072,6 +2184,23 @@ No sign-in needed.
 | `notifyPeopleOnly` | boolean |  |
 | `signature` | string |  |
 | `signatures` | object | Different signatures for single mailboxes: mailbox id → text. |
+| `inviteTarget` | string | Where received appointments go: a calendar id, `app` for another app, empty to ask. |
+| `calendarAlerts` (optional) | [CalendarAlerts](#calendaralerts) | Without it, they stay as they were. |
+
+### CalendarAlerts
+
+The calendar notifications, separate from those of the mail.
+
+| Field | Type | What it is |
+|---|---|---|
+| `enabled` | boolean |  |
+| `content` | `full`, `minimal` | Title, time and place, or just that there is an appointment. |
+| `timed` | list of integer | Usual reminders of a new event with a time. |
+| `allDay` | list of integer | Usual reminders of an all-day event, counted from midnight. |
+| `forAll` | boolean | The usual ones also apply to events without any. |
+| `muted` | list of string | Ids of the calendars that give no notice. |
+| `lateMinutes` | integer | How late a notice is still useful, if the server was off. |
+| `refreshMinutes` | integer | How often the calendars are read again. |
 
 ### SwipeAction
 
@@ -2539,6 +2668,51 @@ Where the messages ended up: to undo, move them from `folder` to `restoreTo`.
 | `repeat` (optional) | `daily`, `weekly`, `monthly`, `yearly` or null |  |
 | `repeatUntil` (optional) | string or null |  |
 | `changeRepeat` (optional) | boolean | On an existing event: the repetition written here applies. |
+| `reminders` (optional) | list of integer | Minutes before the start. Without it, the ones it has stay. |
+| `guests` (optional) | list of string | Addresses to invite: they get a mail. Without it, the ones it has stay. |
+| `from` (optional) | string | Mailbox the invitations leave from. |
+
+### Guest
+
+| Field | Type | What it is |
+|---|---|---|
+| `address` | string |  |
+| `name` | string |  |
+| `state` | `accepted`, `declined`, `tentative`, `waiting` |  |
+
+### Place
+
+| Field | Type | What it is |
+|---|---|---|
+| `title` | string |  |
+| `detail` | string |  |
+| `address` | string | All on one line, to write in the event. |
+
+### EventProposal
+
+| Field | Type | What it is |
+|---|---|---|
+| `title` | string |  |
+| `start` | string | Empty if the text has no day. |
+| `end` | string |  |
+| `allDay` | boolean |  |
+| `location` | string |  |
+| `description` | string |  |
+
+### Invite
+
+| Field | Type | What it is |
+|---|---|---|
+| `checked` | boolean | Every calendar said whether it already has it. |
+| `events` | list of { uid: string; title: string; start: string; end: string; allDay: boolean; location: string; description: string; recurring: boolean; organizer: string or null; guests: list of [Guest](#guest); join: string or null; cancelled: boolean; asks: boolean; reply: [Guest](#guest) or null; answer: `accepted`, `declined`, `tentative`, ``; saved: { calendarId: string; calendar: string; start: string; end: string; allDay: boolean; same: boolean } or null } |  |
+
+### InviteResult
+
+| Field | Type | What it is |
+|---|---|---|
+| `added` | integer |  |
+| `updated` | integer |  |
+| `removed` | integer |  |
 
 ### EventTarget
 
@@ -2556,7 +2730,7 @@ Which event: the values come from GET /api/events.
 
 | Field | Type | What it is |
 |---|---|---|
-| `events` | list of { calendarId: string; href: string; etag: string or null; editable: boolean; uid: string; title: string; start: string; end: string; allDay: boolean; location: string; description: string; tentative: boolean; recurring: boolean; repeat: `daily`, `weekly`, `monthly`, `yearly`, `custom` or null; repeatUntil: string or null; recurrenceId: string or null; organizer: string or null; attendees: list of string } |  |
+| `events` | list of { calendarId: string; href: string; etag: string or null; editable: boolean; uid: string; title: string; start: string; end: string; allDay: boolean; location: string; description: string; tentative: boolean; recurring: boolean; repeat: `daily`, `weekly`, `monthly`, `yearly`, `custom` or null; repeatUntil: string or null; recurrenceId: string or null; organizer: string or null; attendees: list of string; guests: list of [Guest](#guest); reminders: list of integer; join: string or null } |  |
 | `errors` | list of { calendarId: string; name: string; error: string } |  |
 | `stale` (optional) | boolean |  |
 

@@ -1,5 +1,14 @@
 //! Calendars and their events.
-use super::*;
+use super::{invitations::*, *};
+
+pub(super) fn routes() -> Router<App> {
+    Router::new()
+        .route("/api/calendars", get(calendari)).route("/api/calendars/{id}", put(cambia_calendario))
+        .route("/api/calendar-sources", post(collega_calendario)).route("/api/calendar-sources/{id}", delete(scollega_calendario)).route("/api/calendar-sources/{id}/refresh", post(rileggi_calendario))
+        .route("/api/events", get(eventi).post(crea_evento).put(cambia_evento)).route("/api/events/delete", post(elimina_evento)).route("/api/events/search", get(search_events))
+        .route("/api/places", get(search_places))
+        .route("/api/invite", get(read_invite).post(keep_invite)).route("/api/invite/answer", post(answer_invite)).route("/api/message/event", get(propose_event))
+}
 
 pub(super) async fn calendari(State(a): State<App>, io: Io) -> Risposta { elenco_calendari(&a, &io.u.id) }
 pub(super) fn elenco_calendari(a: &App, u: &str) -> Risposta {
@@ -42,16 +51,31 @@ pub(super) struct Periodo { from: String, to: String, tz: String, /** Nothing on
 pub(super) async fn eventi(State(a): State<App>, io: Io, Domanda(q): Domanda<Periodo>) -> Risposta {
     let t = |s: &str| da_iso(s).map(|t| t / 1000).ok_or_else(|| Errore::Dati(tr!("Periodo non valido")));
     let (da, al) = (t(&q.from)?, t(&q.to)?);
+    a.c.db.segna_fuso(&io.u.id, &q.tz)?;
     if q.fast.as_deref() == Some("1") && let Some(v) = a.c.calendari.eventi_pronti(&io.u.id, da, al, &q.tz)? { return Ok(Json(v)) }
     Ok(Json(a.c.calendari.eventi_tenuti(&io.u.id, da, al, &q.tz).await?))
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct CreaEvento { calendar_id: String, event: crate::calendar::Nuovo }
-pub(super) async fn crea_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<CreaEvento>) -> Risposta { Ok(Json(json!({"uid": a.c.calendari.crea(&io.u.id, &d.calendar_id, &d.event).await?}))) }
+pub(super) async fn crea_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<CreaEvento>) -> Risposta { Ok(Json(json!({"uid": a.c.crea_evento(&io.u.id, &d.calendar_id, d.event).await?}))) }
 #[derive(Deserialize)]
 pub(super) struct CambiaEvento { target: crate::caldav::Quale, event: crate::calendar::Nuovo }
-pub(super) async fn cambia_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<CambiaEvento>) -> Risposta { a.c.calendari.modifica(&io.u.id, &d.target, &d.event).await?; Ok(Json(json!({"ok": true}))) }
+pub(super) async fn cambia_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<CambiaEvento>) -> Risposta { a.c.cambia_evento(&io.u.id, &d.target, d.event).await?; Ok(Json(json!({"ok": true}))) }
 #[derive(Deserialize)]
 pub(super) struct EliminaEvento { target: crate::caldav::Quale, #[serde(default)] single: bool, tz: String }
-pub(super) async fn elimina_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<EliminaEvento>) -> Risposta { a.c.calendari.elimina(&io.u.id, &d.target, d.single, &d.tz).await?; Ok(Json(json!({"ok": true}))) }
+pub(super) async fn elimina_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<EliminaEvento>) -> Risposta { a.c.togli_evento(&io.u.id, &d.target, d.single, &d.tz).await?; Ok(Json(json!({"ok": true}))) }
+#[derive(Deserialize)]
+pub(super) struct Words { q: String, tz: String }
+pub(super) async fn search_events(State(a): State<App>, io: Io, Domanda(d): Domanda<Words>) -> Risposta {
+    if d.q.chars().count() > 200 { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
+    Ok(Json(a.c.calendari.cerca(&io.u.id, &d.q, &d.tz).await?))
+}
+#[derive(Deserialize)]
+pub(super) struct Where { q: String }
+/// Places and addresses with these words. `available`: false if the server's manager turned the search off.
+pub(super) async fn search_places(State(a): State<App>, io: Io, Domanda(d): Domanda<Where>) -> Risposta {
+    a.limiti.prova(&[(&format!("luoghi:{}", io.u.id), 300)]).map_err(|_| Errore::Codice(429, tr!("Troppe richieste. Riprova fra qualche minuto.")))?;
+    let places = a.c.places.search(&d.q, crate::language::adesso().sigla()).await?;
+    Ok(Json(json!({"available": a.c.places.available(), "places": places})))
+}

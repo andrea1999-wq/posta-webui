@@ -40,6 +40,28 @@ export interface Preferences {
   signature: string;
   /** Different signatures for single mailboxes; empty = none. Where missing `signature` applies. */
   signatures: Record<string, string>;
+  /** Where appointments received by mail go: a calendar's id, `app` for another app, empty to be asked. */
+  inviteTarget: string;
+  calendarAlerts: CalendarAlerts;
+}
+
+/** The notices of the appointments: separate from those of the mail. */
+export interface CalendarAlerts {
+  enabled: boolean;
+  /** `minimal`: only that there is an appointment, without saying which. */
+  content: 'full' | 'minimal';
+  /** Usual reminders of a new event, in minutes before the start. */
+  timed: number[];
+  /** The same for whole days, counted from midnight; negative: during the day itself. */
+  allDay: number[];
+  /** The usual ones also for events written elsewhere without any. */
+  forAll: boolean;
+  /** Calendars that never give notice. */
+  muted: string[];
+  /** How late a notice is still given, if the server was off at the right time. */
+  lateMinutes: number;
+  /** How often the calendars are read again. */
+  refreshMinutes: number;
 }
 
 /** Google Drive and OneDrive, for files too big for a message. `available`: services that can be connected here. */

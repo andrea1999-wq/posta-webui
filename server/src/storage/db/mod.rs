@@ -23,6 +23,7 @@ mod tests;
 
 use migrations::*;
 pub use copies::*;
+pub use calendars::impronta_evento;
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
 /// stay valid forever just because someone keeps using it.

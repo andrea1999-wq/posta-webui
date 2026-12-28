@@ -45,6 +45,8 @@ pub struct Config {
     pub ricerca_finta: Option<Url>,
     /// Development only: the latest version is asked to this address.
     pub versioni_finte: Option<Url>,
+    /// Service that searches places and addresses (photon.komoot.io, OpenStreetMap data); `None`: turned off.
+    pub luoghi: Option<Url>,
     /// The apps registered by the server's manager to sign in on Google's and Microsoft's site. Posta users don't see them.
     pub oauth: HashMap<Chi, Cliente>,
 }
@@ -119,6 +121,11 @@ impl Config {
             push_finto: finto("POSTA_PROVA_PUSH"),
             ricerca_finta: finto("POSTA_PROVA_RICERCA"),
             versioni_finte: finto("POSTA_PROVA_VERSIONI"),
+            luoghi: match v("POSTA_LUOGHI").as_deref() {
+                Some("0" | "no") => None,
+                Some(u) => Some(Url::parse(u).ok().filter(|u| sviluppo || u.scheme() == "https").ok_or("POSTA_LUOGHI deve essere un indirizzo https, oppure 0 per spegnere la ricerca dei luoghi")?),
+                None => Some(Url::parse("https://photon.komoot.io/api/").expect("indirizzo dei luoghi")),
+            },
             oauth,
             sviluppo,
             base,

@@ -14,6 +14,7 @@ mod messages;
 mod actions;
 mod writing;
 mod calendars;
+mod invitations;
 mod live;
 
 pub use extractors::*;
@@ -22,7 +23,6 @@ use accounts::*;
 pub use messages::*;
 pub use actions::*;
 pub use writing::*;
-use calendars::*;
 use live::*;
 
 pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, oauth: oauth::Richieste, pub passkey: crate::passkey::Usate, pub carichi: crate::drives::Carichi }
@@ -65,8 +65,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
         .route("/api/outbox", get(uscita)).route("/api/outbox/{id}", delete(scarta_uscita)).route("/api/outbox/{id}/cancel", post(annulla_uscita)).route("/api/outbox/{id}/send-now", post(uscita_ora))
-        .route("/api/calendars", get(calendari)).route("/api/calendars/{id}", put(cambia_calendario)).route("/api/calendar-sources", post(collega_calendario)).route("/api/calendar-sources/{id}", delete(scollega_calendario)).route("/api/calendar-sources/{id}/refresh", post(rileggi_calendario))
-        .route("/api/events", get(eventi).post(crea_evento).put(cambia_evento)).route("/api/events/delete", post(elimina_evento))
+        .merge(calendars::routes())
         .route("/api/ws", get(ws)).route("/api/notifications", get(avvisi));
     for chi in [Chi::Google, Chi::Microsoft] {
         let torna = move |State(a): State<App>, Ip(ip): Ip, h: HeaderMap, Domanda(d): Domanda<RitornoOauth>| ritorno(a, chi, ip, h, d, false);

@@ -1,6 +1,6 @@
 //! What works by itself: watches the inbox, alerts browsers and phones, sends waiting
 //! mail and brings snoozed messages back.
-use crate::{caldav::Calendari, crypto, config::Config, db::{Archivio, InUscita, Sospeso}, error::{Errore, Esito}, imap::Imap, images::Immagini, openings, language, message as msg, mailbox::{Filtro, Posta, Sorgente}, push::{Consegna, MAX_CONTENUTO, Push}, compose, types::*};
+use crate::{caldav::Calendari, crypto, config::Config, db::{Archivio, InUscita, Sospeso}, error::{Errore, Esito}, imap::Imap, images::Immagini, openings, language, places::Places, message as msg, mailbox::{Filtro, Posta, Sorgente}, push::{Consegna, MAX_CONTENUTO, Push}, compose, types::*};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::{HashMap, HashSet, VecDeque}, sync::{Arc, Mutex, MutexGuard, atomic::{AtomicU64, Ordering}}, time::{Duration, Instant}};
@@ -23,7 +23,7 @@ struct Presente { invia: mpsc::Sender<Spinta>, sessione: String, attivo: bool, d
 struct Mostrata { casella: String, validita: String, uids: HashSet<u32>, scade: Instant, solo_app: bool }
 
 pub struct Centro {
-    pub cfg: Config, pub db: Arc<Archivio>, pub posta: Arc<Posta>, pub immagini: Immagini, pub push: Push, pub calendari: Calendari,
+    pub cfg: Config, pub db: Arc<Archivio>, pub posta: Arc<Posta>, pub immagini: Immagini, pub push: Push, pub calendari: Calendari, pub places: Places,
     presenti: Mutex<HashMap<String, HashMap<u64, Presente>>>, n: AtomicU64,
     guardie: Mutex<HashMap<(String, String), AbortHandle>>,
     /// Notifications perhaps still visible on devices: user -> tag -> what they are about.
@@ -93,7 +93,7 @@ impl Centro {
         let mut immagini = Immagini::nuove(cfg.immagini_finte.clone(), crate::icons::Icone::apri(&cfg.dati.join("icone.db"), &chiavi).map_err(|e| tracing::warn!(errore = %e, "icone non salvate su disco")).ok());
         immagini.cache = cache;
         let c = Arc::new(Centro {
-            posta: Arc::new(posta), immagini, calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
+            posta: Arc::new(posta), immagini, places: Places::new(&cfg), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
             presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
             prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
@@ -141,6 +141,7 @@ impl Centro {
         tokio::spawn(async move { loop { c.giro_posticipi().await } });
         tokio::spawn(self.posta.clone().liste_pronte());
         tokio::spawn(self.clone().giro_versioni());
+        tokio::spawn(self.clone().giro_promemoria());
         // Lists, folders, tracked messages and calendar are ready before the click, even when no mail comes in.
         let c = self.clone();
         tokio::spawn(async move {

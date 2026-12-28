@@ -244,6 +244,10 @@ pub struct Preferenze {
     pub signature: String,
     /// Different signatures for single mailboxes (id -> text). Empty = no signature; if missing `signature` applies.
     pub signatures: HashMap<String, String>,
+    /// Where appointments received by mail go: a calendar's id, `app` for another app, empty to be asked.
+    pub invite_target: String,
+    /// The notices of the appointments. `None`: written by an app that doesn't know them, which must not reset them.
+    pub calendar_alerts: Option<crate::calendar_alerts::CalendarAlerts>,
 }
 /// The longest a message can wait after "Send", in seconds; beyond that there's scheduled sending.
 pub const MAX_ATTESA: u32 = 600;
@@ -251,7 +255,7 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "preview".into(), contact_photos: false, always_show_images: true, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(),
+            notification_content: "preview".into(), contact_photos: false, always_show_images: true, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(), invite_target: String::new(), calendar_alerts: None,
         }
     }
 }
@@ -263,6 +267,8 @@ impl Preferenze {
             && (10..=200).contains(&self.page_size)
             && ["preview", "full", "minimal"].contains(&self.notification_content.as_str())
             && self.undo_send_seconds <= MAX_ATTESA
+            && self.calendar_alerts.as_ref().is_none_or(|a| a.valid())
+            && self.invite_target.len() <= 64
             && self.signature.len() <= 5000
             && self.signatures.len() <= 100
             && self.signatures.iter().all(|(c, f)| c.len() <= 64 && f.len() <= 5000)

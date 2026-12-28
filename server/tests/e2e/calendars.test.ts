@@ -1,60 +1,25 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CalendarEvent, CalendarSource } from '../../../webui/shared/types.js';
+import type { CalendarSource } from '../../../webui/shared/types.js';
 import { Motore } from './engine.js';
-import { ascolta } from './fake-oauth.js';
+import { caller, di, ev, PW, RADICALE, startRadicale, TZ } from './radicale.js';
 
-/** Calendars against a real CalDAV server (Radicale: RADICALE = folder where it's installed) and a fake iCal address. */
-const RADICALE = process.env.RADICALE;
-const PW = 'segreta-di-anna';
-const TZ = 'Europe/Berlin';
+/** Calendars against a real CalDAV server and a fake iCal address. */
 let ctx: Motore;
 let cookie = '';
-let rad: ChildProcess;
-let dir = '';
-let base = '';
+let rad: Awaited<ReturnType<typeof startRadicale>>;
+let api: ReturnType<typeof caller>['api'];
+let eventi: ReturnType<typeof caller>['eventi'];
 let ics: http.Server;
 let icsBase = '';
 const chiesti: { url: string; auth?: string | undefined }[] = [];
 const FERIE = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:f1\r\nDTSTAMP:20260101T000000Z\r\nSUMMARY:Festa <b>finta</b>\r\nDTSTART;VALUE=DATE:20260603\r\nDTEND;VALUE=DATE:20260604\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
 
-const api = async (method: string, url: string, body?: unknown, c = cookie) => {
-  const r = await ctx.inject({ method, url, headers: { cookie: c, 'x-posta': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, payload: body === undefined ? undefined : JSON.stringify(body) });
-  return { status: r.statusCode, json: JSON.parse(r.body) };
-};
-const eventi = async (from = '2026-06-01T00:00:00Z', to = '2026-07-01T00:00:00Z') => {
-  const r = await api('GET', `/api/events?${new URLSearchParams({ from, to, tz: TZ })}`);
-  expect(r.status, JSON.stringify(r.json)).toBe(200);
-  return r.json as { events: CalendarEvent[]; errors: { error: string }[] };
-};
-const dav = (metodo: string, url: string, corpo?: string) => fetch(base + url, { method: metodo, headers: { authorization: `Basic ${Buffer.from(`anna:${PW}`).toString('base64')}`, 'content-type': 'application/xml' }, body: corpo });
-const file = () => fs.readdirSync(path.join(dir, 'dati/collection-root/anna/lavoro')).filter((f) => f.endsWith('.ics')).map((f) => fs.readFileSync(path.join(dir, 'dati/collection-root/anna/lavoro', f), 'utf8'));
-const di = (e: CalendarEvent) => ({ calendarId: e.calendarId, href: e.href, etag: e.etag, recurrenceId: e.recurrenceId, occurrence: e.start });
-const ev = (title: string, start: string, end: string, altro = {}) => ({ title, start, end, allDay: start.length === 10, tz: TZ, location: '', description: '', ...altro });
-
 describe.skipIf(!RADICALE)('calendari', () => {
   let lavoro = '';
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-radicale-'));
-    fs.writeFileSync(path.join(dir, 'utenti'), `anna:${PW}\n`);
-    // The system picks a free port: at random, now and then it was already taken.
-    const prova = http.createServer();
-    const porta = await ascolta(prova);
-    await new Promise((ok) => prova.close(ok));
-    base = `http://127.0.0.1:${porta}`;
-    rad = spawn('python3', ['-m', 'radicale', '--server-hosts', `127.0.0.1:${porta}`, '--auth-type', 'htpasswd', '--auth-htpasswd-filename', path.join(dir, 'utenti'), '--auth-htpasswd-encryption', 'plain', '--auth-delay', '0', '--storage-filesystem-folder', path.join(dir, 'dati')], { cwd: dir, env: { ...process.env, PYTHONPATH: RADICALE }, stdio: 'ignore' });
-    for (let i = 0; !(await fetch(base).then(() => true, () => false)); i++) {
-      if (i > 100) throw new Error('Radicale non parte');
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    const mk = (n: string, nome: string, colore: string, comp: string) => dav('MKCALENDAR', `/anna/${n}/`, `<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:A="http://apple.com/ns/ical/"><D:set><D:prop><D:displayname>${nome}</D:displayname><A:calendar-color>${colore}</A:calendar-color><C:supported-calendar-component-set><C:comp name="${comp}"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>`);
-    expect((await mk('lavoro', 'Lavoro &amp; altro', '#FF8800ff', 'VEVENT')).status).toBe(201);
-    expect((await mk('spesa', 'Spesa', '#00ff00', 'VTODO')).status).toBe(201);
+    rad = await startRadicale();
     ics = http.createServer((req, res) => {
       chiesti.push({ url: req.url!, auth: req.headers.authorization });
       if (req.url === '/altrove') return void res.writeHead(302, { location: 'https://ladro.example.com/' }).end();
@@ -66,19 +31,19 @@ describe.skipIf(!RADICALE)('calendari', () => {
     ctx = new Motore();
     await ctx.avvia();
     cookie = await ctx.entra('anna');
+    ({ api, eventi } = caller(ctx, cookie));
   });
   afterAll(async () => {
-    rad?.kill('SIGKILL');
+    rad?.close();
     ics?.close();
     await ctx?.close();
-    if (dir) fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it('trova da solo i calendari, con nome e colore, e lascia fuori le liste di cose da fare', async () => {
-    const no = await api('POST', '/api/calendar-sources', { kind: 'caldav', url: base, user: 'anna', password: 'sbagliata' });
+    const no = await api('POST', '/api/calendar-sources', { kind: 'caldav', url: rad.base, user: 'anna', password: 'sbagliata' });
     expect(no.status).toBe(502);
     expect(no.json.error).toContain('non accettati');
-    const r = await api('POST', '/api/calendar-sources', { kind: 'caldav', name: 'Casa', url: base, user: 'anna', password: PW });
+    const r = await api('POST', '/api/calendar-sources', { kind: 'caldav', name: 'Casa', url: rad.base, user: 'anna', password: PW });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const [f] = r.json as [CalendarSource];
     expect(f).toMatchObject({ kind: 'caldav', name: 'Casa', host: '127.0.0.1', user: 'anna' });
@@ -93,7 +58,7 @@ describe.skipIf(!RADICALE)('calendari', () => {
     expect((await api('POST', '/api/events', { calendarId: lavoro, event: ev('Dentista; ore 9', '2026-06-10T07:00:00Z', '2026-06-10T08:00:00Z', { location: 'Via Roma, 1' }) })).status).toBe(200);
     let [e] = (await eventi()).events as [CalendarEvent];
     expect(e).toMatchObject({ title: 'Dentista; ore 9', start: '2026-06-10T07:00:00.000Z', end: '2026-06-10T08:00:00.000Z', location: 'Via Roma, 1', editable: true, recurring: false, allDay: false });
-    expect(file()[0]).toContain('DTSTART;TZID=Europe/Berlin:20260610T090000');
+    expect(rad.file()[0]).toContain('DTSTART;TZID=Europe/Berlin:20260610T090000');
     const vecchio = e;
     expect((await api('PUT', '/api/events', { target: di(e), event: ev('Dentista', '2026-06-11T07:00:00Z', '2026-06-11T08:00:00Z') })).status).toBe(200);
     [e] = (await eventi()).events as [CalendarEvent];
@@ -121,7 +86,7 @@ describe.skipIf(!RADICALE)('calendari', () => {
     expect((await api('POST', '/api/events/delete', { target: di(l[1]!), single: true, tz: TZ })).status).toBe(200);
     expect((await eventi()).events.map((e) => e.start.slice(0, 10))).toEqual(['2026-06-01', '2026-06-15', '2026-06-22']);
     expect((await api('POST', '/api/events/delete', { target: di((await eventi()).events[0]!), tz: TZ })).status).toBe(200);
-    expect(file()).toEqual([]);
+    expect(rad.file()).toEqual([]);
   });
   it('un indirizzo iCal si legge soltanto, resta segreto e non si richiede a ogni occhiata', async () => {
     for (const p of ['/pagina', '/altrove']) expect((await api('POST', '/api/calendar-sources', { kind: 'ics', url: icsBase + p })).status, p).toBe(502);
@@ -144,13 +109,12 @@ describe.skipIf(!RADICALE)('calendari', () => {
     expect((await api('DELETE', `/api/calendar-sources/${feste.id}`)).status).toBe(200);
   });
   it('se il servizio non risponde lo dice e non rompe il resto; i calendari nuovi compaiono rileggendo', async () => {
-    await dav('MKCALENDAR', '/anna/nuovo/');
+    await rad.dav('MKCALENDAR', '/anna/nuovo/');
     const [f] = (await api('GET', '/api/calendars')).json as [CalendarSource];
     const r = await api('POST', `/api/calendar-sources/${f.id}/refresh`);
     expect((r.json as CalendarSource[])[0]!.calendars).toHaveLength(2);
     expect((r.json as CalendarSource[])[0]!.calendars.find((c) => c.id === lavoro)).toBeTruthy();
-    rad.kill('SIGKILL');
-    await new Promise((ok) => rad.once('exit', ok));
+    await rad.stop();
     const e = await eventi();
     expect(e.events).toEqual([]);
     expect(e.errors).toHaveLength(2);

@@ -52,4 +52,27 @@ impl Archivio {
     pub fn cambia_calendario(&self, utente: &str, id: &str, nome: &str, colore: &str, visibile: bool) -> Esito<bool> {
         Ok(self.esegui("UPDATE calendars SET name = ?, color = ?, visible = ? WHERE id = ? AND source_id IN (SELECT id FROM calendar_sources WHERE user_id = ?)", params![nome, colore, visibile, id, utente])? > 0)
     }
+
+    // ---- notices and invitations -----------------------------------------------------------------------
+
+    /// The time zone of the last place where they looked at the calendar: all-day events and notices follow it.
+    pub fn segna_fuso(&self, utente: &str, tz: &str) -> Esito<()> { crate::calendar::fuso(tz)?; self.esegui("UPDATE users SET tz = ?2 WHERE id = ?1 AND tz <> ?2", [utente, tz]).map(drop) }
+    pub fn fuso_di(&self, utente: &str) -> Esito<chrono_tz::Tz> {
+        let s: String = self.db().query_row("SELECT tz FROM users WHERE id = ?", [utente], |r| r.get(0))?;
+        Ok(s.parse().unwrap_or(chrono_tz::Europe::Rome))
+    }
+    pub fn con_calendari(&self) -> Esito<Vec<String>> { self.elenco("SELECT DISTINCT user_id FROM calendar_sources", [], |r| r.get(0)) }
+    /// Up to when the notices were given: after a restart they aren't repeated.
+    pub fn ultimo_promemoria(&self) -> Esito<i64> {
+        let s: Option<String> = self.db().query_row("SELECT value FROM server_settings WHERE name = 'reminders'", [], |r| r.get(0)).optional()?;
+        Ok(s.and_then(|s| s.parse().ok()).unwrap_or(0))
+    }
+    pub fn segna_promemoria(&self, t: i64) -> Esito<()> { self.esegui("INSERT INTO server_settings VALUES ('reminders', ?1) ON CONFLICT(name) DO UPDATE SET value = ?1", [t.to_string()]).map(drop) }
+    /// Of an invitation only a fingerprint is kept: which event it was can't be told from here.
+    pub fn segna_risposta_invito(&self, utente: &str, uid: &str, come: &str) -> Esito<()> {
+        self.esegui("INSERT INTO invite_answers VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id, event) DO UPDATE SET answer = ?3, at = ?4", params![utente, impronta_evento(uid), come, adesso()])?;
+        self.esegui("DELETE FROM invite_answers WHERE at < ?", [adesso() - 400 * 86_400_000]).map(drop)
+    }
+    pub fn risposta_data(&self, utente: &str, uid: &str) -> Esito<Option<String>> { Ok(self.db().query_row("SELECT answer FROM invite_answers WHERE user_id = ? AND event = ?", [utente, &impronta_evento(uid)], |r| r.get(0)).optional()?) }
 }
+pub fn impronta_evento(uid: &str) -> String { crypto::sha256_hex(uid.as_bytes())[..32].into() }

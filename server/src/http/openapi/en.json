@@ -9077,6 +9077,783 @@
     "x-posta-try": false
    }
   },
+  "/api/events/search": {
+   "get": {
+    "tags": [
+     "Calendars"
+    ],
+    "operationId": "getApiEventsSearch",
+    "summary": "Search the events",
+    "description": "From a year ago to a year from now, in title, place, notes and guests. Of a series only the next time.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     {
+      "name": "tz",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "example": "Europe/Rome"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Events"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/places": {
+   "get": {
+    "tags": [
+     "Calendars"
+    ],
+    "operationId": "getApiPlaces",
+    "summary": "Search for a place",
+    "description": "OpenStreetMap data. The server asks, not the browser. Below three characters it doesn’t search.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "example": "Colosseo Roma"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "available",
+          "places"
+         ],
+         "properties": {
+          "available": {
+           "type": "boolean",
+           "description": "false: whoever runs the server turned it off."
+          },
+          "places": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Place"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests or attempts.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/message/event": {
+   "get": {
+    "tags": [
+     "Calendars"
+    ],
+    "operationId": "getApiMessageEvent",
+    "summary": "Event proposed from a message",
+    "description": "Day, time and place found in the text. It creates nothing.",
+    "parameters": [
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "description": "Mailbox id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "folder",
+      "in": "query",
+      "required": true,
+      "description": "`path` of the folder.",
+      "schema": {
+       "type": "string",
+       "example": "INBOX"
+      }
+     },
+     {
+      "name": "uid",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     {
+      "name": "uidValidity",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tz",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "example": "Europe/Rome"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventProposal"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/invite": {
+   "get": {
+    "tags": [
+     "Calendars"
+    ],
+    "operationId": "getApiInvite",
+    "summary": "Read an invitation",
+    "description": "An .ics attached to a message.",
+    "parameters": [
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "description": "Mailbox id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "folder",
+      "in": "query",
+      "required": true,
+      "description": "`path` of the folder.",
+      "schema": {
+       "type": "string",
+       "example": "INBOX"
+      }
+     },
+     {
+      "name": "uid",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     {
+      "name": "uidValidity",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "index",
+      "in": "query",
+      "required": false,
+      "description": "Attachment number (`index` in the message).",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "part",
+      "in": "query",
+      "required": false,
+      "description": "Or its part (`part`), for large messages.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "inside",
+      "in": "query",
+      "required": false,
+      "description": "The way down to an attachment of an attached message.",
+      "schema": {
+       "type": "string",
+       "example": "0.2"
+      }
+     },
+     {
+      "name": "tz",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "example": "Europe/Rome"
+      }
+     },
+     {
+      "name": "saved",
+      "in": "query",
+      "required": false,
+      "description": "Also look whether it’s already in a calendar.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Invite"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "post": {
+    "tags": [
+     "Calendars"
+    ],
+    "operationId": "postApiInvite",
+    "summary": "Put an invitation in a calendar",
+    "description": "Without answering whoever invites. If it was cancelled, it’s removed.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "message",
+         "calendarId"
+        ],
+        "properties": {
+         "message": {
+          "type": "object",
+          "required": [
+           "accountId",
+           "folder",
+           "uid",
+           "uidValidity",
+           "tz"
+          ],
+          "properties": {
+           "accountId": {
+            "type": "string",
+            "description": "Mailbox id."
+           },
+           "folder": {
+            "type": "string",
+            "example": "INBOX",
+            "description": "`path` of the folder."
+           },
+           "uid": {
+            "type": "integer",
+            "minimum": 1
+           },
+           "uidValidity": {
+            "type": "string"
+           },
+           "index": {
+            "type": "integer",
+            "description": "Attachment number (`index` in the message)."
+           },
+           "part": {
+            "type": "string",
+            "description": "Or its part (`part`), for large messages."
+           },
+           "inside": {
+            "type": "string",
+            "example": "0.2",
+            "description": "The way down to an attachment of an attached message."
+           },
+           "tz": {
+            "type": "string",
+            "example": "Europe/Rome"
+           }
+          }
+         },
+         "calendarId": {
+          "type": "string",
+          "description": "Empty if it’s already there: it’s updated where it is."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InviteResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/invite/answer": {
+   "post": {
+    "tags": [
+     "Calendars"
+    ],
+    "operationId": "postApiInviteAnswer",
+    "summary": "Answer an invitation",
+    "description": "The answer leaves by mail, through the outbox.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "message",
+         "answer"
+        ],
+        "properties": {
+         "message": {
+          "type": "object",
+          "required": [
+           "accountId",
+           "folder",
+           "uid",
+           "uidValidity",
+           "tz"
+          ],
+          "properties": {
+           "accountId": {
+            "type": "string",
+            "description": "Mailbox id."
+           },
+           "folder": {
+            "type": "string",
+            "example": "INBOX",
+            "description": "`path` of the folder."
+           },
+           "uid": {
+            "type": "integer",
+            "minimum": 1
+           },
+           "uidValidity": {
+            "type": "string"
+           },
+           "index": {
+            "type": "integer",
+            "description": "Attachment number (`index` in the message)."
+           },
+           "part": {
+            "type": "string",
+            "description": "Or its part (`part`), for large messages."
+           },
+           "inside": {
+            "type": "string",
+            "example": "0.2",
+            "description": "The way down to an attachment of an attached message."
+           },
+           "tz": {
+            "type": "string",
+            "example": "Europe/Rome"
+           }
+          }
+         },
+         "answer": {
+          "type": "string",
+          "enum": [
+           "accepted",
+           "declined",
+           "tentative"
+          ]
+         },
+         "calendarId": {
+          "type": "string",
+          "nullable": true,
+          "description": "Where to keep it; without, only the answer leaves."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InviteResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/ws": {
    "get": {
     "tags": [
@@ -11350,7 +12127,8 @@
      "askTracking",
      "notifyPeopleOnly",
      "signature",
-     "signatures"
+     "signatures",
+     "inviteTarget"
     ],
     "properties": {
      "theme": {
@@ -11459,8 +12237,91 @@
        "type": "string"
       },
       "description": "Different signatures for single mailboxes: mailbox id → text."
+     },
+     "inviteTarget": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Where received appointments go: a calendar id, `app` for another app, empty to ask."
+     },
+     "calendarAlerts": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/CalendarAlerts"
+       }
+      ],
+      "description": "Without it, they stay as they were."
      }
     }
+   },
+   "CalendarAlerts": {
+    "type": "object",
+    "required": [
+     "enabled",
+     "content",
+     "timed",
+     "allDay",
+     "forAll",
+     "muted",
+     "lateMinutes",
+     "refreshMinutes"
+    ],
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "content": {
+      "type": "string",
+      "enum": [
+       "full",
+       "minimal"
+      ],
+      "description": "Title, time and place, or just that there is an appointment."
+     },
+     "timed": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+       "type": "integer",
+       "minimum": -1440,
+       "maximum": 40320
+      },
+      "description": "Usual reminders of a new event with a time."
+     },
+     "allDay": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+       "type": "integer",
+       "minimum": -1440,
+       "maximum": 40320
+      },
+      "description": "Usual reminders of an all-day event, counted from midnight."
+     },
+     "forAll": {
+      "type": "boolean",
+      "description": "The usual ones also apply to events without any."
+     },
+     "muted": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Ids of the calendars that give no notice."
+     },
+     "lateMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440,
+      "description": "How late a notice is still useful, if the server was off."
+     },
+     "refreshMinutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 120,
+      "description": "How often the calendars are read again."
+     }
+    },
+    "description": "The calendar notifications, separate from those of the mail."
    },
    "SwipeAction": {
     "type": "string",
@@ -13596,6 +14457,259 @@
      "changeRepeat": {
       "type": "boolean",
       "description": "On an existing event: the repetition written here applies."
+     },
+     "reminders": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+       "type": "integer",
+       "minimum": -1440,
+       "maximum": 40320
+      },
+      "description": "Minutes before the start. Without it, the ones it has stay."
+     },
+     "guests": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Addresses to invite: they get a mail. Without it, the ones it has stay."
+     },
+     "from": {
+      "type": "string",
+      "description": "Mailbox the invitations leave from."
+     }
+    }
+   },
+   "Guest": {
+    "type": "object",
+    "required": [
+     "address",
+     "name",
+     "state"
+    ],
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "accepted",
+       "declined",
+       "tentative",
+       "waiting"
+      ]
+     }
+    }
+   },
+   "Place": {
+    "type": "object",
+    "required": [
+     "title",
+     "detail",
+     "address"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "address": {
+      "type": "string",
+      "description": "All on one line, to write in the event."
+     }
+    }
+   },
+   "EventProposal": {
+    "type": "object",
+    "required": [
+     "title",
+     "start",
+     "end",
+     "allDay",
+     "location",
+     "description"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "start": {
+      "type": "string",
+      "description": "Empty if the text has no day."
+     },
+     "end": {
+      "type": "string"
+     },
+     "allDay": {
+      "type": "boolean"
+     },
+     "location": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     }
+    }
+   },
+   "Invite": {
+    "type": "object",
+    "required": [
+     "checked",
+     "events"
+    ],
+    "properties": {
+     "checked": {
+      "type": "boolean",
+      "description": "Every calendar said whether it already has it."
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "uid",
+        "title",
+        "start",
+        "end",
+        "allDay",
+        "location",
+        "description",
+        "recurring",
+        "organizer",
+        "guests",
+        "join",
+        "cancelled",
+        "asks",
+        "reply",
+        "answer",
+        "saved"
+       ],
+       "properties": {
+        "uid": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "start": {
+         "type": "string"
+        },
+        "end": {
+         "type": "string"
+        },
+        "allDay": {
+         "type": "boolean"
+        },
+        "location": {
+         "type": "string"
+        },
+        "description": {
+         "type": "string"
+        },
+        "recurring": {
+         "type": "boolean"
+        },
+        "organizer": {
+         "type": "string",
+         "nullable": true
+        },
+        "guests": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Guest"
+         }
+        },
+        "join": {
+         "type": "string",
+         "nullable": true
+        },
+        "cancelled": {
+         "type": "boolean"
+        },
+        "asks": {
+         "type": "boolean",
+         "description": "Whoever sent it expects an answer."
+        },
+        "reply": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Guest"
+          }
+         ],
+         "nullable": true,
+         "description": "It’s a guest’s answer to an invitation of ours."
+        },
+        "answer": {
+         "type": "string",
+         "enum": [
+          "accepted",
+          "declined",
+          "tentative",
+          ""
+         ],
+         "description": "What was already answered."
+        },
+        "saved": {
+         "type": "object",
+         "required": [
+          "calendarId",
+          "calendar",
+          "start",
+          "end",
+          "allDay",
+          "same"
+         ],
+         "properties": {
+          "calendarId": {
+           "type": "string"
+          },
+          "calendar": {
+           "type": "string"
+          },
+          "start": {
+           "type": "string"
+          },
+          "end": {
+           "type": "string"
+          },
+          "allDay": {
+           "type": "boolean"
+          },
+          "same": {
+           "type": "boolean"
+          }
+         },
+         "nullable": true,
+         "description": "Where it already is; `same`: nothing has changed since then."
+        }
+       }
+      }
+     }
+    }
+   },
+   "InviteResult": {
+    "type": "object",
+    "required": [
+     "added",
+     "updated",
+     "removed"
+    ],
+    "properties": {
+     "added": {
+      "type": "integer"
+     },
+     "updated": {
+      "type": "integer"
+     },
+     "removed": {
+      "type": "integer"
      }
     }
    },
@@ -13656,7 +14770,10 @@
         "repeatUntil",
         "recurrenceId",
         "organizer",
-        "attendees"
+        "attendees",
+        "guests",
+        "reminders",
+        "join"
        ],
        "properties": {
         "calendarId": {
@@ -13729,6 +14846,23 @@
          "items": {
           "type": "string"
          }
+        },
+        "guests": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Guest"
+         }
+        },
+        "reminders": {
+         "type": "array",
+         "items": {
+          "type": "integer"
+         }
+        },
+        "join": {
+         "type": "string",
+         "nullable": true,
+         "description": "Address of the online meeting, if there is one."
         }
        }
       }

@@ -47,6 +47,11 @@ export interface CalendarEvent {
   recurrenceId: string | null;
   organizer: string | null;
   attendees: string[];
+  guests: Guest[];
+  /** Minutes before the start; negative: after it (whole days count from midnight). */
+  reminders: number[];
+  /** Address of the online meeting. */
+  join: string | null;
 }
 
 export interface EventsResponse {
@@ -71,6 +76,12 @@ export interface EventInput {
   repeatUntil?: string | null;
   /** On an existing event: the repetition written here applies. Without it, it keeps the one it has. */
   changeRepeat?: boolean;
+  /** Without it, the ones it has stay. */
+  reminders?: number[];
+  /** Addresses to invite; without it, the guests stay as they are. */
+  guests?: string[];
+  /** Mailbox the invitations leave from. */
+  from?: string;
 }
 
 export interface EventTarget {
@@ -80,4 +91,53 @@ export interface EventTarget {
   recurrenceId: string | null;
   /** Start of the occurrence touched. */
   occurrence: string;
+}
+
+export type InviteAnswer = 'accepted' | 'declined' | 'tentative';
+
+export interface Guest {
+  address: string;
+  name: string;
+  state: InviteAnswer | 'waiting';
+}
+
+/** The appointments of an .ics received by mail. */
+export interface Invite {
+  /** Whether every calendar said if it already has them. */
+  checked: boolean;
+  events: (Pick<CalendarEvent, 'uid' | 'title' | 'start' | 'end' | 'allDay' | 'location' | 'description' | 'recurring' | 'organizer' | 'guests' | 'join'> & {
+    /** Whoever sent the invitation takes it back. */
+    cancelled: boolean;
+    /** Whoever sent it expects an answer. */
+    asks: boolean;
+    /** It's a guest's answer to one's own invitation. */
+    reply: Guest | null;
+    /** What was already answered. */
+    answer: InviteAnswer | '';
+    /** Where it already is; `same`: nothing has changed since then. */
+    saved: { calendarId: string; calendar: string; start: string; end: string; allDay: boolean; same: boolean } | null;
+  })[];
+}
+
+export interface InviteResult {
+  added: number;
+  updated: number;
+  removed: number;
+}
+
+/** An event read in the text of a message; `start` empty: no day was found. */
+export type EventProposal = Pick<CalendarEvent, 'title' | 'start' | 'end' | 'allDay' | 'location' | 'description'>;
+
+export interface Place {
+  /** Its name, or street and number. */
+  title: string;
+  /** Where it is. */
+  detail: string;
+  /** All of it on one line, as written in the event. */
+  address: string;
+}
+export interface PlacesResponse {
+  /** False: whoever runs the server turned the search off. */
+  available: boolean;
+  places: Place[];
 }

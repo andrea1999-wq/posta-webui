@@ -1842,5 +1842,121 @@
   "GitHub non risponde: riprova più tardi": [
     "GitHub isn't answering: try again later",
     "GitHub antwortet nicht: Versuch es später noch einmal"
+  ],
+  "Gli invitati li cambia solo chi ha organizzato l'appuntamento": [
+    "Only the organiser of the event can change the guests",
+    "Nur wer den Termin organisiert, kann die Gäste ändern"
+  ],
+  "fra un minuto": [
+    "in a minute",
+    "in einer Minute"
+  ],
+  "La ricerca dei luoghi non risponde: scrivi l'indirizzo a mano": [
+    "The place search isn't answering: write the address by hand",
+    "Die Ortssuche antwortet nicht: Schreib die Adresse von Hand"
+  ],
+  "Ci sarò.": [
+    "I'll be there.",
+    "Ich nehme teil."
+  ],
+  "Aggiornato: {0}": [
+    "Updated: {0}",
+    "Aktualisiert: {0}"
+  ],
+  "Annullato: {0}": [
+    "Cancelled: {0}",
+    "Abgesagt: {0}"
+  ],
+  "(senza titolo)": [
+    "(no title)",
+    "(ohne Titel)"
+  ],
+  "domani": [
+    "tomorrow",
+    "morgen"
+  ],
+  "In questo file ci sono più di {0} appuntamenti: aprilo con un'altra app": [
+    "This file has more than {0} appointments: open it with another app",
+    "Diese Datei enthält mehr als {0} Termine: Öffne sie mit einer anderen App"
+  ],
+  "fra {0} minuti": [
+    "in {0} minutes",
+    "in {0} Minuten"
+  ],
+  "un calendario non risponde: riprova fra poco": [
+    "a calendar isn't responding: try again shortly",
+    "ein Kalender antwortet nicht: Versuch es gleich noch einmal"
+  ],
+  "Questo invito è troppo grande": [
+    "This invitation is too large",
+    "Diese Einladung ist zu groß"
+  ],
+  "Appuntamento": [
+    "Appointment",
+    "Termin"
+  ],
+  "L'invito non dice a chi rispondere": [
+    "The invitation doesn't say whom to answer",
+    "Die Einladung sagt nicht, wem man antworten soll"
+  ],
+  "Promemoria non valido": [
+    "Invalid reminder",
+    "Ungültige Erinnerung"
+  ],
+  "Forse: {0}": [
+    "Tentative: {0}",
+    "Mit Vorbehalt: {0}"
+  ],
+  "In questo allegato non c'è un appuntamento": [
+    "There is no appointment in this attachment",
+    "In diesem Anhang ist kein Termin"
+  ],
+  "Non so ancora se potrò esserci.": [
+    "I don't know yet whether I can attend.",
+    "Ich weiß noch nicht, ob ich teilnehmen kann."
+  ],
+  "Non potrò esserci.": [
+    "I won't be able to attend.",
+    "Ich kann nicht teilnehmen."
+  ],
+  "Rifiutato: {0}": [
+    "Declined: {0}",
+    "Abgelehnt: {0}"
+  ],
+  "fra {0} ore": [
+    "in {0} hours",
+    "in {0} Stunden"
+  ],
+  "La ricerca dei luoghi ha dato una risposta che non si capisce": [
+    "The place search gave an answer that can't be understood",
+    "Die Ortssuche hat eine unverständliche Antwort gegeben"
+  ],
+  "fra un'ora": [
+    "in an hour",
+    "in einer Stunde"
+  ],
+  "Per invitare qualcuno collega prima una casella": [
+    "To invite someone, connect a mailbox first",
+    "Um jemanden einzuladen, verbinde zuerst ein Postfach"
+  ],
+  "Puoi invitare al massimo {0} persone": [
+    "You can invite at most {0} people",
+    "Du kannst höchstens {0} Personen einladen"
+  ],
+  "fra {0} giorni": [
+    "in {0} days",
+    "in {0} Tagen"
+  ],
+  "Questo appuntamento ha degli invitati: si cambia solo da Posta": [
+    "This event has guests: it can only be changed from Posta",
+    "Dieser Termin hat Gäste: er lässt sich nur in Posta ändern"
+  ],
+  "Accettato: {0}": [
+    "Accepted: {0}",
+    "Zugesagt: {0}"
+  ],
+  "Invito: {0}": [
+    "Invitation: {0}",
+    "Einladung: {0}"
   ]
 }

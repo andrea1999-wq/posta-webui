@@ -71,10 +71,18 @@ mod virus;
 mod codes;
 #[path = "content/invoices/mod.rs"]
 mod invoices;
-#[path = "calendars/calendar.rs"]
+#[path = "calendars/format/mod.rs"]
 mod calendar;
-#[path = "calendars/caldav.rs"]
+#[path = "calendars/caldav/mod.rs"]
 mod caldav;
+#[path = "calendars/alerts.rs"]
+mod calendar_alerts;
+#[path = "calendars/scheduling/mod.rs"]
+mod scheduling;
+#[path = "calendars/suggest.rs"]
+mod suggest;
+#[path = "calendars/places.rs"]
+mod places;
 #[path = "alerts/hub/mod.rs"]
 mod hub;
 #[path = "alerts/push.rs"]

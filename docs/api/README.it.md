@@ -1574,6 +1574,118 @@ Quelli ripetuti arrivano già uno per volta.
 
 **Errori**: 400, 401, 403, 404, 409, 502
 
+### Cerca fra gli eventi
+
+`GET /api/events/search`
+
+Da un anno fa a fra un anno, nel titolo, nel luogo, nelle note e fra gli invitati. Di una serie solo la prossima volta.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `q` | string |  |
+| `tz` | string |  |
+
+**Riceve**: [Events](#events)
+
+**Errori**: 400, 401
+
+### Cerca un luogo
+
+`GET /api/places`
+
+Dati di OpenStreetMap. Chiede il server, non il browser. Sotto i tre caratteri non cerca.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `q` | string |  |
+
+**Riceve**: { available: boolean; places: elenco di [Place](#place) }
+
+**Errori**: 400, 401, 429, 502
+
+### Evento proposto da un messaggio
+
+`GET /api/message/event`
+
+Giorno, ora e luogo trovati nel testo. Non crea niente.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | Id della casella. |
+| `folder` | string | `path` della cartella. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `tz` | string |  |
+
+**Riceve**: [EventProposal](#eventproposal)
+
+**Errori**: 400, 401, 404, 409, 502
+
+### Leggi un invito
+
+`GET /api/invite`
+
+Un allegato .ics di un messaggio.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | Id della casella. |
+| `folder` | string | `path` della cartella. |
+| `uid` | integer |  |
+| `uidValidity` | string |  |
+| `index` (facoltativo) | integer | Numero dell’allegato (`index` nel messaggio). |
+| `part` (facoltativo) | string | Oppure la sua parte (`part`), per i messaggi grandi. |
+| `inside` (facoltativo) | string | La strada fino a un allegato dentro un messaggio allegato. |
+| `tz` | string |  |
+| `saved` (facoltativo) | `1` | Guarda anche se è già in un calendario. |
+
+**Riceve**: [Invite](#invite)
+
+**Errori**: 400, 401, 404, 409, 502
+
+### Metti un invito in calendario
+
+`POST /api/invite`
+
+Senza rispondere a chi invita. Se era annullato, lo toglie.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `message` | { accountId: string; folder: string; uid: integer; uidValidity: string; index?: integer; part?: string; inside?: string; tz: string } |  |
+| `calendarId` | string | Vuoto se c’è già: si aggiorna dov’è. |
+
+**Riceve**: [InviteResult](#inviteresult)
+
+**Errori**: 400, 401, 403, 404, 409, 502
+
+### Rispondi a un invito
+
+`POST /api/invite/answer`
+
+La risposta parte per posta, da «In uscita».
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `message` | { accountId: string; folder: string; uid: integer; uidValidity: string; index?: integer; part?: string; inside?: string; tz: string } |  |
+| `answer` | `accepted`, `declined`, `tentative` |  |
+| `calendarId` (facoltativo) | string oppure null | Dove tenerlo; senza, parte solo la risposta. |
+
+**Riceve**: [InviteResult](#inviteresult)
+
+**Errori**: 400, 401, 403, 404, 409, 502
+
 ## Avvisi e tempo reale
 
 Notifiche del browser, canale delle app e WebSocket della pagina.
@@ -2072,6 +2184,23 @@ Senza accesso.
 | `notifyPeopleOnly` | boolean |  |
 | `signature` | string |  |
 | `signatures` | object | Firme diverse per singole caselle: id della casella → testo. |
+| `inviteTarget` | string | Dove vanno gli appuntamenti ricevuti: id di un calendario, `app` per un’altra app, vuoto per chiedere. |
+| `calendarAlerts` (facoltativo) | [CalendarAlerts](#calendaralerts) | Senza, restano quelli di prima. |
+
+### CalendarAlerts
+
+Le notifiche del calendario, separate da quelle della posta.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `enabled` | boolean |  |
+| `content` | `full`, `minimal` | Titolo, ora e luogo, oppure solo che c’è un appuntamento. |
+| `timed` | elenco di integer | Promemoria soliti di un evento nuovo con un orario. |
+| `allDay` | elenco di integer | Promemoria soliti di un evento che dura tutto il giorno, contati dalla mezzanotte. |
+| `forAll` | boolean | I soliti valgono anche per gli eventi che non ne hanno. |
+| `muted` | elenco di string | Id dei calendari che non avvisano. |
+| `lateMinutes` | integer | Quanto dopo un avviso vale ancora, se il server era spento. |
+| `refreshMinutes` | integer | Ogni quanto si rileggono i calendari. |
 
 ### SwipeAction
 
@@ -2539,6 +2668,51 @@ Dove sono finiti i messaggi: per annullare si spostano da `folder` a `restoreTo`
 | `repeat` (facoltativo) | `daily`, `weekly`, `monthly`, `yearly` oppure null |  |
 | `repeatUntil` (facoltativo) | string oppure null |  |
 | `changeRepeat` (facoltativo) | boolean | Su un evento che c’è già: vale la ripetizione scritta qui. |
+| `reminders` (facoltativo) | elenco di integer | Minuti prima dell’inizio. Senza, restano quelli che ha. |
+| `guests` (facoltativo) | elenco di string | Indirizzi da invitare: ricevono una mail. Senza, restano quelli che ha. |
+| `from` (facoltativo) | string | Casella da cui partono gli inviti. |
+
+### Guest
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `address` | string |  |
+| `name` | string |  |
+| `state` | `accepted`, `declined`, `tentative`, `waiting` |  |
+
+### Place
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `title` | string |  |
+| `detail` | string |  |
+| `address` | string | Tutto su una riga, da scrivere nell’evento. |
+
+### EventProposal
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `title` | string |  |
+| `start` | string | Vuoto se nel testo non c’è un giorno. |
+| `end` | string |  |
+| `allDay` | boolean |  |
+| `location` | string |  |
+| `description` | string |  |
+
+### Invite
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `checked` | boolean | Tutti i calendari hanno detto se ce l’hanno già. |
+| `events` | elenco di { uid: string; title: string; start: string; end: string; allDay: boolean; location: string; description: string; recurring: boolean; organizer: string oppure null; guests: elenco di [Guest](#guest); join: string oppure null; cancelled: boolean; asks: boolean; reply: [Guest](#guest) oppure null; answer: `accepted`, `declined`, `tentative`, ``; saved: { calendarId: string; calendar: string; start: string; end: string; allDay: boolean; same: boolean } oppure null } |  |
+
+### InviteResult
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `added` | integer |  |
+| `updated` | integer |  |
+| `removed` | integer |  |
 
 ### EventTarget
 
@@ -2556,7 +2730,7 @@ Quale evento: i valori vengono da GET /api/events.
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `events` | elenco di { calendarId: string; href: string; etag: string oppure null; editable: boolean; uid: string; title: string; start: string; end: string; allDay: boolean; location: string; description: string; tentative: boolean; recurring: boolean; repeat: `daily`, `weekly`, `monthly`, `yearly`, `custom` oppure null; repeatUntil: string oppure null; recurrenceId: string oppure null; organizer: string oppure null; attendees: elenco di string } |  |
+| `events` | elenco di { calendarId: string; href: string; etag: string oppure null; editable: boolean; uid: string; title: string; start: string; end: string; allDay: boolean; location: string; description: string; tentative: boolean; recurring: boolean; repeat: `daily`, `weekly`, `monthly`, `yearly`, `custom` oppure null; repeatUntil: string oppure null; recurrenceId: string oppure null; organizer: string oppure null; attendees: elenco di string; guests: elenco di [Guest](#guest); reminders: elenco di integer; join: string oppure null } |  |
 | `errors` | elenco di { calendarId: string; name: string; error: string } |  |
 | `stale` (facoltativo) | boolean |  |
 

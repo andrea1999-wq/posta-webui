@@ -24,6 +24,8 @@ const TLS = uno('tls', 'starttls', 'none');
 const CATEGORY = uno('person', 'notification', 'newsletter');
 const PROVIDER = uno('google', 'microsoft');
 const PASSWORD = { type: 'string', format: 'password' };
+/** Minutes before the start; negative: during an all-day event. */
+const REMINDERS = { type: 'array', maxItems: 5, items: { type: 'integer', minimum: -1440, maximum: 40320 } };
 const accountError = list(o({ accountId: S, error: S }));
 
 export const schemas = {
@@ -54,7 +56,19 @@ export const schemas = {
     notifyPeopleOnly: B,
     signature: { type: 'string', maxLength: 5000 },
     signatures: d({ type: 'object', additionalProperties: S }, 'Firme diverse per singole caselle: id della casella → testo.', 'Different signatures for single mailboxes: mailbox id → text.'),
+    inviteTarget: d({ type: 'string', maxLength: 64 }, 'Dove vanno gli appuntamenti ricevuti: id di un calendario, `app` per un’altra app, vuoto per chiedere.', 'Where received appointments go: a calendar id, `app` for another app, empty to ask.'),
+    'calendarAlerts?': d(ref('CalendarAlerts'), 'Senza, restano quelli di prima.', 'Without it, they stay as they were.'),
   }),
+  CalendarAlerts: d(o({
+    enabled: B,
+    content: d(uno('full', 'minimal'), 'Titolo, ora e luogo, oppure solo che c’è un appuntamento.', 'Title, time and place, or just that there is an appointment.'),
+    timed: d(REMINDERS, 'Promemoria soliti di un evento nuovo con un orario.', 'Usual reminders of a new event with a time.'),
+    allDay: d(REMINDERS, 'Promemoria soliti di un evento che dura tutto il giorno, contati dalla mezzanotte.', 'Usual reminders of an all-day event, counted from midnight.'),
+    forAll: d(B, 'I soliti valgono anche per gli eventi che non ne hanno.', 'The usual ones also apply to events without any.'),
+    muted: d(list(S), 'Id dei calendari che non avvisano.', 'Ids of the calendars that give no notice.'),
+    lateMinutes: d({ type: 'integer', minimum: 0, maximum: 1440 }, 'Quanto dopo un avviso vale ancora, se il server era spento.', 'How late a notice is still useful, if the server was off.'),
+    refreshMinutes: d({ type: 'integer', minimum: 5, maximum: 120 }, 'Ogni quanto si rileggono i calendari.', 'How often the calendars are read again.'),
+  }), 'Le notifiche del calendario, separate da quelle della posta.', 'The calendar notifications, separate from those of the mail.'),
   SwipeAction: uno('none', 'delete', 'archive', 'toggleRead', 'toggleFlag', 'snooze'),
   ServerRole: d(uno('owner', 'manager', 'user'), 'Proprietario (uno solo), gestore o utente.', 'Owner (only one), manager or user.'),
   Me: o({
@@ -206,12 +220,30 @@ export const schemas = {
     title: S, start: d(S, 'Data e ora ISO, o solo la data se dura tutto il giorno.', 'ISO date and time, or just the date if it lasts all day.'), end: S, 'allDay?': B,
     tz: { type: 'string', example: 'Europe/Rome' }, 'location?': S, 'description?': S, 'repeat?': nul(uno('daily', 'weekly', 'monthly', 'yearly')), 'repeatUntil?': nul({ type: 'string', format: 'date' }),
     'changeRepeat?': d(B, 'Su un evento che c’è già: vale la ripetizione scritta qui.', 'On an existing event: the repetition written here applies.'),
+    'reminders?': d(REMINDERS, 'Minuti prima dell’inizio. Senza, restano quelli che ha.', 'Minutes before the start. Without it, the ones it has stay.'),
+    'guests?': d(list(S), 'Indirizzi da invitare: ricevono una mail. Senza, restano quelli che ha.', 'Addresses to invite: they get a mail. Without it, the ones it has stay.'),
+    'from?': d(S, 'Casella da cui partono gli inviti.', 'Mailbox the invitations leave from.'),
   }),
+  Guest: o({ address: S, name: S, state: uno('accepted', 'declined', 'tentative', 'waiting') }),
+  Place: o({ title: S, detail: S, address: d(S, 'Tutto su una riga, da scrivere nell’evento.', 'All on one line, to write in the event.') }),
+  EventProposal: o({ title: S, start: d(S, 'Vuoto se nel testo non c’è un giorno.', 'Empty if the text has no day.'), end: S, allDay: B, location: S, description: S }),
+  Invite: o({
+    checked: d(B, 'Tutti i calendari hanno detto se ce l’hanno già.', 'Every calendar said whether it already has it.'),
+    events: list(o({
+      uid: S, title: S, start: S, end: S, allDay: B, location: S, description: S, recurring: B, organizer: nul(S), guests: list(ref('Guest')), join: nul(S), cancelled: B,
+      asks: d(B, 'Chi l’ha mandato aspetta una risposta.', 'Whoever sent it expects an answer.'),
+      reply: d(nul(ref('Guest')), 'È la risposta di un invitato a un invito nostro.', 'It’s a guest’s answer to an invitation of ours.'),
+      answer: d(uno('accepted', 'declined', 'tentative', ''), 'Che cosa si è già risposto.', 'What was already answered.'),
+      saved: d(nul(o({ calendarId: S, calendar: S, start: S, end: S, allDay: B, same: B })), 'Dov’è già; `same`: da allora non è cambiato niente.', 'Where it already is; `same`: nothing has changed since then.'),
+    })),
+  }),
+  InviteResult: o({ added: I, updated: I, removed: I }),
   EventTarget: d(o({ calendarId: S, href: S, 'etag?': nul(S), 'recurrenceId?': nul(S), 'occurrence?': d(S, 'Inizio della singola volta toccata.', 'Start of the occurrence touched.') }), 'Quale evento: i valori vengono da GET /api/events.', 'Which event: the values come from GET /api/events.'),
   Events: o({
     events: list(o({
       calendarId: S, href: S, etag: nul(S), editable: B, uid: S, title: S, start: S, end: d(S, 'Se dura tutto il giorno è il giorno dopo l’ultimo.', 'If it lasts all day, it’s the day after the last.'), allDay: B, location: S, description: S, tentative: B,
-      recurring: B, repeat: nul(uno('daily', 'weekly', 'monthly', 'yearly', 'custom')), repeatUntil: nul(S), recurrenceId: nul(S), organizer: nul(S), attendees: list(S),
+      recurring: B, repeat: nul(uno('daily', 'weekly', 'monthly', 'yearly', 'custom')), repeatUntil: nul(S), recurrenceId: nul(S), organizer: nul(S), attendees: list(S), guests: list(ref('Guest')), reminders: list(I),
+      join: d(nul(S), 'Indirizzo della riunione online, se c’è.', 'Address of the online meeting, if there is one.'),
     })),
     errors: list(o({ calendarId: S, name: S, error: S })), 'stale?': B,
   }),
