@@ -171,6 +171,7 @@ impl Centro {
         let c = self.clone();
         tokio::spawn(async move { loop { c.giro_posticipi().await } });
         tokio::spawn(self.posta.clone().liste_pronte());
+        tokio::spawn(self.clone().giro_versioni());
         // Lists, folders, tracked messages and calendar are ready before the click, even when no mail comes in.
         let c = self.clone();
         tokio::spawn(async move {

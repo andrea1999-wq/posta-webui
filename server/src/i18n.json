@@ -1838,5 +1838,9 @@
   "Hai ceduto il server di Posta": [
     "You handed over the Posta server",
     "Du hast den Posta-Server abgegeben"
+  ],
+  "GitHub non risponde: riprova più tardi": [
+    "GitHub isn't answering: try again later",
+    "GitHub antwortet nicht: Versuch es später noch einmal"
   ]
 }

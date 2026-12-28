@@ -1066,5 +1066,17 @@
   "1 persona": "1 person",
   "{0} persone": "{0} people",
   "Limiti di chi non ne ha di suoi": "Limits for those without their own",
-  "Valgono per tutti tranne te. Abbassandoli non si toglie nulla: si fermano solo le aggiunte.": "They apply to everyone but you. Lowering them takes nothing away: only additions stop."
+  "Valgono per tutti tranne te. Abbassandoli non si toglie nulla: si fermano solo le aggiunte.": "They apply to everyone but you. Lowering them takes nothing away: only additions stop.",
+  "È uscita la versione {0}": "Version {0} is out",
+  "Versione del server: {0}": "Server version: {0}",
+  "Qui c'è la {0}.": "This one is {0}.",
+  "Il controllo è spento.": "The check is off.",
+  "È la più recente. Controllato {0}.": "It's the latest. Checked {0}.",
+  "Non ancora controllato.": "Not checked yet.",
+  "Controlla adesso": "Check now",
+  "Per aggiornare, sul server, nella cartella di Posta:": "To update, on the server, in the Posta folder:",
+  "Avvisami quando esce una versione nuova": "Tell me when a new version is out",
+  "Il server lo chiede a GitHub una volta al giorno, senza dire nulla di te. Non si aggiorna mai da solo.": "The server asks GitHub once a day, saying nothing about you. It never updates by itself.",
+  "Per il server è uscita la versione {0}.": "Version {0} of the server is out.",
+  "Guarda": "Have a look"
 }

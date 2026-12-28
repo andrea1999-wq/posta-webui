@@ -1066,5 +1066,17 @@
   "1 persona": "1 Person",
   "{0} persone": "{0} Personen",
   "Limiti di chi non ne ha di suoi": "Grenzen für alle ohne eigene",
-  "Valgono per tutti tranne te. Abbassandoli non si toglie nulla: si fermano solo le aggiunte.": "Sie gelten für alle außer dir. Wenn du sie senkst, wird nichts entfernt: Nur Neues wird gestoppt."
+  "Valgono per tutti tranne te. Abbassandoli non si toglie nulla: si fermano solo le aggiunte.": "Sie gelten für alle außer dir. Wenn du sie senkst, wird nichts entfernt: Nur Neues wird gestoppt.",
+  "È uscita la versione {0}": "Version {0} ist da",
+  "Versione del server: {0}": "Version des Servers: {0}",
+  "Qui c'è la {0}.": "Hier läuft die {0}.",
+  "Il controllo è spento.": "Die Prüfung ist aus.",
+  "È la più recente. Controllato {0}.": "Es ist die neueste. Geprüft {0}.",
+  "Non ancora controllato.": "Noch nicht geprüft.",
+  "Controlla adesso": "Jetzt prüfen",
+  "Per aggiornare, sul server, nella cartella di Posta:": "Zum Aktualisieren, auf dem Server, im Ordner von Posta:",
+  "Avvisami quando esce una versione nuova": "Sag mir, wenn eine neue Version da ist",
+  "Il server lo chiede a GitHub una volta al giorno, senza dire nulla di te. Non si aggiorna mai da solo.": "Der Server fragt GitHub einmal am Tag und verrät nichts über dich. Er aktualisiert sich nie von selbst.",
+  "Per il server è uscita la versione {0}.": "Version {0} des Servers ist da.",
+  "Guarda": "Ansehen"
 }

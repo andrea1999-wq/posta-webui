@@ -43,6 +43,8 @@ pub struct Config {
     pub push_finto: Option<Url>,
     /// Development only: automatic configurations are requested from this address.
     pub ricerca_finta: Option<Url>,
+    /// Development only: the latest version is asked to this address.
+    pub versioni_finte: Option<Url>,
     /// The apps registered by the server's manager to sign in on Google's and Microsoft's site. Posta users don't see them.
     pub oauth: HashMap<Chi, Cliente>,
 }
@@ -116,6 +118,7 @@ impl Config {
             disdette_finte: finto("POSTA_PROVA_DISDETTE"),
             push_finto: finto("POSTA_PROVA_PUSH"),
             ricerca_finta: finto("POSTA_PROVA_RICERCA"),
+            versioni_finte: finto("POSTA_PROVA_VERSIONI"),
             oauth,
             sviluppo,
             base,

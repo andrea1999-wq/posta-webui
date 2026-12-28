@@ -25,7 +25,7 @@ pub fn rotte(a: App) -> Router {
     let web = a.c.cfg.web.clone();
     let mut r = Router::new()
         .route("/healthz", get(|| async { Json(json!({"ok": true})) }))
-        .merge(auth::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(openings::rotte()).merge(crate::users::rotte())
+        .merge(auth::rotte()).merge(crate::mcp::rotte()).merge(crate::passkey::rotte()).merge(openings::rotte()).merge(crate::users::rotte()).merge(crate::updates::rotte())
         .route("/api/me", get(io)).route("/api/preferences", put(preferenze))
         .route("/api/push", get(chiave_push)).route("/api/push/subscriptions", post(iscrivi).delete(disiscrivi)).route("/api/push/test", post(prova_push))
         .route("/api/image-domains", get(domini).post(aggiungi_dominio)).route("/api/image-domains/{dominio}", delete(togli_dominio))

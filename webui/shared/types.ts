@@ -505,6 +505,16 @@ export interface ServerUsers {
   limits: UserLimits;
 }
 
+/** Which version the server is, and the newer one if there is (GET /api/server/version, only for whoever manages it). */
+export interface ServerVersion {
+  version: string;
+  /** Whether it asks GitHub once a day. */
+  check: boolean;
+  checkedAt: string | null;
+  newer: string | null;
+  notes: string;
+}
+
 /** The app registered with Google or Microsoft by the server's manager (GET /api/server/oauth). */
 export interface ServerOauth {
   provider: OauthProvider;

@@ -16,8 +16,7 @@ From an empty server to your first mailbox, with Docker. In the commands and fil
 
 ## 1. What you need
 
-- A Linux server, x86_64 (ARM has never been tested), with [Docker](https://docs.docker.com/engine/install/) and `git`. Posta runs in 384 MB of RAM.
-  Building it takes a few GB: if your server is small, see [below](#small-server).
+- A Linux server, x86_64 or ARM, with [Docker](https://docs.docker.com/engine/install/) and `git`. Posta runs in 384 MB of RAM.
 - An address, such as `posta.example.com`, whose DNS points to the server.
 - Ports 80 and 443 open towards the server, for HTTPS.
 
@@ -58,27 +57,15 @@ sudo cat segreti/chiave
 ## 3. Start
 
 ```sh
-sudo docker compose up -d --build
+sudo docker compose up -d
 curl http://127.0.0.1:8090/healthz
 ```
 
-The first time takes several minutes. When it's ready, the second command answers `{"ok":true}`.
+It downloads the ready-made image. After a few seconds the second command answers `{"ok":true}`.
 
-### Small server
+### Building it yourself
 
-Build on another x86_64 computer with Docker, then move the image:
-
-```sh
-# on the computer, in a copy of the repo
-echo 'POSTA_INDIRIZZO=https://posta.example.com' > .env
-docker compose build
-docker save $(docker compose config --images) | gzip > posta.tgz
-scp posta.tgz user@server:
-
-# on the server, in the posta folder
-sudo docker load < ~/posta.tgz
-sudo docker compose up -d
-```
+To use this code instead of the ready-made image, start with `sudo docker compose up -d --build`: it takes several minutes and a few GB of RAM.
 
 ## 4. HTTPS
 
@@ -179,11 +166,12 @@ sudo docker compose up -d
 Make a [backup](#7-backups) first, then:
 
 ```sh
-git pull
-sudo docker compose up -d --build
+sudo docker compose pull
+sudo docker compose up -d
 ```
 
-On a small server build the image elsewhere again, as in step 3, and run `git pull` on the server too before starting.
+Whoever manages the server is told in the settings, under Sign-in, when a new version is out and what's new. The server asks GitHub once a
+day, saying nothing about you; from there it can be turned off. If you build it yourself: `git pull`, then `sudo docker compose up -d --build`.
 
 ## 9. If something doesn't work
 
@@ -223,8 +211,7 @@ Da un server vuoto alla prima casella, con Docker. Nei comandi e nei file metti 
 
 ## 1. Cosa serve
 
-- Un server Linux x86_64 (su ARM non è mai stato provato), con [Docker](https://docs.docker.com/engine/install/) e `git`. A Posta bastano 384 MB di RAM.
-  Per compilarla servono alcuni GB: se il server è piccolo, vedi [più sotto](#server-piccolo).
+- Un server Linux, x86_64 o ARM, con [Docker](https://docs.docker.com/engine/install/) e `git`. A Posta bastano 384 MB di RAM.
 - Un indirizzo, per esempio `posta.example.com`, con il DNS che punta al server.
 - Le porte 80 e 443 aperte verso il server, per HTTPS.
 
@@ -265,27 +252,15 @@ sudo cat segreti/chiave
 ## 3. Avviare
 
 ```sh
-sudo docker compose up -d --build
+sudo docker compose up -d
 curl http://127.0.0.1:8090/healthz
 ```
 
-La prima volta ci vogliono parecchi minuti. Quando è pronta, il secondo comando risponde `{"ok":true}`.
+Scarica l'immagine già pronta. Dopo qualche secondo il secondo comando risponde `{"ok":true}`.
 
-### Server piccolo
+### Compilarla da te
 
-Compila su un altro computer x86_64 con Docker, poi sposta l'immagine:
-
-```sh
-# sul computer, in una copia della repo
-echo 'POSTA_INDIRIZZO=https://posta.example.com' > .env
-docker compose build
-docker save $(docker compose config --images) | gzip > posta.tgz
-scp posta.tgz utente@server:
-
-# sul server, nella cartella posta
-sudo docker load < ~/posta.tgz
-sudo docker compose up -d
-```
+Per usare questo codice al posto dell'immagine pronta, avvia con `sudo docker compose up -d --build`: ci vogliono parecchi minuti e qualche GB di RAM.
 
 ## 4. HTTPS
 
@@ -386,11 +361,12 @@ sudo docker compose up -d
 Prima fai una [copia](#7-copie-di-sicurezza), poi:
 
 ```sh
-git pull
-sudo docker compose up -d --build
+sudo docker compose pull
+sudo docker compose up -d
 ```
 
-Su un server piccolo ricompila l'immagine altrove, come al passo 3, e prima di avviare dai `git pull` anche sul server.
+Chi gestisce il server legge nelle impostazioni, in Accessi, quando esce una versione nuova e cosa cambia. Il server lo chiede a GitHub una
+volta al giorno, senza dire nulla di te; da lì si può spegnere. Se la compili da te: `git pull`, poi `sudo docker compose up -d --build`.
 
 ## 9. Se qualcosa non va
 

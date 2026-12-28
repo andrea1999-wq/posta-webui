@@ -143,7 +143,7 @@ reminders and no invitations; rules more complex than "every day, week, month or
 
 **New here? [SETUP.md](SETUP.md) goes step by step**, from an empty server to the first mailbox. Below, the same in short and the rest.
 
-You need a Linux server (x86_64; never tested on ARM), your own address (for example `posta.example.com`) pointing to it, and an
+You need a Linux server (x86_64 or ARM), your own address (for example `posta.example.com`) pointing to it, and an
 HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends over SMTP, it is not a mail server.
 
 ### With Docker
@@ -154,10 +154,11 @@ HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends 
     head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti
     sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
-    sudo docker compose up -d --build
+    sudo docker compose up -d
 
-384 MB of RAM are enough. Building takes a few minutes and a few GB of RAM. On a small server, build elsewhere with `docker compose build`,
-move the image with `docker save` and `docker load`, and start with `sudo docker compose up -d`: `compose.yml` never downloads it.
+384 MB of RAM are enough. The image comes ready-made from `ghcr.io/vinciraia99/posta-webui` (`latest`, or a precise version such as `1.21.0`),
+published only when all the tests pass. To update: `sudo docker compose pull`, then `sudo docker compose up -d`; whoever manages the server is told
+in the settings, under Sign-in, when a new version is out. To build it from this code instead, a few minutes and a few GB of RAM: `sudo docker compose up -d --build`.
 
 1. **Proxy**: Posta only listens on `127.0.0.1:8090`. In front of it goes a proxy on the same machine that handles HTTPS,
    forwards WebSockets, keeps `Host` and sets `X-Forwarded-For`. With Caddy this is all it takes:
@@ -541,7 +542,7 @@ sostituire, non modificare.
 
 **È la prima volta? [SETUP.md](SETUP.md#installare-posta-passo-per-passo) va passo per passo**, da un server vuoto alla prima casella. Qui sotto lo stesso in breve, e il resto.
 
-Servono un server Linux (x86_64; su ARM non è mai stata provata), un indirizzo proprio (per esempio `posta.example.com`) che punta lì e un proxy
+Servono un server Linux (x86_64 o ARM), un indirizzo proprio (per esempio `posta.example.com`) che punta lì e un proxy
 HTTPS. La casella resta dov'è: Posta la legge via IMAP e spedisce via SMTP, non è un server di posta.
 
 ### Con Docker
@@ -552,10 +553,11 @@ HTTPS. La casella resta dov'è: Posta la legge via IMAP e spedisce via SMTP, non
     head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti
     sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
-    sudo docker compose up -d --build
+    sudo docker compose up -d
 
-Bastano 384 MB di RAM. Costruire l'immagine richiede alcuni minuti e qualche GB di RAM. Su un server piccolo si costruisce altrove con `docker compose build`,
-si sposta con `docker save` e `docker load` e si avvia con `sudo docker compose up -d`: `compose.yml` non la scarica mai.
+Bastano 384 MB di RAM. L'immagine arriva già pronta da `ghcr.io/vinciraia99/posta-webui` (`latest`, o una versione precisa come `1.21.0`),
+pubblicata solo se tutte le prove passano. Per aggiornare: `sudo docker compose pull`, poi `sudo docker compose up -d`; chi gestisce il server legge
+nelle impostazioni, in Accessi, quando esce una versione nuova. Per compilarla da questo codice, con qualche minuto e qualche GB di RAM: `sudo docker compose up -d --build`.
 
 1. **Proxy**: Posta ascolta solo su `127.0.0.1:8090`. Davanti va un proxy sulla stessa macchina che faccia HTTPS, inoltri
    i WebSocket, mantenga `Host` e scriva `X-Forwarded-For`. Con Caddy bastano due righe:

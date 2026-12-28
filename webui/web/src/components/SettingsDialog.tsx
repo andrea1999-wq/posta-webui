@@ -1,6 +1,6 @@
 import { appAndroid, cercaDaQui, piuNuova, versioneApp } from '../devices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Bot, CalendarDays, Funnel, KeyRound, Layers, List, Mail, MailOpen, Palette, PenLine, ShieldCheck, Star, TriangleAlert, Users, X } from 'lucide-react';
+import { ArrowUpCircle, Bell, Bot, CalendarDays, Funnel, KeyRound, Layers, List, Mail, MailOpen, Palette, PenLine, ShieldCheck, Star, TriangleAlert, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DomainName, NotificationContent, OauthProvider, Preferences, SwipeAction } from '../../../shared/types';
 import { api } from '../api';
@@ -12,6 +12,7 @@ import { NOMI } from '../accountForm';
 import { AccessiServer } from './ServerSignIns';
 import { AssistantSettings } from './AssistantSettings';
 import { SecuritySettings } from './SecuritySettings';
+import { ServerVersion, useServerVersion } from './ServerVersion';
 import { UserSettings } from './UserSettings';
 import { SpamSettings } from './SpamSettings';
 import { StarRules } from './StarRules';
@@ -38,7 +39,7 @@ const SWIPE_OPTIONS: [SwipeAction, string][] = [
 ];
 
 export type Tab = 'aspetto' | 'elenco' | 'lettura' | 'scrittura' | 'filtri' | 'notifiche' | 'sicurezza' | 'assistenti' | 'utenti' | 'accessi';
-/** Each section has its own colour, the same in the Android and PC apps, which don't have "utenti". `stacco`: a gap in the menu before it. */
+/** Each section has its own colour, the same in the Android and PC apps. `stacco`: a gap in the menu before it. */
 export const SEZIONI: { id: Tab; nome: string; che: string; colore: string; icona: ReactNode; stacco?: boolean }[] = [
   { id: 'aspetto', nome: tr`Aspetto`, che: tr`Tema, colore, dimensioni e lingua`, colore: '#8b5cf6', icona: <Palette size={17} /> },
   { id: 'elenco', nome: tr`Elenco`, che: tr`Come si vedono i messaggi e il menu`, colore: '#2563eb', icona: <List size={17} /> },
@@ -324,6 +325,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
     if (m && b) m.scrollTo({ left: b.offsetLeft - (m.clientWidth - b.offsetWidth) / 2, behavior: verso ? 'smooth' : 'auto' });
   }, [tab, verso]);
   const sezione = SEZIONI.find((x) => x.id === tab)!;
+  const { data: uscita } = useServerVersion(gestore);
   const [v, setV] = useState(prefs);
   const [error, setError] = useState<string | null>(null);
 
@@ -375,6 +377,14 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               <button type="button" className="btn" onClick={() => setTab('accessi')}>{tr`Configura`}</button>
             </div>
           )}
+          {gestore && uscita?.newer && tab !== 'accessi' && (
+            <div className="notice nuova-versione">
+              <ArrowUpCircle size={17} />
+              <span className="grow">{tr`Per il server è uscita la versione ${uscita.newer}.`}</span>
+              <button type="button" className="btn" onClick={() => setTab('accessi')}>{tr`Guarda`}</button>
+            </div>
+          )}
+          {tab === 'accessi' && <ServerVersion />}
           {tab === 'accessi' && <AccessiServer />}
           {tab === 'utenti' && <UserSettings />}
           {tab === 'aspetto' && (

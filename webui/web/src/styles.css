@@ -1379,3 +1379,18 @@ legend + * { clear: both; }
 .cerca-zona.aperta.schermo .cerca-pannello { position: static; flex: 1; max-height: none; padding: 4px 12px calc(16px + var(--sotto)); border-radius: 0; background: none; box-shadow: none; animation: none; }
 @keyframes cerca-entra { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .cerca-pannello, .cerca-gruppo, .cerca-voce, .cerca-zona.aperta.schermo { animation: none; } }
+
+/* The server's version, for whoever manages it: green when it's the latest, the section's colour when a newer one is out. */
+.versione-server { --suo: var(--success); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 20px; background: color-mix(in srgb, var(--suo) 8%, var(--surface)); }
+.versione-server.nuova { --suo: var(--sezione); background: color-mix(in srgb, var(--suo) 13%, var(--surface)); }
+.versione-testa { display: flex; align-items: center; gap: 13px; }
+.versione-testa .sub { display: block; font-size: 13px; color: var(--text-2); }
+.versione-icona { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 14px; background: var(--suo); color: #fff; }
+.versione-server.nuova .versione-icona svg { animation: versione-su 1.8s ease-in-out 3; }
+.versione-novita { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; font-size: 14px; max-height: 260px; overflow-y: auto; }
+.versione-novita li::marker { color: var(--suo); }
+.notice.nuova-versione { background: color-mix(in srgb, #a16207 14%, var(--surface)); }
+.versione-testa .gira { animation: versione-gira .8s linear infinite; }
+@keyframes versione-su { 50% { transform: translateY(-3px); } }
+@keyframes versione-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .versione-server svg { animation: none !important; } }
