@@ -50,7 +50,7 @@ export const SEZIONI: { id: Tab; nome: string; che: string; colore: string; icon
   { id: 'sicurezza', nome: tr`Sicurezza`, che: tr`Password, verifica in due passaggi e passkey`, colore: '#4f46e5', icona: <ShieldCheck size={17} /> },
   { id: 'assistenti', nome: tr`Assistenti`, che: tr`Chi può usare la tua posta al posto tuo`, colore: '#be185d', icona: <Bot size={17} />, stacco: true },
   { id: 'utenti', nome: tr`Utenti`, che: tr`Chi usa questo server, chi lo gestisce e quanto può usare`, colore: '#a21caf', icona: <Users size={17} /> },
-  { id: 'accessi', nome: tr`Accessi`, che: tr`Google e Microsoft, per tutto il server`, colore: '#a16207', icona: <KeyRound size={17} /> },
+  { id: 'accessi', nome: tr`Accessi e aggiornamenti`, che: tr`Versione del server, Google e Microsoft`, colore: '#a16207', icona: <KeyRound size={17} /> },
 ];
 /** Which way the pages move going from one section to another: like turning towards the one chosen. */
 export const versoDi = (da: Tab, a: Tab): 'avanti' | 'indietro' => (SEZIONI.findIndex((x) => x.id === a) > SEZIONI.findIndex((x) => x.id === da) ? 'avanti' : 'indietro');

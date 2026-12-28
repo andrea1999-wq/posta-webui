@@ -737,7 +737,7 @@ legend + * { clear: both; }
 .tabs button.on { background: var(--accent-fill); color: var(--accent-text); }
 /* Sections beside their page, each with its own colour (--sezione); on a phone a strip above it. */
 [data-theme='dark'] .settings-corpo { --forza: 30%; }
-.settings-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 208px minmax(0, 1fr); }
+.settings-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 254px minmax(0, 1fr); }
 .settings-menu { display: flex; flex-direction: column; gap: 3px; padding: 4px 8px 20px 14px; overflow-y: auto; }
 .settings-menu button { position: relative; flex: none; display: flex; align-items: center; gap: 11px; height: 44px; padding: 0 12px 0 7px; border: 0; border-radius: 16px; background: none; color: var(--text-2); font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer; transition: background .2s, color .2s; }
 .settings-menu button.stacco { margin-top: 13px; }
