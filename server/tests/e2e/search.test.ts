@@ -4,7 +4,7 @@ import type { AccountView, ListResponse } from '../../../webui/shared/types.js';
 import { Motore } from './engine.js';
 
 /** Filters typed in the search, against a real IMAP server, and the latest searches kept for every device. */
-const gm = inject('greenmail')[Number(process.env.VITEST_POOL_ID) - 1]!;
+const gm = inject('greenmail');
 const IO = 'cerca@example.com';
 let ctx: Motore;
 let cookie = '';

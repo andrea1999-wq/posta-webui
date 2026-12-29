@@ -26,8 +26,10 @@ const portaLibera = () =>
   });
 
 export class Motore {
-  dati = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-prova-'));
+  /** In memory where possible: a busy disk can hold a single write for many seconds, and the tests that measure time would fail for no reason. */
+  dati = fs.mkdtempSync(path.join(fs.existsSync('/dev/shm') ? '/dev/shm' : os.tmpdir(), 'posta-prova-'));
   chiave = crypto.randomBytes(48).toString('base64');
+  immagini: string[] = [];
   spinte: Spinta[] = [];
   /** Unsubscribe requests received by the fake service. */
   disdette: { url: string; corpo: string; cookie: string | undefined }[] = [];
@@ -43,7 +45,13 @@ export class Motore {
       this.finto = http.createServer((req, res) => {
         const u = new URL(req.url!, 'http://x');
         if (u.pathname === '/immagini') {
-          const ok = new URL(u.searchParams.get('url')!).hostname === 'img.example.com';
+          const target = new URL(u.searchParams.get('url')!);
+          this.immagini.push(target.href);
+          if (target.href === 'https://icons.duckduckgo.com/ip3/example.org.ico') {
+            res.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEElEQVR4nGNgaPj/H4xhDABS0gn5PEa22gAAAABJRU5ErkJggg==', 'base64'));
+            return;
+          }
+          const ok = target.hostname === 'img.example.com';
           res.writeHead(ok ? 200 : 502, { 'content-type': 'image/png' }).end(ok ? PIXEL : '');
           return;
         }
@@ -72,9 +80,11 @@ export class Motore {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     for (const s of [this.processo.stdout!, this.processo.stderr!]) s.on('data', (d) => (this.diario += String(d)));
-    for (let i = 0; ; i++) {
+    // Creating the database waits for the disk: when it is busy, more than ten seconds.
+    const entro = Date.now() + 60_000;
+    for (;;) {
       if (await fetch(`http://127.0.0.1:${porta}/healthz`).then((r) => r.ok, () => false)) return;
-      if (i > 100 || this.processo.exitCode !== null) throw new Error(`il server non parte: ${this.diario}`);
+      if (Date.now() > entro || this.processo.exitCode !== null) throw new Error(`il server non parte: ${this.diario}`);
       await new Promise((r) => setTimeout(r, 50));
     }
   }
@@ -110,7 +120,8 @@ export class Motore {
   async injectWS(url: string, o: { headers: Record<string, string> }): Promise<WebSocket> {
     const ws = new WebSocket(this.base.replace('http://localhost', 'ws://127.0.0.1') + url, { headers: o.headers });
     ws.on('error', () => {});
-    await new Promise((ok) => ws.once('open', ok));
+    // The first message can come together with the handshake: hold it until whoever called is listening.
+    await new Promise<void>((ok) => ws.once('open', () => { ws.pause(); setImmediate(() => ws.resume()); ok(); }));
     return ws;
   }
   /** Cookie of a test user without password. */
