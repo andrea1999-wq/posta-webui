@@ -226,6 +226,7 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 ## Regole
 
 - **Scudo arancione o rosso: aprendo la mail l'avviso con i motivi compare da solo**, senza toccare niente. Vale per sito, Android e PC, e per ogni esito diverso da `ok`; con il verde resta chiuso dietro lo scudo. Chi legge lo può chiudere, ma riaprendo la mail ricompare. È stato chiesto più volte: non tornare a mostrarlo solo per il rosso. Qui lo decide `daMostrare` in `MessageCheck.tsx`, prova in `messageCheck.test.ts`.
+- **I loghi accanto alle mail non si tolgono**: in «Tutte le caselle» ogni riga dell'elenco ha, in fondo alla riga dell'oggetto, il logo del servizio della casella nel suo colore (sito: `LogoMono` in `MessageList.tsx`; PC: `r.logo` in `ui/mail.slint`; Android: `Logos.mono` in `MessageList.kt`), e a sinistra la foto o il logo del mittente. Vale per sito, Android e PC, uguali. Sul PC mancava (c'era solo una riga colorata) e l'utente l'ha chiesto il 29/12/2026: chi tocca l'elenco confronta le foto delle schermate con il sito prima di pubblicare.
 - Ogni cosa nuova esce con le sue prove: Rust accanto al codice, web in `webui/web/test`, server vero in `server/tests/e2e`.
 - Commenti nel codice in inglese; un README bilingue (inglese e italiano) per ogni componente, da aggiornare insieme al codice.
 - I testi sono in italiano nel codice, dentro `tr`; inglese e tedesco in `webui/web/src/core/i18n` e `server/src/base/i18n.json`. Una prova fallisce se ne manca o ne avanza uno.
