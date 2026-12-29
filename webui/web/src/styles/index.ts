@@ -13,5 +13,6 @@ import './events.css';
 import './snooze.css';
 import './connecting.css';
 import './transfer.css';
+import './signatures.css';
 import './accounts.css';
 import './panes.css';

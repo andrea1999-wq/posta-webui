@@ -5,8 +5,10 @@ import { api } from '../../core/api';
 import { DISCHI, mettiLink, togliLink, type FileInLink } from '../bigFiles';
 import { conAllegati, entrano, troppo } from '../attachmentLimit';
 import { Autosalva, type StatoSalvataggio } from '../autosave';
-import { conferma, scegli, scrivi } from '../../core/dialogs';
-import { cambiaFirma } from '../replies';
+import { conferma, scegli } from '../../core/dialogs';
+import { askLink } from '../links';
+import { followMailbox, swapSignature } from '../../signatures/choose';
+import { SignatureMenu } from '../../signatures/components/SignatureMenu';
 import { formatSize, LINGUA } from '../../core/util';
 import { FileGrandi } from './BigFiles';
 import { AddressInput } from './Recipients';
@@ -35,8 +37,8 @@ export interface ComposerInit {
 interface Props {
   init: ComposerInit;
   accounts: AccountView[];
-  /** Each mailbox's signature. */
-  firma: (accountId: string) => string;
+  /** Each mailbox's signature, ready to go under the text. */
+  firma: (accountId: string, kind: 'fresh' | 'reply') => string;
   onClose: () => void;
   onToast: (msg: string, error?: boolean) => void;
   /** A draft changed: the lists must be read again. */
@@ -80,6 +82,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [dirty, setDirty] = useState(!!init.autosave);
   const [salvataggio, setSalvataggio] = useState<StatoSalvataggio>({ tipo: 'fermo' });
   const editor = useRef<HTMLDivElement>(null);
+  const kind = init.inReplyTo || init.forwardFrom ? 'reply' : 'fresh';
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -242,24 +245,6 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     onClose();
   };
 
-  const addLink = async () => {
-    // While typing the address the text selection is lost: it's restored afterwards.
-    const sel = window.getSelection();
-    const dove = sel?.rangeCount && editor.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
-    const url = await scrivi(tr`Indirizzo del link`, 'https://…', tr`Aggiungi`);
-    if (!url) return;
-    editor.current?.focus();
-    if (dove) {
-      sel!.removeAllRanges();
-      sel!.addRange(dove);
-    }
-    if (!/^(https?:\/\/|mailto:)/i.test(url.trim())) {
-      setError(tr`I link devono iniziare con https://, http:// o mailto:`);
-      return;
-    }
-    document.execCommand('createLink', false, url.trim());
-  };
-
   return (
     <div
       className={`composer ${maximized ? 'maximized' : ''}`}
@@ -285,7 +270,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         <select
           value={accountId}
           onChange={(e) => {
-            if (editor.current) cambiaFirma(editor.current, firma(accountId), firma(e.target.value), !init.inReplyTo && !init.forwardFrom);
+            if (editor.current) followMailbox(editor.current, firma(accountId, kind), firma(e.target.value, kind));
             setAccountId(e.target.value);
           }}
         >
@@ -315,7 +300,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         <label>{tr`Oggetto`}</label>
         <input value={subject} onChange={(e) => setSubject(e.target.value)} />
       </div>
-      <Toolbar editor={editor} onLink={() => void addLink()} onError={setError} />
+      <Toolbar editor={editor} onLink={() => void askLink(editor.current, setError)} onError={setError} />
       <div className="editor">
         {/* Quoted mail is server-sanitized; the container's CSS containment keeps any
             positioned content from escaping the editor area. */}
@@ -422,6 +407,15 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         <button className="icon-btn" title={tr`Allega file`} onClick={() => fileInput.current?.click()}>
           <Paperclip size={17} />
         </button>
+        <SignatureMenu
+          accountId={accountId}
+          onPick={(html) => {
+            if (!editor.current) return;
+            swapSignature(editor.current, html);
+            setDirty(true);
+            cambiato();
+          }}
+        />
         {!chiediPixel && (
           <button
             className={`icon-btn ${pixel === 'no' ? '' : 'active'}`}

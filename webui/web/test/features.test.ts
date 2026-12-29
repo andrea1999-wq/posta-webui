@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountView, MessageDetail } from '../../shared/types';
 import { descrivi } from '../src/settings/components/AssistantSettings';
-import { blankComposer, composerFor, firmaDi } from '../src/writing/replies';
+import { blankComposer, composerFor } from '../src/writing/replies';
 import { versoUscita } from '../src/core/routing';
 
-describe('firma per casella', () => {
-  const p = { signature: 'Anna', signatures: { lavoro: 'Anna, ufficio', muta: '' } };
-  it('vale quella della casella, anche vuota, altrimenti quella di tutte', () => {
-    expect([firmaDi(p, 'lavoro'), firmaDi(p, 'muta'), firmaDi(p, 'casa'), firmaDi(undefined, 'casa')]).toEqual(['Anna, ufficio', '', 'Anna', '']);
-  });
-  it('si mette sotto il messaggio, senza interpretarla come HTML', () => {
-    const html = blankComposer({ id: 'x' } as AccountView, 'A <b>').html;
-    expect(html).toContain('data-firma');
-    expect(html).toContain('A &lt;b&gt;');
+describe('firma nei messaggi', () => {
+  const me = { id: 'a', email: 'a@example.com' } as AccountView;
+  const block = '<div class="posta-firma">Anna</div>';
+  it('sta sotto il testo, e nelle risposte sopra ciò che si cita', () => {
+    expect(blankComposer(me, block).html).toBe(`<p><br></p>${block}`);
+    const d = { accountId: 'a', from: [], to: [], cc: [], bcc: [], replyTo: [], references: [], attachments: [], subject: 'x', date: '2026-12-26T10:00:00Z', html: '<div class="posta-firma">Bruno</div>' } as unknown as MessageDetail;
+    const { html } = composerFor('reply', d, me, block);
+    expect(html.indexOf('Anna')).toBeLessThan(html.indexOf('Bruno'));
+    // The one quoted belongs to somebody else: it must not be taken for ours.
+    expect(html.match(/posta-firma/g)).toHaveLength(1);
+    expect(composerFor('editDraft', d, me).html).toContain('posta-firma');
   });
 });
 

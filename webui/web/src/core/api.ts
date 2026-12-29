@@ -23,6 +23,8 @@ import type {
   EventsResponse,
   EventTarget,
   OauthProvider,
+  Signature,
+  SignatureInput,
   ServerOauth,
   ServerUsers, ServerVersion,
   UserLimits,
@@ -236,6 +238,11 @@ export const api = {
   updateEvent: (target: EventTarget, event: EventInput) => request<unknown>('PUT', '/api/events', { target, event }),
   /** `single`: only that occurrence, the others stay. */
   deleteEvent: (target: EventTarget, single: boolean, tz: string) => request<unknown>('POST', '/api/events/delete', { target, single, tz }),
+
+  signatures: () => request<Signature[]>('GET', '/api/signatures'),
+  addSignature: ({ name, html, accountId, template, design }: SignatureInput) => request<Signature>('POST', '/api/signatures', { name, html, accountId, template, design }),
+  changeSignature: ({ id, name, html, accountId, template, design }: Signature) => request<Signature>('PUT', `/api/signatures/${id}`, { name, html, accountId, template, design }),
+  removeSignature: (id: string) => request<{ ok: boolean }>('DELETE', `/api/signatures/${id}`),
 
   transfers: () => request<Transfer[]>('GET', '/api/transfers'),
   transferRemove: (id: string) => request<{ ok: boolean }>('DELETE', `/api/transfers/${id}`),

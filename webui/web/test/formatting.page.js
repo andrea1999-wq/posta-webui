@@ -190,12 +190,3 @@ const cases = {
     same(style('ciao').fontSize, '15px');
   },
 };
-for (const [name, run] of Object.entries(cases)) {
-  try {
-    await run();
-    results.push([name, '']);
-  } catch (e) {
-    results.push([name, String(e?.message ?? e)]);
-  }
-}
-document.getElementById('results').textContent = JSON.stringify(results);

@@ -7,58 +7,6 @@ import { useAccounts } from '../../core/hooks';
 import { handlerTemplate } from '../../writing/mailto';
 import { tr } from '../../core/language';
 
-/** The signature for all mailboxes and, for those with more than one, the different ones. */
-export function Firme({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
-  const caselle = useAccounts(true).data ?? [];
-  const [casella, setCasella] = useState('');
-  const sua = casella ? prefs.signatures[casella] : undefined;
-  const salvata = casella ? (sua ?? '') : prefs.signature;
-  const [testo, setTesto] = useState(salvata);
-  const metti = (s: string | undefined) => {
-    if (!casella) return save({ ...prefs, signature: s ?? '' });
-    const { [casella]: _, ...altre } = prefs.signatures;
-    return save({ ...prefs, signatures: s === undefined ? altre : { ...altre, [casella]: s } });
-  };
-  const scegli = (id: string) => {
-    setCasella(id);
-    setTesto(id ? (prefs.signatures[id] ?? '') : prefs.signature);
-  };
-  return (
-    <div>
-      <label className="label" htmlFor="firma">
-        {tr`Firma`}
-      </label>
-      {caselle.length > 1 && (
-        <select className="select" style={{ marginBottom: 8 }} aria-label={tr`Casella della firma`} value={casella} onChange={(e) => scegli(e.target.value)}>
-          <option value="">{tr`Tutte le caselle`}</option>
-          {caselle.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-              {prefs.signatures[c.id] !== undefined && ` ${tr`(diversa)`}`}
-            </option>
-          ))}
-        </select>
-      )}
-      {casella && (
-        <label className="check" style={{ marginBottom: 8 }}>
-          <input
-            type="checkbox"
-            checked={sua !== undefined}
-            onChange={(e) => {
-              setTesto(e.target.checked ? prefs.signature : '');
-              void metti(e.target.checked ? prefs.signature : undefined);
-            }}
-          />{' '}
-          {tr`Firma diversa per questa casella`}
-        </label>
-      )}
-      {(!casella || sua !== undefined) && (
-        <textarea id="firma" className="input area" rows={3} maxLength={2000} placeholder={tr`Nessuna firma`} value={testo} onChange={(e) => setTesto(e.target.value)} onBlur={() => testo !== salvata && void metti(testo)} />
-      )}
-    </div>
-  );
-}
-
 /** Sender domains whose mail loads remote images automatically (subdomains included). */
 /** Senders allowed to know when their messages are opened. Added from the message. */
 export function PixelPermessi() {

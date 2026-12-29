@@ -1,6 +1,7 @@
 import type { AccountDefaults, OauthProvider } from './mailboxes.js';
 import type { SwipeAction } from './messages.js';
 import type { ServerRole } from './server.js';
+import type { SignatureUse } from './signatures.js';
 
 /** full: sender and subject in phone notifications; minimal: only "New message" and the account. */
 export type NotificationContent = 'preview' | 'full' | 'minimal';
@@ -38,10 +39,12 @@ export interface Preferences {
   mailAlerts: boolean;
   /** Notifications only for messages written by people. */
   notifyPeopleOnly: boolean;
-  /** Plain text signature, added to new messages and replies. */
+  /** Plain text, for the apps: the server keeps it equal to the signature chosen in `signatureUse`. */
   signature: string;
   /** Different signatures for single mailboxes; empty = none. Where missing `signature` applies. */
   signatures: Record<string, string>;
+  /** Which signature goes where. null: /api/signatures has never been asked, and prepares it. */
+  signatureUse: SignatureUse | null;
   /** Where appointments received by mail go: a calendar's id, `app` for another app, empty to be asked. */
   inviteTarget: string;
   calendarAlerts: CalendarAlerts;

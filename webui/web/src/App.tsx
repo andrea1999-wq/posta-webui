@@ -29,7 +29,8 @@ import { Sidebar } from './list/components/Sidebar';
 import { ToastView } from './core/components/ToastView';
 import { SubscriptionsDialog } from './sorting/components/SubscriptionsDialog';
 import { useAccounts, useCalendars, useFolders, useMe, useOutbox, usePronti, useStarredUnread, useTheme, useToasts } from './core/hooks';
-import { firmaDi } from './writing/replies';
+import { signatureBlock } from './signatures/choose';
+import { useSignatures } from './signatures/useSignatures';
 import { useRouter, type Location } from './core/router';
 import { disablePush, setAppBadge } from './core/push';
 import { CALENDAR, daAprire, HOME, listRoute, type UsoUnica, openMessageFolder, type Route, STELLE } from './core/routing';
@@ -146,7 +147,8 @@ export function App() {
   );
 
   const prefs = me.data?.preferences;
-  const firma = useCallback((casella: string) => firmaDi(prefs, casella), [prefs]);
+  const signatures = useSignatures(loggedIn);
+  const firma = useCallback((casella: string, kind: 'fresh' | 'reply') => signatureBlock(signatures.data, prefs?.signatureUse, casella, kind), [prefs, signatures.data]);
   const { effectiveSel, messagesQ, currentView, setSticky, listErrors, listPending, folderInfo, unica, topics, categoria, tema, isSentLike, inSnoozed, smart, setOpened, sections, rows, expand, folderTitle, title, rowIndex, neighbour } =
     useMailView({ route, query, sel, accounts, accountMap, folders, loggedIn, open, prefs, suaCartella });
 

@@ -5,22 +5,30 @@ import {
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { tr } from '../../core/language';
 import { FONTS, Formatting, LARGEST, MARKERS, readSize, SIZES, SMALLEST, TINTS, WIDTHS, type Align, type Block, type Look, type TableChange } from '../formatting';
+import { lighten, readPhoto } from '../photo';
+import { PictureFrame } from '../pictureFrame';
+import { caretAt, place, placeOf, removePicture } from '../pictures';
 import { Tool } from './ComposerParts';
+import { PicturePanel } from './PicturePanel';
 
 type Panel = 'color' | 'marker' | 'table';
 const ROWS = 6;
 const COLUMNS = 8;
+export const PICTURES = 'image/png,image/jpeg,image/gif,image/webp';
 
 interface Props {
   editor: RefObject<HTMLDivElement | null>;
   onLink: () => void;
   onError: (t: string) => void;
+  /** For a signature: pictures no wider than `most` pixels (0: as they are), shown `start` wide at first. */
+  photos?: { most: number; start: number; widths: number[] };
 }
 
 /** The bar above the text. What needs more than a button opens in a strip below it, so on a phone nothing covers the text. */
-export function Toolbar({ editor, onLink, onError }: Props) {
+export function Toolbar({ editor, onLink, onError, photos }: Props) {
   const format = useRef<Formatting>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const insertRef = useRef<(files: File[]) => Promise<void>>(async () => {});
   const [look, setLook] = useState<Look | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
 
@@ -36,7 +44,25 @@ export function Toolbar({ editor, onLink, onError }: Props) {
       f.remember();
       setLook(now);
     };
-    const written = () => f.settle();
+    const frame = new PictureFrame(root, f, tr`Trascina per spostare l’immagine`);
+    const written = () => {
+      f.settle();
+      if (f.image()) setLook(f.look());
+    };
+    const dropped = (e: DragEvent) => {
+      const pictures = [...(e.dataTransfer?.files ?? [])].filter((x) => PICTURES.split(',').includes(x.type));
+      if (!pictures.length) return;
+      e.preventDefault();
+      const at = caretAt(root.ownerDocument, e.clientX, e.clientY);
+      if (at && root.contains(at.startContainer)) {
+        root.focus({ preventScroll: true });
+        const s = root.ownerDocument.getSelection()!;
+        s.removeAllRanges();
+        s.addRange(at);
+        f.remember();
+      }
+      void insertRef.current(pictures);
+    };
     const pressed = (e: MouseEvent) => e.target instanceof HTMLImageElement && f.choose(e.target);
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && f.tab(e.shiftKey)) e.preventDefault();
@@ -45,11 +71,14 @@ export function Toolbar({ editor, onLink, onError }: Props) {
     root.addEventListener('input', written);
     root.addEventListener('click', pressed);
     root.addEventListener('keydown', key);
+    root.addEventListener('drop', dropped);
     return () => {
       document.removeEventListener('selectionchange', moved);
       root.removeEventListener('input', written);
       root.removeEventListener('click', pressed);
       root.removeEventListener('keydown', key);
+      root.removeEventListener('drop', dropped);
+      frame.off();
     };
   }, [editor]);
 
@@ -64,14 +93,29 @@ export function Toolbar({ editor, onLink, onError }: Props) {
   const insert = async (files: File[]) => {
     for (const x of files) {
       try {
-        const src = await read(x);
+        const src = await lighten(await readPhoto(x), photos?.most ?? 0);
         format.current?.restore();
-        await format.current?.insertImage(src);
+        const image = await format.current?.insertImage(src);
+        if (!image) continue;
+        if (photos && image.naturalWidth > photos.start) format.current?.resize(photos.start, image);
+        format.current?.choose(image);
       } catch {
         onError(tr`Immagine non leggibile: ${x.name}`);
       }
     }
   };
+
+  insertRef.current = insert;
+  /** Something about the picture chosen, which stays chosen. */
+  const onPicture = (what: (root: HTMLElement, image: HTMLImageElement) => void) => {
+    const root = editor.current;
+    const image = format.current?.image() ?? (format.current?.restore(), format.current?.image());
+    if (!root || !image) return;
+    what(root, image);
+    if (image.isConnected) format.current!.choose(image);
+    setLook((l) => format.current!.look() ?? l);
+  };
+  const image = look?.image != null ? format.current?.image() : null;
 
   return (
     <>
@@ -79,7 +123,7 @@ export function Toolbar({ editor, onLink, onError }: Props) {
       <input
         ref={picker}
         type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp"
+        accept={PICTURES}
         multiple
         hidden
         onChange={(e) => {
@@ -99,20 +143,24 @@ export function Toolbar({ editor, onLink, onError }: Props) {
           {panel === 'color' && <Colors list={TINTS} automatic={tr`Automatico`} onPick={(c) => { run((f) => f.color(c)); setPanel(null); }} />}
           {panel === 'marker' && <Colors list={MARKERS} automatic={tr`Nessuno`} onPick={(c) => { run((f) => f.marker(c)); setPanel(null); }} />}
           {panel === 'table' && <Tables inside={!!look?.table} onInsert={(r, c) => { run((f) => f.table(r, c)); setPanel(null); }} onChange={(w) => run((f) => f.changeTable(w))} />}
-          {!panel && look?.image != null && <Width now={look.image} onPick={(n) => run((f) => f.resize(n))} />}
+          {!panel && look?.image != null && (
+            <PicturePanel
+              width={look.image}
+              widths={photos?.widths ?? WIDTHS}
+              place={image && editor.current ? placeOf(editor.current, image) : 'left'}
+              alt={image?.alt ?? ''}
+              onWidth={(n) => run((f) => f.resize(n))}
+              onPlace={(to) => onPicture((root, i) => place(root, i, to))}
+              onAlt={(t) => onPicture((root, i) => { i.alt = t; root.dispatchEvent(new Event('input', { bubbles: true })); })}
+              onLink={() => { format.current?.restore(); onLink(); }}
+              onRemove={() => { onPicture(removePicture); setLook((l) => l && { ...l, image: null }); }}
+            />
+          )}
         </div>
       )}
     </>
   );
 }
-
-const read = (x: File) =>
-  new Promise<string>((ok, no) => {
-    const r = new FileReader();
-    r.onload = () => ok(r.result as string);
-    r.onerror = () => no(r.error);
-    r.readAsDataURL(x);
-  });
 
 interface BarProps {
   look: Look | null;
@@ -248,25 +296,6 @@ export function Tables({ inside, onInsert, onChange }: { inside: boolean; onInse
         ))}
       </div>
       <span className="muted">{r ? `${r} × ${c}` : tr`Scegli righe e colonne`}</span>
-    </>
-  );
-}
-
-export function Width({ now, onPick }: { now: number; onPick: (n: number | null) => void }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  const done = () => {
-    const n = Math.round(Number(typed));
-    if (typed && n >= 10 && n <= 2000 && n !== now) onPick(n);
-    setTyped(null);
-  };
-  return (
-    <>
-      <span>{tr`Larghezza dell’immagine`}</span>
-      {WIDTHS.map((n) => (
-        <button key={n} className={`btn ${n === now ? 'primary' : ''}`} type="button" onClick={() => onPick(n)}>{n}</button>
-      ))}
-      <input className="input" inputMode="numeric" aria-label={tr`Larghezza dell’immagine`} value={typed ?? now} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } }} />
-      <button className="btn" type="button" onClick={() => onPick(null)}>{tr`Originale`}</button>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import type { AccountView, Address, MessageDetail, Preferences } from '../../../shared/types';
+import type { AccountView, Address, MessageDetail } from '../../../shared/types';
 import type { ComposerInit } from './components/Composer';
 import type { ReplyKind } from '../reading/components/Reader';
 import type { MailtoFields } from './mailto';
@@ -17,33 +17,16 @@ function dedupe(addrs: Address[], exclude: Set<string>): Address[] {
   });
 }
 
+/** In a quote the signature belongs to whoever wrote it: ours must not be put in its place. */
+const quoted = (html: string) => html.replace(/ class="posta-(firma|social)"/g, '');
+
 /** The original message body as quotable HTML (server-sanitized HTML, or escaped text). */
 function originalBody(d: MessageDetail): string {
   // The line announcing the pixel applies to that send, not to a resumed draft or a quote.
   return d.html?.replace(/<p\b[^>]*\bclass="posta-avviso"[^>]*>[^<]*<\/p>/g, '') ?? textToHtml(d.text ?? '');
 }
 
-/** The signature (plain text, from the settings) as HTML to put below the message. */
-export function firmaHtml(firma: string): string {
-  return firma.trim() ? `<div data-firma="">-- <br>${textToHtml(firma.trim())}</div>` : '';
-}
-/** A mailbox's signature: its own, if it has one, otherwise the one for all. */
-export function firmaDi(p: Pick<Preferences, 'signature' | 'signatures'> | undefined, casella: string): string {
-  return p?.signatures?.[casella] ?? p?.signature ?? '';
-}
-/** Changing mailbox while writing changes the signature, unless it was edited by hand. */
-export function cambiaFirma(editor: HTMLElement, prima: string, dopo: string, nuovo: boolean) {
-  if (prima.trim() === dopo.trim()) return;
-  const c = editor.ownerDocument.createElement('div');
-  c.innerHTML = firmaHtml(prima);
-  const messa = editor.querySelector<HTMLElement>('[data-firma]');
-  if (messa) {
-    if (messa.textContent !== c.textContent) return;
-    c.innerHTML = firmaHtml(dopo);
-    messa.replaceWith(...c.childNodes);
-  } else if (nuovo && !prima.trim()) editor.insertAdjacentHTML('beforeend', firmaHtml(dopo));
-}
-
+/** `signature` is the finished block, from signatures/choose.ts. */
 export function blankComposer(account: AccountView, signature = ''): ComposerInit {
   return {
     accountId: account.id,
@@ -51,7 +34,7 @@ export function blankComposer(account: AccountView, signature = ''): ComposerIni
     cc: '',
     bcc: '',
     subject: '',
-    html: `<p><br></p>${firmaHtml(signature)}`,
+    html: `<p><br></p>${signature}`,
     inReplyTo: null,
     references: [],
     forwardFrom: null,
@@ -69,12 +52,11 @@ export function composerForMailto(fields: MailtoFields, account: AccountView, si
     cc: fields.cc,
     bcc: fields.bcc,
     subject: fields.subject,
-    html: (fields.body ? `<p>${textToHtml(fields.body)}</p>` : '<p><br></p>') + firmaHtml(signature),
+    html: (fields.body ? `<p>${textToHtml(fields.body)}</p>` : '<p><br></p>') + signature,
   };
 }
 
 export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountView, signature = ''): ComposerInit {
-  const firma = firmaHtml(signature);
   const base = blankComposer(account);
   const ref = toRef(d);
   if (kind === 'editDraft') {
@@ -108,7 +90,7 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
     return {
       ...base,
       subject: prefixSubject('Fwd', d.subject),
-      html: `<p><br></p>${firma}<p>${header}</p><div>${originalBody(d)}</div>`,
+      html: `<p><br></p>${signature}<p>${header}</p><div>${quoted(originalBody(d))}</div>`,
       references: d.messageId ? [...d.references, d.messageId] : d.references,
       forwardFrom: ref,
       forwardAttachments: d.attachments.filter((a) => !a.inline),
@@ -132,7 +114,7 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
     to: list(to),
     cc: list(cc),
     subject: prefixSubject('Re', d.subject),
-    html: `<p><br></p>${firma}<p>${tr`${escapeHtml(formatFullDate(d.date))}, ${who} ha scritto:`}</p><blockquote type="cite">${originalBody(d)}</blockquote>`,
+    html: `<p><br></p>${signature}<p>${tr`${escapeHtml(formatFullDate(d.date))}, ${who} ha scritto:`}</p><blockquote type="cite">${quoted(originalBody(d))}</blockquote>`,
     inReplyTo: d.messageId,
     references: d.messageId ? [...d.references, d.messageId] : d.references,
     answering: ref,

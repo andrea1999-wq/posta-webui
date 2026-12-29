@@ -23,7 +23,7 @@ interface Ctx {
   accounts: AccountView[];
   accountMap: Map<string, AccountView>;
   effectiveSel: MailboxSel;
-  firma: (accountId: string) => string;
+  firma: (accountId: string, kind: 'fresh' | 'reply') => string;
   composer: ComposerInit | null;
   setComposer: Dispatch<SetStateAction<ComposerInit | null>>;
   setComposeId: Dispatch<SetStateAction<number>>;
@@ -57,7 +57,7 @@ export function useWriting({ me, loggedIn, accountsQ, accounts, accountMap, effe
   );
   const compose = () => {
     const account = (effectiveSel.accountId && accountMap.get(effectiveSel.accountId)) || accounts[0];
-    if (account) startCompose(blankComposer(account, firma(account.id)));
+    if (account) startCompose(blankComposer(account, firma(account.id, 'fresh')));
   };
   /** Compose from a mailto: link, from the mailbox it came from, the current one or the first one. */
   const composeMailto = useCallback(
@@ -67,7 +67,7 @@ export function useWriting({ me, loggedIn, accountsQ, accounts, accountMap, effe
       if (!fields || !account) return;
       if (composerRef.current && composerDirty.current && !(await conferma(tr`Buttare il messaggio che stai scrivendo?`, tr`Butta via`, { pericolo: true }))) return;
       if (composerRef.current) scartaScrittura.current();
-      startCompose(composerForMailto(fields, account, firma(account.id)));
+      startCompose(composerForMailto(fields, account, firma(account.id, 'fresh')));
     },
     [effectiveSel.accountId, accountMap, accounts, startCompose, firma],
   );
@@ -104,7 +104,7 @@ export function useWriting({ me, loggedIn, accountsQ, accounts, accountMap, effe
   const reply = useCallback(
     (kind: ReplyKind, d: MessageDetail) => {
       const account = accountMap.get(d.accountId);
-      if (account) startCompose(composerFor(kind, d, account, firma(account.id)));
+      if (account) startCompose(composerFor(kind, d, account, firma(account.id, 'reply')));
     },
     [accountMap, startCompose, firma],
   );

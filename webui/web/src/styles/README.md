@@ -21,6 +21,7 @@ The style of every screen. `index.ts` loads the files in order, and the order ma
 | `snooze.css` | snooze, folder menu |
 | `connecting.css` | adding a mailbox or a calendar |
 | `transfer.css` | export and import |
+| `signatures.css` | signatures, and the frame of a picture |
 | `accounts.css` | mailboxes in the menu, questions, pixels |
 | `panes.css` | two columns, search, server version |
 
@@ -49,5 +50,6 @@ Lo stile di tutte le schermate. `index.ts` carica i file in ordine, e l’ordine
 | `snooze.css` | posticipo, menu delle cartelle |
 | `connecting.css` | aggiunta di una casella o di un calendario |
 | `transfer.css` | esportare e importare |
+| `signatures.css` | firme, e la cornice di un’immagine |
 | `accounts.css` | caselle nel menu, domande, pixel |
 | `panes.css` | due colonne, ricerca, versione del server |

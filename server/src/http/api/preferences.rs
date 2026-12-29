@@ -23,8 +23,8 @@ pub(super) async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
 const RESTANO: [&str; 4] = ["mailAlerts", "calendarAlerts", "inviteTarget", "signatureUse"];
 pub(super) async fn preferenze(State(a): State<App>, io: Io, Corpo(mut nuove): Corpo<serde_json::Map<String, Value>>) -> Esito<Json<Preferenze>> {
     let prima = json!(io.u.preferenze);
-    let knows_signatures = nuove.contains_key("signatureUse");
-    for nome in RESTANO { nuove.entry(nome).or_insert_with(|| prima[nome].clone()); }
+    let knows_signatures = nuove.get("signatureUse").is_some_and(|x| !x.is_null());
+    for nome in RESTANO { if nuove.get(nome).is_none_or(Value::is_null) { nuove.insert(nome.into(), prima[nome].clone()); } }
     let mut p: Preferenze = serde_json::from_value(Value::Object(nuove)).ok().filter(Preferenze::valide).ok_or_else(|| Errore::Dati(tr!("Preferenze non valide")))?;
     // An app that only knows the plain text keeps the one it wrote.
     if knows_signatures { signatures::fill_texts(&a, &io.u.id, &mut p)? }

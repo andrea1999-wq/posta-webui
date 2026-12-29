@@ -304,7 +304,7 @@ export class Formatting {
     return Math.round(parseFloat(image.style.width) || Number(image.getAttribute('width')) || image.naturalWidth);
   }
   /** `src` is a `data:` address. A large picture starts as wide as a page; it's still sent whole. */
-  async insertImage(src: string) {
+  async insertImage(src: string): Promise<HTMLImageElement | null> {
     const old = new Set(this.root.querySelectorAll('img'));
     const x = this.doc.createElement('img');
     x.src = src;
@@ -312,10 +312,11 @@ export class Formatting {
     x.style.maxWidth = '100%';
     this.run('insertHTML', x.outerHTML);
     const image = [...this.root.querySelectorAll('img')].find((i) => !old.has(i));
-    if (!image) return;
+    if (!image) return null;
     await image.decode().catch(() => {});
     const page = WIDTHS[WIDTHS.length - 1]!;
     if (image.naturalWidth > page) this.resize(page, image);
+    return image;
   }
   /** In pixels; null: as large as it is. The attribute is for Outlook, which doesn't read the style. */
   resize(width: number | null, image = this.image()) {

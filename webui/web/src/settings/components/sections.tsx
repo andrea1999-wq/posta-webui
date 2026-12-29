@@ -1,15 +1,16 @@
-import { ArrowDownUp, Bell, Bot, CalendarDays, Funnel, KeyRound, List, MailOpen, Palette, PenLine, ShieldCheck, Users } from 'lucide-react';
+import { ArrowDownUp, Bell, Bot, CalendarDays, Funnel, KeyRound, List, MailOpen, Palette, PenLine, ShieldCheck, Signature, Users } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { tr } from '../../core/language';
 import { type Tema } from '../../appearance/themes';
 
-export type Tab = 'aspetto' | 'elenco' | 'lettura' | 'scrittura' | 'filtri' | 'notifiche' | 'calendario' | 'sicurezza' | 'trasferimenti' | 'assistenti' | 'utenti' | 'accessi';
+export type Tab = 'aspetto' | 'elenco' | 'lettura' | 'scrittura' | 'firme' | 'filtri' | 'notifiche' | 'calendario' | 'sicurezza' | 'trasferimenti' | 'assistenti' | 'utenti' | 'accessi';
 /** Each section has its own colour, the same in the Android and PC apps. `stacco`: a gap in the menu before it. */
 export const SEZIONI: { id: Tab; nome: string; che: string; colore: string; icona: ReactNode; stacco?: boolean }[] = [
   { id: 'aspetto', nome: tr`Aspetto`, che: tr`Tema, colore, dimensioni e lingua`, colore: '#8b5cf6', icona: <Palette size={17} /> },
   { id: 'elenco', nome: tr`Elenco`, che: tr`Come si vedono i messaggi e il menu`, colore: '#2563eb', icona: <List size={17} /> },
   { id: 'lettura', nome: tr`Lettura`, che: tr`Immagini, pixel e allegati di ciò che ricevi`, colore: '#0e7f9c', icona: <MailOpen size={17} />, stacco: true },
-  { id: 'scrittura', nome: tr`Scrittura`, che: tr`Firma, invio e file grandi`, colore: '#c2570c', icona: <PenLine size={17} /> },
+  { id: 'scrittura', nome: tr`Scrittura`, che: tr`Invio, pixel di lettura e file grandi`, colore: '#c2570c', icona: <PenLine size={17} /> },
+  { id: 'firme', nome: tr`Firme`, che: tr`Con foto, colori e icone, per tutte le caselle o per una`, colore: '#7e22ce', icona: <Signature size={17} /> },
   { id: 'filtri', nome: tr`Filtri`, che: tr`Gruppi, categorie, contrassegni e spam`, colore: '#15803d', icona: <Funnel size={17} /> },
   { id: 'notifiche', nome: tr`Notifiche`, che: tr`Quando avvisarti della posta e che cosa mostrare`, colore: '#dc2626', icona: <Bell size={17} />, stacco: true },
   { id: 'calendario', nome: tr`Calendario`, che: tr`Notifiche degli appuntamenti, promemoria e inviti`, colore: '#0f766e', icona: <CalendarDays size={17} /> },

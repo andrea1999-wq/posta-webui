@@ -21,8 +21,9 @@ import { SEZIONI, type Tab, scivolaVia, versoDi } from './sections';
 import { ApriScaricati, AvvioConIlPc, DimensioneInterfaccia, DimensioneTesto, Disposizione, LarghezzaRiquadri, PostoDelMenu, RigheAnteprima, VersioneApp } from './DeviceSettings';
 import { OfflineSettings } from '../../offline/components/OfflineSettings';
 import { TransferSettings } from '../../transfer/components/TransferSettings';
+import { SignatureSettings } from '../../signatures/components/SignatureSettings';
 import { CalendarSettings } from './CalendarSettings';
-import { EmailLinks, Firme, ImageDomains, PixelPermessi } from './MailSettings';
+import { EmailLinks, ImageDomains, PixelPermessi } from './MailSettings';
 import { Notifications } from './NotificationSettings';
 
 const SWIPE_OPTIONS: [SwipeAction, string][] = [
@@ -55,6 +56,8 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
   const { data: uscita } = useServerVersion(gestore);
   const [v, setV] = useState(prefs);
   const [error, setError] = useState<string | null>(null);
+  /** The server may have prepared the signatures after this window was opened. */
+  const signed = v.signatureUse ? v : { ...v, signatureUse: prefs.signatureUse };
 
   const save = async (next: Preferences) => {
     setV(next);
@@ -223,7 +226,6 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
           )}
           {tab === 'scrittura' && (
             <>
-              <Firme prefs={v} save={save} />
               <div>
                 <label className="label" htmlFor="attesa">{tr`Dopo “Invia” aspetta`}</label>
                 <select id="attesa" className="select" value={v.undoSendSeconds} onChange={(e) => void save({ ...v, undoSendSeconds: Number(e.target.value) })}>
@@ -246,6 +248,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               <EmailLinks />
             </>
           )}
+          {tab === 'firme' && <SignatureSettings prefs={signed} save={save} />}
           {tab === 'filtri' && (
             <>
               <div>

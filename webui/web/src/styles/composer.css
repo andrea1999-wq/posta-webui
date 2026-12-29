@@ -27,8 +27,8 @@
 .toolbar-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 18px 6px; padding: 10px 12px; border-radius: 16px; background: var(--fill); font-size: 13px; }
 .toolbar-panel .btn { height: 32px; font-size: 13px; }
 .toolbar-panel .input { width: 72px; height: 32px; text-align: center; }
-.toolbar-panel label.btn { position: relative; overflow: hidden; }
-.toolbar-panel input[type='color'] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.toolbar-panel label.btn, .signature-tools label.btn { position: relative; overflow: hidden; }
+.toolbar-panel input[type='color'], .signature-tools input[type='color'] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .swatch { width: 28px; height: 28px; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--swatch); cursor: pointer; }
 .swatch:hover, .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .table-grid { display: grid; grid-template-columns: repeat(8, 22px); gap: 3px; }
@@ -38,7 +38,7 @@
 .editor-content { min-height: 100%; padding: 8px 22px 14px; outline: none; font-size: 15px; line-height: 1.55; word-break: break-word; }
 .editor-content blockquote { margin: 8px 0 8px 2px; padding-left: 12px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
 .editor-content img { max-width: 100%; }
-.editor-content img::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.editor-content img::selection { background: transparent; }
 .composer-attachments { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px; }
 .file-grandi { width: min(520px, 100%); }
 .file-grandi h2 { padding: 22px 24px 0; font-size: 20px; }
