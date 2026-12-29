@@ -1,0 +1,139 @@
+/* ---- responsive ------------------------------------------------------------ */
+@media (max-width: 1100px) {
+  .app { --col-lista: minmax(min(290px, var(--larghezza-lista, 290px)), var(--larghezza-lista, 350px)); grid-template-columns: min(var(--larghezza-menu, 232px), 30vw) var(--col-lista) minmax(300px, 1fr); }
+  .app:has(.sidebar.rail) { grid-template-columns: 74px var(--col-lista) minmax(300px, 1fr); }
+}
+@media (min-width: 861px) and (max-width: 1100px) {
+  .list-title { flex-wrap: wrap; }
+  .list-title h1 { flex: 1 0 100%; }
+  .list-title .gruppo { margin-left: auto; }
+}
+@media (min-width: 1101px) {
+  .app:has(.sidebar.rail) { grid-template-columns: 74px var(--col-lista) minmax(300px, 1fr); }
+}
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; }
+  .separatore, .solo-largo { display: none; }
+  .app:has(.sidebar.rail) { grid-template-columns: 1fr; }
+  .mobile-only { display: inline-grid !important; }
+  .desktop-only { display: none !important; }
+  /* The collapsed rail is a desktop-only affordance; on phone the drawer always shows full labels. */
+  .sidebar.rail { width: auto; }
+  .sidebar.rail .name,
+  .sidebar.rail .sidebar-footer .who { display: revert; }
+  .sidebar.rail .brand { justify-content: flex-start; }
+  .sidebar.rail .nav-item { justify-content: flex-start; gap: 14px; }
+  .sidebar.rail .nav-item .count { display: revert; }
+  .sidebar.rail .nav-item.unread::after, .sidebar.rail .nav-account.unread::after { content: none; }
+  .sidebar.rail .nav-account .count { display: revert; }
+  .sidebar.rail .nav-heading { justify-content: flex-start; padding: 6px 18px; }
+  .sidebar.rail .nav-heading svg { display: revert; }
+  .sidebar.rail .sidebar-footer { flex-direction: row; }
+  /* Hidden panes stay laid out (visibility, not display:none) so the list keeps its scroll
+     position while a message is open. */
+  .app .pane { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+  .app[data-view='list'] .list, .app[data-view='reader'] .reader, .app[data-view='nav'] .sidebar {
+    visibility: visible; pointer-events: auto;
+  }
+  /* The message takes the whole screen; the reply buttons float over its end. */
+  .reader { background: var(--surface); }
+  .reader-body { padding: 0; gap: 0; }
+  .reader-body > .banner { margin: 8px 12px; }
+  .reader .msg-titolo { display: none; }
+  .reply-bar { gap: 10px; padding: 0 14px calc(16px + var(--sotto)); }
+  .reply-bar .rapido { width: 56px; height: 56px; padding: 0; }
+  .rapido-testo { display: none; }
+  .reply-bar .rapido svg { width: 24px; height: 24px; }
+  /* Sender header folds to the name, plus the receiving mailbox when there are several, and who it was for if it
+     wasn't that mailbox; tapping the name unfolds everything. */
+  .msg-head:not(.open) .msg-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .msg-head:not(.open) .addr,
+  .msg-head:not(.open) .msg-to:not(.has-account) { display: none; }
+  .msg-head:not(.open) .dest-riga ~ .dest-riga, .msg-head:not(.open) .dest ~ .dest:not(button), .msg-to.a-me .dest-riga { display: none; }
+  .msg-to .dest-riga { margin-top: 2px; color: var(--muted); }
+  .msg-to .dest-nome { width: auto; }
+  .msg-to .dest:not(button) { padding: 0; background: none; color: inherit; }
+  .msg-to > .msg-casella { margin-top: 2px; }
+  /* The lines under the name take the whole width: beside the buttons an address would be cut. */
+  .msg-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) repeat(5, auto); column-gap: 0; align-items: center; }
+  .msg-head > .avatar { grid-row: 1 / span 2; align-self: start; }
+  .msg-head.open > .avatar { grid-row: 1; }
+  .msg-meta { display: contents; }
+  .msg-from { grid-column: 2; grid-row: 1; padding-left: 12px; }
+  .msg-to { grid-column: 2 / -1; grid-row: 2; padding-left: 12px; margin-top: -9px; }
+  .det-persona > * { display: block; }
+  .composer, .composer.maximized { inset: 0; width: auto; height: auto; border-radius: 0; animation: sale 0.32s var(--posa); }
+  .composer-head { padding: 14px 12px 6px 20px; font-size: 22px; }
+  .field { margin: 0 20px; }
+  .editor-content { padding: 10px 20px 14px; }
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .icon-btn { width: 42px; height: 42px; }
+  .btn, .input, .select { min-height: 44px; }
+  /* Below 16px iOS zooms the page while typing. */
+  /* Below 16 real pixels iPhones zoom in on the field: `rem` doesn't follow the text size (see textSize.ts). */
+  .input, .select, .field input, .field select, .editor-content { font-size: max(1rem, 16px); }
+  .search svg { top: 14px; }
+  .rows { padding: 0 0 calc(96px + var(--sotto)); }
+  .list-title .gruppo { padding: 0; }
+  .chip { height: 42px; }
+  .row-from { font-size: 16.5px; }
+  .row-subject { font-size: 15px; }
+  .row-snippet { font-size: 14.5px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .row-date { font-size: 13.5px; }
+  .card-head { padding: 12px 12px 4px 20px; }
+  .card-head h2 { font-size: 16px; }
+  .card-head .icon-btn { width: 38px; height: 38px; }
+  .bulk-bar { position: absolute; z-index: 21; left: 14px; right: 14px; bottom: calc(14px + var(--sotto)); height: 62px; margin: 0; padding: 0 8px 0 16px; animation: sale 0.3s var(--posa); }
+  .app:has(.bulk-bar) .fab { opacity: 0; pointer-events: none; }
+  .bulk-bar .icon-btn { width: 38px; }
+  .bulk-bar .count { font-size: 0; }
+  .bulk-bar .count b { font-size: 16px; }
+  .reader-toolbar { padding: 6px 12px 6px 6px; border-bottom: 1px solid var(--border); }
+  .reader-oggetto { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0; font-size: 17px; font-weight: 700; line-height: 1.25; word-break: break-word; }
+  .reader-oggetto.intero { display: block; max-height: 40dvh; overflow-y: auto; }
+  .reader-oggetto .msg-count { margin-left: 6px; padding: 1px 7px; font-size: 12px; vertical-align: 1px; }
+  .reader-oggetto ~ .spacer { display: none; }
+  .reader-toolbar .gruppo { padding: 1px; gap: 0; }
+  .reader-toolbar .gruppo .icon-btn { width: 40px; }
+  .msg-card { padding: 14px 16px 16px; }
+  .reader .msg-card { border-radius: 0; box-shadow: none; }
+  .reader .msg-card + .msg-card { border-top: 1px solid var(--border); }
+  .reader .msg-frame-wrap, .reader .msg-frame-wrap.paper { border-radius: 0; }
+  .msg-collapsed { padding: 12px 16px; }
+  .msg-frame-wrap { margin: 0 -16px -16px; }
+  /* Menus rise from the bottom, within thumb's reach. */
+  .menu:not(.folder-menu), .menu.up { position: fixed; z-index: 50; inset: auto 10px calc(10px + var(--sotto)); max-height: 72dvh; padding: 12px; border-radius: 30px; box-shadow: 0 0 0 100vmax rgba(10, 12, 20, 0.42); animation: sale 0.3s var(--posa); }
+  .menu button { padding: 14px 16px; font-size: 16px; }
+  .menu .menu-label { font-size: 14px; }
+  .composer-foot, .dialog-foot { flex-wrap: wrap; }
+  .composer-foot { gap: 6px; padding: 8px 12px calc(12px + var(--sotto)); }
+  .composer-foot > .btn { padding: 0 14px; }
+  .composer-foot > .grow:empty { flex: 1 0 0; }
+  .composer-foot > .grow:not(:empty) { order: -1; flex: 1 0 100%; }
+  .overlay { padding: 0; place-items: end center; }
+  .dialog, .dialog.settings { width: 100%; max-height: 94dvh; border-radius: 32px 32px 0 0; animation: foglio-su 0.36s var(--posa); }
+  .dialog.settings, .dialog.iscrizioni { height: 94dvh; }
+  /* Buttons below: beside there's no room for the name. */
+  .iscrizione { flex-wrap: wrap; gap: 0; padding-bottom: 8px; }
+  .iscrizione-chi { flex-basis: 100%; }
+  .apertura-esito { flex: 1; max-width: none; padding-left: 62px; text-align: left; }
+  .iscrizione-azioni { width: 100%; padding-left: 62px; justify-content: space-between; }
+  .iscrizione-azioni > .muted { padding: 0; }
+  .dialog-head { position: relative; padding: 26px 16px 10px 24px; }
+  .dialog-head::before { content: ''; position: absolute; top: 9px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 9px; background: var(--border-strong); }
+  .dialog-foot { padding-bottom: calc(18px + var(--sotto)); }
+  .toast-stack { left: 12px; right: 12px; bottom: calc(90px + var(--sotto)); align-items: center; }
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; }
+  .app[data-view='reader'] .reader { animation: entra 0.36s var(--posa); }
+}
+
+@keyframes entra { from { transform: translateX(22%); opacity: 0; } }
+@keyframes foglio-su { from { transform: translateY(100%); } }
+@keyframes sale { from { transform: translateY(28px); opacity: 0; } }
+@keyframes apre { from { transform: scale(0.94); opacity: 0; } }
+@keyframes sfuma { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pane, .menu, .dialog, .overlay, .composer, .toast, .bulk-bar { animation: none !important; }
+  *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+}

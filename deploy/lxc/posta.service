@@ -1,0 +1,48 @@
+[Unit]
+Description=Posta
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/posta/posta
+Environment=POSTA_ASCOLTO=127.0.0.1:8080 POSTA_PROXY=1 POSTA_DATI=/var/lib/posta POSTA_WEB=/opt/posta/web POSTA_CHIAVE_FILE=%d/chiave
+EnvironmentFile=/etc/posta/ambiente
+LoadCredential=chiave:/etc/posta/chiave
+User=posta
+StateDirectory=posta
+StateDirectoryMode=0700
+UMask=0077
+Restart=always
+RestartSec=3
+MemoryMax=384M
+TasksMax=200
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=yes
+InaccessiblePaths=/etc/posta
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @keyring userfaultfd
+SystemCallFilter=prlimit64 setrlimit
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

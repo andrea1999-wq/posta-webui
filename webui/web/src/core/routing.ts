@@ -1,0 +1,174 @@
+/**
+ * Navigation state <-> URL. Pure functions, no DOM access, so they can be unit tested.
+ *
+ *   /                                     unified inbox (all accounts' INBOX)
+ *   /sent                                 sent mail of all accounts
+ *   /spam                                 spam of all accounts
+ *   /trash                                trash of all accounts
+ *   /starred                              starred messages, whatever folder they are in (`in`: the open one's)
+ *   /category/<id>                        messages of a category, whatever folder they are in
+ *   /mail/<accountId>/<folder>            a folder of one account (folder is URI-encoded)
+ *   /calendar[?day=2026-12-28]            the calendar, on a day
+ *   ...?q=<text>                          server-side search in that view
+ *   ...&unread=1                          only unread messages (IMAP UNSEEN, on the server)
+ *   ...?open=<accountId>.<uidValidity>.<uid>
+ *                                         an open message. Its folder is always the list's
+ *                                         folder (INBOX in the unified view), so it isn't repeated.
+ *
+ * Overlays (compose, settings, accounts, the phone folder drawer) are not part of the URL: they
+ * live in history.state on an entry with the same URL, so Back closes them and a reload doesn't
+ * reopen a half-written message.
+ */
+
+export interface OpenMessage {
+  accountId: string;
+  uidValidity: string;
+  uid: number;
+  /** Only among starred messages and in categories, which come from any folder. */
+  folder?: string;
+}
+
+export interface Route {
+  /** null = unified inbox */
+  accountId: string | null;
+  folder: string;
+  q: string;
+  unread: boolean;
+  open: OpenMessage | null;
+  /** The calendar is shown in place of the mail. */
+  calendar?: true;
+  /** The day it opens on; without, today. */
+  day?: string;
+}
+
+export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars' | 'subscriptions' | 'openings';
+
+export interface HistoryState {
+  /** Set on entries the app pushed itself; Back from them stays inside the app. */
+  app: true;
+  overlay?: Overlay;
+}
+
+/** The folder meaning "every mailbox's sent mail", when none is chosen. The server understands it. */
+export const INVIATI = '\\Sent';
+/** The same for spam. */
+export const SPAM = '\\Junk';
+export const CESTINO = '\\Trash';
+export const BOZZE = '\\Drafts';
+/** Starred messages of every folder: here each message has its own. */
+export const STELLE = '\\Flagged';
+/** The messages of a category: this and its id. Here too each message has its own folder. */
+const CATEGORIA = '\\Topic:';
+export const cartellaCategoria = (id: string): string => CATEGORIA + id;
+export const categoriaDi = (folder: string): string | undefined => (folder.startsWith(CATEGORIA) ? folder.slice(CATEGORIA.length) : undefined);
+/** Lists of messages from any folder. */
+const sparse = (folder: string): boolean => folder === STELLE || categoriaDi(folder) !== undefined;
+export type UsoUnica = 'sent' | 'drafts' | 'junk' | 'trash' | 'flagged';
+/** Folders of all mailboxes together: their address and what each mailbox's own is for. */
+const UNICHE: Record<string, { url: string; uso: UsoUnica }> = {
+  [INVIATI]: { url: '/sent', uso: 'sent' }, [BOZZE]: { url: '/drafts', uso: 'drafts' }, [SPAM]: { url: '/spam', uso: 'junk' },
+  [CESTINO]: { url: '/trash', uso: 'trash' }, [STELLE]: { url: '/starred', uso: 'flagged' },
+};
+export const usoUnica = (folder: string): UsoUnica | undefined => UNICHE[folder]?.uso;
+
+export const HOME: Route = { accountId: null, folder: 'INBOX', q: '', unread: false, open: null };
+export const CALENDAR: Route = { ...HOME, calendar: true };
+
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+function parseOpen(raw: string | null): OpenMessage | null {
+  if (!raw) return null;
+  const m = /^([A-Za-z0-9_-]{1,64})\.(\d{1,20})\.(\d{1,10})$/.exec(raw);
+  if (!m) return null;
+  const uid = Number(m[3]);
+  if (!Number.isSafeInteger(uid) || uid < 1) return null;
+  return { accountId: m[1]!, uidValidity: m[2]!, uid };
+}
+
+export function parseLocation(pathname: string, search: string): Route {
+  const params = new URLSearchParams(search);
+  const q = (params.get('q') ?? '').slice(0, 500);
+  const unread = params.get('unread') === '1';
+  const open = parseOpen(params.get('open'));
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts[0] === 'calendar' && parts.length === 1) {
+    const day = params.get('day') ?? '';
+    return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day) ? { ...CALENDAR, day } : { ...CALENDAR };
+  }
+  const unica = parts.length === 1 && Object.keys(UNICHE).find((f) => UNICHE[f]!.url === `/${parts[0]}`);
+  if (unica) {
+    const dove = (params.get('in') ?? '').slice(0, 1000);
+    return { accountId: null, folder: unica, q, unread, open: unica !== STELLE ? open : open && dove ? { ...open, folder: dove } : null };
+  }
+  if (parts[0] === 'category' && parts.length === 2 && ID_RE.test(parts[1]!)) {
+    const dove = (params.get('in') ?? '').slice(0, 1000);
+    return { accountId: null, folder: cartellaCategoria(parts[1]!), q, unread, open: open && dove ? { ...open, folder: dove } : null };
+  }
+  if (parts[0] === 'mail' && parts.length >= 3) {
+    const accountId = parts[1]!;
+    let folder: string;
+    try {
+      // Folder paths may contain '/', which is encoded; tolerate an unencoded one too.
+      folder = parts.slice(2).map(decodeURIComponent).join('/');
+    } catch {
+      return { ...HOME };
+    }
+    if (!ID_RE.test(accountId) || !folder || folder.length > 1000) return { ...HOME };
+    // An open message must belong to the account whose folder is shown.
+    return { accountId, folder, q, unread, open: open && open.accountId === accountId ? open : null };
+  }
+  return { accountId: null, folder: 'INBOX', q, unread, open };
+}
+
+/** The address in security alerts: opens the settings on that page. */
+export const versoSicurezza = (search: string): boolean => new URLSearchParams(search).get('settings') === 'sicurezza';
+
+/** The address in alerts about an assistant sending: opens the outbox. */
+export const versoUscita = (search: string): boolean => new URLSearchParams(search).get('outbox') === '1';
+
+export function buildUrl(route: Route): string {
+  if (route.calendar) return route.day ? `/calendar?day=${route.day}` : '/calendar';
+  const categoria = categoriaDi(route.folder);
+  const path = route.accountId ? `/mail/${encodeURIComponent(route.accountId)}/${encodeURIComponent(route.folder)}` : categoria ? `/category/${categoria}` : (UNICHE[route.folder]?.url ?? '/');
+  const params = new URLSearchParams();
+  if (route.q) params.set('q', route.q);
+  if (route.unread) params.set('unread', '1');
+  if (route.open) params.set('open', `${route.open.accountId}.${route.open.uidValidity}.${route.open.uid}`);
+  if (route.open?.folder && !route.accountId && sparse(route.folder)) params.set('in', route.open.folder);
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+export function sameRoute(a: Route, b: Route): boolean {
+  return buildUrl(a) === buildUrl(b);
+}
+
+/** The folder an open message lives in, given the route it was opened from. `sua`: what an account calls its own sent, spam or trash folder; null until known. */
+export function openMessageFolder(route: Route, sua: (accountId: string, uso: UsoUnica) => string | undefined = () => undefined): string | null {
+  if (route.accountId) return route.folder;
+  if (sparse(route.folder)) return route.open?.folder ?? null;
+  const uso = usoUnica(route.folder);
+  return uso ? ((route.open && sua(route.open.accountId, uso)) ?? null) : 'INBOX';
+}
+
+/** The list a message view belongs to (used for "back" and for stale-message fallback). */
+export function listRoute(route: Route): Route {
+  return { ...route, open: null };
+}
+
+export function readHistoryState(state: unknown): HistoryState | null {
+  if (!state || typeof state !== 'object' || (state as HistoryState).app !== true) return null;
+  const overlay = (state as HistoryState).overlay;
+  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'outbox', 'nav', 'calendars', 'subscriptions', 'openings'];
+  return { app: true, ...(overlay && valid.includes(overlay) ? { overlay } : {}) };
+}
+
+/** Identity of a list view (what the list shows, ignoring which message is open). */
+/** How the address names a message opened from `route`. */
+export const daAprire = (route: Route, m: { accountId: string; folder: string; uidValidity: string; uid: number }): OpenMessage => ({
+  accountId: m.accountId, uidValidity: m.uidValidity, uid: m.uid, ...(route.accountId === null && sparse(route.folder) ? { folder: m.folder } : {}),
+});
+
+export function viewKey(route: Route): string {
+  return buildUrl(listRoute(route));
+}

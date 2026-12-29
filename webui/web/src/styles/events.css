@@ -1,0 +1,62 @@
+/* ---- an event: invitations in a mail, place, reminders, guests, dragging ---- */
+.appuntamento { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; padding: 14px 16px; border-radius: 18px; background: var(--surface-2); font-size: 13.5px; }
+.appuntamento > .grow { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.appuntamento-icona { color: var(--accent); margin-top: 1px; }
+.appuntamento-evento + .appuntamento-evento { margin-top: 10px; }
+.appuntamento-titolo { font-size: 15px; font-weight: 700; }
+.appuntamento-titolo.annullato { text-decoration: line-through; opacity: 0.7; }
+.appuntamento-nota { margin-top: 3px; font-weight: 600; }
+.appuntamento-fatto { display: flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--success); font-weight: 600; }
+.appuntamento > .grow > .error-text { margin-top: 6px; }
+.appuntamento-azioni { display: flex; align-items: center; gap: 4px; }
+.appuntamento-scelte { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.appuntamento-scelte .btn { background: var(--surface); max-width: 100%; }
+.appuntamento-colore { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+.blocco, .pillola { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.maniglia { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: ns-resize; }
+/* A finger is wider than eight pixels; on a short event the rest still moves it. */
+@media (pointer: coarse) { .maniglia { height: min(18px, 40%); } }
+.trascina, .trascina * { cursor: grabbing !important; user-select: none; }
+.cal-cerca { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.cal-cerca .input { flex: 1; min-width: 0; max-width: 460px; }
+.voce-riga { display: flex; align-items: center; gap: 6px; }
+.voce-riga > .voce { flex: 1; min-width: 0; }
+.voce-riga > .icon-btn { color: var(--accent); }
+.evento-vai { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.promemoria { display: flex; flex-wrap: wrap; gap: 8px; }
+.promemoria .select { flex: 1; min-width: 180px; }
+.invita { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.invitati { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.invitato { display: flex; align-items: center; gap: 8px; }
+.invitato .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.invitato.accepted svg { color: var(--success); }
+.cal-gestisci { display: flex; }
+
+/* The places found, under the field */
+.luogo { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.luogo > .link-btn { align-self: flex-start; font-size: 13px; }
+.menu.luoghi { top: 100%; left: 0; right: 0; max-height: 300px; overflow-y: auto; }
+/* On phones menus rise from the bottom, where the keyboard would cover these: they stay in the window, under the field. */
+@media (max-width: 860px) {
+  .menu.luoghi { position: static; max-height: none; padding: 6px; border-radius: 20px; background: var(--fill); box-shadow: none; animation: none; }
+}
+.luoghi button { text-align: start; }
+.luoghi button.on { background: var(--hover); }
+.luoghi button svg { flex: none; }
+.luoghi .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.luoghi small { display: block; }
+.fonte-luoghi { display: block; padding: 6px 10px 2px; font-size: 11.5px; color: var(--muted); text-decoration: none; }
+
+/* The window of an event is long: it scrolls, nothing in it gets squashed. */
+.evento > .dialog-body > * { flex: none; }
+.evento .grid2 > * { min-width: 0; }
+.data-ora .input { min-width: 0; }
+.data-ora .input[type=time] { flex: 0 0 104px; padding-inline: 10px 8px; }
+.data-ora .input[type=date] { padding-inline: 10px 8px; }
+/* The guests' field, made for the composer, looks like the others here. */
+.invita .field { flex-direction: column; align-items: stretch; gap: 6px; margin: 0; border: 0; }
+.invita .field > label { width: auto; font-size: 13px; font-weight: 600; line-height: normal; color: var(--text-2); }
+.invita .dest-scrivi input { height: 28px; }
+.invita .dest-scrivi { min-height: 40px; padding: 5px 12px; border-radius: 14px; background: var(--fill); }
+.quali-calendari { display: flex; flex-direction: column; gap: 12px; }

@@ -1,0 +1,40 @@
+# Example for Caddy: it gets and renews the certificate by itself. WebSockets pass without anything else.
+posta.example.com {
+	header -Server
+	reverse_proxy 127.0.0.1:8090 {
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
+	# Optional: a log for CrowdSec with IP and path, without what is searched or opened.
+	log {
+		output file /var/log/caddy/posta.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "\?.*" ""
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
+# With deploy/lxc Posta receives HTTPS, with its own certificate (/etc/posta/https.crt in the container, to be copied here):
+#	reverse_proxy https://CONTAINER-IP {
+#		header_up Host {host}
+#		transport http {
+#			tls_trust_pool file /etc/caddy/posta.crt
+#			read_timeout 1h
+#			write_timeout 1h
+#		}
+#	}
+#
+# If the proxy only lets some countries in, /i/* must stay open to everyone: the images that tell whether a message was
+# opened are often requested by servers of Gmail, Apple and others, located elsewhere. Nothing else lives there.
+#
+# If there is a WAF in front, exclude /api/*, /auth/* and /mcp from it: a mail with code inside would look like an attack,
+# and the WAF would see passwords and messages.

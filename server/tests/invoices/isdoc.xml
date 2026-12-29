@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="http://isdoc.cz/namespace/2013" version="6.0.1">
+<DocumentType>1</DocumentType><ID>FV-2026-1</ID><IssueDate>2026-12-15</IssueDate><VATApplicable>true</VATApplicable><LocalCurrencyCode>CZK</LocalCurrencyCode>
+<AccountingSupplierParty><Party><PartyIdentification><ID>12345678</ID></PartyIdentification><PartyName><Name>Dodavatel s.r.o.</Name></PartyName><PostalAddress><StreetName>Hlavní</StreetName><BuildingNumber>1</BuildingNumber><CityName>Praha</CityName><PostalZone>11000</PostalZone><Country><IdentificationCode>CZ</IdentificationCode><Name>Česká republika</Name></Country></PostalAddress><PartyTaxScheme><CompanyID>CZ12345678</CompanyID><TaxScheme>VAT</TaxScheme></PartyTaxScheme></Party></AccountingSupplierParty>
+<AccountingCustomerParty><Party><PartyName><Name>Odběratel a.s.</Name></PartyName></Party></AccountingCustomerParty>
+<InvoiceLines><InvoiceLine><ID>1</ID><InvoicedQuantity unitCode="ks">1</InvoicedQuantity><LineExtensionAmount>1000.00</LineExtensionAmount><UnitPrice>1000.00</UnitPrice><ClassifiedTaxCategory><Percent>21</Percent></ClassifiedTaxCategory><Item><Description>Služba</Description></Item></InvoiceLine></InvoiceLines>
+<TaxTotal><TaxSubTotal><TaxableAmount>1000.00</TaxableAmount><TaxAmount>210.00</TaxAmount><TaxCategory><Percent>21</Percent></TaxCategory></TaxSubTotal><TaxAmount>210.00</TaxAmount></TaxTotal>
+<LegalMonetaryTotal><TaxExclusiveAmount>1000.00</TaxExclusiveAmount><TaxInclusiveAmount>1210.00</TaxInclusiveAmount><PayableAmount>1210.00</PayableAmount></LegalMonetaryTotal>
+<PaymentMeans><Payment><PaidAmount>1210.00</PaidAmount><PaymentMeansCode>42</PaymentMeansCode><Details><PaymentDueDate>2027-01-29</PaymentDueDate><IBAN>CZ6508000000192000145399</IBAN><BIC>GIBACZPX</BIC></Details></Payment></PaymentMeans>
+</Invoice>

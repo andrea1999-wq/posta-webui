@@ -1,0 +1,24 @@
+# Before starting, in the same folder: see "Installation" in the README.
+services:
+  posta:
+    image: ghcr.io/andrea1999-wq/posta-webui:latest # or a precise version, such as :0.40.0
+    build: . # only with --build, from this code
+    restart: unless-stopped
+    stop_grace_period: 30s # finishes the sends in progress before stopping
+    environment:
+      POSTA_INDIRIZZO: ${POSTA_INDIRIZZO:?manca in .env, per esempio https://posta.example.com}
+      POSTA_REGISTRAZIONE: ${POSTA_REGISTRAZIONE:-primo} # closes by itself after the first user
+      POSTA_HOST_INTERNI: ${POSTA_HOST_INTERNI:-}
+      POSTA_CACHE_MB: ${POSTA_CACHE_MB:-150} # room for opened and just arrived mail, in MB; 0 is off
+      POSTA_VIRUS: ${POSTA_VIRUS:-0} # 1 turns on the built-in antivirus, which downloads its lists once a day
+      POSTA_ABUSE_CHIAVE: ${POSTA_ABUSE_CHIAVE:-} # free key of auth.abuse.ch: known viruses and the sites that spread them
+      POSTA_PROXY: "1" # there is a single proxy in front, which writes X-Forwarded-For
+    ports: ["127.0.0.1:${POSTA_PORTA:-8090}:8080"] # only for the proxy on the same machine
+    volumes: ["./dati:/dati", "./segreti/chiave:/run/secrets/posta_chiave:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    mem_limit: 384m
+    memswap_limit: 512m
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }

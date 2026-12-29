@@ -1,0 +1,35 @@
+# Dependencies and build output
+node_modules
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Local data (SQLite database, never commit)
+data/
+/dati/
+/segreti/
+compose.override.yml
+client_secret*.json
+*.db
+*.db-journal
+*.sqlite
+*.sqlite*
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+server/target/
+app/target/
+
+# Signing keys and packages: never in the repo
+android/firma
+app/firma
+uscita/

@@ -1,0 +1,10 @@
+# Only what the build needs goes into the image: never keys, data or signed packages.
+*
+!LICENSE
+!webui
+webui/.git
+webui/node_modules
+webui/dist
+!server/Cargo.toml
+!server/Cargo.lock
+!server/src

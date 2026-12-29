@@ -1,0 +1,196 @@
+# Tests the code and builds the image, kept as a build artifact. On main, when the version in package.json has no release yet and
+# everything is green, that very image goes to ghcr.io with the one for ARM, and the release with NOTE.md is made. It becomes the
+# latest only once scripts/firma-server.mjs, outside GitHub, adds the signed ultima.txt: servers that update themselves look for it.
+# Written by vinciraia99.
+name: Build
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tests: { type: boolean, default: true, description: "Run the tests too" }
+permissions: { contents: read, actions: read }
+# A newer push makes the run in progress pointless.
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+env: { REGISTRY: "ghcr.io/${{ github.repository }}" }
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: { number: "${{ steps.v.outputs.number }}", publish: "${{ steps.v.outputs.publish }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: v
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(node -p 'require("./package.json").version'); echo "number=$V" >> "$GITHUB_OUTPUT"
+          for f in webui/package.json; do [ "$(node -p "require('./$f').version")" = "$V" ]; done
+          grep -qx "version = \"$V\"" server/Cargo.toml
+          if [ "$GITHUB_REF" = refs/heads/main ] && ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$V" --silent 2> /dev/null; then echo publish=true >> "$GITHUB_OUTPUT"; fi
+  rust-tests:
+    if: github.event_name != 'workflow_dispatch' || inputs.tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # The libraries are compiled again only when Cargo.lock changes; our own code always is.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            server/target
+          key: rust-tests-${{ hashFiles('server/Cargo.lock', 'server/Cargo.toml') }}
+          restore-keys: rust-tests-
+      - run: cargo test --locked --manifest-path server/Cargo.toml
+  web-tests:
+    if: github.event_name != 'workflow_dispatch' || inputs.tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: cd webui && npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm test
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Once a week the key changes, so the base images and their fixes are picked up again.
+      - id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - id: layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/layers
+          key: image-${{ steps.week.outputs.week }}-${{ hashFiles('Dockerfile', 'server/Cargo.lock', 'server/Cargo.toml', 'webui/package-lock.json') }}
+      - name: Build the image
+        env: { CACHED: "${{ steps.layers.outputs.cache-hit }}" }
+        run: |
+          V=$(node -p 'require("./package.json").version.split(".").slice(0, 2).join(".")')
+          docker buildx create --use --driver docker-container
+          if [ "$CACHED" = true ]; then C=(--cache-from type=local,src=/tmp/layers); else C=(--cache-to type=local,dest=/tmp/layers,mode=max); fi
+          docker buildx build --progress plain --load "${C[@]}" -t "posta-webui:$V" .
+      - name: Start it and check it
+        run: |
+          V=$(node -p 'require("./package.json").version.split(".").slice(0, 2).join(".")')
+          .github/check-image.sh "posta-webui:$V"
+          mkdir program; docker cp posta:/posta program/posta
+          docker save "posta-webui:$V" | gzip > image.tgz
+      - if: failure()
+        run: docker logs posta || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: image, path: image.tgz, retention-days: 30, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: program, path: program/posta, retention-days: 3, if-no-files-found: error }
+  # The program from the image, the one that goes to the server, against a fake mail server (GreenMail), in parallel groups.
+  e2e-tests:
+    needs: image
+    if: github.event_name != 'workflow_dispatch' || inputs.tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: gh run download "$GITHUB_RUN_ID" -n program -D program && chmod +x program/posta
+        env: { GH_TOKEN: "${{ github.token }}" }
+      # Maven answers 429 when asked too often: a kept copy, and some patience the first time.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: greenmail.jar, key: greenmail-2.1.19 }
+      - run: |
+          [ -s greenmail.jar ] || curl -fsS --retry 6 --retry-all-errors --retry-delay 10 -o greenmail.jar https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/2.1.19/greenmail-standalone-2.1.19.jar
+          echo "0c605452f271d1c4e5a8f063f289b52703440f09fc53f9a835819175c15b5be8  greenmail.jar" | sha256sum -c
+          npm ci --ignore-scripts && npm --prefix webui ci --ignore-scripts
+          JAVA="$(command -v java)" GREENMAIL_JAR="$PWD/greenmail.jar" POSTA_BIN="$PWD/program/posta" npm run test:e2e -- --shard=${{ matrix.part }}/4
+  # Installed as the README says, with the image just built: first start, copy and restore, sign-in with Google and Microsoft.
+  install:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Install as the README says
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n image; docker load -i image.tgz
+          V=$(node -p 'require("./package.json").version'); docker tag "posta-webui:${V%.*}" "$(sed -n 's/^ *image: \([^ ]*\).*/\1/p' compose.yml)"
+          sed "s#^POSTA_INDIRIZZO=.*#POSTA_INDIRIZZO=https://posta.example.com#" .env.example > .env
+          mkdir -p dati segreti
+          head -c 48 /dev/urandom | base64 > segreti/chiave
+          sudo chown -R 10001:10001 dati segreti
+          sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
+          sudo docker compose up -d --pull never --no-build
+      - name: It answers, with interface and starting code
+        run: |
+          ready() { for _ in $(seq 30); do curl -sf http://127.0.0.1:8090/healthz && break; sleep 1; done; curl -sf http://127.0.0.1:8090/healthz | grep -q '"ok":true'; }
+          ready
+          curl -sf -H 'Host: posta.example.com' http://127.0.0.1:8090/ | grep -qi '<title>'
+          sudo docker compose logs posta | grep -c 'codice di avvio'
+          # The isolated process that reads messages must start here too, and the data copy must succeed.
+          if sudo docker compose logs posta | grep 'processo isolato'; then exit 1; fi
+          sudo docker compose exec -T posta /posta copia /dati/copia.db && sudo test -s dati/copia.db
+          sudo docker compose exec -T posta /posta verifica /dati/copia.db
+          # With Posta running it must refuse; once stopped the data comes back and it starts again.
+          if sudo docker compose exec -T posta /posta ripristina /dati/copia.db; then exit 1; fi
+          sudo docker compose stop
+          sudo docker compose run --rm -T posta ripristina /dati/copia.db
+          sudo docker compose up -d
+          ready
+      - name: Google and Microsoft turn on as the README says
+        run: |
+          echo '{"web":{"client_id":"1-prova.apps.googleusercontent.com","client_secret":"prova"}}' > client_secret_prova.json
+          sudo install -o 10001 -g 10001 -m 400 client_secret_*.json segreti/google.json
+          sed -n '/# compose.override.yml/,/```/p' README.md | sed '/```/,$d; s/^   //' > compose.override.yml
+          sudo docker compose up -d
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8090/healthz && break; sleep 1; done
+          sudo docker compose exec -T posta /posta verifica /dati/copia.db
+          sudo docker inspect "$(sudo docker compose ps -q posta)" | grep -c 'POSTA_GOOGLE_FILE=/run/secrets/posta_google'
+          curl -sf http://127.0.0.1:8090/healthz | grep -q '"ok":true'
+      - if: failure()
+        run: sudo docker compose logs --tail 50 || true
+      - name: The package for those who don't use Docker
+        run: |
+          C=$(sudo docker compose ps -q posta); mkdir -p pacchetto; docker cp "$C:/posta" pacchetto/posta; docker cp "$C:/web" pacchetto/web
+          cp LICENSE pacchetto/; cp deploy/lxc/* pacchetto/; cp deploy/update/inside.sh pacchetto/aggiorna.sh
+          node -p 'require("./package.json").version' > pacchetto/VERSIONE
+          tar -C pacchetto --owner=0 --group=0 -czf posta-server.tgz .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: server, path: posta-server.tgz, retention-days: 7, if-no-files-found: error }
+  # Only for a version to publish: the same image for ARM, built on an ARM machine.
+  image-arm:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build --progress plain -t posta-webui:arm .
+      - run: .github/check-image.sh posta-webui:arm
+      - run: docker save posta-webui:arm | gzip > image-arm.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: image-arm, path: image-arm.tgz, retention-days: 3, if-no-files-found: error }
+  publish:
+    needs: [version, rust-tests, web-tests, image, image-arm, e2e-tests, install]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { contents: write, packages: write, actions: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - env: { GH_TOKEN: "${{ github.token }}", V: "${{ needs.version.outputs.number }}" }
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n image -D x64; gh run download "$GITHUB_RUN_ID" -n image-arm -D arm; gh run download "$GITHUB_RUN_ID" -n server
+          docker load -i x64/image.tgz; docker load -i arm/image-arm.tgz
+          docker tag "posta-webui:${V%.*}" "$REGISTRY:$V-amd64"; docker tag posta-webui:arm "$REGISTRY:$V-arm64"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$REGISTRY:$V-amd64"; docker push "$REGISTRY:$V-arm64"
+          docker buildx imagetools create -t "$REGISTRY:$V" -t "$REGISTRY:latest" "$REGISTRY:$V-amd64" "$REGISTRY:$V-arm64"
+          docker buildx imagetools inspect "$REGISTRY:$V"
+          docker logout ghcr.io
+          gh release create "v$V" --target "$GITHUB_SHA" --latest=false --title "Posta $V" --notes-file NOTE.md posta-server.tgz

@@ -1,0 +1,112 @@
+# Posta: codice comune (repo privata)
+
+Webmail personale con server in Rust, pagina web in React e app per Android, Windows e Linux. Qui sta tutto il codice; le repo
+pubbliche si generano da qui e non si modificano a mano.
+
+## Le repo e come sono legate
+
+| Repo pubblica | Che cos'è | Da dove viene |
+|---|---|---|
+| `posta-webui` | Server Rust, pagina web, immagine Docker, guida | `server/`, `webui/`, `deploy/`, `docs/`, `public/webui/` |
+| `posta-android` | App nativa in Kotlin | `android/`, `public/android/` |
+| `posta-windows` | App nativa per Windows e Linux (Rust, Slint) | `app/`, `public/windows/` |
+| `posta-ios` | Solo la guida: su iPhone e iPad va la pagina web | `public/ios/` |
+
+Dal 29/12/2026 server e pagina web stanno insieme in `posta-webui`, con il lavoro di `vinciraia99`; `posta-api` è chiusa e privata.
+
+`node scripts/pubblico.mjs NOTE.md` prepara le repo e si ferma se trova un dato personale.
+`node scripts/pubblica.mjs X.Y.Z NOTE.md` le pubblica una dopo l'altra (pagina e server, PC, Android), aspetta le prove e firma il server.
+**Le prove girano solo su GitHub**, mai in locale: dopo due fallimenti sullo stesso punto ci si ferma e si chiede.
+
+## Cartelle, file e README
+
+Ogni componente ha la sua cartella, con un README. **Leggere queste tabelle prima di cercare un file o di crearne uno.**
+`x/` è una cartella: che cosa c'è dentro lo dice il README del componente.
+
+Server, in `server/src/` (fuori resta solo `main.rs`):
+
+| Cartella | Che cosa c'è |
+|---|---|
+| `http/` | Che cosa risponde il server: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
+| `access/` | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
+| `mail/` | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| `sorting/` | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
+| `content/` | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
+| `calendars/` | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
+| `transfer/` | Esportare e importare una casella: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
+| `alerts/` | Avvisi e lavori di fondo: `hub/`, `push.rs` |
+| `storage/` | Che cosa si conserva: `db/`, `cache.rs`, `crypto.rs` |
+| `base/` | Ciò che usano tutti: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
+
+Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la logica sta nella cartella, le schermate nel suo `components/`:
+
+| Cartella | Che cosa c'è |
+|---|---|
+| `core/` | Ciò che usano tutte le schermate: `api.ts`, `hooks.ts`, `router.ts`, `routing.ts`, `language.ts`, `i18n`, `dialogs.tsx`, `devices.ts`, `environment.ts`, `ios.ts`, `push.ts`, `outcome.ts`, `util.ts`, `InstallHint.tsx`, `ServerDown.tsx`, `ToastView.tsx` |
+| `appearance/` | Aspetto: `themes.ts`, `themeColor.ts`, `textSize.ts`, `uiSize.ts`, `columns.ts`, `paneWidths.ts`, `previewLines.ts`, `menuPlace.ts`, `sheets.ts`, `pinch.ts`, `AccentColor.tsx`, `ColumnsButton.tsx`, `PaneDivider.tsx` |
+| `sign-in/` | Accesso: `passkey.ts`, `connectApp.ts`, `invitation.ts`, `Login.tsx`, `ConnectApp.tsx`, `Invitation.tsx` |
+| `mailboxes/` | Caselle: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountForm.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
+| `list/` | Menu ed elenco dei messaggi: `smart.ts`, `filters.ts`, `messageActions.ts`, `arrivals.ts`, `sticky.ts`, `swipe.ts`, `snooze.ts`, `Sidebar.tsx`, `MessageList.tsx`, `SwipeRow.tsx`, `SearchBox.tsx`, `Avatar.tsx`, `MoveMenu.tsx`, `SnoozeMenu.tsx`, `CategoryMenu.tsx` |
+| `reading/` | Il messaggio aperto: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pec.ts`, `pdf.ts`, `pdfDocument.ts`, `pdfZoom.ts`, `Reader.tsx`, `MessageCard.tsx`, `MessageParts.tsx`, `AttachmentChip.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `PdfReader.tsx`, `PecMessage.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
+| `writing/` | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `formatting.ts`, `pictures.ts`, `pictureFrame.ts`, `photo.ts`, `links.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `Toolbar.tsx`, `PicturePanel.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
+| `sorting/` | Categorie, regole, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
+| `calendar/` | Calendario: `calendar.ts`, `eventForm.ts`, `reminders.ts`, `places.ts`, `invites.ts`, `moving.ts`, `drag.ts`, `useDragEvents.ts`, `services.ts`, `CalendarView.tsx`, `MonthView.tsx`, `WeekView.tsx`, `EventRow.tsx`, `EventSearch.tsx`, `EventDialog.tsx`, `PlaceField.tsx`, `RemindersField.tsx`, `GuestList.tsx`, `EventLinks.tsx`, `EventFromMessage.tsx`, `Invites.tsx`, `InviteCard.tsx`, `CalendarsDialog.tsx` |
+| `offline/` | Senza server: `settings.ts`, `store.ts`, `connection.ts`, `lists.ts`, `search.ts`, `messages.ts`, `files.ts`, `page.ts`, `room.ts`, `collect.ts`, `useCopy.ts`, `OfflineSettings.tsx`, `Away.tsx` |
+| `transfer/` | Esportare e importare una casella: `export.ts`, `upload.ts`, `transferText.ts`, `TransferSettings.tsx`, `ExportForm.tsx`, `ImportForm.tsx`, `TransferStatus.tsx` |
+| `signatures/` | Firme: `choose.ts`, `useSignatures.ts`, `layouts.ts`, `networks.ts`, `social.ts`, `SignatureSettings.tsx`, `WhereUsed.tsx`, `SignatureEditor.tsx`, `LayoutPanel.tsx`, `SocialPanel.tsx`, `NumberField.tsx`, `SignatureMenu.tsx` |
+| `settings/` | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
+| `apiDocs/` | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
+| `app/` | La pagina principale: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
+| `styles/` | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `pdf.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `transfer.css`, `signatures.css`, `accounts.css`, `panes.css`, `ios.css` |
+
+- **Nessun file di codice oltre 500 righe**: lo deve poter leggere una persona. Quando ci si avvicina si divide **per argomento**, con un
+  nome che dice che cosa c'è dentro; mai `parte1` e `parte2`, mai righe unite per stare nel limite.
+- **Un file nuovo** va nella cartella del suo componente e prende un nome inglese, con una riga nel README di quella cartella (in inglese e in
+  italiano), nella tabella del README di `server/` o `webui/` e in quella qui sopra. Un componente nuovo: cartella, README bilingue e riga in
+  tutte queste tabelle.
+- Spostato, rinominato o tolto un file, si aggiornano nello stesso commit i README, queste tabelle e i percorsi scritti altrove.
+- Lo controlla `webui/web/test/folders.test.ts`, che su GitHub ferma la build; nelle app lo fa `folders.py`.
+- **Server**: i moduli si dichiarano in `main.rs` con `#[path = "…"]` e nel codice restano `crate::auth`, mai `crate::access::auth`. Un modulo
+  diviso è una cartella (`storage/db/mod.rs` più `users.rs`, `outbox.rs`…): i pezzi cominciano con `use super::*`, ciò che si passano è
+  `pub(super)`, le prove stanno in `tests.rs` e da fuori resta `crate::db`.
+- **Pagina web**: `App.tsx` mette insieme i file di `app/`; in `styles/` l'ordine in `index.ts` conta; i tipi stanno in
+  `webui/shared/types/`, e si importano da `shared/types.ts`.
+
+## Regole
+
+- Ogni modifica vale per web, Windows, Linux, Android e iPhone (dalla pagina web), ed esce con le sue prove: Rust accanto al codice, web in
+  `webui/web/test`, programma intero in `server/tests/e2e`.
+- I testi sono in italiano nel codice, dentro `tr`; inglese e tedesco in `webui/web/src/core/i18n`, `server/src/base/i18n.json` e nei testi delle
+  app. Una prova fallisce se ne manca o ne avanza uno.
+- Commenti in inglese; README in inglese e in italiano, da aggiornare insieme al codice.
+- Le **migrazioni** in `server/src/storage/db/migrations.rs` si applicano per posizione: quelle uscite non cambiano posto né testo, le nuove vanno in fondo.
+- Una rotta nuova o cambiata si descrive in `server/api-docs/paths.mjs` e `schemas.mjs`, poi `node server/api-docs/build.mjs`. I file in
+  `server/src/http/openapi` e `docs/api` non si toccano a mano.
+- Se cambiano le regole dello scudo si alza `VERSIONE` in `content/check/`; se cambiano le righe degli elenchi quella in `storage/cache.rs`.
+- **Mai `allow-scripts`** nel riquadro del messaggio: con `allow-same-origin` annulla l'isolamento.
+- Scudo arancione o rosso: aprendo la mail l'avviso compare da solo, ovunque. In "Tutte le caselle" ogni riga ha il logo del servizio nel colore
+  della casella, e a sinistra la foto o il logo del mittente.
+- Se cambia nella pagina web, si controlla anche nelle app: temi, servizi di posta, icone delle categorie, loghi, testi, sezioni delle impostazioni.
+- `SETUP.md` è la guida per chi installa da zero: si aggiorna se cambiano `compose.yml`, `.env.example`, i comandi di `/posta` o gli errori dell'avvio.
+- Niente segreti, indirizzi veri o dati personali nel codice, nelle prove e nei commit; come esempio `posta.example.com`.
+- Perché una cosa è fatta così: [`docs/decisions.md`](docs/decisions.md).
+
+## Nomi rimasti in italiano apposta
+
+- Li usano server accesi, app installate, Google o Microsoft: variabili `POSTA_*`, comandi del programma (`copia`, `verifica`,
+  `ripristina`…), indirizzi `/api`, `/auth`, `/informazioni`, `/privacy`, cartelle `/dati` e `segreti`, SQL delle migrazioni.
+- Aggiornamento del server: `posta-aggiorna`, `ultima.txt`, `aggiorna.sh` nel pacchetto e `dentro.sh` sull'host Proxmox.
+- Script in `scripts/`; funzioni e variabili dentro il codice.
+
+## Cartelle: nome vecchio e nome nuovo
+
+Per cercare la storia di un file da prima del cambio: `git log --follow <file>`.
+
+| Prima | Adesso |
+|---|---|
+| `motore/`, `installazione/`, `pubblico/` | `server/`, `deploy/`, `public/` |
+| `web/`, `shared/` | `webui/web/`, `webui/shared/` |
+| `server/src/i18n.json`, `web/src/i18n/`, `web/src/logos/` | `server/src/base/i18n.json`, `webui/web/src/core/i18n/`, `webui/web/src/mailboxes/logos/` |
+| `server/src/archivio.rs`, `posta.rs`, `messaggio.rs`, `calendario.rs` | `storage/db/`, `mail/mailbox/`, `mail/message/`, `calendars/format/` |
+| `web/src/components/` | la cartella `components/` di ogni componente |
+| `.github/workflows/versione.yml` | `.github/workflows/release.yml` |

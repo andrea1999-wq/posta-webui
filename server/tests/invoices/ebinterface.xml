@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="http://www.ebinterface.at/schema/6p1/" GeneratingSystem="x" DocumentType="Invoice" InvoiceCurrency="EUR" Language="ger">
+<InvoiceNumber>RE-81</InvoiceNumber><InvoiceDate>2026-12-12</InvoiceDate>
+<Biller><VATIdentificationNumber>ATU00000006</VATIdentificationNumber><Address><Name>Beispiel GmbH</Name><Street>Ringstraße 1</Street><Town>Wien</Town><ZIP>1010</ZIP><Country CountryCode="AT">Österreich</Country></Address></Biller>
+<InvoiceRecipient><VATIdentificationNumber>ATU00000000</VATIdentificationNumber><Address><Name>Kunde GmbH</Name><Town>Graz</Town><ZIP>8010</ZIP></Address></InvoiceRecipient>
+<Details><ItemList><ListLineItem><Description>Regal</Description><Quantity Unit="C62">2</Quantity><UnitPrice>50</UnitPrice><TaxItem><TaxableAmount>100</TaxableAmount><TaxPercent TaxCategoryCode="S">20</TaxPercent></TaxItem><LineItemAmount>100</LineItemAmount></ListLineItem></ItemList></Details>
+<Tax><TaxItem><TaxableAmount>100</TaxableAmount><TaxPercent TaxCategoryCode="S">20</TaxPercent><TaxAmount>20</TaxAmount></TaxItem></Tax><TotalGrossAmount>120</TotalGrossAmount><PayableAmount>120</PayableAmount>
+<PaymentMethod><UniversalBankTransaction><BeneficiaryAccount><IBAN>AT611904300234573201</IBAN><BankAccountOwner>Beispiel GmbH</BankAccountOwner></BeneficiaryAccount></UniversalBankTransaction></PaymentMethod><PaymentConditions><DueDate>2027-01-12</DueDate></PaymentConditions>
+</Invoice>

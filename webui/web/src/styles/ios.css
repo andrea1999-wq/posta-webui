@@ -1,0 +1,55 @@
+/* ---- iPhone and iPad ------------------------------------------------------- */
+/* Turned on its side, the camera takes a slice of the screen. */
+.app { padding: var(--sopra) var(--destra) 0 var(--sinistra); }
+.composer.maximized { inset: calc(24px + var(--sopra)) calc(24px + var(--destra)) calc(24px + var(--sotto)) calc(24px + var(--sinistra)); }
+@media (max-width: 860px) {
+  .app .pane { inset: var(--sopra) var(--destra) 0 var(--sinistra); }
+  .app .pane.sidebar { inset: 0 auto 0 0; width: calc(min(330px, 86vw) + var(--sinistra)); padding-top: var(--sopra); padding-left: var(--sinistra); }
+  .composer, .composer.maximized { inset: 0; padding: var(--sopra) var(--destra) 0 var(--sinistra); }
+}
+/* Fingers need room, and below 16px iPads zoom in on the field too. */
+@media (pointer: coarse) {
+  .input, .select, .field input, .field select, .editor-content { font-size: max(1rem, calc(16px / var(--scala, 1))); }
+  .btn, .input, .select { min-height: 44px; }
+  .icon-btn { min-width: 42px; min-height: 42px; }
+  .empty-reader .kbd { display: none; }
+}
+/* All the message's buttons fit: they narrow a little rather than leave the last one outside. */
+.reader-toolbar .gruppo { min-width: 0; }
+.reader-toolbar .gruppo > .icon-btn, .reader-toolbar .gruppo > .menu-wrap { flex: 0 1 auto; width: 42px; min-width: 0; }
+.reader-toolbar .gruppo > .menu-wrap > .icon-btn { width: 100%; min-width: 0; }
+@media (pointer: coarse) { .reader-toolbar .gruppo > .icon-btn, .reader-toolbar .gruppo > .menu-wrap { width: 44px; } }
+/* A tablet held upright: the list and the message side by side, the folders slide in. */
+@media (min-width: 700px) and (max-width: 860px) and (min-height: 600px) {
+  .app { grid-template-columns: minmax(280px, 40%) minmax(0, 1fr); }
+  .app:has(.sidebar.rail) { grid-template-columns: minmax(280px, 40%) minmax(0, 1fr); }
+  .app .pane.list, .app .pane.reader { position: relative; inset: auto; grid-row: 1; visibility: visible; pointer-events: auto; }
+  .app .pane.list { grid-column: 1; border-right: 1px solid var(--border); }
+  .app .pane.reader, .app[data-view='reader'] .pane.reader { grid-column: 2; animation: none; }
+  .reader-toolbar > .icon-btn.mobile-only { display: none !important; }
+  .dialog, .dialog.settings { width: min(680px, calc(100% - 32px)); margin: 0 auto; }
+}
+/* The keyboard is open: what is being written stays above it, with its buttons. */
+[data-tastiera] { --sotto: 0px; }
+[data-tastiera] .overlay { inset: var(--vista-su) 0 auto; height: var(--vista-alta); }
+[data-tastiera] .overlay .dialog { max-height: calc(var(--vista-alta) - 16px); }
+[data-tastiera] .overlay .dialog.settings, [data-tastiera] .overlay .dialog.iscrizioni { height: calc(var(--vista-alta) - 16px); }
+[data-tastiera] .composer { top: calc(var(--vista-su) + 12px); bottom: auto; height: min(640px, calc(var(--vista-alta) - 24px)); }
+[data-tastiera] .fab, [data-tastiera] .invito-home { display: none !important; }
+@media (max-width: 860px) {
+  [data-tastiera] .composer, [data-tastiera] .composer.maximized { inset: var(--vista-su) 0 auto; height: var(--vista-alta); }
+}
+/* An iPhone on its side leaves a strip: everything scrolls, and "Send" stays in sight. */
+[data-stretta] .composer { overflow-y: auto; scroll-padding-bottom: 64px; }
+[data-stretta] .composer-head { padding-top: 4px; padding-bottom: 0; }
+[data-stretta] .composer > * { flex-shrink: 0; }
+[data-stretta] .composer .editor { flex: 1 0 auto; min-height: 90px; overflow: visible; }
+[data-stretta] .composer-foot { position: sticky; bottom: 0; z-index: 6; padding-top: 6px; padding-bottom: 6px; background: inherit; }
+.invito-home {
+  position: fixed; z-index: 25; left: calc(12px + var(--sinistra)); right: calc(12px + var(--destra)); bottom: calc(12px + var(--sotto)); max-width: 460px; margin: 0 auto;
+  display: flex; align-items: flex-start; gap: 12px; padding: 14px 8px 14px 18px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-lg); animation: sale 0.32s var(--posa);
+}
+.invito-home > svg { margin-top: 2px; color: var(--accent); }
+.invito-home > div { flex: 1; }
+.invito-home p { margin: 2px 0 0; font-size: 13.5px; color: var(--text-2); }
+.app:has(.invito-home) .fab { bottom: calc(118px + var(--sotto)); }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<E_Invoice><Header><Date>2026-12-22</Date><FileId>1</FileId><Version>1.2</Version></Header>
+<Invoice invoiceId="1"><InvoiceParties><SellerParty><Name>Näidis OÜ</Name><RegNumber>12345678</RegNumber><VATRegNumber>EE123456789</VATRegNumber><ContactData><LegalAddress><PostalAddress1>Tänav 1</PostalAddress1><City>Tallinn</City><PostalCode>10111</PostalCode></LegalAddress></ContactData></SellerParty><BuyerParty><Name>Klient AS</Name></BuyerParty></InvoiceParties>
+<InvoiceInformation><Type type="DEB"/><DocumentName>Arve</DocumentName><InvoiceNumber>A-20</InvoiceNumber><InvoiceDate>2026-12-22</InvoiceDate><DueDate>2027-01-08</DueDate></InvoiceInformation>
+<InvoiceSumGroup><InvoiceSum>100.00</InvoiceSum><VAT><SumBeforeVAT>100.00</SumBeforeVAT><VATRate>22</VATRate><VATSum>22.00</VATSum></VAT><TotalVATSum>22.00</TotalVATSum><TotalSum>122.00</TotalSum><Currency>EUR</Currency></InvoiceSumGroup>
+<InvoiceItem><InvoiceItemGroup><ItemEntry><Description>Tool</Description><ItemDetailInfo><ItemUnit>tk</ItemUnit><ItemAmount>1</ItemAmount><ItemPrice>100.00</ItemPrice></ItemDetailInfo><ItemSum>100.00</ItemSum><VAT><VATRate>22</VATRate></VAT></ItemEntry></InvoiceItemGroup></InvoiceItem>
+<PaymentInfo><Currency>EUR</Currency><PaymentTotalSum>122.00</PaymentTotalSum><PayToAccount>EE382200221020145685</PayToAccount></PaymentInfo></Invoice></E_Invoice>
