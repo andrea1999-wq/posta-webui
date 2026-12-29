@@ -6,7 +6,7 @@ Webmail personale. Il progetto si chiama **posta-webui**, perché server e pagin
 
 Scelte dell'utente. Ogni pezzo esce **prima solo sul sito**; su PC e Android si porta dopo che l'ha visto e approvato. Si toglie da qui ciò che è fatto.
 
-1. **Calendario**: sul sito è fatto (1.24.0). Manca su Android e PC, compresi i promemoria: `giro_promemoria` avvisa solo i browser e le pagine aperte. Si porta quando l'utente l'ha visto e approvato.
+1. **Calendario**: sul sito è fatto (1.24.0). Manca su Android e PC. I promemoria (1.28.0): `giro_promemoria` avvisa browser, pagine aperte e le app che ascoltano `/api/notifications?appuntamenti=1`; a chi non lo chiede non arrivano, perché una versione vecchia dell'app li prenderebbe per mail.
 2. **Posta senza server**: sul sito è fatta (1.25.0). Manca su Android e PC, dopo l'approvazione dell'utente.
 3. **PEC**: sul sito è fatta (1.26.0). Manca su Android e PC, dopo l'approvazione dell'utente.
 4. **Esportare e importare una casella**: sul sito è fatto (1.26.0). Manca su Android e PC, dopo l'approvazione dell'utente.

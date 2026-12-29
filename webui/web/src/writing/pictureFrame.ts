@@ -79,8 +79,13 @@ export class PictureFrame {
     this.at(this.box, this.image.getBoundingClientRect());
     this.size.textContent = `${Math.round(this.image.getBoundingClientRect().width)} px`;
   }
+  /** Where the host stands on the screen. In the PC program the text is the whole page, and it's the page that scrolls. */
+  private seen(): Pick<DOMRect, 'left' | 'top' | 'bottom'> {
+    const page = this.root.ownerDocument.documentElement;
+    return this.host === page ? { left: 0, top: 0, bottom: page.clientHeight } : this.host.getBoundingClientRect();
+  }
   private at(e: HTMLElement, r: { left: number; top: number; width: number; height: number }) {
-    const h = this.host.getBoundingClientRect();
+    const h = this.seen();
     e.style.left = `${r.left - h.left + this.host.scrollLeft}px`;
     e.style.top = `${r.top - h.top + this.host.scrollTop}px`;
     e.style.width = `${r.width}px`;
@@ -151,7 +156,7 @@ export class PictureFrame {
         this.box.classList.add('busy');
         image.classList.add('picture-moving');
       }
-      const h = this.host.getBoundingClientRect();
+      const h = this.seen();
       if (x.clientY < h.top + EDGE) this.host.scrollBy(0, -12);
       else if (x.clientY > h.bottom - EDGE) this.host.scrollBy(0, 12);
       to = dropPoint(this.root, image, x.clientX, x.clientY);
