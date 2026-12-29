@@ -20,11 +20,14 @@ pub(super) async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }
 /// Preferences that stay as they were when missing: the apps older than them don't send them.
-const RESTANO: [&str; 3] = ["mailAlerts", "calendarAlerts", "inviteTarget"];
+const RESTANO: [&str; 4] = ["mailAlerts", "calendarAlerts", "inviteTarget", "signatureUse"];
 pub(super) async fn preferenze(State(a): State<App>, io: Io, Corpo(mut nuove): Corpo<serde_json::Map<String, Value>>) -> Esito<Json<Preferenze>> {
     let prima = json!(io.u.preferenze);
+    let knows_signatures = nuove.contains_key("signatureUse");
     for nome in RESTANO { nuove.entry(nome).or_insert_with(|| prima[nome].clone()); }
-    let p: Preferenze = serde_json::from_value(Value::Object(nuove)).ok().filter(Preferenze::valide).ok_or_else(|| Errore::Dati(tr!("Preferenze non valide")))?;
+    let mut p: Preferenze = serde_json::from_value(Value::Object(nuove)).ok().filter(Preferenze::valide).ok_or_else(|| Errore::Dati(tr!("Preferenze non valide")))?;
+    // An app that only knows the plain text keeps the one it wrote.
+    if knows_signatures { signatures::fill_texts(&a, &io.u.id, &mut p)? }
     a.c.db.salva_preferenze(&io.u.id, &p)?;
     if p.calendar_alerts != io.u.preferenze.calendar_alerts { a.c.calendari.mosso(&io.u.id) }
     Ok(Json(p))

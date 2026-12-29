@@ -139,6 +139,12 @@ export const groups = [
     ['put', '/api/uploads/{id}', t('Manda un pezzo', 'Send a piece'), { p: id('Id del caricamento.', 'Upload id.'), q: { from: d(I, 'Da che byte comincia.', 'Which byte it starts from.') }, raw: true, res: o({ next: d(I, 'Da dove continuare.', 'Where to go on from.'), 'url?': d(S, 'Finito: il link da mettere nella mail.', 'Done: the link to put in the message.') }), err: [404, 413, 502, 503] }],
     ['delete', '/api/uploads/{id}', t('Annulla il caricamento o cancella il file', 'Cancel the upload or delete the file'), { p: id('Id del caricamento.', 'Upload id.'), res: OK, err: [404, 502, 503] }],
   ] },
+  { name: t('Firme', 'Signatures'), about: t('Firme con un nome, per tutte le caselle o per una sola. Quale usare si sceglie nelle preferenze (`signatureUse`).', 'Signatures with a name, for all the mailboxes or a single one. Which to use is chosen in the preferences (`signatureUse`).'), ops: [
+    ['get', '/api/signatures', t('Firme e modelli', 'Signatures and templates'), { res: list(ref('Signature')) }],
+    ['post', '/api/signatures', t('Aggiungi una firma o un modello', 'Add a signature or a template'), { why: t('Al massimo 60. Copiarne una in un’altra casella è aggiungerla di nuovo con quell’`accountId`.', 'At most 60. Copying one to another mailbox is adding it again with that `accountId`.'), body: ref('SignatureInput'), res: ref('Signature'), err: [404] }],
+    ['put', '/api/signatures/{id}', t('Cambia una firma, o spostala', 'Change a signature, or move it'), { p: id('Id della firma.', 'Signature id.'), body: ref('SignatureInput'), res: ref('Signature'), err: [404] }],
+    ['delete', '/api/signatures/{id}', t('Elimina una firma', 'Delete a signature'), { p: id('Id della firma.', 'Signature id.'), res: OK, err: [404] }],
+  ] },
   { name: t('Esportare e importare', 'Export and import'), about: t('Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella.', 'A mailbox in a file, and back: a ZIP with one MBOX per folder.'), ops: [
     ['get', '/api/transfers', t('A che punto sono', 'How far they are'), { res: list(ref('Transfer')) }],
     ['delete', '/api/transfers/{id}', t('Ferma un lavoro, o dimentica com’è finito', 'Stop one, or forget how it ended'), { p: id('Id del lavoro.', 'Its id.'), res: OK }],

@@ -6,7 +6,7 @@ Whoever writes may be hostile: here a message is cleaned, checked and read. The 
 
 | File | What it does |
 |---|---|
-| `sanitize.rs` | cleans the HTML, in the separate process |
+| `sanitize/mod.rs` | cleans the HTML, in the separate process |
 | `css.rs` | cleans the styles |
 | `images.rs` | remote images, fetched by the server |
 | `icons.rs` | senders’ pictures |
@@ -31,7 +31,7 @@ Chi scrive può essere ostile: qui un messaggio si ripulisce, si controlla e si 
 
 | File | Che cosa fa |
 |---|---|
-| `sanitize.rs` | ripulisce l’HTML, nel processo a parte |
+| `sanitize/mod.rs` | ripulisce l’HTML, nel processo a parte |
 | `css.rs` | ripulisce gli stili |
 | `images.rs` | immagini esterne, scaricate dal server |
 | `icons.rs` | foto dei mittenti |

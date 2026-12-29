@@ -16,6 +16,7 @@ mod people;
 mod learning;
 mod openings;
 mod choices;
+mod signatures;
 mod outbox;
 mod copies;
 #[cfg(test)]

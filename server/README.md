@@ -21,9 +21,9 @@ still `crate::auth`, whatever the folder: the changes of the original project, w
 | `src/main.rs` | start and commands |
 | [`src/http/`](src/http/README.md) | What the server answers: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
 | [`src/access/`](src/access/README.md) | Who gets in: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
-| [`src/mail/`](src/mail/README.md) | The mail: `mailbox/`, `imap/`, `message/`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| [`src/mail/`](src/mail/README.md) | The mail: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | [`src/sorting/`](src/sorting/README.md) | Sorting the mail: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
-| [`src/content/`](src/content/README.md) | What is inside a message: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
+| [`src/content/`](src/content/README.md) | What is inside a message: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | [`src/calendars/`](src/calendars/README.md) | Calendars: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | [`src/transfer/`](src/transfer/README.md) | Export and import a mailbox: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
 | [`src/alerts/`](src/alerts/README.md) | Alerts and background work: `hub/`, `push.rs` |
@@ -77,9 +77,9 @@ restano `crate::auth`, qualunque sia la cartella: così si possono ancora unire 
 | `src/main.rs` | avvio e comandi |
 | [`src/http/`](src/http/README.md) | Che cosa risponde il server: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
 | [`src/access/`](src/access/README.md) | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
-| [`src/mail/`](src/mail/README.md) | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| [`src/mail/`](src/mail/README.md) | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | [`src/sorting/`](src/sorting/README.md) | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
-| [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
+| [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | [`src/calendars/`](src/calendars/README.md) | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | [`src/transfer/`](src/transfer/README.md) | Esportare e importare una casella: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
 | [`src/alerts/`](src/alerts/README.md) | Avvisi e lavori di fondo: `hub/`, `push.rs` |

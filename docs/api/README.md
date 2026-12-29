@@ -23,6 +23,7 @@ The same description, in OpenAPI format: [`en.json`](../../server/src/openapi/en
 - [Reading mail](#reading-mail): Folders, lists, search, messages and attachments.
 - [Tidying up](#tidying-up): Marking, moving, deleting, subscriptions, spam, categories and rules.
 - [Writing and sending](#writing-and-sending): Sending, drafts, outbox, reading pixel and big files.
+- [Signatures](#signatures): Signatures with a name, for all the mailboxes or a single one. Which to use is chosen in the preferences (`signatureUse`).
 - [Export and import](#export-and-import): A mailbox in a file, and back: a ZIP with one MBOX per folder.
 - [Images and tracking pixels](#images-and-tracking-pixels): Whose images are shown and who may know when a message is opened.
 - [Calendars](#calendars): CalDAV, read-only iCal addresses and Google.
@@ -1371,6 +1372,60 @@ No sign-in needed.
 
 **Errors**: 401, 403, 404, 502, 503
 
+## Signatures
+
+Signatures with a name, for all the mailboxes or a single one. Which to use is chosen in the preferences (`signatureUse`).
+
+### Signatures and templates
+
+`GET /api/signatures`
+
+**Get**: list of [Signature](#signature)
+
+**Errors**: 401
+
+### Add a signature or a template
+
+`POST /api/signatures`
+
+At most 60. Copying one to another mailbox is adding it again with that `accountId`.
+
+**Send**: [SignatureInput](#signatureinput)
+
+**Get**: [Signature](#signature)
+
+**Errors**: 400, 401, 403, 404
+
+### Change a signature, or move it
+
+`PUT /api/signatures/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Signature id. |
+
+**Send**: [SignatureInput](#signatureinput)
+
+**Get**: [Signature](#signature)
+
+**Errors**: 400, 401, 403, 404
+
+### Delete a signature
+
+`DELETE /api/signatures/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Signature id. |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 401, 403, 404
+
 ## Export and import
 
 A mailbox in a file, and back: a ZIP with one MBOX per folder.
@@ -2333,10 +2388,39 @@ No sign-in needed.
 | `askTracking` | boolean |  |
 | `mailAlerts` | boolean | New mail alerts, on every device. Those of the calendar are apart. |
 | `notifyPeopleOnly` | boolean |  |
-| `signature` | string |  |
+| `signature` | string | Plain text, for the apps that don’t know `signatureUse`: the server keeps it equal to the signature chosen there. |
 | `signatures` | object | Different signatures for single mailboxes: mailbox id → text. |
+| `signatureUse` (optional) | [SignatureUse](#signatureuse) or null | Without it, it stays as it was. null: ask /api/signatures, which prepares the signatures. |
 | `inviteTarget` | string | Where received appointments go: a calendar id, `app` for another app, empty to ask. |
 | `calendarAlerts` (optional) | [CalendarAlerts](#calendaralerts) | Without it, they stay as they were. |
+
+### SignatureUse
+
+Which signature goes where: a signature id, empty for none, null to do as all the mailboxes.
+
+| Field | Type | What it is |
+|---|---|---|
+| `line` | boolean | The “-- ” line above the signature. |
+| `photo` | integer | Largest width of the pictures put in a signature, in pixels; 0: as they are. |
+| `boxes` | object | By mailbox; the empty key is for all of them. |
+
+### SignatureInput
+
+| Field | Type | What it is |
+|---|---|---|
+| `name` | string | Only you see the name. |
+| `html` | string | Pictures included (`data:`), 3 MB at most. The server cleans it. |
+| `accountId` | string or null | null: for all the mailboxes. |
+| `template` (optional) | boolean | A template to start from, not a signature. |
+| `design` (optional) | object or null | What it was made with: only the page uses it. |
+
+### Signature
+
+[SignatureInput](#signatureinput) +
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string |  |
 
 ### CalendarAlerts
 

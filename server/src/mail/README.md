@@ -27,6 +27,7 @@ Reading, searching, writing and sending. Received mail stays in the mailbox: her
 | `message/domains.rs` | domains and senders, and whether they are who they say (DMARC) |
 | `message/pec.rs` | certified mail (PEC): envelopes and receipts |
 | `compose.rs` | composing and sending (SMTP) |
+| `signatures.rs` | signatures with a name: which goes where, and their plain text |
 | `query.rs` | search filters, in three languages |
 | `contacts.rs` | addresses suggested while writing |
 | `openings.rs` | the reading pixel of sent messages |
@@ -66,6 +67,7 @@ Leggere, cercare, scrivere e inviare. La posta ricevuta resta nella casella: qui
 | `message/domains.rs` | domini e mittenti, e se sono chi dicono di essere (DMARC) |
 | `message/pec.rs` | posta certificata (PEC): buste e ricevute |
 | `compose.rs` | composizione e invio (SMTP) |
+| `signatures.rs` | firme con un nome: quale va dove, e il loro testo semplice |
 | `query.rs` | filtri della ricerca, in tre lingue |
 | `contacts.rs` | indirizzi suggeriti mentre si scrive |
 | `openings.rs` | il pixel di lettura dei messaggi inviati |

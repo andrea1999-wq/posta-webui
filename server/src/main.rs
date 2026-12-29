@@ -27,6 +27,8 @@ mod mailbox;
 mod message;
 #[path = "mail/compose.rs"]
 mod compose;
+#[path = "mail/signatures.rs"]
+mod signatures;
 #[path = "mail/query.rs"]
 mod query;
 #[path = "mail/contacts.rs"]
@@ -53,7 +55,7 @@ mod spam;
 mod subscriptions;
 #[path = "sorting/habits.rs"]
 mod habits;
-#[path = "content/sanitize.rs"]
+#[path = "content/sanitize/mod.rs"]
 mod sanitize;
 #[path = "content/css.rs"]
 mod css;
@@ -190,7 +192,7 @@ fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r = match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => tokio::runtime::Builder::new_multi_thread().worker_threads(CORSIE).enable_all().build().map_err(|e| e.to_string()).and_then(|r| r.block_on(servi())),
-        // Internal use: see sanitize.rs.
+        // Internal use: see sanitize/.
         ["pulisci"] => sanitize::figlio(),
         // The same for virus.rs.
         ["esamina", dir] => virus::figlio(dir),

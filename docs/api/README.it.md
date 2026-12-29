@@ -23,6 +23,7 @@ La stessa descrizione, in formato OpenAPI: [`it.json`](../../server/src/openapi/
 - [Leggere la posta](#leggere-la-posta): Cartelle, elenchi, ricerca, messaggi e allegati.
 - [Mettere in ordine](#mettere-in-ordine): Segnare, spostare, eliminare, iscrizioni, spam, categorie e regole.
 - [Scrivere e inviare](#scrivere-e-inviare): Invio, bozze, messaggi in uscita, pixel di lettura e file grandi.
+- [Firme](#firme): Firme con un nome, per tutte le caselle o per una sola. Quale usare si sceglie nelle preferenze (`signatureUse`).
 - [Esportare e importare](#esportare-e-importare): Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella.
 - [Immagini e pixel spia](#immagini-e-pixel-spia): Di chi si mostrano le immagini e chi può sapere quando si apre un messaggio.
 - [Calendari](#calendari): CalDAV, indirizzi iCal in sola lettura e Google.
@@ -1371,6 +1372,60 @@ Senza accesso.
 
 **Errori**: 401, 403, 404, 502, 503
 
+## Firme
+
+Firme con un nome, per tutte le caselle o per una sola. Quale usare si sceglie nelle preferenze (`signatureUse`).
+
+### Firme e modelli
+
+`GET /api/signatures`
+
+**Riceve**: elenco di [Signature](#signature)
+
+**Errori**: 401
+
+### Aggiungi una firma o un modello
+
+`POST /api/signatures`
+
+Al massimo 60. Copiarne una in un’altra casella è aggiungerla di nuovo con quell’`accountId`.
+
+**Manda**: [SignatureInput](#signatureinput)
+
+**Riceve**: [Signature](#signature)
+
+**Errori**: 400, 401, 403, 404
+
+### Cambia una firma, o spostala
+
+`PUT /api/signatures/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della firma. |
+
+**Manda**: [SignatureInput](#signatureinput)
+
+**Riceve**: [Signature](#signature)
+
+**Errori**: 400, 401, 403, 404
+
+### Elimina una firma
+
+`DELETE /api/signatures/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della firma. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 404
+
 ## Esportare e importare
 
 Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella.
@@ -2333,10 +2388,39 @@ Senza accesso.
 | `askTracking` | boolean |  |
 | `mailAlerts` | boolean | Avvisi della posta nuova, su ogni dispositivo. Quelli del calendario sono a parte. |
 | `notifyPeopleOnly` | boolean |  |
-| `signature` | string |  |
+| `signature` | string | Solo testo, per le app che non conoscono `signatureUse`: il server la tiene uguale alla firma scelta lì. |
 | `signatures` | object | Firme diverse per singole caselle: id della casella → testo. |
+| `signatureUse` (facoltativo) | [SignatureUse](#signatureuse) oppure null | Senza, resta come prima. null: si chiede /api/signatures, che prepara le firme. |
 | `inviteTarget` | string | Dove vanno gli appuntamenti ricevuti: id di un calendario, `app` per un’altra app, vuoto per chiedere. |
 | `calendarAlerts` (facoltativo) | [CalendarAlerts](#calendaralerts) | Senza, restano quelli di prima. |
+
+### SignatureUse
+
+Quale firma va dove: id di una firma, vuoto per nessuna, null per fare come tutte le caselle.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `line` | boolean | La riga «-- » sopra la firma. |
+| `photo` | integer | Larghezza massima delle foto messe in una firma, in pixel; 0: come sono. |
+| `boxes` | object | Per casella; la chiave vuota vale per tutte. |
+
+### SignatureInput
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string | Il nome lo vedi solo tu. |
+| `html` | string | Con le foto dentro (`data:`), al massimo 3 MB. Il server lo ripulisce. |
+| `accountId` | string oppure null | null: per tutte le caselle. |
+| `template` (facoltativo) | boolean | Un modello da cui partire, non una firma. |
+| `design` (facoltativo) | object oppure null | Con che cosa è stata fatta: lo usa solo la pagina. |
+
+### Signature
+
+[SignatureInput](#signatureinput) +
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
 
 ### CalendarAlerts
 

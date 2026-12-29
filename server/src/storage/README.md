@@ -18,6 +18,7 @@ Everything personal is encrypted before reaching the disk.
 | `db/learning.rs` | what the spam filter and the reading habits have learnt |
 | `db/openings.rs` | openings of sent messages |
 | `db/choices.rs` | notifications, categories, latest searches, rules |
+| `db/signatures.rs` | signatures and their templates |
 | `db/outbox.rs` | snoozed, outgoing and unfinished messages |
 | `db/copies.rs` | copying, checking and restoring |
 | `cache.rs` | what was just opened or listed; can be deleted at any time |
@@ -45,6 +46,7 @@ Tutto ciò che è personale si cifra prima di andare su disco.
 | `db/learning.rs` | ciò che hanno imparato il filtro dello spam e le abitudini di lettura |
 | `db/openings.rs` | aperture dei messaggi inviati |
 | `db/choices.rs` | notifiche, categorie, ultime ricerche, regole |
+| `db/signatures.rs` | firme e i loro modelli |
 | `db/outbox.rs` | messaggi posticipati, in uscita e a metà |
 | `db/copies.rs` | copia, controllo e ripristino |
 | `cache.rs` | ciò che si è appena aperto o elencato; si può cancellare quando si vuole |

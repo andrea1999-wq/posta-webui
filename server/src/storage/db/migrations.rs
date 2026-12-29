@@ -188,4 +188,8 @@ CREATE TABLE invite_answers (user_id TEXT NOT NULL REFERENCES users(id) ON DELET
 ", "
 -- Cartelle dove si è importata posta: lì l'ordine di arrivo non è più quello delle date.
 CREATE TABLE mixed_folders (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, folder TEXT NOT NULL, PRIMARY KEY (account_id, folder)) WITHOUT ROWID;
+", "
+-- Firme con un nome, e i modelli da cui partire. Senza casella valgono per tutte: scollegata la sua, una firma resta.
+CREATE TABLE signatures (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL, at INTEGER NOT NULL, data BLOB NOT NULL);
+CREATE INDEX signatures_user ON signatures(user_id, at);
 "];

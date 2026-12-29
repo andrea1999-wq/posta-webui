@@ -44,6 +44,10 @@
    "description": "Invio, bozze, messaggi in uscita, pixel di lettura e file grandi."
   },
   {
+   "name": "Firme",
+   "description": "Firme con un nome, per tutte le caselle o per una sola. Quale usare si sceglie nelle preferenze (`signatureUse`)."
+  },
+  {
    "name": "Esportare e importare",
    "description": "Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella."
   },
@@ -7963,6 +7967,287 @@
     "x-posta-try": false
    }
   },
+  "/api/signatures": {
+   "get": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "getApiSignatures",
+    "summary": "Firme e modelli",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Signature"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "post": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "postApiSignatures",
+    "summary": "Aggiungi una firma o un modello",
+    "description": "Al massimo 60. Copiarne una in un’altra casella è aggiungerla di nuovo con quell’`accountId`.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignatureInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Signature"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/signatures/{id}": {
+   "put": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "putApiSignaturesId",
+    "summary": "Cambia una firma, o spostala",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della firma.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignatureInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Signature"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "deleteApiSignaturesId",
+    "summary": "Elimina una firma",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della firma.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/transfers": {
    "get": {
     "tags": [
@@ -13069,7 +13354,8 @@
      },
      "signature": {
       "type": "string",
-      "maxLength": 5000
+      "maxLength": 5000,
+      "description": "Solo testo, per le app che non conoscono `signatureUse`: il server la tiene uguale alla firma scelta lì."
      },
      "signatures": {
       "type": "object",
@@ -13077,6 +13363,15 @@
        "type": "string"
       },
       "description": "Firme diverse per singole caselle: id della casella → testo."
+     },
+     "signatureUse": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SignatureUse"
+       }
+      ],
+      "nullable": true,
+      "description": "Senza, resta come prima. null: si chiede /api/signatures, che prepara le firme."
      },
      "inviteTarget": {
       "type": "string",
@@ -13092,6 +13387,99 @@
       "description": "Senza, restano quelli di prima."
      }
     }
+   },
+   "SignatureUse": {
+    "type": "object",
+    "required": [
+     "line",
+     "photo",
+     "boxes"
+    ],
+    "properties": {
+     "line": {
+      "type": "boolean",
+      "description": "La riga «-- » sopra la firma."
+     },
+     "photo": {
+      "type": "integer",
+      "description": "Larghezza massima delle foto messe in una firma, in pixel; 0: come sono."
+     },
+     "boxes": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "required": [
+        "fresh",
+        "reply"
+       ],
+       "properties": {
+        "fresh": {
+         "type": "string",
+         "nullable": true,
+         "description": "Nei messaggi nuovi."
+        },
+        "reply": {
+         "type": "string",
+         "nullable": true,
+         "description": "In risposte e inoltri."
+        }
+       }
+      },
+      "description": "Per casella; la chiave vuota vale per tutte."
+     }
+    },
+    "description": "Quale firma va dove: id di una firma, vuoto per nessuna, null per fare come tutte le caselle."
+   },
+   "SignatureInput": {
+    "type": "object",
+    "required": [
+     "name",
+     "html",
+     "accountId"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "description": "Il nome lo vedi solo tu."
+     },
+     "html": {
+      "type": "string",
+      "description": "Con le foto dentro (`data:`), al massimo 3 MB. Il server lo ripulisce."
+     },
+     "accountId": {
+      "type": "string",
+      "nullable": true,
+      "description": "null: per tutte le caselle."
+     },
+     "template": {
+      "type": "boolean",
+      "description": "Un modello da cui partire, non una firma."
+     },
+     "design": {
+      "type": "object",
+      "nullable": true,
+      "description": "Con che cosa è stata fatta: lo usa solo la pagina."
+     }
+    }
+   },
+   "Signature": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/SignatureInput"
+     },
+     {
+      "type": "object",
+      "required": [
+       "id"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      }
+     }
+    ]
    },
    "CalendarAlerts": {
     "type": "object",

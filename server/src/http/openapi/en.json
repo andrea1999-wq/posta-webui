@@ -44,6 +44,10 @@
    "description": "Sending, drafts, outbox, reading pixel and big files."
   },
   {
+   "name": "Signatures",
+   "description": "Signatures with a name, for all the mailboxes or a single one. Which to use is chosen in the preferences (`signatureUse`)."
+  },
+  {
    "name": "Export and import",
    "description": "A mailbox in a file, and back: a ZIP with one MBOX per folder."
   },
@@ -7963,6 +7967,287 @@
     "x-posta-try": false
    }
   },
+  "/api/signatures": {
+   "get": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "getApiSignatures",
+    "summary": "Signatures and templates",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Signature"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "post": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "postApiSignatures",
+    "summary": "Add a signature or a template",
+    "description": "At most 60. Copying one to another mailbox is adding it again with that `accountId`.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignatureInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Signature"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/signatures/{id}": {
+   "put": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "putApiSignaturesId",
+    "summary": "Change a signature, or move it",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Signature id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignatureInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Signature"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "deleteApiSignaturesId",
+    "summary": "Delete a signature",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Signature id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/transfers": {
    "get": {
     "tags": [
@@ -13069,7 +13354,8 @@
      },
      "signature": {
       "type": "string",
-      "maxLength": 5000
+      "maxLength": 5000,
+      "description": "Plain text, for the apps that don’t know `signatureUse`: the server keeps it equal to the signature chosen there."
      },
      "signatures": {
       "type": "object",
@@ -13077,6 +13363,15 @@
        "type": "string"
       },
       "description": "Different signatures for single mailboxes: mailbox id → text."
+     },
+     "signatureUse": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SignatureUse"
+       }
+      ],
+      "nullable": true,
+      "description": "Without it, it stays as it was. null: ask /api/signatures, which prepares the signatures."
      },
      "inviteTarget": {
       "type": "string",
@@ -13092,6 +13387,99 @@
       "description": "Without it, they stay as they were."
      }
     }
+   },
+   "SignatureUse": {
+    "type": "object",
+    "required": [
+     "line",
+     "photo",
+     "boxes"
+    ],
+    "properties": {
+     "line": {
+      "type": "boolean",
+      "description": "The “-- ” line above the signature."
+     },
+     "photo": {
+      "type": "integer",
+      "description": "Largest width of the pictures put in a signature, in pixels; 0: as they are."
+     },
+     "boxes": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "required": [
+        "fresh",
+        "reply"
+       ],
+       "properties": {
+        "fresh": {
+         "type": "string",
+         "nullable": true,
+         "description": "In new messages."
+        },
+        "reply": {
+         "type": "string",
+         "nullable": true,
+         "description": "In replies and forwards."
+        }
+       }
+      },
+      "description": "By mailbox; the empty key is for all of them."
+     }
+    },
+    "description": "Which signature goes where: a signature id, empty for none, null to do as all the mailboxes."
+   },
+   "SignatureInput": {
+    "type": "object",
+    "required": [
+     "name",
+     "html",
+     "accountId"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "description": "Only you see the name."
+     },
+     "html": {
+      "type": "string",
+      "description": "Pictures included (`data:`), 3 MB at most. The server cleans it."
+     },
+     "accountId": {
+      "type": "string",
+      "nullable": true,
+      "description": "null: for all the mailboxes."
+     },
+     "template": {
+      "type": "boolean",
+      "description": "A template to start from, not a signature."
+     },
+     "design": {
+      "type": "object",
+      "nullable": true,
+      "description": "What it was made with: only the page uses it."
+     }
+    }
+   },
+   "Signature": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/SignatureInput"
+     },
+     {
+      "type": "object",
+      "required": [
+       "id"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      }
+     }
+    ]
    },
    "CalendarAlerts": {
     "type": "object",

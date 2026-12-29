@@ -253,3 +253,23 @@ fn immagini_accese_una_volta() {
     assert!(!preferenze(&apri(), "u").always_show_images);
     std::fs::remove_dir_all(d).unwrap();
 }
+#[test]
+fn firme() {
+    use crate::signatures::from_text;
+    let a = nuovo();
+    let (u, v) = (a.crea_utente("anna", None).unwrap().unwrap(), a.crea_utente("bruno", None).unwrap().unwrap());
+    a.db().execute("INSERT INTO accounts (id, user_id, name, display_name, email, color, imap, imap_password, smtp, smtp_password, append_sent, position, created_at) VALUES ('c', ?1, '', '', 'a@x.it', '', '', x'', '', x'', 1, 0, 1)", [&u]).unwrap();
+    a.save_signature(&u, &from_text("1".into(), "Casa".into(), "Anna", None)).unwrap();
+    a.save_signature(&u, &from_text("2".into(), "Lavoro".into(), "Ufficio", Some("c".into()))).unwrap();
+    assert!(a.save_signature(&v, &from_text("3".into(), "x".into(), "x", Some("c".into()))).is_err());
+    // Somebody else's id changes nothing.
+    a.save_signature(&v, &from_text("1".into(), "x".into(), "x", None)).unwrap();
+    assert!(!a.remove_signature(&v, "1").unwrap() && a.signatures(&v).unwrap().is_empty());
+    a.save_signature(&u, &from_text("1".into(), "Casa mia".into(), "Anna R.", None)).unwrap();
+    let l = |a: &Archivio| a.signatures(&u).unwrap().into_iter().map(|s| (s.name, s.text, s.account_id)).collect::<Vec<_>>();
+    assert_eq!(l(&a), [("Casa mia".into(), "Anna R.".into(), None), ("Lavoro".into(), "Ufficio".into(), Some("c".into()))]);
+    // Disconnected its mailbox, a signature stays for the others.
+    a.db().execute("DELETE FROM accounts WHERE id = 'c'", []).unwrap();
+    assert_eq!(l(&a)[1].2, None);
+    assert!(a.remove_signature(&u, "2").unwrap() && l(&a).len() == 1);
+}

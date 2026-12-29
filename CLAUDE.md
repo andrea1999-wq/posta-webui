@@ -97,9 +97,9 @@ Server, in `server/src/` (fuori resta solo `main.rs`):
 |---|---|
 | `http/` | Che cosa risponde il server: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
 | `access/` | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
-| `mail/` | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| `mail/` | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | `sorting/` | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
-| `content/` | Che cosa c’è in un messaggio: `sanitize.rs`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
+| `content/` | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | `calendars/` | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | `transfer/` | Esportare e importare una casella: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
 | `alerts/` | Avvisi e lavori di fondo: `hub/`, `push.rs` |
@@ -199,7 +199,7 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 - Fatture elettroniche (`invoices.rs`, `/api/attachment/invoice`, dall'1.16): FatturaPA anche `.p7m`, UBL, CII (anche dentro un PDF), Facturae, KSeF, ebInterface, Finvoice, ISDOC, NAV, e-arve. Si leggono nel processo isolato (`fatture_a_parte` in `sanitize.rs`) e il server dà sezioni e righe già tradotte: pagina e app le disegnano e basta (`InvoiceView.tsx`, `Attachments.kt`, `header.rs` del PC). Un formato nuovo entra con il suo esempio inventato in `server/tests/invoices`. La firma non si controlla, e lo si dice. Manca eSLOG.
 - "Scarica tutti" da due allegati in su: la pagina prende uno zip (`zip.rs`, `/api/attachments/zip`), le app scaricano i file uno a uno in una cartella con l'oggetto. Aprire da soli i file appena scaricati è una scelta del dispositivo: di serie solo i PDF, mai niente dallo spam (`openAfter.ts`, `Downloads.kt`, `file.rs` del PC).
 - "Stampa" ed "Esporta in PDF" in "Altro" (`print.ts`, `pdf.ts`, `PrintOut.kt`): in una conversazione si chiede se una mail o tutte (solo sul sito). Sul sito il PDF lo scriviamo noi e si scarica: il browser disegna ogni foglio (SVG in un canvas) e sopra c'è il testo invisibile da cercare e copiare; se il browser non sa disegnarlo resta la finestra di stampa. Nell'app lo fa la stampa di Android.
-- Lo sfondo di `<body>` della mail resta (`corpo_in_blocco` in `sanitize.rs`) e su foglio chiaro le regole `prefers-color-scheme: dark` del messaggio non valgono (`senzaBuio` in `srcdoc.ts` e in `Page.kt`): scrivevano in bianco sul bianco. Nell'app non valgono mai, e si toglie anche `color-scheme`: con quello Android non scurisce la mail e il foglio resta bianco.
+- Lo sfondo di `<body>` della mail resta (`corpo_in_blocco` in `sanitize/`) e su foglio chiaro le regole `prefers-color-scheme: dark` del messaggio non valgono (`senzaBuio` in `srcdoc.ts` e in `Page.kt`): scrivevano in bianco sul bianco. Nell'app non valgono mai, e si toglie anche `color-scheme`: con quello Android non scurisce la mail e il foglio resta bianco.
 - Codici monouso (`codes.rs`): `code` nel dettaglio del messaggio e negli avvisi, mai con il contenuto "minimal". Si copiano con un tocco.
 - Menu stretto: solo le caselle, senza cartelle; allargato, ognuna torna aperta o chiusa come era (`caselleChiuse` in `Sidebar.tsx`, per dispositivo).
 - Nel menu ogni casella ha un riquadro con un velo del suo colore, su uno sfondo un po' diverso dall'elenco.

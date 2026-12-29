@@ -2034,5 +2034,29 @@
   "messaggio troppo grande": [
     "message too large",
     "Nachricht zu groß"
+  ],
+  "Il nome della firma va da 1 a 60 caratteri": [
+    "The signature’s name must be 1 to 60 characters long",
+    "Der Name der Signatur muss 1 bis 60 Zeichen lang sein"
+  ],
+  "La firma pesa troppo: al massimo 3 MB. Usa foto più piccole.": [
+    "The signature is too large: 3 MB at most. Use smaller pictures.",
+    "Die Signatur ist zu groß: höchstens 3 MB. Verwende kleinere Bilder."
+  ],
+  "Le icone caricate pesano troppo: usane di più piccole.": [
+    "The uploaded icons are too large: use smaller ones.",
+    "Die hochgeladenen Symbole sind zu groß: Verwende kleinere."
+  ],
+  "Questa firma non c'è più": [
+    "This signature is no longer there",
+    "Diese Signatur ist nicht mehr vorhanden"
+  ],
+  "La mia firma": [
+    "My signature",
+    "Meine Signatur"
+  ],
+  "Al massimo 60 firme, modelli compresi": [
+    "At most 60 signatures, templates included",
+    "Höchstens 60 Signaturen, Vorlagen eingeschlossen"
   ]
 }

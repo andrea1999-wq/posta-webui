@@ -246,9 +246,12 @@ pub struct Preferenze {
     pub mail_alerts: bool,
     /// Notifications only for messages written by people.
     pub notify_people_only: bool,
+    /// Plain text, for the apps that don't know `signature_use` yet: the server keeps it equal to the signature chosen there.
     pub signature: String,
     /// Different signatures for single mailboxes (id -> text). Empty = no signature; if missing `signature` applies.
     pub signatures: HashMap<String, String>,
+    /// Which signature goes where. `None`: from when they were only text, or written by an app that doesn't know them.
+    pub signature_use: Option<crate::signatures::SignatureUse>,
     /// Where appointments received by mail go: a calendar's id, `app` for another app, empty to be asked.
     pub invite_target: String,
     /// The notices of the appointments. `None`: written by an app that doesn't know them, which must not reset them.
@@ -260,7 +263,7 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "preview".into(), contact_photos: false, always_show_images: true, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: true, mail_alerts: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(), invite_target: String::new(), calendar_alerts: None,
+            notification_content: "preview".into(), contact_photos: false, always_show_images: true, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: true, mail_alerts: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(), signature_use: None, invite_target: String::new(), calendar_alerts: None,
         }
     }
 }
@@ -273,6 +276,7 @@ impl Preferenze {
             && ["preview", "full", "minimal"].contains(&self.notification_content.as_str())
             && self.undo_send_seconds <= MAX_ATTESA
             && self.calendar_alerts.as_ref().is_none_or(|a| a.valid())
+            && self.signature_use.as_ref().is_none_or(|u| u.valid())
             && self.invite_target.len() <= 64
             && self.signature.len() <= 5000
             && self.signatures.len() <= 100
