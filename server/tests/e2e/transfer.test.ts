@@ -43,8 +43,9 @@ async function contenuto(user: string) {
   await c.logout();
   return o;
 }
+/** Up to 40 s: GreenMail sends its answers in pieces and waits about 40 ms between them, twice for each message stored. */
 async function finito(chi = cookie, kind = 'import'): Promise<Transfer> {
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 800; i++) {
     const t = (await api<Transfer[]>('GET', '/api/transfers', undefined, chi)).json.find((x) => x.kind === kind);
     if (t && t.state !== 'running') return t;
     await new Promise((r) => setTimeout(r, 50));
