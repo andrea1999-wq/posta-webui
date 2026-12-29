@@ -554,6 +554,11 @@ a.btn { text-decoration: none; }
 .invito-colore { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .eml { flex: 1 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--border-strong); min-width: 0; }
 .eml .eml { padding: 12px; }
+.leggi-fattura { flex: none; background: var(--fill); color: var(--accent); }
+.overlay.fattura .dialog { width: min(760px, 100%); height: min(860px, calc((100dvh / var(--scala-vista, 1)) - 32px)); }
+.overlay.fattura .dialog-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
+.overlay.fattura .dialog-body { flex: 1; min-height: 0; }
+.overlay.fattura .eml { padding: 0; box-shadow: none; border-radius: 0; }
 .eml-testa { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; }
 .eml-testa .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .eml-oggetto { font-size: 16px; font-weight: 700; margin-bottom: 3px; }

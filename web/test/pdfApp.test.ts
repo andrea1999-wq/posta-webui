@@ -1,10 +1,11 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // The desktop app carries its own copy of PDF.js: updating one without the other would leave an old one there, with its holes.
-describe('PDF.js in the desktop app', () => {
+// In the website's own repository there is no app: nothing to compare.
+describe.skipIf(!existsSync(path.resolve(import.meta.dirname, '../../app/pdf')))('PDF.js in the desktop app', () => {
   const da = path.dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
   const qui = path.resolve(import.meta.dirname, '../../app/pdf/lib');
   const uguale = (a: string, b = a) => expect(readFileSync(path.join(qui, a)).equals(readFileSync(path.join(da, b))), a).toBe(true);

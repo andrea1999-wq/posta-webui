@@ -12,6 +12,7 @@ import { exportPdf, print, printDocument, printTitle } from '../print';
 import { displayName, formatFullDate, refKey } from '../util';
 import { creaZip, nomeSicuro, nomiDiversi } from '../zip';
 import { Invites } from './Invite';
+import { InvoiceWindow } from './InvoiceWindow';
 import { MessageFrame } from './MessageFrame';
 import { isPdf, PdfReader } from './PdfReader';
 import { AttachmentChip, TextBody } from './Reader';
@@ -196,6 +197,7 @@ function DownloadAll({ consent, subject, files }: { consent?:()=>Promise<boolean
 /** The attachments of a message, also of one attached to it. Those that are messages can be read here. */
 export function Attachments({ permesso, msgRef, subject, list, at, theme, paper, onMailto }: { permesso?: (names:string[])=>Promise<boolean>; msgRef: MessageRef; subject: string; list: AttachmentView[]; at: (a: AttachmentView) => Omit<EmlPlace, 'msgRef'>; theme: ResolvedTheme; paper: boolean; onMailto: (mailto: string) => void }) {
   const [aperti, setAperti] = useState<ReadonlySet<number>>(new Set());
+  const [fattura, setFattura] = useState<AttachmentView | null>(null);
   const [pdf, setPdf] = useState<{ url: string; nome: string; gia?: Blob } | null>(null);
   // The apps open it with the reader of the device; an iPhone asks what to do with it.
   const daSe = !IOS_HOME && !appSalva(navigator.userAgent) && !appAndroid(navigator.userAgent);
@@ -213,13 +215,18 @@ export function Attachments({ permesso, msgRef, subject, list, at, theme, paper,
           const { a, inside } = at(x);
           const url = api.attachmentUrl(msgRef, a, inside);
           const dentro = (isEml(x) || x.invoice) && inside.length < FONDO;
-          const apri = isPdf(x) ? () => setPdf({ url, nome: x.filename }) : dentro ? () => gira(x.index) : undefined;
+          const apri = isPdf(x) ? () => setPdf({ url, nome: x.filename }) : dentro ? () => (x.invoice ? setFattura(x) : gira(x.index)) : undefined;
           return (
             <span className="allegato" key={x.index}>
               <AttachmentChip consent={permesso && (()=>permesso([x.filename]))} url={url} attachment={x} onOpen={apri} onSaved={isPdf(x) && daSe ? (gia) => setPdf({ url, nome: x.filename, gia }) : undefined} />
-              {dentro && (
+              {dentro && x.invoice && (
+                <button className="icon-btn leggi-fattura" title={tr`Leggi fattura`} aria-label={tr`Leggi fattura`} aria-haspopup="dialog" onClick={async () => { if (!permesso || await permesso([x.filename])) setFattura(x); }}>
+                  <ReceiptText size={18} />
+                </button>
+              )}
+              {dentro && !x.invoice && (
                 <button className="btn" aria-expanded={aperti.has(x.index)} onClick={async () => { if (aperti.has(x.index) || !permesso || await permesso([x.filename])) gira(x.index); }}>
-                  {x.invoice ? <ReceiptText size={14} /> : <Mail size={14} />} {aperti.has(x.index) ? tr`Chiudi` : x.invoice ? tr`Leggi fattura` : tr`Leggi`} {aperti.has(x.index) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  <Mail size={14} /> {aperti.has(x.index) ? tr`Chiudi` : tr`Leggi`} {aperti.has(x.index) ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
               )}
             </span>
@@ -230,6 +237,11 @@ export function Attachments({ permesso, msgRef, subject, list, at, theme, paper,
         )}
       </div>
       {pdf && <PdfReader {...pdf} onMailto={(m) => { setPdf(null); onMailto(m); }} onClose={() => setPdf(null)} />}
+      {fattura && (
+        <InvoiceWindow nome={fattura.filename} onClose={() => setFattura(null)}>
+          <Attached msgRef={msgRef} {...at(fattura)} theme={theme} paper={paper} onMailto={(m) => { setFattura(null); onMailto(m); }} />
+        </InvoiceWindow>
+      )}
       <Invites msgRef={msgRef} list={list} at={at} />
       {list.filter((x) => aperti.has(x.index)).map((x) => <Attached key={x.index} msgRef={msgRef} {...at(x)} theme={theme} paper={paper} onMailto={onMailto} />)}
     </>
