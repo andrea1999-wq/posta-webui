@@ -2,20 +2,12 @@
 
 Webmail personale. Il progetto si chiama **posta-webui**, perché server e pagina web stanno qui insieme. La repo su GitHub è `vinciraia99/posta-webui`: fino al 26/12/2026 si chiamava `vinciraia99/posta-api`, e il vecchio indirizzo rimanda qui finché non si crea un'altra repo con quel nome. Contiene il server Rust e l'interfaccia web, e produce l'immagine Docker.
 
-## Lavori chiesti il 28/12/2026, da finire
+## Lavori chiesti il 28/12/2026, fatti
 
-Scelte dell'utente. Ogni pezzo esce **prima solo sul sito**; su PC e Android si porta dopo che l'ha visto e approvato. Si toglie da qui ciò che è fatto.
+Calendario con promemoria (1.24.0, 1.28.0), posta senza server (1.25.0), PEC, esporta e importa (1.26.0), firme e foto (1.27.0): sul sito, poi, approvati dall'utente il 29/12, su PC (1.23.0) e Android (1.29).
 
-1. **Calendario**: sul sito è fatto (1.24.0). Manca su Android e PC. I promemoria (1.28.0): `giro_promemoria` avvisa browser, pagine aperte e le app che ascoltano `/api/notifications?appuntamenti=1`; a chi non lo chiede non arrivano, perché una versione vecchia dell'app li prenderebbe per mail.
-2. **Posta senza server**: sul sito è fatta (1.25.0). Manca su Android e PC, dopo l'approvazione dell'utente.
-3. **PEC**: sul sito è fatta (1.26.0). Manca su Android e PC, dopo l'approvazione dell'utente.
-4. **Esportare e importare una casella**: sul sito è fatto (1.26.0). Manca su Android e PC, dopo l'approvazione dell'utente.
-
-5. **Firme** (1.27.0): fatte sul sito. Mancano su Android e PC, che usano ancora il testo semplice.
-
-Il 29/12 l'utente ha approvato il sito: finite le firme, tutto questo si porta su PC e Android.
-
-La madre le ha già (0.25, 0.28, 0.29, 0.35, 0.38): si guarda il suo codice e si riscrive nelle nostre cartelle.
+- I promemoria: `giro_promemoria` avvisa browser, pagine aperte e le app che ascoltano `/api/notifications?appuntamenti=1`; a chi non lo chiede non arrivano, perché una versione vecchia dell'app li prenderebbe per mail.
+- Una novità grande esce **prima solo sul sito**; su PC e Android si porta dopo che l'utente l'ha vista e approvata.
 
 ## Le repo e come sono legate
 
