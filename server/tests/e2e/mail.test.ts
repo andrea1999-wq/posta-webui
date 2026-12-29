@@ -109,9 +109,9 @@ beforeAll(async () => {
   ctx = new Motore();
   await ctx.avvia();
   cookie = await ctx.entra();
-  // External images are shown by default: here they are turned off, to see what gets blocked and who may load them.
+  // External images are blocked by default: here we see what gets blocked and who may load them.
   const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
-  expect(preferences.alwaysShowImages).toBe(true);
+  expect(preferences.alwaysShowImages).toBe(false);
   expect((await api('PUT', '/api/preferences', { ...preferences, alwaysShowImages: false })).status).toBe(200);
 
   // Seed: special folders for alice, and messages with distinct dates for both users.

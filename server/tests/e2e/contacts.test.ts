@@ -44,15 +44,15 @@ describe('indirizzi suggeriti', () => {
     expect(dati).not.toMatch(/anna|marco|rossetti/i);
     expect(await cerca('rosset', await ctx.entra('ugo'))).toEqual([]);
   });
-  it('la domanda sul pixel è accesa di serie e si può spegnere', async () => {
+  it('la domanda sul pixel è spenta di serie e si può accendere', async () => {
     const me = async () => (JSON.parse((await ctx.inject({ method: 'GET', url: '/api/me', headers: { cookie, 'x-posta': '1' } })).body) as Me).preferences;
     const p = await me();
-    expect(p.askTracking).toBe(true);
-    expect((await ctx.inject({ method: 'PUT', url: '/api/preferences', headers: { ...testa, cookie }, payload: JSON.stringify({ ...p, askTracking: false }) })).statusCode).toBeLessThan(300);
-    expect((await me()).askTracking).toBe(false);
-    // An app that doesn't know the choice yet doesn't send it: it's asked again.
+    expect(p.askTracking).toBe(false);
+    expect((await ctx.inject({ method: 'PUT', url: '/api/preferences', headers: { ...testa, cookie }, payload: JSON.stringify({ ...p, askTracking: true }) })).statusCode).toBeLessThan(300);
+    expect((await me()).askTracking).toBe(true);
+    // An app that doesn't know the choice yet doesn't send it: it goes back to not asking.
     const { askTracking: _, ...vecchie } = p;
     await ctx.inject({ method: 'PUT', url: '/api/preferences', headers: { ...testa, cookie }, payload: JSON.stringify(vecchie) });
-    expect((await me()).askTracking).toBe(true);
+    expect((await me()).askTracking).toBe(false);
   });
 });
