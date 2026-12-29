@@ -36,11 +36,11 @@ pub(super) async fn canale(a: App, mut s: WebSocket, chi: Option<(String, crate:
 pub(super) struct Collegata { c: Arc<Centro>, utente: String, n: u64 }
 impl Drop for Collegata { fn drop(&mut self) { self.c.esce(&self.utente, self.n) } }
 #[derive(Deserialize)]
-pub(super) struct DaDove { da: Option<i64>, battito: Option<u64> }
+pub(super) struct DaDove { da: Option<i64>, battito: Option<u64>, /** `1`: also the reminders of the appointments. */ appuntamenti: Option<u8> }
 pub(super) async fn avvisi(State(a): State<App>, io: Io, h: HeaderMap, Domanda(d): Domanda<DaDove>) -> Esito<Response> {
     // Another site must not be able to open channels with the user's cookies.
     if h.get("x-posta").is_none_or(|v| v != "1") { return Err(Errore::Codice(403, tr!("Richiesta rifiutata: manca l'intestazione di sicurezza"))) }
-    let (n, ricevi) = a.c.entra_dispositivo(&io.u.id, &io.sessione, d.da)?;
+    let (n, ricevi) = a.c.entra_dispositivo(&io.u.id, &io.sessione, d.da, d.appuntamenti == Some(1))?;
     let qui = Collegata { c: a.c.clone(), utente: io.u.id, n };
     let primo = futures::stream::once(async { Ok::<_, std::convert::Infallible>(Event::default().event("pronto").data(adesso().to_string())) });
     let poi = futures::stream::unfold((ricevi, qui), |(mut ricevi, qui)| async move {

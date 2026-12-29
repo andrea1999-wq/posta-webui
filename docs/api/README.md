@@ -1915,6 +1915,7 @@ It stays open (Server-Sent Events): first `pronto` with the server’s time, the
 |---|---|---|
 | `da` (optional) | integer | Time of the last alert seen, in milliseconds: the missed ones arrive. |
 | `battito` (optional) | integer | Seconds between one sign of life and the next. |
+| `appuntamenti` (optional) | `1` | Also the reminders of the appointments (`event: true`): whoever asks for them must be able to turn them off. |
 
 **Get**: `text/event-stream`
 

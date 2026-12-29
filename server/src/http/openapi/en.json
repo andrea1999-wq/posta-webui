@@ -11035,6 +11035,18 @@
       }
      },
      {
+      "name": "appuntamenti",
+      "in": "query",
+      "required": false,
+      "description": "Also the reminders of the appointments (`event: true`): whoever asks for them must be able to turn them off.",
+      "schema": {
+       "type": "integer",
+       "enum": [
+        1
+       ]
+      }
+     },
+     {
       "$ref": "#/components/parameters/XPosta"
      }
     ],

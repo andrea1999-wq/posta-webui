@@ -11035,6 +11035,18 @@
       }
      },
      {
+      "name": "appuntamenti",
+      "in": "query",
+      "required": false,
+      "description": "Anche i promemoria degli appuntamenti (`event: true`): chi li chiede deve poterli spegnere.",
+      "schema": {
+       "type": "integer",
+       "enum": [
+        1
+       ]
+      }
+     },
+     {
       "$ref": "#/components/parameters/XPosta"
      }
     ],

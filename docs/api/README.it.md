@@ -1915,6 +1915,7 @@ Resta aperto (Server-Sent Events): prima `pronto` con l’ora del server, poi un
 |---|---|---|
 | `da` (facoltativo) | integer | Momento dell’ultimo avviso visto, in millisecondi: si ricevono quelli persi. |
 | `battito` (facoltativo) | integer | Secondi fra un segno di vita e l’altro. |
+| `appuntamenti` (facoltativo) | `1` | Anche i promemoria degli appuntamenti (`event: true`): chi li chiede deve poterli spegnere. |
 
 **Riceve**: `text/event-stream`
 

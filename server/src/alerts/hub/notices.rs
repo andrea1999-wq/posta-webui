@@ -140,7 +140,7 @@ impl Centro {
         app + esiti.iter().filter(|e| **e == Consegna::Fatta).count()
     }
     /// Delivers to connected apps and keeps a copy for those coming back shortly.
-    pub(super) fn alle_app(&self, utente: &str, v: &Value) -> usize {
+    pub fn alle_app(&self, utente: &str, v: &Value) -> usize {
         let p = b(&self.presenti);
         let mut r = b(&self.recenti);
         let l = r.entry(utente.into()).or_default();
@@ -151,6 +151,6 @@ impl Centro {
         if let Some(t) = v["tags"].as_array() { l.retain(|x| !t.contains(&x.1["tag"])) }
         l.push_back((id, v.clone()));
         while l.len() > MAX_RECENTI { l.pop_front(); }
-        p.get(utente).into_iter().flat_map(|l| l.values()).filter(|p| p.dispositivo && p.invia.try_send(Spinta::Evento(json!({"id": id, "data": v}))).is_ok()).count()
+        p.get(utente).into_iter().flat_map(|l| l.values()).filter(|p| p.dispositivo && (p.reminders || v["event"] != true) && p.invia.try_send(Spinta::Evento(json!({"id": id, "data": v}))).is_ok()).count()
     }
 }

@@ -1,5 +1,5 @@
 //! The notices before an event starts. When and which ones is decided in the preferences (`alerts.rs`).
-//! For now only browsers get them: the PC and Android apps will when they have their own settings for it.
+//! Browsers get them, and the apps that say they can show them (`appuntamenti=1` in `/api/notifications`).
 use super::*;
 use crate::calendar_alerts::{CalendarAlerts, Content};
 
@@ -107,7 +107,7 @@ impl Centro {
     /// The notices of the coming days. `None`: not all calendars answered.
     async fn agenda(&self, user: &str) -> Option<Vec<Notice>> {
         let (language, alerts) = self.alerts_of(user)?;
-        if !alerts.enabled || !self.has_browsers(user) { return Some(vec![]) }
+        if !alerts.enabled || !self.hears_reminders(user) { return Some(vec![]) }
         let tz = self.db.fuso_di(user).ok()?;
         let now = adesso() / 1000;
         let v = self.calendari.eventi(user, None, now - DAY, now + AHEAD, tz.name()).await.ok()?;
@@ -119,6 +119,7 @@ impl Centro {
         let Some((language, alerts)) = self.alerts_of(user) else { return };
         if !alerts.enabled { return }
         let v = language::qui(language, || notification(n, alerts.content));
+        self.alle_app(user, &v);
         self.to_browsers(user, &v, 3600).await;
         self.evento(user, json!({"type": "reminder", "title": v["title"], "body": v["body"], "url": v["url"], "join": v["join"]}));
     }

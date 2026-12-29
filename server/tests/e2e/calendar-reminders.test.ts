@@ -54,11 +54,16 @@ describe.skipIf(!RADICALE)('promemoria, ricerca e luoghi', () => {
     expect((await api('POST', '/api/push/subscriptions', telefono)).status).toBe(200);
     const crea = async (t: string, minuti: number) => expect((await api('POST', '/api/events', { calendarId: lavoro, event: ev(t, new Date(Date.now() + minuti * 60_000 + 3000).toISOString(), new Date(Date.now() + (minuti + 30) * 60_000).toISOString(), { reminders: [minuti] }) })).status).toBe(200);
     const arrivati = (t: string) => ctx.spinte.filter((s) => JSON.stringify(s).includes(t));
-    // The apps for Android and for the computer have no settings for this yet: they aren't told.
+    // An app that shows them says so; an older one couldn't turn them off, and isn't told.
     const c = new AbortController();
-    const linea = await fetch(`${ctx.base.replace('localhost', '127.0.0.1')}/api/notifications`, { headers: { cookie, 'x-posta': '1' }, signal: c.signal });
-    let detto = '';
-    void (async () => { for await (const p of linea.body!) detto += Buffer.from(p).toString(); })().catch(() => undefined);
+    const linea = async (q = '') => {
+      const r = await fetch(`${ctx.base.replace('localhost', '127.0.0.1')}/api/notifications${q}`, { headers: { cookie, 'x-posta': '1' }, signal: c.signal });
+      const l = { detto: '' };
+      void (async () => { for await (const p of r.body!) l.detto += Buffer.from(p).toString(); })().catch(() => undefined);
+      return l;
+    };
+    const prima = Date.now() - 1000;
+    const [vecchia, nuova] = [await linea(), await linea('?appuntamenti=1')];
     await crea('Treno', 15);
     for (let i = 0; i < 60 && !arrivati('Treno').length; i++) await new Promise((r) => setTimeout(r, 250));
     expect(JSON.stringify(arrivati('Treno'))).toContain('fra 15 minuti');
@@ -74,16 +79,22 @@ describe.skipIf(!RADICALE)('promemoria, ricerca e luoghi', () => {
     await new Promise((r) => setTimeout(r, 6000));
     expect(arrivati('Aereo')).toEqual([]);
     expect(arrivati('Treno')).toHaveLength(1);
+    // Whoever reconnects gets what was missed, by the same rule.
+    const [vecchia2, nuova2] = [await linea(`?da=${prima}`), await linea(`?da=${prima}&appuntamenti=1`)];
+    await new Promise((r) => setTimeout(r, 500));
     c.abort();
-    expect(detto).toContain('pronto');
-    expect(detto).not.toContain('Treno');
+    for (const l of [vecchia, nuova, vecchia2, nuova2]) expect(l.detto).toContain('pronto');
+    expect([vecchia, nuova, vecchia2, nuova2].map((l) => l.detto.split('"Treno"').length - 1)).toEqual([0, 1, 0, 1]);
+    expect(nuova.detto).toContain('"event":true');
+    expect(nuova.detto).not.toContain('Aereo');
     expect((await alerts({ enabled: true, muted: [lavoro] })).status).toBe(200);
     await crea('Nave', 10);
     await new Promise((r) => setTimeout(r, 6000));
     expect(arrivati('Nave')).toEqual([]);
     const oggi = [new Date(Date.now() - 86_400_000).toISOString(), new Date(Date.now() + 86_400_000).toISOString()] as const;
     for (const e of (await eventi(...oggi)).events) expect((await api('POST', '/api/events/delete', { target: di(e), tz: TZ })).status).toBe(200);
-  });  it('cerca un luogo una volta sola, e senza risposta lo dice', async () => {
+  });
+  it('cerca un luogo una volta sola, e senza risposta lo dice', async () => {
     const cerca = (q: string) => api('GET', `/api/places?${new URLSearchParams({ q })}`);
     expect((await cerca('co')).json).toEqual({ available: true, places: [] });
     expect(asked).toHaveLength(0);

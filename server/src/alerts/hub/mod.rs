@@ -18,8 +18,9 @@ mod tests;
 use notices::*;
 
 pub enum Spinta { Evento(Value), Chiudi }
-/// `dispositivo`: the PC or Android app, which gets alerts and not the other events.
-struct Presente { invia: mpsc::Sender<Spinta>, sessione: String, attivo: bool, dispositivo: bool }
+/// `dispositivo`: the PC or Android app, which gets alerts and not the other events. `reminders`: it said it can show
+/// those of the appointments too.
+struct Presente { invia: mpsc::Sender<Spinta>, sessione: String, attivo: bool, dispositivo: bool, reminders: bool }
 /// `solo_app`: one message of a notification about several; browsers never saw it on its own.
 struct Mostrata { casella: String, validita: String, uids: HashSet<u32>, scade: Instant, solo_app: bool }
 
@@ -31,6 +32,8 @@ pub struct Centro {
     mostrate: Mutex<HashMap<String, HashMap<String, Mostrata>>>,
     /// Latest alerts, for apps disconnected for a few minutes: user -> (number, content).
     recenti: Mutex<HashMap<String, VecDeque<(i64, Value)>>>,
+    /// Who has an app that shows reminders, also while it's disconnected for a moment.
+    reminder_apps: Mutex<HashSet<String>>,
     /// Messages we put back in the inbox: not new mail.
     riemersi: Mutex<HashMap<(String, String), Instant>>,
     importati: Mutex<HashMap<String, imported::Importata>>,
@@ -97,7 +100,7 @@ impl Centro {
         let c = Arc::new(Centro {
             posta: Arc::new(posta), immagini, places: Places::new(&cfg), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
-            presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), riemersi: Default::default(), importati: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
+            presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), reminder_apps: Default::default(), riemersi: Default::default(), importati: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
             prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
         });
         let w = Arc::downgrade(&c);
