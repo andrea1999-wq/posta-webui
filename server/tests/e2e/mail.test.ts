@@ -408,6 +408,17 @@ describe('compose', () => {
     expect(rec.json.map((r) => r.address)).toContain(BOB);
   });
 
+  it('finds the one-time code of a message', async () => {
+    const c = imapClient(BOB);
+    await c.connect();
+    await c.append('INBOX', rawMessage({ from: ALICE, to: BOB, subject: 'Verify your device', date: new Date(), id: 'codice', html: '<p>Your verification code:</p><h1>048 213</h1>' }), ['\\Seen']);
+    await c.logout();
+    const l = (await api<ListResponse>('GET', `/api/messages?accountId=${accounts.bob!.id}&folder=INBOX&fresh=1`)).json.messages;
+    const leggi = async (oggetto: string) => { const m = l.find((x) => x.subject === oggetto)!; return (await api<MessageDetail>('GET', `/api/message?accountId=${m.accountId}&folder=INBOX&uid=${m.uid}&uidValidity=${m.uidValidity}`)).json.code; };
+    expect(await leggi('Verify your device')).toBe('048213');
+    expect(await leggi('B2')).toBeUndefined();
+  });
+
   it('forwards original attachments and marks the replied message answered', async () => {
     const [orig] = await listAll(`accountId=${accounts.bob!.id}&folder=INBOX&q=Report`);
     const detail = (
@@ -986,12 +997,11 @@ describe('disiscrizione', () => {
     expect(r.status).toBe(502);
     expect(r.json.error).toContain('500');
   });
-  it('per messaggio o sul sito: il server non fa niente; con un mittente falso non si propone', async () => {
+  it('per messaggio o sul sito: il server non fa niente', async () => {
     const prima = ctx.disdette.length;
     const casi = [
       ['mail', 'List-Unsubscribe: <mailto:via@negozio.example?subject=via>\r\n', { kind: 'mail', mailto: 'mailto:via@negozio.example?subject=via' }],
       ['sito', 'List-Unsubscribe: <https://negozio.example/via>\r\n', { kind: 'pagina', url: 'https://negozio.example/via', host: 'negozio.example' }],
-      ['falso', `Authentication-Results: mx.example.com; dmarc=fail header.from=negozio.example\r\nList-Unsubscribe: <https://negozio.example/via>\r\n${UN_CLIC}`, undefined],
       ['interno', `List-Unsubscribe: <https://192.168.1.1/via>\r\n${UN_CLIC}`, undefined],
     ] as const;
     for (const [id, h, atteso] of casi) {

@@ -318,7 +318,8 @@ describe('elenco svelto', () => {
     expect(r.messages.every((m) => !m.seen)).toBe(true);
     // New mail is watched only while someone is connected.
     const pagina = await eventi();
-    await finche(() => pagina.l.length > 0);
+    // The first event may have gone out before the page connected: then the pause is enough.
+    await finche(() => pagina.l.length > 0).catch(() => undefined);
     await conImap('filtri', (i) => i.append('INBOX', crudo(`${id}-u`, 'Mai letta'), []));
     let m = undefined as (typeof r.messages)[number] | undefined;
     for (let n = 0; n < 40 && !m; n++) { await pausa(300); m = (await leggere()).messages.find((x) => x.subject === 'Mai letta'); }
