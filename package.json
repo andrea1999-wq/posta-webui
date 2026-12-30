@@ -1,6 +1,6 @@
 {
   "name": "posta",
-  "version": "1.30.0",
+  "version": "1.31.0",
   "private": true,
   "description": "Posta: client di posta web per PC e telefono, con server in Rust. Derivato da Ratatoskr (AGPL-3.0).",
   "type": "module",

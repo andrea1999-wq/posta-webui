@@ -30,6 +30,8 @@ describe('guida per gli accessi del server', () => {
       expect(h.indexOf('«Avanzate»')).toBeLessThan(h.indexOf('«Apri Posta (non sicura)»'));
     }
     expect(p('microsoft')).not.toContain('«Avanzate»');
+    // A page can't open a private window: it gives the address for one.
+    for (const h of [p('google'), p('microsoft'), p('google', true)]) expect(h).toContain('Copia il link per una finestra privata');
   });
   it('Google Drive: dice che cosa manca, e sparisce quando è tutto a posto', () => {
     const avviso = (stato: Parameters<typeof AvvisoDrive>[0]['stato']) => renderToStaticMarkup(createElement(AvvisoDrive, { stato, clientId: '123-abc.apps.googleusercontent.com', azione: 'PULSANTE' }));

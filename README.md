@@ -92,7 +92,7 @@ Open <http://localhost:8090> and register with the code it printed.
 - **Unsubscribe** from newsletters that allow it, after asking you. The **Subscriptions** page lists who sends them to any of
   your mailboxes and how many, and moves everything a sender sent to the bin.
 - Encrypted push notifications with sender, subject and the first words; they can also say only that something arrived.
-- **Continue with Google** and **Continue with Microsoft**: you sign in on their site, with no app passwords.
+- **Continue with Google** and **Continue with Microsoft**: you sign in on their site, with no app passwords. The apps open it in a private window, so the account doesn't stay in the browser; the site gives you the link for one.
 - Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
   Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
 - **Calendars**: Google with the same button, CalDAV (iCloud, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
@@ -540,7 +540,7 @@ scritto dall'ultimo. Per usarla davvero c'è la [guida completa](#installazione)
 - **Disiscrizione** dalle newsletter che la permettono, dopo averlo chiesto. La pagina **Iscrizioni** elenca chi ne manda in tutte le
   caselle, quante e da quando, e sposta nel cestino tutto ciò che ha mandato un mittente.
 - Notifiche push cifrate con mittente, oggetto e prime parole; a scelta dicono soltanto che è arrivato qualcosa.
-- **Continua con Google** e **Continua con Microsoft**: si entra dal loro sito, senza password per le app.
+- **Continua con Google** e **Continua con Microsoft**: si entra dal loro sito, senza password per le app. Le app lo aprono in una finestra privata, così l'account non resta nel browser; il sito ti dà il link per aprirla.
 - Aggiungere una casella è facile: basta l'indirizzo. I servizi più usati sono già pronti (Gmail, Outlook, Microsoft 365,
   iCloud, Yahoo, Libero, Aruba, GMX…), per gli altri domini trova da sola i server; si possono anche scrivere a mano.
 - **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi

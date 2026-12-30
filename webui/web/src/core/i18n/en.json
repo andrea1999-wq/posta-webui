@@ -1529,5 +1529,7 @@
   "{0} negli ultimi {1} giorni": "{0} in the last {1} days",
   "{0} su {1} messaggi spediti": "{0} on {1} messages sent",
   "preferenze": "preferences",
-  "risposta automatica": "automatic reply"
+  "risposta automatica": "automatic reply",
+  "Copia il link per una finestra privata": "Copy the link for a private window",
+  "Copiato. Apri una finestra privata del browser, incollalo lì e accedi: l’account non resta in questo browser.": "Copied. Open a private window of the browser, paste it there and sign in: the account doesn’t stay in this browser."
 }

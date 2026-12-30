@@ -37,6 +37,8 @@ export const AvvisoGoogle = () => (
 /**
  * "Continue with Google" or "Continue with Microsoft": you sign in on their site, in the real browser.
  * The address is ready before the tap: opened after a wait, the browser would block it as an unwanted window.
+ * A page can't open a private window: whoever doesn't want the account to stay in this browser copies the address into one. The server
+ * recognises the sign-in from the address alone, and asks whose Posta it is if it has more than one user.
  */
 export function AccessoSito({
   chi,
@@ -64,6 +66,7 @@ export function AccessoSito({
 }) {
   const [pronta, setPronta] = useState<{ id: string; url: string } | null>(null);
   const [attesa, setAttesa] = useState<string | null>(null);
+  const [copiato, setCopiato] = useState(false);
   const [errore, setErrore] = useState('');
   const [giro, setGiro] = useState(0);
   const fine = useRef(onDone);
@@ -117,7 +120,8 @@ export function AccessoSito({
       {attesa ? (
         <div className="hint">
           {tr`Ti aspetto: finisci l'accesso nella pagina di ${NOMI[chi]}.`} {' '}
-          <button type="button" className="link-btn" onClick={() => setAttesa(null)}>{tr`Ricomincia`}</button>
+          <button type="button" className="link-btn" onClick={() => (setAttesa(null), setCopiato(false))}>{tr`Ricomincia`}</button>
+          {copiato && <p role="status">{tr`Copiato. Apri una finestra privata del browser, incollalo lì e accedi: l’account non resta in questo browser.`}</p>}
           {chi === 'google' && <AvvisoGoogle />}
         </div>
       ) : (
@@ -135,6 +139,11 @@ export function AccessoSito({
         >
           <Marchio chi={chi} /> {testo}
         </a>
+      )}
+      {!attesa && !breve && (
+        <button type="button" className="link-btn" disabled={!pronta} onClick={() => pronta && void navigator.clipboard.writeText(pronta.url).then(() => (setErrore(''), setCopiato(true), setAttesa(pronta.id)), () => {})}>
+          {tr`Copia il link per una finestra privata`}
+        </button>
       )}
       {errore && (
         <div className="error-text">

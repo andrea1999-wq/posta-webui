@@ -1529,5 +1529,7 @@
   "{0} negli ultimi {1} giorni": "{0} in den letzten {1} Tagen",
   "{0} su {1} messaggi spediti": "{0} bei {1} gesendeten Nachrichten",
   "preferenze": "Einstellungen",
-  "risposta automatica": "automatische Antwort"
+  "risposta automatica": "automatische Antwort",
+  "Copia il link per una finestra privata": "Link für ein privates Fenster kopieren",
+  "Copiato. Apri una finestra privata del browser, incollalo lì e accedi: l’account non resta in questo browser.": "Kopiert. Öffne ein privates Fenster des Browsers, füge ihn dort ein und melde dich an: Das Konto bleibt nicht in diesem Browser."
 }
