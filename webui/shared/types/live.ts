@@ -17,6 +17,10 @@ export type ServerEvent =
   | { type: 'readAll'; marked: number; errors: { accountId: string; error: string }[] }
   /** An appointment is about to start. */
   | { type: 'reminder'; title: string; body: string; url: string; join: string | null }
+  /** The messages waiting for an answer changed; `late`: nobody answered this one in time. */
+  | { type: 'awaited'; late?: string }
+  /** Settings taken from a file. */
+  | { type: 'settings' }
   | { type: 'hello' };
 
 /**

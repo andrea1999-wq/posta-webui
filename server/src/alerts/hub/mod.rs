@@ -12,6 +12,8 @@ mod notices;
 mod outbox;
 mod snoozed;
 mod imported;
+mod away;
+mod awaited;
 #[cfg(test)]
 mod tests;
 
@@ -39,7 +41,7 @@ pub struct Centro {
     importati: Mutex<HashMap<String, imported::Importata>>,
     riprova: Mutex<HashMap<String, (i64, i64)>>,
     da_preparare: Mutex<HashSet<String>>, da_scaldare: Mutex<HashSet<String>>, controlli: Mutex<HashSet<(String, String)>>, ricontrolli: Mutex<HashSet<(String, String)>>,
-    sveglia_uscita: Notify, sveglia_posticipi: Notify,
+    sveglia_uscita: Notify, sveglia_posticipi: Notify, wake_awaited: Notify,
     invii: Arc<tokio::sync::Semaphore>,
     prova: std::sync::atomic::AtomicBool,
 }
@@ -101,7 +103,7 @@ impl Centro {
             posta: Arc::new(posta), immagini, places: Places::new(&cfg), calendari: Calendari::nuovi(db.clone(), cfg.host_interni),
             push: Push::nuovo(&chiavi.vapid, cfg.vapid_contatto.clone(), cfg.push_finto.clone())?, db, cfg,
             presenti: Default::default(), n: AtomicU64::new(1), guardie: Default::default(), mostrate: Default::default(), recenti: Default::default(), reminder_apps: Default::default(), riemersi: Default::default(), importati: Default::default(), riprova: Default::default(), da_preparare: Default::default(), da_scaldare: Default::default(), controlli: Default::default(), ricontrolli: Default::default(),
-            prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(),
+            prova: Default::default(), sveglia_uscita: Notify::new(), invii: Arc::new(tokio::sync::Semaphore::new(INVII_INSIEME as usize)), sveglia_posticipi: Notify::new(), wake_awaited: Notify::new(),
         });
         let w = Arc::downgrade(&c);
         let _ = c.posta.avviso.set(Box::new(move |u| if let Some(c) = w.upgrade() { c.evento(u, json!({"type": "threads"})) }));
@@ -144,6 +146,8 @@ impl Centro {
         tokio::spawn(async move { loop { c.giro_uscita().await } });
         let c = self.clone();
         tokio::spawn(async move { loop { c.giro_posticipi().await } });
+        let c = self.clone();
+        tokio::spawn(async move { loop { c.awaited_round().await } });
         tokio::spawn(self.posta.clone().liste_pronte());
         tokio::spawn(self.clone().giro_versioni());
         tokio::spawn(self.clone().giro_promemoria());
@@ -156,6 +160,7 @@ impl Centro {
                 l.dedup();
                 for u in l {
                     c.prepara(&u);
+                    if let Err(e) = c.away_round(&u).await { tracing::info!(errore = %e, "risposta automatica non preparata") }
                     if let Err(e) = c.posta.completa_tracciati(&u).await { tracing::info!(errore = %e, "pixel non preparati") }
                     c.calendari.ripassa(&u).await;
                     // One user alone must not push everybody else's mail out of the shared room.

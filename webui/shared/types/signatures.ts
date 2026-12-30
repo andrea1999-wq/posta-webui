@@ -91,6 +91,8 @@ export interface OfficeSignatureInput {
   /** First and last day, 2026-12-31. */
   from: string | null;
   until: string | null;
+  /** Its links go through the server, which counts how often they are followed. */
+  clicks: boolean;
 }
 export interface OfficeSignature extends OfficeSignatureInput {
   id: string;
@@ -101,6 +103,13 @@ export type OfficePeople = Record<string, Partial<Record<OfficeField, string>>>;
 export interface Office {
   signatures: OfficeSignature[];
   people: OfficePeople;
+}
+/** How often the links of those signatures are followed (GET /api/office/clicks): only numbers, never who. */
+export interface OfficeClicks {
+  /** First of the recent days, and how many they are. */
+  since: string;
+  days: number;
+  signatures: { id: string; name: string; counting: boolean; sent: number; links: { url: string; total: number; recent: number }[]; days: { day: string; clicks: number }[] }[];
 }
 /** For whoever writes from a mailbox: the names of those that will be added. */
 export interface OfficeMine {

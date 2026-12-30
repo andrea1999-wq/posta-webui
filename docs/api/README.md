@@ -24,6 +24,7 @@ The same description, in OpenAPI format: [`en.json`](../../server/src/openapi/en
 - [Tidying up](#tidying-up): Marking, moving, deleting, subscriptions, spam, categories and rules.
 - [Writing and sending](#writing-and-sending): Sending, drafts, outbox, reading pixel and big files.
 - [Signatures](#signatures): Signatures with a name, for all the mailboxes or a single one. Which to use is chosen in the preferences (`signatureUse`).
+- [Ready-made replies and absences](#ready-made-replies-and-absences): Texts to put in a message, the automatic answer of whoever is away and messages waiting for an answer.
 - [Export and import](#export-and-import): A mailbox in a file, and back: a ZIP with one MBOX per folder.
 - [Images and tracking pixels](#images-and-tracking-pixels): Whose images are shown and who may know when a message is opened.
 - [Calendars](#calendars): CalDAV, read-only iCal addresses and Google.
@@ -1576,6 +1577,274 @@ Owner and managers only.
 
 **Errors**: 400, 401, 403
 
+### How often the links of the signatures for everybody are followed
+
+`GET /api/office/clicks`
+
+Owner and managers only.
+
+Only numbers: neither who, nor from which message.
+
+**Get**: [OfficeClicks](#officeclicks)
+
+**Errors**: 401, 403
+
+### A counted link of a signature
+
+`GET /c/{token}`
+
+Leads to the page (302) and adds a click to the day.
+
+No sign-in needed.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `token` | string |  |
+
+**Get**: `text/plain`
+
+**Errors**: 404
+
+## Ready-made replies and absences
+
+Texts to put in a message, the automatic answer of whoever is away and messages waiting for an answer.
+
+### My ready-made replies
+
+`GET /api/replies`
+
+**Get**: { own: list of [ReadyReply](#readyreply); shared: list of [ReadyReply](#readyreply) }
+
+**Errors**: 401
+
+### Add a ready-made reply
+
+`POST /api/replies`
+
+At most 200.
+
+**Send**: [ReadyReplyInput](#readyreplyinput)
+
+**Get**: [ReadyReply](#readyreply)
+
+**Errors**: 400, 401, 403
+
+### Change a ready-made reply
+
+`PUT /api/replies/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Reply id. |
+
+**Send**: [ReadyReplyInput](#readyreplyinput)
+
+**Get**: [ReadyReply](#readyreply)
+
+**Errors**: 400, 401, 403, 404
+
+### Delete a ready-made reply
+
+`DELETE /api/replies/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Reply id. |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 401, 403, 404
+
+### The text for this message
+
+`POST /api/replies/{id}/text`
+
+With the details already filled in; where something of the message is missing there is “…”.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Reply id, one’s own or shared. |
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `accountId` | string |  |
+| `to` (optional) | string | The recipients, as in the message. |
+| `subject` (optional) | string |  |
+
+**Get**: { html: string; text: string }
+
+**Errors**: 400, 401, 403, 404
+
+### The shared replies
+
+`GET /api/office/replies`
+
+Owner and managers only.
+
+**Get**: { replies: list of [ReadyReply](#readyreply) }
+
+**Errors**: 401, 403
+
+### Share a reply
+
+`POST /api/office/replies`
+
+Owner and managers only.
+
+**Send**: [ReadyReplyInput](#readyreplyinput)
+
+**Get**: [ReadyReply](#readyreply)
+
+**Errors**: 400, 401, 403
+
+### Change a shared reply
+
+`PUT /api/office/replies/{id}`
+
+Owner and managers only.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Reply id. |
+
+**Send**: [ReadyReplyInput](#readyreplyinput)
+
+**Get**: [ReadyReply](#readyreply)
+
+**Errors**: 400, 401, 403, 404
+
+### Delete a shared reply
+
+`DELETE /api/office/replies/{id}`
+
+Owner and managers only.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Reply id. |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 401, 403, 404
+
+### My automatic answer
+
+`GET /api/away`
+
+**Get**: [AwayStatus](#awaystatus)
+
+**Errors**: 401
+
+### Change the automatic answer
+
+`PUT /api/away`
+
+**Send**: [Away](#away)
+
+**Get**: [AwayStatus](#awaystatus)
+
+**Errors**: 400, 401, 403, 404
+
+### The automatic answers decided for others
+
+`GET /api/office/away`
+
+Owner and managers only.
+
+**Get**: { away: list of [OfficeAway](#officeaway) }
+
+**Errors**: 401, 403
+
+### Decide the automatic answers for others
+
+`PUT /api/office/away`
+
+Owner and managers only.
+
+Replaces the whole list; at most 500 addresses.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `away` | list of [OfficeAway](#officeaway) |  |
+
+**Get**: { away: list of [OfficeAway](#officeaway) }
+
+**Errors**: 400, 401, 403
+
+### The messages waiting for an answer
+
+`GET /api/awaited`
+
+They are added by sending with `awaitUntil`; whoever answers takes them away.
+
+**Get**: [Awaited](#awaited)
+
+**Errors**: 401
+
+### Wait longer
+
+`PUT /api/awaited/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Id of the wait. |
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `until` | string |  |
+
+**Get**: [Awaited](#awaited)
+
+**Errors**: 400, 401, 403, 404
+
+### Stop waiting
+
+`DELETE /api/awaited/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Id of the wait. |
+
+**Get**: [Awaited](#awaited)
+
+**Errors**: 401, 403, 404
+
+### The page of that message
+
+`GET /api/awaited/{id}/open`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Id of the wait. |
+
+**Get**: { url: string }
+
+**Errors**: 401, 404, 502
+
 ## Export and import
 
 A mailbox in a file, and back: a ZIP with one MBOX per folder.
@@ -1705,6 +1974,26 @@ Optional. It lasts two minutes, for the export with the same `id`.
 **Get**: [Ok](#ok)
 
 **Errors**: 401, 403
+
+### Download the settings
+
+`GET /api/settings/export`
+
+**Get**: [SettingsFile](#settingsfile)
+
+**Errors**: 401
+
+### Take the settings from a file
+
+`POST /api/settings/import`
+
+They are added to what is there, without repeating it; the preferences replace it. Mailboxes are recognised by their address.
+
+**Send**: [SettingsFile](#settingsfile)
+
+**Get**: [SettingsImported](#settingsimported)
+
+**Errors**: 400, 401, 403, 413
 
 ## Images and tracking pixels
 
@@ -2187,7 +2476,7 @@ Model Context Protocol over HTTP (JSON-RPC 2.0), with `Authorization: Bearer <to
 
 **Errors**: 401
 
-### Ask for help writing
+### Ask for help writing, or a summary
 
 `POST /api/writing-help`
 
@@ -2198,10 +2487,11 @@ No model runs here: the request is read by a connected assistant allowed to prep
 | Field | Type | What it is |
 |---|---|---|
 | `accountId` | string |  |
-| `task` | `reply`, `improve` | `reply`: a reply. `improve`: the same text, said better. |
+| `task` | `reply`, `improve`, `summary` | `reply`: a reply. `improve`: the same text, said better. `summary`: the summary of `thread`. |
 | `written` (optional) | string | What is already written. |
 | `wish` (optional) | string |  |
 | `about` (optional) | [MessageRef](#messageref) or null | The message being answered. |
+| `thread` (optional) | list of [MessageRef](#messageref) | The conversation to sum up, from the oldest; the latest 25 count. |
 
 **Get**: { id: string; prompt: string; url: string }
 
@@ -2639,12 +2929,91 @@ A signature for everybody. The server puts it in when the message leaves.
 | `kind` | `all`, `fresh`, `reply` | `reply`: replies and forwards. |
 | `from` (optional) | string or null |  |
 | `until` (optional) | string or null |  |
+| `clicks` (optional) | boolean | The links go through this server, which counts how often they are followed. |
 
 ### OfficePeople
 
 Everyone’s details, by address: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`.
 
 object
+
+### ReadyReplyInput
+
+| Field | Type | What it is |
+|---|---|---|
+| `name` | string |  |
+| `html` | string | With the writer’s details, as in the signatures for everybody, plus `{{recipient}}`, `{{subject}}` and `{{today}}`. At most 1 MB. |
+| `senders` (optional) | list of string | Of a shared one: for which addresses and domains. Empty: for everybody. |
+
+### ReadyReply
+
+[ReadyReplyInput](#readyreplyinput) +
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string |  |
+
+### Away
+
+The automatic answer of whoever is away. Once to each person, never to lists and programs.
+
+| Field | Type | What it is |
+|---|---|---|
+| `on` | boolean |  |
+| `from` (optional) | string or null |  |
+| `until` (optional) | string or null |  |
+| `subject` (optional) | string | Empty: made from that of the message received. |
+| `text` | string |  |
+| `accounts` (optional) | list of string | The mailboxes it’s for. Empty: all of them. |
+
+### AwayStatus
+
+| Field | Type | What it is |
+|---|---|---|
+| `own` | [Away](#away) |  |
+| `office` | list of { accountId: string; away: [Away](#away) } | Decided by whoever manages the server: they hold if one’s own is off. |
+| `active` | list of { accountId: string; office: boolean } | The mailboxes that answer by themselves today. |
+
+### OfficeAway
+
+| Field | Type | What it is |
+|---|---|---|
+| `email` | string |  |
+| `away` | [Away](#away) |  |
+
+### Awaited
+
+| Field | Type | What it is |
+|---|---|---|
+| `messages` | list of { id: string; accountId: string; messageId: string; until: string; late: boolean; subject: string; to: list of [Address](#address); sentAt: string } |  |
+
+### OfficeClicks
+
+| Field | Type | What it is |
+|---|---|---|
+| `since` | string |  |
+| `days` | integer | How many days count as recent. |
+| `signatures` | list of { id: string; name: string; counting: boolean; sent: integer; links: list of { url: string; total: integer; recent: integer }; days: list of { day: string; clicks: integer } } |  |
+
+### SettingsFile
+
+Signatures, rules, categories, ready-made replies, automatic answer and preferences. For whoever manages the server, also what they decided for everybody. No passwords.
+
+object
+
+### SettingsImported
+
+| Field | Type | What it is |
+|---|---|---|
+| `signatures` | integer |  |
+| `rules` | integer |  |
+| `topics` | integer |  |
+| `senders` | integer |  |
+| `replies` | integer |  |
+| `away` | boolean |  |
+| `office` | integer |  |
+| `preferences` | boolean |  |
+| `missing` | list of string | Mailboxes of the file that aren’t here. |
 
 ### CalendarAlerts
 
@@ -2994,6 +3363,7 @@ Where the messages ended up: to undo, move them from `folder` to `restoreTo`.
 | `sendAt` (optional) | string or null | Scheduled send, at most five years ahead. |
 | `undoSeconds` (optional) | integer | Seconds during which it can still be cancelled. |
 | `autosave` (optional) | string | Id of the autosave, deleted at this point. |
+| `awaitUntil` (optional) | string or null | If nobody has answered by then, gives notice. After it leaves. |
 | `track` (optional) | boolean | Adds the reading pixel. |
 | `trackNotice` (optional) | boolean | With `track`: a line at the bottom tells the recipient. |
 

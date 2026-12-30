@@ -1,4 +1,4 @@
-//! Help while writing, from the user's own assistant and only through `/mcp`: no model runs here and no key is needed. The page or an app
+//! Help while writing, and the summary of a long conversation, from the user's own assistant and only through `/mcp`: no model runs here and no key is needed. The page or an app
 //! leaves a request; the assistant, which already has the user's permission to prepare drafts, reads it and hands back a text; whoever
 //! writes looks at it and decides. Kept in memory only, and for a short time.
 use super::*;
@@ -8,15 +8,21 @@ const LASTS: Duration = Duration::from_secs(30 * 60);
 const MAX_EACH: usize = 5;
 pub const MAX_WRITTEN: usize = 40_000;
 const MAX_WISH: usize = 1000;
+/// Of a longer conversation, the latest messages.
+const MAX_THREAD: usize = 25;
 const SCOPE: &str = "mail:draft";
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Task { /** A reply from nothing, or from a few words. */ Reply, /** The same thing, said better. */ Improve }
+pub enum Task { /** A reply from nothing, or from a few words. */ Reply, /** The same thing, said better. */ Improve, /** What a conversation says, in short. */ Summary }
 #[derive(Clone)]
 pub struct Help {
-    pub id: String, user: String, pub account: String, pub about: Option<Rif>, pub task: Task, pub written: String, pub wish: String,
+    pub id: String, user: String, pub account: String, pub about: Option<Rif>, /** Of a summary: the messages, from the oldest. */ pub thread: Vec<Rif>, pub task: Task, pub written: String, pub wish: String,
     since: Instant, state: &'static str, answer: String, by: String,
+}
+impl Help {
+    /// The mailboxes whoever reads it must be able to see.
+    pub fn boxes(&self) -> impl Iterator<Item = &str> { std::iter::once(self.account.as_str()).chain(self.about.iter().chain(&self.thread).map(|r| r.account_id.as_str())) }
 }
 #[derive(Default)]
 pub struct Requests(Mutex<Vec<Help>>);
@@ -56,25 +62,28 @@ pub(super) fn routes() -> Router<App> { Router::new().route("/api/writing-help",
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Asked { account_id: String, task: Task, #[serde(default)] written: String, #[serde(default)] wish: String, #[serde(default)] about: Option<Rif> }
-async fn ask(State(a): State<App>, io: Io, Corpo(q): Corpo<Asked>) -> Risposta {
+struct Asked { account_id: String, task: Task, #[serde(default)] written: String, #[serde(default)] wish: String, #[serde(default)] about: Option<Rif>, #[serde(default)] thread: Vec<Rif> }
+async fn ask(State(a): State<App>, io: Io, Corpo(mut q): Corpo<Asked>) -> Risposta {
     let u = &io.u.id;
     if q.written.chars().count() > MAX_WRITTEN || q.wish.chars().count() > MAX_WISH { return Err(Errore::Dati(tr!("Il testo è troppo lungo"))) }
     if q.task == Task::Improve && q.written.trim().is_empty() { return Err(Errore::Dati(tr!("Scrivi prima qualcosa da migliorare"))) }
     a.c.db.possiede(u, &q.account_id)?;
-    if let Some(r) = &q.about { rif_valido(r)?; a.c.db.possiede(u, &r.account_id)? }
+    if q.task != Task::Summary { q.thread.clear() } else if q.thread.is_empty() { return Err(Errore::Dati(tr!("Messaggio non valido"))) }
+    q.thread.drain(..q.thread.len().saturating_sub(MAX_THREAD));
+    for r in q.about.iter().chain(&q.thread) { rif_valido(r)?; a.c.db.possiede(u, &r.account_id)? }
     if q.task == Task::Reply && q.about.is_none() && q.wish.trim().is_empty() && q.written.trim().is_empty() { return Err(Errore::Dati(tr!("Scrivi in due parole che cosa vuoi dire"))) }
+    let h = Help { id: crypto::nuovo_id(), user: u.clone(), account: q.account_id, about: q.about, thread: q.thread, task: q.task, written: q.written, wish: q.wish.trim().into(), since: Instant::now(), state: "waiting", answer: String::new(), by: String::new() };
     // Only the mailboxes its permissions reach: nobody else could read the request.
-    let boxes: Vec<&str> = std::iter::once(q.account_id.as_str()).chain(q.about.iter().map(|r| r.account_id.as_str())).collect();
+    let boxes: Vec<&str> = h.boxes().collect();
     let able = a.c.db.gettoni(u)?.into_iter().any(|t| {
         t["scopes"].as_array().is_some_and(|s| s.iter().any(|s| s == SCOPE)) && t["expiresAt"].as_str().and_then(da_iso).is_none_or(|x| x > adesso())
             && t["accounts"].as_array().is_none_or(|l| boxes.iter().all(|b| l.iter().any(|x| x == b)))
     });
     if !able { return Err(Errore::Codice(409, tr!("Serve un assistente collegato, che possa preparare bozze per questa casella: si aggiunge in Impostazioni, Assistenti."))) }
-    let id = crypto::nuovo_id();
+    let id = h.id.clone();
     let prompt = tr!("Usa il connettore Posta: leggi la richiesta {0} con get_writing_request e consegna il testo con answer_writing_request. Non spedire niente.", id);
     let url = url::Url::parse_with_params("https://claude.ai/new", [("q", prompt.as_str())]).map_err(|e| Errore::Interno(e.to_string()))?;
-    a.helps.add(Help { id: id.clone(), user: u.clone(), account: q.account_id, about: q.about, task: q.task, written: q.written, wish: q.wish.trim().into(), since: Instant::now(), state: "waiting", answer: String::new(), by: String::new() });
+    a.helps.add(h);
     Ok(Json(json!({"id": id, "prompt": prompt, "url": url.as_str()})))
 }
 /// `waiting`: nobody has read it; `read`: the assistant is at it; `done`: with the text.
@@ -87,7 +96,7 @@ async fn drop_it(State(a): State<App>, io: Io, Path(id): Path<String>) -> Rispos
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn help(user: &str, id: &str) -> Help { Help { id: id.into(), user: user.into(), account: "c".into(), about: None, task: Task::Reply, written: String::new(), wish: String::new(), since: Instant::now(), state: "waiting", answer: String::new(), by: String::new() } }
+    fn help(user: &str, id: &str) -> Help { Help { id: id.into(), user: user.into(), account: "c".into(), about: None, thread: vec![], task: Task::Reply, written: String::new(), wish: String::new(), since: Instant::now(), state: "waiting", answer: String::new(), by: String::new() } }
     #[test]
     fn each_sees_only_their_own() {
         let r = Requests::default();

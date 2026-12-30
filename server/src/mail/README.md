@@ -16,6 +16,7 @@ Reading, searching, writing and sending. Received mail stays in the mailbox: her
 | `mailbox/search.rs` | searching, also on servers that refuse a criterion |
 | `mailbox/reading.rs` | one message, with its images and attachments |
 | `mailbox/actions.rs` | read, star, move, delete, append |
+| `mailbox/answers.rs` | whether somebody has answered a message |
 | `mailbox/kept.rs` | what is remembered to answer at once |
 | `mailbox/background.rs` | filling the categories while nobody is using the mail |
 | `imap/mod.rs` | the IMAP client: connection, sign-in, reading and writing |
@@ -29,6 +30,9 @@ Reading, searching, writing and sending. Received mail stays in the mailbox: her
 | `compose.rs` | composing and sending (SMTP) |
 | `signatures.rs` | signatures with a name: which goes where, and their plain text |
 | `office.rs` | signatures for everybody: whom they are for, their details, and putting them in |
+| `clicks.rs` | how many times the links of those signatures are followed |
+| `replies.rs` | ready-made replies, with the details filled in |
+| `away.rs` | the automatic answer: when it holds, and who gets one |
 | `query.rs` | search filters, in three languages |
 | `contacts.rs` | addresses suggested while writing |
 | `openings.rs` | the reading pixel of sent messages |
@@ -57,6 +61,7 @@ Leggere, cercare, scrivere e inviare. La posta ricevuta resta nella casella: qui
 | `mailbox/search.rs` | ricerca, anche sui server che rifiutano un criterio |
 | `mailbox/reading.rs` | un messaggio, con immagini e allegati |
 | `mailbox/actions.rs` | letto, stella, spostamento, eliminazione, aggiunta |
+| `mailbox/answers.rs` | se qualcuno ha risposto a un messaggio |
 | `mailbox/kept.rs` | ciò che si ricorda per rispondere subito |
 | `mailbox/background.rs` | riempimento delle categorie quando nessuno usa la posta |
 | `imap/mod.rs` | il client IMAP: collegamento, accesso, lettura e scrittura |
@@ -70,6 +75,9 @@ Leggere, cercare, scrivere e inviare. La posta ricevuta resta nella casella: qui
 | `compose.rs` | composizione e invio (SMTP) |
 | `signatures.rs` | firme con un nome: quale va dove, e il loro testo semplice |
 | `office.rs` | firme per tutti: per chi valgono, i dati di ognuno, e come entrano nel messaggio |
+| `clicks.rs` | quante volte si seguono i link di quelle firme |
+| `replies.rs` | risposte pronte, con i dati già compilati |
+| `away.rs` | la risposta automatica: quando vale, e chi la riceve |
 | `query.rs` | filtri della ricerca, in tre lingue |
 | `contacts.rs` | indirizzi suggeriti mentre si scrive |
 | `openings.rs` | il pixel di lettura dei messaggi inviati |

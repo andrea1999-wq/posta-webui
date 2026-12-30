@@ -48,6 +48,10 @@
    "description": "Firme con un nome, per tutte le caselle o per una sola. Quale usare si sceglie nelle preferenze (`signatureUse`)."
   },
   {
+   "name": "Risposte pronte e assenze",
+   "description": "Testi da mettere in un messaggio, risposta automatica di chi è via e messaggi che aspettano una risposta."
+  },
+  {
    "name": "Esportare e importare",
    "description": "Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella."
   },
@@ -9071,6 +9075,1349 @@
     "x-posta-try": false
    }
   },
+  "/api/office/clicks": {
+   "get": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "getApiOfficeClicks",
+    "summary": "Quanto si seguono i link delle firme per tutti",
+    "description": "Solo proprietario e gestori.\n\nSolo numeri: né chi, né da quale messaggio.",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficeClicks"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/c/{token}": {
+   "get": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "getCToken",
+    "summary": "Un link contato di una firma",
+    "description": "Porta alla pagina (302) e aggiunge un clic al giorno.",
+    "parameters": [
+     {
+      "name": "token",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "x-posta-try": false
+   }
+  },
+  "/api/replies": {
+   "get": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "getApiReplies",
+    "summary": "Le mie risposte pronte",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "own",
+          "shared"
+         ],
+         "properties": {
+          "own": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ReadyReply"
+           }
+          },
+          "shared": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ReadyReply"
+           },
+           "description": "Condivise da chi gestisce il server."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "post": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "postApiReplies",
+    "summary": "Aggiungi una risposta pronta",
+    "description": "Al massimo 200.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReadyReplyInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/replies/{id}": {
+   "put": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "putApiRepliesId",
+    "summary": "Cambia una risposta pronta",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della risposta.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReadyReplyInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "deleteApiRepliesId",
+    "summary": "Elimina una risposta pronta",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della risposta.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/replies/{id}/text": {
+   "post": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "postApiRepliesIdText",
+    "summary": "Il testo per questo messaggio",
+    "description": "Con i dati già compilati; dove manca qualcosa della persona o del messaggio c’è “…”.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della risposta, propria o condivisa.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "accountId"
+        ],
+        "properties": {
+         "accountId": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string",
+          "description": "I destinatari, come nel messaggio."
+         },
+         "subject": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "html",
+          "text"
+         ],
+         "properties": {
+          "html": {
+           "type": "string"
+          },
+          "text": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/replies": {
+   "get": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "getApiOfficeReplies",
+    "summary": "Le risposte condivise",
+    "description": "Solo proprietario e gestori.",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "replies"
+         ],
+         "properties": {
+          "replies": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ReadyReply"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "post": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "postApiOfficeReplies",
+    "summary": "Condividi una risposta",
+    "description": "Solo proprietario e gestori.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReadyReplyInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/replies/{id}": {
+   "put": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "putApiOfficeRepliesId",
+    "summary": "Cambia una risposta condivisa",
+    "description": "Solo proprietario e gestori.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della risposta.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReadyReplyInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "deleteApiOfficeRepliesId",
+    "summary": "Elimina una risposta condivisa",
+    "description": "Solo proprietario e gestori.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della risposta.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/away": {
+   "get": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "getApiAway",
+    "summary": "La mia risposta automatica",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AwayStatus"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "put": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "putApiAway",
+    "summary": "Cambia la risposta automatica",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Away"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AwayStatus"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/away": {
+   "get": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "getApiOfficeAway",
+    "summary": "Le risposte automatiche decise per gli altri",
+    "description": "Solo proprietario e gestori.",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "away"
+         ],
+         "properties": {
+          "away": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/OfficeAway"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "put": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "putApiOfficeAway",
+    "summary": "Decidi le risposte automatiche per gli altri",
+    "description": "Solo proprietario e gestori.\n\nSostituisce tutto l’elenco; al massimo 500 indirizzi.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "away"
+        ],
+        "properties": {
+         "away": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/OfficeAway"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "away"
+         ],
+         "properties": {
+          "away": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/OfficeAway"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/awaited": {
+   "get": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "getApiAwaited",
+    "summary": "I messaggi che aspettano una risposta",
+    "description": "Si aggiungono spedendo con `awaitUntil`; chi risponde li toglie.",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Awaited"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/awaited/{id}": {
+   "put": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "putApiAwaitedId",
+    "summary": "Aspetta ancora",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id dell’attesa.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "until"
+        ],
+        "properties": {
+         "until": {
+          "type": "string",
+          "format": "date-time",
+          "example": "2026-12-28T09:30:00.000Z"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Awaited"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "deleteApiAwaitedId",
+    "summary": "Non aspettare più",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id dell’attesa.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Awaited"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/awaited/{id}/open": {
+   "get": {
+    "tags": [
+     "Risposte pronte e assenze"
+    ],
+    "operationId": "getApiAwaitedIdOpen",
+    "summary": "La pagina di quel messaggio",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id dell’attesa.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "url"
+         ],
+         "properties": {
+          "url": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "Il server di posta (o l’altro servizio) ha risposto male o non risponde.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
   "/api/transfers": {
    "get": {
     "tags": [
@@ -9759,6 +11106,126 @@
      },
      "403": {
       "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/settings/export": {
+   "get": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "getApiSettingsExport",
+    "summary": "Scarica le impostazioni",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SettingsFile"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/settings/import": {
+   "post": {
+    "tags": [
+     "Esportare e importare"
+    ],
+    "operationId": "postApiSettingsImport",
+    "summary": "Riprendi le impostazioni da un file",
+    "description": "Si aggiungono a ciò che c’è, senza doppioni; le preferenze lo sostituiscono. Le caselle si riconoscono dall’indirizzo.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SettingsFile"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SettingsImported"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Troppo grande.",
       "content": {
        "application/json": {
         "schema": {
@@ -12635,7 +14102,7 @@
      "Assistenti (MCP)"
     ],
     "operationId": "postApiWritingHelp",
-    "summary": "Chiedi aiuto per scrivere",
+    "summary": "Chiedi aiuto per scrivere, o un riassunto",
     "description": "Qui non gira nessun modello: la richiesta la legge un assistente collegato con il permesso di preparare bozze (409 se non ce n’è uno per questa casella), con gli strumenti `get_writing_request` e `answer_writing_request`. Resta in memoria per 30 minuti.",
     "parameters": [
      {
@@ -12660,9 +14127,10 @@
           "type": "string",
           "enum": [
            "reply",
-           "improve"
+           "improve",
+           "summary"
           ],
-          "description": "`reply`: una risposta. `improve`: lo stesso testo, detto meglio."
+          "description": "`reply`: una risposta. `improve`: lo stesso testo, detto meglio. `summary`: il riassunto di `thread`."
          },
          "written": {
           "type": "string",
@@ -12681,6 +14149,13 @@
           ],
           "nullable": true,
           "description": "Il messaggio a cui si risponde."
+         },
+         "thread": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/MessageRef"
+          },
+          "description": "La conversazione da riassumere, dal più vecchio; contano gli ultimi 25."
          }
         }
        }
@@ -14687,6 +16162,10 @@
       "type": "string",
       "format": "date",
       "nullable": true
+     },
+     "clicks": {
+      "type": "boolean",
+      "description": "I link passano da questo server, che conta quante volte si seguono."
      }
     },
     "description": "Una firma per tutti. La mette il server quando il messaggio parte."
@@ -14700,6 +16179,352 @@
      }
     },
     "description": "I dati di ognuno, per indirizzo: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`."
+   },
+   "ReadyReplyInput": {
+    "type": "object",
+    "required": [
+     "name",
+     "html"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "html": {
+      "type": "string",
+      "description": "Con i dati di chi scrive, come nelle firme per tutti, e in più `{{recipient}}`, `{{subject}}` e `{{today}}`. Al massimo 1 MB."
+     },
+     "senders": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "example": "@example.com"
+      },
+      "description": "Di una condivisa: per quali indirizzi e domini. Vuoto: per tutti."
+     }
+    }
+   },
+   "ReadyReply": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/ReadyReplyInput"
+     },
+     {
+      "type": "object",
+      "required": [
+       "id"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      }
+     }
+    ]
+   },
+   "Away": {
+    "type": "object",
+    "required": [
+     "on",
+     "text"
+    ],
+    "properties": {
+     "on": {
+      "type": "boolean"
+     },
+     "from": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     },
+     "until": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     },
+     "subject": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Vuoto: fatto con quello del messaggio ricevuto."
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 5000
+     },
+     "accounts": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Le caselle per cui vale. Vuoto: tutte."
+     }
+    },
+    "description": "La risposta automatica di chi è via. Una volta sola a persona, mai a liste e programmi."
+   },
+   "AwayStatus": {
+    "type": "object",
+    "required": [
+     "own",
+     "office",
+     "active"
+    ],
+    "properties": {
+     "own": {
+      "$ref": "#/components/schemas/Away"
+     },
+     "office": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "accountId",
+        "away"
+       ],
+       "properties": {
+        "accountId": {
+         "type": "string"
+        },
+        "away": {
+         "$ref": "#/components/schemas/Away"
+        }
+       }
+      },
+      "description": "Decise da chi gestisce il server: valgono se la propria è spenta."
+     },
+     "active": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "accountId",
+        "office"
+       ],
+       "properties": {
+        "accountId": {
+         "type": "string"
+        },
+        "office": {
+         "type": "boolean"
+        }
+       }
+      },
+      "description": "Le caselle che oggi rispondono da sole."
+     }
+    }
+   },
+   "OfficeAway": {
+    "type": "object",
+    "required": [
+     "email",
+     "away"
+    ],
+    "properties": {
+     "email": {
+      "type": "string"
+     },
+     "away": {
+      "$ref": "#/components/schemas/Away"
+     }
+    }
+   },
+   "Awaited": {
+    "type": "object",
+    "required": [
+     "messages"
+    ],
+    "properties": {
+     "messages": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "accountId",
+        "messageId",
+        "until",
+        "late",
+        "subject",
+        "to",
+        "sentAt"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "messageId": {
+         "type": "string"
+        },
+        "until": {
+         "type": "string",
+         "format": "date-time",
+         "example": "2026-12-28T09:30:00.000Z"
+        },
+        "late": {
+         "type": "boolean",
+         "description": "Il tempo è passato e nessuno ha risposto."
+        },
+        "subject": {
+         "type": "string"
+        },
+        "to": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Address"
+         }
+        },
+        "sentAt": {
+         "type": "string",
+         "format": "date-time",
+         "example": "2026-12-28T09:30:00.000Z"
+        }
+       }
+      }
+     }
+    }
+   },
+   "OfficeClicks": {
+    "type": "object",
+    "required": [
+     "since",
+     "days",
+     "signatures"
+    ],
+    "properties": {
+     "since": {
+      "type": "string",
+      "format": "date"
+     },
+     "days": {
+      "type": "integer",
+      "description": "Quanti giorni contano come recenti."
+     },
+     "signatures": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "name",
+        "counting",
+        "sent",
+        "links",
+        "days"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "counting": {
+         "type": "boolean"
+        },
+        "sent": {
+         "type": "integer",
+         "description": "Con quanti messaggi è partita."
+        },
+        "links": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "url",
+           "total",
+           "recent"
+          ],
+          "properties": {
+           "url": {
+            "type": "string"
+           },
+           "total": {
+            "type": "integer"
+           },
+           "recent": {
+            "type": "integer"
+           }
+          }
+         }
+        },
+        "days": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "day",
+           "clicks"
+          ],
+          "properties": {
+           "day": {
+            "type": "string",
+            "format": "date"
+           },
+           "clicks": {
+            "type": "integer"
+           }
+          }
+         },
+         "description": "Solo i giorni con qualche clic."
+        }
+       }
+      }
+     }
+    }
+   },
+   "SettingsFile": {
+    "type": "object",
+    "description": "Firme, regole, categorie, risposte pronte, risposta automatica e preferenze. Per chi gestisce il server, anche ciò che ha deciso per tutti. Nessuna password."
+   },
+   "SettingsImported": {
+    "type": "object",
+    "required": [
+     "signatures",
+     "rules",
+     "topics",
+     "senders",
+     "replies",
+     "away",
+     "office",
+     "preferences",
+     "missing"
+    ],
+    "properties": {
+     "signatures": {
+      "type": "integer"
+     },
+     "rules": {
+      "type": "integer"
+     },
+     "topics": {
+      "type": "integer"
+     },
+     "senders": {
+      "type": "integer"
+     },
+     "replies": {
+      "type": "integer"
+     },
+     "away": {
+      "type": "boolean"
+     },
+     "office": {
+      "type": "integer"
+     },
+     "preferences": {
+      "type": "boolean"
+     },
+     "missing": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Caselle del file che qui non ci sono."
+     }
+    }
    },
    "CalendarAlerts": {
     "type": "object",
@@ -16280,6 +18105,13 @@
      "autosave": {
       "type": "string",
       "description": "Id del salvataggio automatico, che a questo punto si cancella."
+     },
+     "awaitUntil": {
+      "type": "string",
+      "format": "date-time",
+      "example": "2026-12-28T09:30:00.000Z",
+      "nullable": true,
+      "description": "Se per allora nessuno ha risposto, avvisa. Dopo la partenza."
      },
      "track": {
       "type": "boolean",

@@ -15,6 +15,7 @@ import { aTutti } from '../../writing/replies';
 import { conLeFoto } from '../../writing/inlineImages';
 import { tr } from '../../core/language';
 import { MIE, MessageCard } from './MessageCard';
+import { ENOUGH, Summary } from './Summary';
 
 /** After this long, a message that is still loading says so (it gives up at MESSAGE_TIMEOUT_MS). */
 export const SLOW_LOAD_MS = 8_000;
@@ -34,11 +35,12 @@ export function useTakingLong(active: boolean, ms: number): boolean {
 export type ReplyKind = 'reply' | 'replyAll' | 'forward' | 'editDraft';
 
 /**
- * The version of a message to quote in a reply/forward: with the pictures already seen, embedded.
- * Nothing new is downloaded, tracking pixels stay out and no remote address leaves with the mail.
+ * The message to quote in a reply or a forward: the one already here, as it's on screen. The server isn't asked again;
+ * its pictures are inside it, and what was blocked has no address left. Only those of a large message may still be missing.
  */
 export async function quotableDetail(qc: QueryClient, d: MessageDetail): Promise<MessageDetail> {
-  return conLeFoto(qc, d.remoteContentLoaded ? await qc.fetchQuery({ queryKey: ['message', refKey(d), 'block'], queryFn: () => api.message(d, 'block'), staleTime: 5 * 60_000 }) : d);
+  const shown = (['pixel', 'load'] as const).map((how) => qc.getQueryData<MessageDetail>(['message', refKey(d), how])).find(Boolean);
+  return conLeFoto(qc, shown ?? d);
 }
 
 /** The message a reply goes to, like Gmail: the newest one of the conversation. */
@@ -267,6 +269,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
           )}
           <TastoColonne nelMessaggio />
         </div>
+        {items.length >= ENOUGH && <Summary key={key} thread={items.map((x) => x.ref)} />}
         {items.map((it) => {
           const k = refKey(it.ref);
           return (

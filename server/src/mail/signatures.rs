@@ -30,6 +30,7 @@ pub struct Signature {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Written { name: String, html: String, account_id: Option<String>, #[serde(default)] template: bool, #[serde(default)] design: Value }
+impl From<Signature> for Written { fn from(s: Signature) -> Self { Written { name: s.name, html: s.html, account_id: s.account_id, template: s.template, design: s.design } } }
 impl Written {
     pub fn account(&self) -> Option<&str> { self.account_id.as_deref() }
     /// It goes back into a page and into messages: it passes through the same filters as what is sent.

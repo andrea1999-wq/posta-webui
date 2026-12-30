@@ -17,7 +17,11 @@ The addresses of the server and who answers them. Each component adds its own ro
 | `api/invitations.rs` | appointments received by mail |
 | `api/signatures.rs` | signatures and templates |
 | `api/office.rs` | signatures for everybody, decided by whoever manages the server |
-| `api/writing_help.rs` | help while writing, from the user’s own assistant |
+| `api/replies.rs` | ready-made replies, one’s own and shared |
+| `api/away.rs` | the automatic answer while away |
+| `api/awaited.rs` | messages waiting for an answer |
+| `api/settings.rs` | settings in one file, out and back in |
+| `api/writing_help.rs` | help while writing and summaries, from the user’s own assistant |
 | `api/live.rs` | live updates: WebSocket of the pages, alerts for the apps |
 | `mcp.rs` | access for assistants (Model Context Protocol) |
 | `pages.rs` | public pages: what Posta is, privacy, terms |
@@ -45,7 +49,11 @@ Gli indirizzi del server e chi risponde. Ogni componente aggiunge le sue rotte; 
 | `api/invitations.rs` | appuntamenti ricevuti per posta |
 | `api/signatures.rs` | firme e modelli |
 | `api/office.rs` | firme per tutti, decise da chi gestisce il server |
-| `api/writing_help.rs` | aiuto mentre si scrive, dall’assistente dell’utente |
+| `api/replies.rs` | risposte pronte, proprie e condivise |
+| `api/away.rs` | la risposta automatica quando si è via |
+| `api/awaited.rs` | messaggi che aspettano una risposta |
+| `api/settings.rs` | le impostazioni in un file, in uscita e in entrata |
+| `api/writing_help.rs` | aiuto mentre si scrive e riassunti, dall’assistente dell’utente |
 | `api/live.rs` | aggiornamenti in diretta: WebSocket delle pagine, avvisi per le app |
 | `mcp.rs` | accesso per gli assistenti (Model Context Protocol) |
 | `pages.rs` | pagine pubbliche: che cos’è Posta, privacy, condizioni |

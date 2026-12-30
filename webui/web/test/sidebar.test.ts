@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -14,7 +15,7 @@ const noop = () => {};
 
 function render(folders: Parameters<typeof Sidebar>[0]['folders'], accounts = [account], starredUnread = 0) {
   return renderToStaticMarkup(
-    createElement(Sidebar, {
+    createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Sidebar, {
       accounts,
       folders,
       starredUnread,
@@ -29,7 +30,7 @@ function render(folders: Parameters<typeof Sidebar>[0]['folders'], accounts = [a
       onOutbox: noop,
       onLogout: noop,
       userLabel: 'me',
-    }),
+    })),
   );
 }
 

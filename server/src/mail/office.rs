@@ -13,6 +13,8 @@ const MAX_VALUE: usize = 300;
 /// What can be told of a person, and how it's called in the text: the key, then Italian and German.
 pub const FIELDS: [[&str; 3]; 9] = [["name", "nome", "name"], ["role", "ruolo", "position"], ["department", "reparto", "abteilung"], ["company", "azienda", "firma"], ["phone", "telefono", "telefon"],
     ["mobile", "cellulare", "mobil"], ["email", "email", "email"], ["website", "sito", "webseite"], ["address", "indirizzo", "adresse"]];
+/// Only in a ready-made reply: who it goes to, its subject and the day.
+pub const REPLY_FIELDS: [[&str; 3]; 3] = [["recipient", "destinatario", "empfänger"], ["subject", "oggetto", "betreff"], ["today", "oggi", "heute"]];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -42,11 +44,13 @@ pub struct OfficeSignature {
     /// First and last day, `2026-12-31`, where the writer is.
     pub from: Option<String>,
     pub until: Option<String>,
+    /// Its links go through this server, which counts how many times they are followed (clicks.rs).
+    pub clicks: bool,
 }
 /// By address, lowercase; then by the keys of `FIELDS`.
 pub type People = BTreeMap<String, BTreeMap<String, String>>;
 
-fn of(who: &str, list: &[String]) -> bool { list.iter().any(|x| if x.starts_with('@') { who.ends_with(x.as_str()) } else { who == x }) }
+pub fn of(who: &str, list: &[String]) -> bool { list.iter().any(|x| if x.starts_with('@') { who.ends_with(x.as_str()) } else { who == x }) }
 fn domain(a: &str) -> &str { a.rsplit('@').next().unwrap_or_default() }
 impl OfficeSignature {
     /// Whether it may ever go under what this address writes, today.
@@ -61,22 +65,31 @@ impl OfficeSignature {
     pub fn check(&mut self) -> Esito<()> {
         self.name = self.name.split_whitespace().collect::<Vec<_>>().join(" ");
         if self.name.is_empty() || self.name.chars().count() > 60 { return Err(Errore::Dati(tr!("Il nome della firma va da 1 a 60 caratteri"))) }
-        for l in [&mut self.senders, &mut self.except] {
-            for x in l.iter_mut() { *x = x.trim().to_lowercase() }
-            l.retain(|x| !x.is_empty());
-            l.dedup();
-            if l.len() > 200 { return Err(Errore::Dati(tr!("Troppi indirizzi: usa il dominio, per esempio @example.com"))) }
-            if let Some(x) = l.iter().find(|x| !valid(x)) { return Err(Errore::Dati(tr!("“{0}” non è un indirizzo né un dominio come @example.com", x))) }
-        }
+        for l in [&mut self.senders, &mut self.except] { addresses(l)? }
         if self.senders.is_empty() { return Err(Errore::Dati(tr!("Scrivi per quali indirizzi vale, per esempio @example.com"))) }
-        static DAY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap());
-        for d in [&mut self.from, &mut self.until] { if d.as_deref() == Some("") { *d = None } if d.as_deref().is_some_and(|d| !DAY.is_match(d)) { return Err(Errore::Dati(tr!("Data non valida"))) } }
-        if let (Some(a), Some(b)) = (&self.from, &self.until) && a > b { return Err(Errore::Dati(tr!("L'ultimo giorno viene prima del primo"))) }
-        if let Some(x) = unknown(&self.html) { return Err(Errore::Dati(tr!("Non conosco il campo {0}", x))) }
-        Ok(())
+        days(&mut self.from, &mut self.until)?;
+        known(&self.html, false)
     }
 }
-fn valid(x: &str) -> bool { x.len() <= 254 && !x.chars().any(|c| c.is_whitespace() || c.is_control() || "<>,;\"".contains(c)) && x.split_once('@').is_some_and(|(_, d)| d.contains('.') && !d.contains('@')) }
+/// Addresses and `@domains`, tidy.
+pub fn addresses(l: &mut Vec<String>) -> Esito<()> {
+    for x in l.iter_mut() { *x = x.trim().to_lowercase() }
+    l.retain(|x| !x.is_empty());
+    l.dedup();
+    if l.len() > 200 { return Err(Errore::Dati(tr!("Troppi indirizzi: usa il dominio, per esempio @example.com"))) }
+    if let Some(x) = l.iter().find(|x| !valid(x)) { return Err(Errore::Dati(tr!("“{0}” non è un indirizzo né un dominio come @example.com", x))) }
+    Ok(())
+}
+/// First and last day of something, both optional.
+pub fn days(from: &mut Option<String>, until: &mut Option<String>) -> Esito<()> {
+    static DAY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap());
+    for d in [&mut *from, &mut *until] { if d.as_deref() == Some("") { *d = None } if d.as_deref().is_some_and(|d| !DAY.is_match(d)) { return Err(Errore::Dati(tr!("Data non valida"))) } }
+    if let (Some(a), Some(b)) = (from, until) && a > b { return Err(Errore::Dati(tr!("L'ultimo giorno viene prima del primo"))) }
+    Ok(())
+}
+/// Whether every `{{…}}` means something. `reply`: the fields of the ready-made replies too.
+pub fn known(html: &str, reply: bool) -> Esito<()> { match unknown(html, reply) { Some(x) => Err(Errore::Dati(tr!("Non conosco il campo {0}", x))), None => Ok(()) } }
+pub fn valid(x: &str) -> bool { x.len() <= 254 && !x.chars().any(|c| c.is_whitespace() || c.is_control() || "<>,;\"".contains(c)) && x.split_once('@').is_some_and(|(_, d)| d.contains('.') && !d.contains('@')) }
 /// Only what is known, tidy, and without the empty ones.
 pub fn tidy(people: People) -> Esito<People> {
     if people.len() > MAX_PEOPLE { return Err(Errore::Dati(tr!("Al massimo {0} persone", MAX_PEOPLE))) }
@@ -94,12 +107,12 @@ pub fn chosen<'a>(all: &'a [OfficeSignature], sender: &str, to: &[String], reply
     (fit().find(|s| s.place == Place::Instead), fit().filter(|s| s.place == Place::Below).collect())
 }
 
-fn key(name: &str) -> Option<&'static str> { let n = name.trim().to_lowercase(); FIELDS.iter().find(|f| f.contains(&n.as_str())).map(|f| f[0]) }
+fn key(name: &str) -> Option<&'static str> { let n = name.trim().to_lowercase(); FIELDS.iter().chain(&REPLY_FIELDS).find(|f| f.contains(&n.as_str())).map(|f| f[0]) }
 /// Every `{{…}}`: before it, its name, and what is left after.
 fn next(s: &str) -> Option<(&str, &str, &str)> { let i = s.find("{{")?; let n = s[i + 2..].find("}}")?; Some((&s[..i], &s[i + 2..i + 2 + n], &s[i + n + 4..])) }
-fn unknown(html: &str) -> Option<String> {
+fn unknown(html: &str, reply: bool) -> Option<String> {
     let mut rest = html;
-    while let Some((_, n, after)) = next(rest) { if key(n).is_none() { return Some(format!("{{{{{}}}}}", n.chars().take(40).collect::<String>())) } rest = after }
+    while let Some((_, n, after)) = next(rest) { if key(n).is_none_or(|k| !reply && REPLY_FIELDS.iter().any(|f| f[0] == k)) { return Some(format!("{{{{{}}}}}", n.chars().take(40).collect::<String>())) } rest = after }
     None
 }
 /// The text, how many details it asked for and how many there were.
@@ -190,10 +203,11 @@ mod tests {
     fn details_and_lines_without_any() {
         let t = "<div><b>{{Nome}}</b><br>{{ruolo}}<br>Tel. {{telefon}} · {{mobile}}<br><a href=\"mailto:{{email}}\">{{email}}</a></div><p>Sempre</p>";
         assert_eq!(fill(t, &who(&[("name", "Anna <3"), ("email", "anna@example.com"), ("mobile", "123")])), "<div><b>Anna &lt;3</b><br>Tel.  · 123<br><a href=\"mailto:anna@example.com\">anna@example.com</a></div><p>Sempre</p>");
+        assert!(unknown("{{Destinatario}}", false).is_some() && unknown("{{Destinatario}} {{oggi}}", true).is_none());
         // Nothing is known: only what doesn't depend on it stays, and the tags still match.
         assert_eq!(fill(t, &who(&[])), "<div><b></b><a href=\"mailto:\"></a></div><p>Sempre</p>");
         assert_eq!(fill("<p title=\"a>b\">x {{role}}</p>", &who(&[("role", "\"y\"")])), "<p title=\"a>b\">x &quot;y&quot;</p>");
-        assert_eq!((unknown(t), unknown("a {{boh}}"), unknown("{{ {{nome}}")), (None, Some("{{boh}}".into()), Some("{{ {{nome}}".into())));
+        assert_eq!((unknown(t, false), unknown("a {{boh}}", true), unknown("{{ {{nome}}", false)), (None, Some("{{boh}}".into()), Some("{{ {{nome}}".into())));
     }
     #[test]
     fn which_ones() {

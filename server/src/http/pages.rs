@@ -36,6 +36,8 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <li>Mentre scrivi il luogo di un evento, il server cerca quelle parole su Photon, un servizio sui dati di OpenStreetMap: vede le parole e l'indirizzo del server, non chi sei. Chi gestisce il server può spegnerlo.</li>
 <li>Le immagini esterne di un messaggio le scarica il server, se lo permetti: chi le ha mandate può sapere che sono state aperte.</li>
 <li>Nei messaggi che spedisci chiedendo di sapere se vengono aperti c'è un'immagine invisibile, presa da questo server quando il messaggio si apre. Di chi lo apre Posta non conserva né l'indirizzo di rete né il programma.</li>
+<li>I link delle firme decise da chi gestisce il server possono passare da qui per contare quante volte vengono seguiti: si tiene solo il numero al giorno, mai chi è stato né da quale messaggio.</li>
+<li>Se accendi la risposta automatica, o la accende per te chi gestisce il server, chi ti scrive la riceve una volta sola. Per non ripeterla si tiene un'impronta del suo indirizzo, cancellata quando l'assenza finisce.</li>
 <li>Gli avvisi sul browser passano, cifrati, dal servizio di chi lo produce.</li>
 <li>Un assistente esterno legge la posta e i calendari solo se lo colleghi tu, con i permessi che scegli e finché non li togli.</li>
 </ul>
@@ -53,6 +55,8 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <li>While you type the place of an event, the server searches for those words on Photon, a service on OpenStreetMap data: it sees the words and the server's address, not who you are. Whoever runs the server can turn it off.</li>
 <li>External images in a message are downloaded by the server, if you allow it: whoever sent them may learn that they were opened.</li>
 <li>Messages you send asking to know whether they are opened contain an invisible image, fetched from this server when the message is opened. Posta looks at the network address and the program only at that moment, to leave out automatic checks, and stores neither.</li>
+<li>Links in the signatures set by whoever runs the server may pass through here to count how often they are followed: only the number per day is kept, never who it was or which message it came from.</li>
+<li>If you turn on the automatic reply, or whoever runs the server does it for you, each person who writes to you gets it once. To avoid repeating it a hash of their address is kept, and deleted when the absence ends.</li>
 <li>Browser notifications travel, encrypted, through the service of the browser's maker.</li>
 <li>An external assistant can read your mail and calendars only if you connect it yourself, with the permissions you choose and until you remove them.</li>
 </ul>
@@ -70,6 +74,8 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 <li>Während du den Ort eines Termins eingibst, sucht der Server diese Wörter bei Photon, einem Dienst mit Daten von OpenStreetMap: Er sieht die Wörter und die Adresse des Servers, nicht wer du bist. Wer den Server betreibt, kann das abschalten.</li>
 <li>Externe Bilder einer Nachricht lädt der Server herunter, wenn du es erlaubst: Wer sie geschickt hat, kann erfahren, dass sie geöffnet wurden.</li>
 <li>Nachrichten, bei denen du wissen möchtest, ob sie geöffnet werden, enthalten ein unsichtbares Bild, das beim Öffnen von diesem Server geladen wird. Von der Person, die sie öffnet, speichert Posta weder die Netzwerkadresse noch das Programm.</li>
+<li>Links in den Signaturen, die der Betreiber des Servers festlegt, können über diesen Server laufen, um zu zählen, wie oft sie geöffnet werden: Gespeichert wird nur die Anzahl pro Tag, nie wer es war oder aus welcher Nachricht.</li>
+<li>Wenn du die automatische Antwort einschaltest oder der Betreiber des Servers das für dich tut, erhält sie jeder, der dir schreibt, nur einmal. Dafür wird ein Hashwert der Adresse gespeichert und am Ende der Abwesenheit gelöscht.</li>
 <li>Benachrichtigungen im Browser laufen verschlüsselt über den Dienst des Browser-Herstellers.</li>
 <li>Ein externer Assistent liest deine E-Mails und Kalender nur, wenn du ihn selbst verbindest, mit den Rechten, die du auswählst, und bis du sie entziehst.</li>
 </ul>

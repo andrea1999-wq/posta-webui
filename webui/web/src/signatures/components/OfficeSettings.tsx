@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Building2, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Building2, MousePointerClick, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { OfficeSignature } from '../../../../shared/types';
 import { conferma } from '../../core/dialogs';
 import { tr } from '../../core/language';
 import { FRESH, summary, useOffice, useOfficeChanges } from '../office';
+import { OfficeClicksPage } from './OfficeClicks';
 import { OfficeEditor } from './OfficeEditor';
 import { OfficePeopleList } from './OfficePeople';
 import { Preview } from './SignatureSettings';
@@ -13,7 +14,7 @@ export function OfficeSettings({ onBack }: { onBack: () => void }) {
   const office = useOffice();
   const changes = useOfficeChanges();
   const [open, setOpen] = useState<string | null>(null);
-  const [page, setPage] = useState<'signatures' | 'people'>('signatures');
+  const [page, setPage] = useState<'signatures' | 'people' | 'clicks'>('signatures');
   const [error, setError] = useState('');
   if (office.error) return <div className="error-text">{office.error.message}</div>;
   if (!office.data) return <div className="hint">{tr`Carico le firme…`}</div>;
@@ -43,8 +44,9 @@ export function OfficeSettings({ onBack }: { onBack: () => void }) {
       <div className="segmented wide" role="group" aria-label={tr`Firme per tutti`}>
         <button type="button" className={page === 'signatures' ? 'on' : ''} aria-pressed={page === 'signatures'} onClick={() => setPage('signatures')}><Building2 size={15} /> {tr`Firme`}</button>
         <button type="button" className={page === 'people' ? 'on' : ''} aria-pressed={page === 'people'} onClick={() => setPage('people')}><Users size={15} /> {tr`Persone`}</button>
+        <button type="button" className={page === 'clicks' ? 'on' : ''} aria-pressed={page === 'clicks'} onClick={() => setPage('clicks')}><MousePointerClick size={15} /> {tr`Clic`}</button>
       </div>
-      {page === 'people' ? <OfficePeopleList people={people} /> : (
+      {page === 'people' ? <OfficePeopleList people={people} /> : page === 'clicks' ? <OfficeClicksPage /> : (
         <div>
           <div className="hint">{tr`Le mette il server quando un messaggio parte: valgono dal sito, dalle app e dagli assistenti, e chi scrive non le può dimenticare. Non valgono per chi spedisce con altri programmi, come Outlook.`}</div>
           {signatures.length > 0 && (

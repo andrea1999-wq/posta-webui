@@ -26,6 +26,8 @@ export interface ComposePayload {
   track?: boolean;
   /** With `track`: a line at the bottom of the message tells the recipient. */
   trackNotice?: boolean;
+  /** ISO time: nobody has answered by then, and the writer is told. */
+  awaitUntil?: string | null;
 }
 
 /** A message being written, saved automatically. Of attached files there's only the name. */

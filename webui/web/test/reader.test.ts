@@ -9,7 +9,7 @@ import type { AccountView, MessageDetail, MessageSummary, Pec } from '../../shar
 import { listedAttachments } from '../src/reading/components/AttachmentChip';
 import { Codice, Disiscrivi, LoadingMessage } from '../src/reading/components/MessageParts';
 import { api } from '../src/core/api';
-import { Reader, replyTarget } from '../src/reading/components/Reader';
+import { quotableDetail, Reader, replyTarget } from '../src/reading/components/Reader';
 import { aTutti } from '../src/writing/replies';
 import type { ResolvedTheme } from '../src/core/hooks';
 import { refKey } from '../src/core/util';
@@ -365,4 +365,20 @@ describe('certified mail (PEC)', () => {
     expect(show({ kind: 'receipt', receipt: 'errore-consegna' })).toMatch(/notice warn.*non è stato consegnato/s);
   });
   it('says when it did not come from a certified mailbox', () => expect(show({ kind: 'anomaly' }, true)).toContain('non arriva da una casella certificata'));
+});
+
+describe('citare', () => {
+  it('usa il messaggio già aperto, con le immagini mostrate, senza richiederlo', async () => {
+    const qc = new QueryClient();
+    const d = { accountId: 'a', folder: 'INBOX', uid: 1, uidValidity: '1', html: '<p>x</p>', attachments: [] } as unknown as MessageDetail;
+    const before = globalThis.fetch;
+    globalThis.fetch = () => Promise.reject(new Error('non si deve chiedere niente'));
+    try {
+      expect(await quotableDetail(qc, { ...d, remoteContentLoaded: true })).toMatchObject({ html: '<p>x</p>' });
+      qc.setQueryData(['message', refKey(d), 'load'], { ...d, html: '<p>con immagini</p>', remoteContentLoaded: true });
+      expect(await quotableDetail(qc, d)).toMatchObject({ html: '<p>con immagini</p>' });
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
 });

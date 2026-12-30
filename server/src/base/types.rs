@@ -186,6 +186,9 @@ pub struct Bozza {
     /// With `track`: tells the recipient too, with a line at the bottom of the message.
     #[serde(default)]
     pub track_notice: bool,
+    /// If nobody has answered by then, the writer is told (ISO time).
+    #[serde(default)]
+    pub await_until: Option<String>,
 }
 /// A message being written, as the compose window knows it. Of attached files there's only the name.
 #[derive(Clone, Debug, Serialize, Deserialize)]

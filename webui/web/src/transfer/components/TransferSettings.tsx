@@ -7,6 +7,7 @@ import { tr } from '../../core/language';
 import { folderName } from '../../list/components/Sidebar';
 import { ExportForm } from './ExportForm';
 import { ImportForm } from './ImportForm';
+import { SettingsFile } from './SettingsFile';
 import { TransferStatus } from './TransferStatus';
 
 /** Takes the mail of a mailbox away in a file, and puts it back. */
@@ -24,7 +25,7 @@ export function TransferSettings() {
   });
   const reload = () => void qc.invalidateQueries({ queryKey: ['transfers'] });
   const account = accounts.find((c) => c.id === chosen) ?? accounts[0];
-  if (!account) return <div className="hint">{tr`Collega prima una casella.`}</div>;
+  if (!account) return <><div className="hint">{tr`Collega prima una casella.`}</div><SettingsFile /></>;
   const own = folders.find((x) => x.accountId === account.id)?.folders ?? [];
   const options = own.filter((f) => f.selectable).map((f) => <option key={f.path} value={f.path}>{f.specialUse ? folderName(f, own) : f.path}</option>);
   const last = (kind: Transfer['kind']) => list.data?.find((t) => t.kind === kind);
@@ -51,6 +52,7 @@ export function TransferSettings() {
         }}
       />
       <ImportForm key={`i${account.id}`} accountId={account.id} folders={options} running={last('import')?.state === 'running'} status={status(last('import'))} onStart={reload} />
+      <SettingsFile />
     </>
   );
 }

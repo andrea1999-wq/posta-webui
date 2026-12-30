@@ -90,12 +90,15 @@ pub(super) async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Rispost
     }
     let attesa = b.undo_seconds.min(MAX_ATTESA);
     let parte = quando.unwrap_or(adesso() + attesa as i64 * 1000);
+    let answer_by = b.await_until.as_deref().map(ora_futura).transpose()?;
+    if answer_by.is_some_and(|t| t <= parte) { return Err(Errore::Dati(tr!("La risposta si può aspettare solo dopo che il messaggio è partito"))) }
     let (mut html, testo) = sign(&a, u, &casella, &b, uscita_a_parte(&b.html).await?, parte).await?;
     let segno = b.track.then(openings::nuovo_segno);
     if segno.is_some() && b.track_notice { html += &openings::avviso() }
     if let Some(s) = &segno { html += &openings::immagine(&openings::prefisso(&a.c.cfg.base), s) }
     let (p, dest) = compose::componi(&casella, &b, (html, testo), &file)?;
     if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }
+    if let Some(t) = answer_by { a.c.await_answer(&casella.id, &p.id, t, &json!({"subject": b.subject, "to": dest.iter().take(20).collect::<Vec<_>>(), "sentAt": iso(parte)}))?; a.c.evento(u, json!({"type": "awaited"})) }
     if let Some(s) = &segno {
         a.c.db.traccia(u, &casella.id, s, &p.id, parte)?;
         a.c.db.descrivi_traccia(u, &casella.id, &p.id, &json!({"subject": b.subject, "to": dest.iter().take(20).collect::<Vec<_>>(), "sentAt": iso(parte)}))?;
@@ -110,7 +113,7 @@ pub(super) async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Rispost
         let c = casella.id.clone();
         let (salvato, avviso) = match a.c.spedisci_ora(u, casella, busta, p.crudo).await {
             Ok(x) => x,
-            Err(e) => { if segno.is_some() { a.c.db.ritira_traccia(u, &c, &p.id)? } return Err(e) }
+            Err(e) => { if segno.is_some() { a.c.db.ritira_traccia(u, &c, &p.id)? } a.c.db.never_left(&c, &p.id)?; return Err(e) }
         };
         out["savedToSent"] = salvato.into();
         out["warning"] = avviso.into();
@@ -166,9 +169,11 @@ pub(super) async fn uscita(State(a): State<App>, io: Io) -> Risposta {
 pub(super) fn mio(a: &App, u: &str, id: &str) -> Esito<crate::db::InUscita> { a.c.db.una_uscita(id)?.filter(|x| x.user_id == u).ok_or_else(|| Errore::Codice(410, tr!("Il messaggio è già partito"))) }
 pub(super) fn via_avviso(a: &App, u: &str, id: &str) { let (c, u, id) = (a.c.clone(), u.to_string(), id.to_string()); tokio::spawn(async move { c.togli_avviso_uscita(&u, &id).await }); }
 /// Stops the send and puts the message back in Drafts.
-/// Cancelled or thrown away: if it was to be followed, there will be no openings.
+/// Cancelled or thrown away: if it was to be followed, there will be no openings, and no answer to wait for.
 pub(super) fn mai_partito(a: &App, u: &str, x: &crate::db::InUscita) -> Esito<()> {
     let Some(id) = a.c.busta(x).ok().and_then(|(crudo, _)| msg::riepilogo(&crudo, None, 0, None).filo.message_id) else { return Ok(()) };
+    a.c.db.never_left(&x.account_id, &id)?;
+    a.c.evento(u, json!({"type": "awaited"}));
     a.c.db.ritira_traccia(u, &x.account_id, &id)
 }
 pub(super) async fn annulla_uscita(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {

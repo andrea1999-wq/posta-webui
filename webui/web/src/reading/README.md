@@ -15,6 +15,7 @@ The message’s HTML is shown in an isolated frame: never add `allow-scripts` th
 | `pdfDocument.ts` | PDF.js, loaded only when a PDF is opened |
 | `pdfZoom.ts` | sizes and pages of the PDF reader |
 | `components/Reader.tsx` | the open conversation |
+| `components/Summary.tsx` | the summary of a long conversation, by one’s own assistant |
 | `components/MessageCard.tsx` | one message of the conversation |
 | `components/MessageParts.tsx` | plain text, one-time code, unsubscribe, “looks like spam” |
 | `components/AttachmentChip.tsx` | an attachment, with its download |
@@ -47,6 +48,7 @@ L’HTML del messaggio si mostra in un riquadro isolato: non aggiungerci mai `al
 | `pdfDocument.ts` | PDF.js, caricato solo quando si apre un PDF |
 | `pdfZoom.ts` | misure e pagine del lettore di PDF |
 | `components/Reader.tsx` | la conversazione aperta |
+| `components/Summary.tsx` | il riassunto di una conversazione lunga, dal proprio assistente |
 | `components/MessageCard.tsx` | un messaggio della conversazione |
 | `components/MessageParts.tsx` | testo semplice, codice monouso, disiscrizione, “sembra spam” |
 | `components/AttachmentChip.tsx` | un allegato, con il suo scaricamento |

@@ -7,6 +7,7 @@ import { tr } from '../../core/language';
 import { Toolbar } from '../../writing/components/Toolbar';
 import { askLink } from '../../writing/links';
 import { addresses, mark, OFFICE_FIELDS, useOfficeChanges } from '../office';
+import { useFields } from '../useFields';
 import { LayoutPanel } from './LayoutPanel';
 import { Preview } from './SignatureSettings';
 
@@ -18,8 +19,6 @@ const called = (k: string) => mark(OFFICE_FIELDS.find(([x]) => x === k)![2]);
 export function OfficeEditor({ signature, people, onBack }: { signature: OfficeSignature | OfficeSignatureInput; people: OfficePeople; onBack: () => void }) {
   const changes = useOfficeChanges();
   const editor = useRef<HTMLDivElement>(null);
-  /** The page doesn't lose the place in the text while a button puts a field there. */
-  const caret = useRef<Range | null>(null);
   const [s, setS] = useState(signature);
   const [senders, setSenders] = useState(signature.senders.join(', '));
   const [except, setExcept] = useState(signature.except.join(', '));
@@ -31,12 +30,6 @@ export function OfficeEditor({ signature, people, onBack }: { signature: OfficeS
   const [error, setError] = useState('');
   useEffect(() => {
     editor.current!.innerHTML = signature.html;
-    const moved = () => {
-      const r = document.getSelection();
-      if (r?.rangeCount && editor.current?.contains(r.anchorNode)) caret.current = r.getRangeAt(0).cloneRange();
-    };
-    document.addEventListener('selectionchange', moved);
-    return () => document.removeEventListener('selectionchange', moved);
     // Only at the start: afterwards the text is in the editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -44,18 +37,7 @@ export function OfficeEditor({ signature, people, onBack }: { signature: OfficeS
     setS((o) => ({ ...o, ...x }));
     setDirty(true);
   };
-  const put = (text: string) => {
-    const root = editor.current!;
-    const r = caret.current && root.contains(caret.current.startContainer) ? caret.current : null;
-    const node = document.createTextNode(text);
-    if (r) {
-      r.deleteContents();
-      r.insertNode(node);
-      r.setStartAfter(node);
-      r.collapse(true);
-    } else (root.lastElementChild ?? root).append(node);
-    setDirty(true);
-  };
+  const put = useFields(editor, () => setDirty(true));
   const run = async (what: () => Promise<unknown>) => {
     setBusy(true);
     setError('');
@@ -114,6 +96,10 @@ export function OfficeEditor({ signature, people, onBack }: { signature: OfficeS
             <input type="date" className="input" aria-label={tr`Ultimo giorno`} value={s.until ?? ''} onChange={(e) => set({ until: e.target.value || null })} />
           </div>
         </div>
+      </div>
+      <div>
+        <label className="check"><input type="checkbox" checked={s.clicks} onChange={(e) => set({ clicks: e.target.checked })} /> {tr`Conta i clic sui link`}</label>
+        <div className="hint">{tr`I link passano dal tuo server, che somma quante volte vengono seguiti. Non tiene chi è stato, né da quale messaggio.`}</div>
       </div>
       <div className="signature-tools">
         <button type="button" className={`btn ${layouts ? 'primary' : ''}`} aria-expanded={layouts} onClick={() => setLayouts(!layouts)}><LayoutTemplate size={16} /> {tr`Modelli`}</button>

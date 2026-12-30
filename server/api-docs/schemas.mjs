@@ -26,6 +26,7 @@ const PROVIDER = uno('google', 'microsoft');
 const PASSWORD = { type: 'string', format: 'password' };
 /** Minutes before the start; negative: during an all-day event. */
 const REMINDERS = { type: 'array', maxItems: 5, items: { type: 'integer', minimum: -1440, maximum: 40320 } };
+const DAY = nul({ type: 'string', format: 'date' });
 const accountError = list(o({ accountId: S, error: S }));
 
 export const schemas = {
@@ -75,9 +76,21 @@ export const schemas = {
     place: d(uno('instead', 'below'), '`instead`: al posto di quella personale. `below`: sotto.', '`instead`: in place of the personal one. `below`: under it.'),
     senders: d(list({ type: 'string', example: '@example.com' }), 'Indirizzi e domini di chi scrive.', 'Addresses and domains of the senders.'), 'except?': list(S),
     towards: d(uno('all', 'inside', 'outside'), '`inside`: solo verso il proprio dominio.', '`inside`: only to one’s own domain.'), kind: d(uno('all', 'fresh', 'reply'), '`reply`: risposte e inoltri.', '`reply`: replies and forwards.'),
-    'from?': nul({ type: 'string', format: 'date' }), 'until?': nul({ type: 'string', format: 'date' }),
+    'from?': DAY, 'until?': DAY, 'clicks?': d(B, 'I link passano da questo server, che conta quante volte si seguono.', 'The links go through this server, which counts how often they are followed.'),
   }), 'Una firma per tutti. La mette il server quando il messaggio parte.', 'A signature for everybody. The server puts it in when the message leaves.'),
   OfficePeople: d({ type: 'object', additionalProperties: { type: 'object', additionalProperties: S } }, 'I dati di ognuno, per indirizzo: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`.', 'Everyone’s details, by address: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`.'),
+  ReadyReplyInput: o({ name: { type: 'string', maxLength: 80 }, html: d(S, 'Con i dati di chi scrive, come nelle firme per tutti, e in più `{{recipient}}`, `{{subject}}` e `{{today}}`. Al massimo 1 MB.', 'With the writer’s details, as in the signatures for everybody, plus `{{recipient}}`, `{{subject}}` and `{{today}}`. At most 1 MB.'),
+    'senders?': d(list({ type: 'string', example: '@example.com' }), 'Di una condivisa: per quali indirizzi e domini. Vuoto: per tutti.', 'Of a shared one: for which addresses and domains. Empty: for everybody.') }),
+  ReadyReply: more('ReadyReplyInput', { id: S }),
+  Away: d(o({ on: B, 'from?': DAY, 'until?': DAY, 'subject?': d({ type: 'string', maxLength: 200 }, 'Vuoto: fatto con quello del messaggio ricevuto.', 'Empty: made from that of the message received.'), text: { type: 'string', maxLength: 5000 },
+    'accounts?': d(list(S), 'Le caselle per cui vale. Vuoto: tutte.', 'The mailboxes it’s for. Empty: all of them.') }), 'La risposta automatica di chi è via. Una volta sola a persona, mai a liste e programmi.', 'The automatic answer of whoever is away. Once to each person, never to lists and programs.'),
+  AwayStatus: o({ own: ref('Away'), office: d(list(o({ accountId: S, away: ref('Away') })), 'Decise da chi gestisce il server: valgono se la propria è spenta.', 'Decided by whoever manages the server: they hold if one’s own is off.'), active: d(list(o({ accountId: S, office: B })), 'Le caselle che oggi rispondono da sole.', 'The mailboxes that answer by themselves today.') }),
+  OfficeAway: o({ email: S, away: ref('Away') }),
+  Awaited: o({ messages: list(o({ id: S, accountId: S, messageId: S, until: TIME, late: d(B, 'Il tempo è passato e nessuno ha risposto.', 'The time has passed and nobody has answered.'), subject: S, to: list(ref('Address')), sentAt: TIME })) }),
+  OfficeClicks: o({ since: { type: 'string', format: 'date' }, days: d(I, 'Quanti giorni contano come recenti.', 'How many days count as recent.'), signatures: list(o({ id: S, name: S, counting: B, sent: d(I, 'Con quanti messaggi è partita.', 'How many messages it left with.'),
+    links: list(o({ url: S, total: I, recent: I })), days: d(list(o({ day: { type: 'string', format: 'date' }, clicks: I })), 'Solo i giorni con qualche clic.', 'Only the days with some clicks.') })) }),
+  SettingsFile: d({ type: 'object' }, 'Firme, regole, categorie, risposte pronte, risposta automatica e preferenze. Per chi gestisce il server, anche ciò che ha deciso per tutti. Nessuna password.', 'Signatures, rules, categories, ready-made replies, automatic answer and preferences. For whoever manages the server, also what they decided for everybody. No passwords.'),
+  SettingsImported: o({ signatures: I, rules: I, topics: I, senders: I, replies: I, away: B, office: I, preferences: B, missing: d(list(S), 'Caselle del file che qui non ci sono.', 'Mailboxes of the file that aren’t here.') }),
   CalendarAlerts: d(o({
     enabled: B,
     content: d(uno('full', 'minimal'), 'Titolo, ora e luogo, oppure solo che c’è un appuntamento.', 'Title, time and place, or just that there is an appointment.'),
@@ -199,6 +212,7 @@ export const schemas = {
     'sendAt?': d(nul(TIME), 'Invio programmato, al massimo fra cinque anni.', 'Scheduled send, at most five years ahead.'),
     'undoSeconds?': d({ type: 'integer', maximum: 600 }, 'Secondi in cui si può ancora annullare.', 'Seconds during which it can still be cancelled.'),
     'autosave?': d(S, 'Id del salvataggio automatico, che a questo punto si cancella.', 'Id of the autosave, deleted at this point.'),
+    'awaitUntil?': d(nul(TIME), 'Se per allora nessuno ha risposto, avvisa. Dopo la partenza.', 'If nobody has answered by then, gives notice. After it leaves.'),
     'track?': d(B, 'Mette il pixel di lettura.', 'Adds the reading pixel.'), 'trackNotice?': d(B, 'Con `track`: una riga in fondo avvisa chi riceve.', 'With `track`: a line at the bottom tells the recipient.'),
   }),
   SendResult: o({

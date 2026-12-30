@@ -9,7 +9,7 @@ export const OFFICE_FIELDS: [OfficeField, string, string][] = [
   ['phone', tr`Telefono`, tr`telefono`], ['mobile', tr`Cellulare`, tr`cellulare`], ['website', tr`Sito web`, tr`sito`], ['address', tr`Indirizzo`, tr`indirizzo`],
 ];
 export const mark = (name: string) => `{{${name}}}`;
-export const FRESH: OfficeSignatureInput = { name: '', on: false, html: '<div><br></div>', design: null, place: 'instead', senders: [], except: [], towards: 'all', kind: 'all', from: null, until: null };
+export const FRESH: OfficeSignatureInput = { name: '', on: false, html: '<div><br></div>', design: null, place: 'instead', senders: [], except: [], towards: 'all', kind: 'all', from: null, until: null, clicks: false };
 
 /** "@example.com, anna@example.com" as it's typed: commas, spaces or new lines. */
 export const addresses = (t: string) => [...new Set(t.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
@@ -78,6 +78,13 @@ export function summary(s: OfficeSignature): string {
     s.until ? tr`fino al ${day(s.until)}` : '',
   ].filter(Boolean).join(' · ');
 }
+
+/** Every day of the period, also those without clicks. `since`: the first one. */
+export const lastDays = (since: string, days: number, l: { day: string; clicks: number }[]) =>
+  Array.from({ length: days }, (_, i) => {
+    const day = new Date(Date.parse(`${since}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+    return { day, clicks: l.find((x) => x.day === day)?.clicks ?? 0 };
+  });
 
 const KEY = ['office'];
 export const useOffice = () => useQuery({ queryKey: KEY, queryFn: api.office });

@@ -69,7 +69,7 @@ Open <http://localhost:8090> and register with the code it printed.
 - **Signatures**: as many as you need, each with a name, for all mailboxes or a single one, and a different one for replies. With pictures, ready-made layouts, your own templates and social icons.
 - **Signatures for everybody**: whoever manages the server decides them in one place (Settings → Signatures): in place of the personal one or below it, for some senders, only outside or only on new messages, between two dates.
   Name, role and phone of each person are filled in by the server, from a table you can load as CSV. They are put in when the message leaves, whichever device it is written on.
-- **Know if a message was opened**, if you ask for it: the eye on the left of the bar at the bottom of a new message opens the choice, for that message only; for all of them it is in the settings.
+- **Know if a message was opened**, if you ask for it: the eye on the left of the bar at the bottom of a new message opens the choice, for that message only; in the settings you can be asked at every send.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
 - **Certified mail (PEC) and `.eml` files**: the original message opens inside the envelope, with its attachments, and receipts are recognised. Attached
   `.eml` files open the same way. Posta doesn't verify the provider's signature.
@@ -375,7 +375,7 @@ The link's secret comes after the `#`, so it doesn't reach the proxy's logs, and
 
 ## Knowing whether a message was opened
 
-Off by default. Turn it on for a single message with the eye on the left of the bar at the bottom, choosing with or without a line that tells the recipient, or for all new ones in Settings → Writing. In Sent, an
+Off by default. Turn it on for a single message with the eye on the left of the bar at the bottom, choosing with or without a line that tells the recipient, or be asked at every send, in Settings → Writing. In Sent, an
 open eye means that the message was opened and a crossed-out one that no opening is known; inside the message you find when and how many times.
 
 **How it works.** The message carries an invisible 1×1 image (a "tracking pixel") with a random address of its own on your server,
@@ -518,7 +518,7 @@ scritto dall'ultimo. Per usarla davvero c'è la [guida completa](#installazione)
 - **Firme per tutti**: le decide in un solo posto chi gestisce il server (Impostazioni → Firme): al posto di quella personale o sotto, per certi mittenti, solo verso l'esterno o solo nei messaggi nuovi, fra due date.
   Nome, ruolo e telefono di ognuno li mette il server, da una tabella che si può caricare in CSV. Entrano quando il messaggio parte, da qualunque dispositivo sia scritto.
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: l'occhio a sinistra nella barra in fondo a un messaggio nuovo apre la scelta, solo per quel messaggio;
-  per tutti si accende nelle impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
+  nelle impostazioni si può farselo chiedere a ogni invio. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **PEC e file `.eml`**: il messaggio originale si apre dentro la busta, con i suoi allegati, e le ricevute vengono riconosciute. I file `.eml` allegati
   si aprono allo stesso modo. Posta non verifica la firma del gestore.
 - **File grandi**: ciò che non entra in un messaggio va sul proprio Google Drive o OneDrive, e nel messaggio c'è un link in sola lettura. Il file passa dal server senza essere scritto sul suo disco. Serve l'[accesso con Google o Microsoft](#accesso-con-google-e-microsoft-facoltativo).
@@ -824,7 +824,7 @@ Il segreto del collegamento sta dopo il `#`, quindi non arriva nei registri del 
 
 ## Sapere se un messaggio è stato aperto
 
-Di serie è spento. Si accende per un solo messaggio con l'occhio a sinistra nella barra in fondo, scegliendo se avvisare o no il destinatario con una riga, oppure per tutti quelli nuovi da Impostazioni →
+Di serie è spento. Si accende per un solo messaggio con l'occhio a sinistra nella barra in fondo, scegliendo se avvisare o no il destinatario con una riga, oppure facendoselo chiedere a ogni invio, da Impostazioni →
 Scrittura. In Inviati l'occhio aperto dice che il messaggio è stato aperto, quello barrato che non risulta; dentro il messaggio c'è quando e quante volte.
 
 **Come funziona.** Il messaggio porta un'immagine invisibile di 1×1 (un "tracking pixel") con un indirizzo casuale tutto suo sul proprio

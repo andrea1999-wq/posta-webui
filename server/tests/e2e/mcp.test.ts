@@ -195,6 +195,21 @@ describe('assistenti', () => {
     expect((await api('DELETE', `/api/writing-help/${r.json.id}`)).status).toBe(200);
     expect((await api('GET', `/api/writing-help/${r.json.id}`)).status).toBe(404);
   });
+  it('riassume una conversazione, dal messaggio più vecchio', async () => {
+    const id = conti[0]!.id;
+    const g = await nuovo(['mail:draft']);
+    const rows = (await api('GET', `/api/messages?folder=INBOX&accountId=${id}`)).json.messages.slice(0, 2) as { accountId: string; folder: string; uid: number; uidValidity: string; subject: string }[];
+    const thread = rows.map((r) => ({ accountId: id, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity }));
+    const ask = (x: object) => api('POST', '/api/writing-help', { accountId: id, task: 'summary', written: '', wish: '', about: null, ...x });
+    expect((await ask({})).status).toBe(400);
+    const r = await ask({ thread });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const q = (await usa(g, 'get_writing_request', { id: r.json.id })).dati;
+    expect(q.conversation.map((m: { subject: string }) => m.subject)).toEqual(rows.map((x) => x.subject));
+    expect(q.language).toBe('it');
+    expect((await usa(g, 'answer_writing_request', { id: r.json.id, text: 'In breve' })).dati).toMatchObject({ delivered: true });
+    expect((await api('GET', `/api/writing-help/${r.json.id}`)).json).toMatchObject({ state: 'done', text: 'In breve' });
+  });
   it('prepara bozze e risposte; spedisce solo con il suo permesso e lascia un minuto per ripensarci', async () => {
     const id = conti[0]!.id;
     const g = await nuovo(['mail:draft']);

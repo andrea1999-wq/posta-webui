@@ -4,6 +4,7 @@ import type { MessageRef, MessageSummary, Preferences } from '../../shared/types
 import { rowOf } from '../../shared/threads';
 import { inboxUnread } from '../../shared/unread';
 import { api, ApiError, SCADUTA, type MailboxSel } from './core/api';
+import { AwaitedDialog } from './answers/components/AwaitedDialog';
 import { AccountsDialog } from './mailboxes/components/AccountsDialog';
 import { CalendarsDialog } from './calendar/components/CalendarsDialog';
 import { CalendarView } from './calendar/components/CalendarView';
@@ -131,7 +132,7 @@ export function App() {
     () => (route.open && openFolder ? { accountId: route.open.accountId, folder: openFolder, uid: route.open.uid, uidValidity: route.open.uidValidity } : null),
     [route, openFolder],
   );
-  const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' || overlay === 'openings' ? overlay : null;
+  const dialog = overlay === 'settings' || overlay === 'accounts' || overlay === 'outbox' || overlay === 'calendars' || overlay === 'subscriptions' || overlay === 'openings' || overlay === 'awaited' ? overlay : null;
   const colonne = useColonne();
   const view = overlay === 'nav' ? 'nav' : route.calendar ? 'calendar' : open ? 'reader' : 'list';
 
@@ -286,6 +287,8 @@ export function App() {
         }}
         onSubscriptions={() => openOverlay('subscriptions')}
         onOpenings={() => openOverlay('openings')}
+        onAwaited={() => openOverlay('awaited')}
+        onAway={() => openSettings('risposte')}
         onReadAll={(s) => void readAll(s)}
         onCompose={compose}
         onAccounts={() => openOverlay('accounts')}
@@ -457,6 +460,7 @@ export function App() {
           onClose={() => closeOverlay('openings')}
         />
       )}
+      {dialog === 'awaited' && <AwaitedDialog accounts={accountMap} onGo={go} onClose={() => closeOverlay('awaited')} />}
       {dialog === 'outbox' && (
         <OutboxDialog
           items={outbox.data ?? []}

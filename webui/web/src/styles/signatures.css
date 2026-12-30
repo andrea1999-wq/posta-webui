@@ -59,3 +59,21 @@
 .btn.office-field { padding: 5px 12px; font-size: 13px; }
 .office-note { display: flex; align-items: center; gap: 8px; padding: 6px 16px; font-size: 12.5px; color: var(--muted); }
 .office-note svg { flex: none; }
+
+/* How often the links are followed. One colour: there is a single series. */
+.clicks { margin: 4px 8px 10px 0; }
+.clicks figcaption, .clicks-axis { font-size: 12px; color: var(--muted); }
+.clicks-bars { display: flex; height: 72px; margin-top: 6px; border-bottom: 1px solid var(--border-strong); }
+.clicks-bars span { flex: 1; display: flex; align-items: flex-end; padding: 0 1px; }
+.clicks-bars span:hover { background: var(--fill); }
+.clicks-bars i { width: 100%; max-width: 24px; margin: 0 auto; border-radius: 4px 4px 0 0; background: var(--accent); }
+.clicks-axis { display: flex; justify-content: space-between; padding-top: 4px; }
+.clicks-table { width: 100%; padding-right: 8px; border-spacing: 0; font-size: 13px; }
+.clicks-table th { padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--muted); text-align: right; }
+.clicks-table td { padding: 5px 0; border-top: 1px solid var(--border); text-align: right; font-variant-numeric: tabular-nums; }
+.clicks-table th:first-child, .clicks-table td:first-child { text-align: left; overflow-wrap: anywhere; }
+.clicks-table th + th, .clicks-table td + td { padding-left: 14px; white-space: nowrap; }
+
+/* Automatic answers. */
+.away-form { display: flex; flex-direction: column; gap: 12px; }
+.away-form textarea { min-height: 120px; resize: vertical; }

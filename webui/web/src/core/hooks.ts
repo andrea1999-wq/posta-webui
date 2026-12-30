@@ -130,7 +130,7 @@ export type ReadAllEvent = Extract<ServerEvent, { type: 'readAll' }>;
 export type ReminderEvent = Extract<ServerEvent, { type: 'reminder' }>;
 
 /** One WebSocket per browser session; reconnects with backoff. Reports presence to the server. */
-export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void, onReadAll?: (ev: ReadAllEvent) => void, onReminder?: (ev: ReminderEvent) => void) {
+export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void, onReadAll?: (ev: ReadAllEvent) => void, onReminder?: (ev: ReminderEvent) => void, onUnanswered?: () => void) {
   const qc = useQueryClient();
   const timer = useRef<number | null>(null);
   const snoozeEnded = useRef(onSnoozeEnded);
@@ -141,6 +141,8 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
   readAll.current = onReadAll;
   const reminder = useRef(onReminder);
   reminder.current = onReminder;
+  const unanswered = useRef(onUnanswered);
+  unanswered.current = onUnanswered;
   useEffect(() => {
     if (!enabled) return;
     let ws: WebSocket | null = null;
@@ -192,6 +194,11 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
           qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) => (d && suo(d) ? { ...d, reads: ev.reads } : d));
           void qc.invalidateQueries({ queryKey: ['tracked'] });
         }
+        else if (ev.type === 'awaited') {
+          void qc.invalidateQueries({ queryKey: ['awaited'] });
+          if (ev.late) unanswered.current?.();
+        }
+        else if (ev.type === 'settings') void qc.invalidateQueries();
         else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
         else if (ev.type === 'outbox') {
           void qc.invalidateQueries({ queryKey: ['outbox'] });

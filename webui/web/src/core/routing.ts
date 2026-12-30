@@ -41,7 +41,7 @@ export interface Route {
   day?: string;
 }
 
-export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars' | 'subscriptions' | 'openings';
+export type Overlay = 'compose' | 'settings' | 'accounts' | 'outbox' | 'nav' | 'calendars' | 'subscriptions' | 'openings' | 'awaited';
 
 export interface HistoryState {
   /** Set on entries the app pushed itself; Back from them stays inside the app. */
@@ -120,12 +120,14 @@ export function parseLocation(pathname: string, search: string): Route {
   return { accountId: null, folder: 'INBOX', q, unread, open };
 }
 
-/** The address in security alerts, and that of the signatures from the apps: opens the settings on that page. */
-export const verso = (search: string): 'sicurezza' | 'firme' | null => {
+/** The address in security alerts, and those of the pages the apps ask for: opens the settings there. */
+export const verso = (search: string): 'sicurezza' | 'firme' | 'risposte' | null => {
   const s = new URLSearchParams(search).get('settings');
-  return s === 'sicurezza' || s === 'firme' ? s : null;
+  return s === 'sicurezza' || s === 'firme' || s === 'risposte' ? s : null;
 };
 
+/** Nobody answered in time: opens the messages waiting for an answer. */
+export const toAwaited = (search: string): boolean => new URLSearchParams(search).get('awaited') === '1';
 /** The address in alerts about an assistant sending: opens the outbox. */
 export const versoUscita = (search: string): boolean => new URLSearchParams(search).get('outbox') === '1';
 
@@ -162,7 +164,7 @@ export function listRoute(route: Route): Route {
 export function readHistoryState(state: unknown): HistoryState | null {
   if (!state || typeof state !== 'object' || (state as HistoryState).app !== true) return null;
   const overlay = (state as HistoryState).overlay;
-  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'outbox', 'nav', 'calendars', 'subscriptions', 'openings'];
+  const valid: Overlay[] = ['compose', 'settings', 'accounts', 'outbox', 'nav', 'calendars', 'subscriptions', 'openings', 'awaited'];
   return { app: true, ...(overlay && valid.includes(overlay) ? { overlay } : {}) };
 }
 

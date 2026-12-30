@@ -19,6 +19,8 @@ mod openings;
 mod choices;
 mod signatures;
 mod office;
+mod personal;
+mod awaited;
 mod outbox;
 mod copies;
 mod moving;
@@ -27,6 +29,8 @@ mod tests;
 
 use migrations::*;
 pub use copies::*;
+pub use awaited::Awaited;
+pub use personal::AwayMark;
 pub use moving::per_vinciraia99;
 pub use calendars::impronta_evento;
 

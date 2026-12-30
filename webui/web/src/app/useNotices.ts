@@ -5,7 +5,7 @@ import { useLiveUpdates, useToasts, type OutboxEvent, type ReadAllEvent, type Re
 import { takeMailtoParam } from '../writing/mailto';
 import { useRouter } from '../core/router';
 import { notificationTarget, registerServiceWorker, syncPush } from '../core/push';
-import { HOME, parseLocation, verso, versoUscita, type Route } from '../core/routing';
+import { HOME, parseLocation, toAwaited, verso, versoUscita, type Route } from '../core/routing';
 import { tr } from '../core/language';
 
 interface Ctx {
@@ -69,7 +69,8 @@ export function useNotices({ loggedIn, accounts, accountMap, push, dismiss, go, 
     },
     [push, go],
   );
-  useLiveUpdates(loggedIn, onSnoozeEnded, onOutboxEvent, onReadAllEvent, onReminder);
+  const onUnanswered = useCallback(() => push(tr`Un tuo messaggio non ha ancora avuto risposta.`, false, { label: tr`Vedi`, run: () => openOverlay('awaited') }, 12_000), [push, openOverlay]);
+  useLiveUpdates(loggedIn, onSnoozeEnded, onOutboxEvent, onReadAllEvent, onReminder, onUnanswered);
 
   // Opened from a security alert when the page wasn't there yet.
   useEffect(() => {
@@ -78,11 +79,12 @@ export function useNotices({ loggedIn, accounts, accountMap, push, dismiss, go, 
     window.history.replaceState(window.history.state, '', '/');
     openSettings(section);
   }, [loggedIn, openSettings]);
-  // Opened from the alert of an assistant about to send.
+  // Opened from the alert of an assistant about to send, or of a message nobody has answered.
   useEffect(() => {
-    if (!loggedIn || !versoUscita(window.location.search)) return;
+    const which = versoUscita(window.location.search) ? 'outbox' : toAwaited(window.location.search) ? 'awaited' : null;
+    if (!loggedIn || !which) return;
     window.history.replaceState(window.history.state, '', '/');
-    openOverlay('outbox');
+    openOverlay(which);
   }, [loggedIn, openOverlay]);
 
   // Notifications: register the service worker, keep this device's subscription current, and
@@ -99,6 +101,7 @@ export function useNotices({ loggedIn, accounts, accountMap, push, dismiss, go, 
       const section = verso(u.search);
       if (section) openSettings(section);
       else if (versoUscita(u.search)) openOverlay('outbox');
+      else if (toAwaited(u.search)) openOverlay('awaited');
       else go(parseLocation(u.pathname, u.search));
       return true;
     };

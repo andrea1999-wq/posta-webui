@@ -31,6 +31,12 @@ mod compose;
 mod signatures;
 #[path = "mail/office.rs"]
 mod office;
+#[path = "mail/replies.rs"]
+mod replies;
+#[path = "mail/away.rs"]
+mod away;
+#[path = "mail/clicks.rs"]
+mod clicks;
 #[path = "mail/query.rs"]
 mod query;
 #[path = "mail/contacts.rs"]

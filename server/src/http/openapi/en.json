@@ -48,6 +48,10 @@
    "description": "Signatures with a name, for all the mailboxes or a single one. Which to use is chosen in the preferences (`signatureUse`)."
   },
   {
+   "name": "Ready-made replies and absences",
+   "description": "Texts to put in a message, the automatic answer of whoever is away and messages waiting for an answer."
+  },
+  {
    "name": "Export and import",
    "description": "A mailbox in a file, and back: a ZIP with one MBOX per folder."
   },
@@ -9071,6 +9075,1349 @@
     "x-posta-try": false
    }
   },
+  "/api/office/clicks": {
+   "get": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "getApiOfficeClicks",
+    "summary": "How often the links of the signatures for everybody are followed",
+    "description": "Owner and managers only.\n\nOnly numbers: neither who, nor from which message.",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficeClicks"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/c/{token}": {
+   "get": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "getCToken",
+    "summary": "A counted link of a signature",
+    "description": "Leads to the page (302) and adds a click to the day.",
+    "parameters": [
+     {
+      "name": "token",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "x-posta-try": false
+   }
+  },
+  "/api/replies": {
+   "get": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "getApiReplies",
+    "summary": "My ready-made replies",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "own",
+          "shared"
+         ],
+         "properties": {
+          "own": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ReadyReply"
+           }
+          },
+          "shared": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ReadyReply"
+           },
+           "description": "Shared by whoever manages the server."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "post": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "postApiReplies",
+    "summary": "Add a ready-made reply",
+    "description": "At most 200.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReadyReplyInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/replies/{id}": {
+   "put": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "putApiRepliesId",
+    "summary": "Change a ready-made reply",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Reply id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReadyReplyInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "deleteApiRepliesId",
+    "summary": "Delete a ready-made reply",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Reply id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/replies/{id}/text": {
+   "post": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "postApiRepliesIdText",
+    "summary": "The text for this message",
+    "description": "With the details already filled in; where something of the message is missing there is “…”.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Reply id, one’s own or shared.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "accountId"
+        ],
+        "properties": {
+         "accountId": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string",
+          "description": "The recipients, as in the message."
+         },
+         "subject": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "html",
+          "text"
+         ],
+         "properties": {
+          "html": {
+           "type": "string"
+          },
+          "text": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/replies": {
+   "get": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "getApiOfficeReplies",
+    "summary": "The shared replies",
+    "description": "Owner and managers only.",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "replies"
+         ],
+         "properties": {
+          "replies": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ReadyReply"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "post": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "postApiOfficeReplies",
+    "summary": "Share a reply",
+    "description": "Owner and managers only.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReadyReplyInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/replies/{id}": {
+   "put": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "putApiOfficeRepliesId",
+    "summary": "Change a shared reply",
+    "description": "Owner and managers only.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Reply id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReadyReplyInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "deleteApiOfficeRepliesId",
+    "summary": "Delete a shared reply",
+    "description": "Owner and managers only.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Reply id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/away": {
+   "get": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "getApiAway",
+    "summary": "My automatic answer",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AwayStatus"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "put": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "putApiAway",
+    "summary": "Change the automatic answer",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Away"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AwayStatus"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/away": {
+   "get": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "getApiOfficeAway",
+    "summary": "The automatic answers decided for others",
+    "description": "Owner and managers only.",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "away"
+         ],
+         "properties": {
+          "away": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/OfficeAway"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "put": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "putApiOfficeAway",
+    "summary": "Decide the automatic answers for others",
+    "description": "Owner and managers only.\n\nReplaces the whole list; at most 500 addresses.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "away"
+        ],
+        "properties": {
+         "away": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/OfficeAway"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "away"
+         ],
+         "properties": {
+          "away": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/OfficeAway"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/awaited": {
+   "get": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "getApiAwaited",
+    "summary": "The messages waiting for an answer",
+    "description": "They are added by sending with `awaitUntil`; whoever answers takes them away.",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Awaited"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/awaited/{id}": {
+   "put": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "putApiAwaitedId",
+    "summary": "Wait longer",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id of the wait.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "until"
+        ],
+        "properties": {
+         "until": {
+          "type": "string",
+          "format": "date-time",
+          "example": "2026-12-28T09:30:00.000Z"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Awaited"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "deleteApiAwaitedId",
+    "summary": "Stop waiting",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id of the wait.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Awaited"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/awaited/{id}/open": {
+   "get": {
+    "tags": [
+     "Ready-made replies and absences"
+    ],
+    "operationId": "getApiAwaitedIdOpen",
+    "summary": "The page of that message",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id of the wait.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "url"
+         ],
+         "properties": {
+          "url": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
   "/api/transfers": {
    "get": {
     "tags": [
@@ -9759,6 +11106,126 @@
      },
      "403": {
       "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/settings/export": {
+   "get": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "getApiSettingsExport",
+    "summary": "Download the settings",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SettingsFile"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/settings/import": {
+   "post": {
+    "tags": [
+     "Export and import"
+    ],
+    "operationId": "postApiSettingsImport",
+    "summary": "Take the settings from a file",
+    "description": "They are added to what is there, without repeating it; the preferences replace it. Mailboxes are recognised by their address.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SettingsFile"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SettingsImported"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Too large.",
       "content": {
        "application/json": {
         "schema": {
@@ -12635,7 +14102,7 @@
      "Assistants (MCP)"
     ],
     "operationId": "postApiWritingHelp",
-    "summary": "Ask for help writing",
+    "summary": "Ask for help writing, or a summary",
     "description": "No model runs here: the request is read by a connected assistant allowed to prepare drafts (409 if there is none for this mailbox), with the tools `get_writing_request` and `answer_writing_request`. It stays in memory for 30 minutes.",
     "parameters": [
      {
@@ -12660,9 +14127,10 @@
           "type": "string",
           "enum": [
            "reply",
-           "improve"
+           "improve",
+           "summary"
           ],
-          "description": "`reply`: a reply. `improve`: the same text, said better."
+          "description": "`reply`: a reply. `improve`: the same text, said better. `summary`: the summary of `thread`."
          },
          "written": {
           "type": "string",
@@ -12681,6 +14149,13 @@
           ],
           "nullable": true,
           "description": "The message being answered."
+         },
+         "thread": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/MessageRef"
+          },
+          "description": "The conversation to sum up, from the oldest; the latest 25 count."
          }
         }
        }
@@ -14687,6 +16162,10 @@
       "type": "string",
       "format": "date",
       "nullable": true
+     },
+     "clicks": {
+      "type": "boolean",
+      "description": "The links go through this server, which counts how often they are followed."
      }
     },
     "description": "A signature for everybody. The server puts it in when the message leaves."
@@ -14700,6 +16179,352 @@
      }
     },
     "description": "Everyone’s details, by address: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`."
+   },
+   "ReadyReplyInput": {
+    "type": "object",
+    "required": [
+     "name",
+     "html"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "html": {
+      "type": "string",
+      "description": "With the writer’s details, as in the signatures for everybody, plus `{{recipient}}`, `{{subject}}` and `{{today}}`. At most 1 MB."
+     },
+     "senders": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "example": "@example.com"
+      },
+      "description": "Of a shared one: for which addresses and domains. Empty: for everybody."
+     }
+    }
+   },
+   "ReadyReply": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/ReadyReplyInput"
+     },
+     {
+      "type": "object",
+      "required": [
+       "id"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      }
+     }
+    ]
+   },
+   "Away": {
+    "type": "object",
+    "required": [
+     "on",
+     "text"
+    ],
+    "properties": {
+     "on": {
+      "type": "boolean"
+     },
+     "from": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     },
+     "until": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     },
+     "subject": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Empty: made from that of the message received."
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 5000
+     },
+     "accounts": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "The mailboxes it’s for. Empty: all of them."
+     }
+    },
+    "description": "The automatic answer of whoever is away. Once to each person, never to lists and programs."
+   },
+   "AwayStatus": {
+    "type": "object",
+    "required": [
+     "own",
+     "office",
+     "active"
+    ],
+    "properties": {
+     "own": {
+      "$ref": "#/components/schemas/Away"
+     },
+     "office": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "accountId",
+        "away"
+       ],
+       "properties": {
+        "accountId": {
+         "type": "string"
+        },
+        "away": {
+         "$ref": "#/components/schemas/Away"
+        }
+       }
+      },
+      "description": "Decided by whoever manages the server: they hold if one’s own is off."
+     },
+     "active": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "accountId",
+        "office"
+       ],
+       "properties": {
+        "accountId": {
+         "type": "string"
+        },
+        "office": {
+         "type": "boolean"
+        }
+       }
+      },
+      "description": "The mailboxes that answer by themselves today."
+     }
+    }
+   },
+   "OfficeAway": {
+    "type": "object",
+    "required": [
+     "email",
+     "away"
+    ],
+    "properties": {
+     "email": {
+      "type": "string"
+     },
+     "away": {
+      "$ref": "#/components/schemas/Away"
+     }
+    }
+   },
+   "Awaited": {
+    "type": "object",
+    "required": [
+     "messages"
+    ],
+    "properties": {
+     "messages": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "accountId",
+        "messageId",
+        "until",
+        "late",
+        "subject",
+        "to",
+        "sentAt"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "messageId": {
+         "type": "string"
+        },
+        "until": {
+         "type": "string",
+         "format": "date-time",
+         "example": "2026-12-28T09:30:00.000Z"
+        },
+        "late": {
+         "type": "boolean",
+         "description": "The time has passed and nobody has answered."
+        },
+        "subject": {
+         "type": "string"
+        },
+        "to": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Address"
+         }
+        },
+        "sentAt": {
+         "type": "string",
+         "format": "date-time",
+         "example": "2026-12-28T09:30:00.000Z"
+        }
+       }
+      }
+     }
+    }
+   },
+   "OfficeClicks": {
+    "type": "object",
+    "required": [
+     "since",
+     "days",
+     "signatures"
+    ],
+    "properties": {
+     "since": {
+      "type": "string",
+      "format": "date"
+     },
+     "days": {
+      "type": "integer",
+      "description": "How many days count as recent."
+     },
+     "signatures": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "name",
+        "counting",
+        "sent",
+        "links",
+        "days"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "counting": {
+         "type": "boolean"
+        },
+        "sent": {
+         "type": "integer",
+         "description": "How many messages it left with."
+        },
+        "links": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "url",
+           "total",
+           "recent"
+          ],
+          "properties": {
+           "url": {
+            "type": "string"
+           },
+           "total": {
+            "type": "integer"
+           },
+           "recent": {
+            "type": "integer"
+           }
+          }
+         }
+        },
+        "days": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "day",
+           "clicks"
+          ],
+          "properties": {
+           "day": {
+            "type": "string",
+            "format": "date"
+           },
+           "clicks": {
+            "type": "integer"
+           }
+          }
+         },
+         "description": "Only the days with some clicks."
+        }
+       }
+      }
+     }
+    }
+   },
+   "SettingsFile": {
+    "type": "object",
+    "description": "Signatures, rules, categories, ready-made replies, automatic answer and preferences. For whoever manages the server, also what they decided for everybody. No passwords."
+   },
+   "SettingsImported": {
+    "type": "object",
+    "required": [
+     "signatures",
+     "rules",
+     "topics",
+     "senders",
+     "replies",
+     "away",
+     "office",
+     "preferences",
+     "missing"
+    ],
+    "properties": {
+     "signatures": {
+      "type": "integer"
+     },
+     "rules": {
+      "type": "integer"
+     },
+     "topics": {
+      "type": "integer"
+     },
+     "senders": {
+      "type": "integer"
+     },
+     "replies": {
+      "type": "integer"
+     },
+     "away": {
+      "type": "boolean"
+     },
+     "office": {
+      "type": "integer"
+     },
+     "preferences": {
+      "type": "boolean"
+     },
+     "missing": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Mailboxes of the file that aren’t here."
+     }
+    }
    },
    "CalendarAlerts": {
     "type": "object",
@@ -16280,6 +18105,13 @@
      "autosave": {
       "type": "string",
       "description": "Id of the autosave, deleted at this point."
+     },
+     "awaitUntil": {
+      "type": "string",
+      "format": "date-time",
+      "example": "2026-12-28T09:30:00.000Z",
+      "nullable": true,
+      "description": "If nobody has answered by then, gives notice. After it leaves."
      },
      "track": {
       "type": "boolean",

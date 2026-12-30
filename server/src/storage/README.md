@@ -21,6 +21,8 @@ Everything personal is encrypted before reaching the disk.
 | `db/recents.rs` | whom one wrote to recently, for the suggestions and the spam filter |
 | `db/signatures.rs` | signatures and their templates |
 | `db/office.rs` | signatures for everybody, and the people’s details |
+| `db/personal.rs` | ready-made replies and the automatic answer of each user |
+| `db/awaited.rs` | messages waiting for an answer |
 | `db/outbox.rs` | snoozed, outgoing and unfinished messages |
 | `db/copies.rs` | copying, checking and restoring |
 | `db/moving.rs` | moving to and from vinciraia99’s server |
@@ -52,6 +54,8 @@ Tutto ciò che è personale si cifra prima di andare su disco.
 | `db/recents.rs` | a chi si è scritto da poco, per i suggerimenti e il filtro dello spam |
 | `db/signatures.rs` | firme e i loro modelli |
 | `db/office.rs` | firme per tutti, e i dati delle persone |
+| `db/personal.rs` | risposte pronte e risposta automatica di ognuno |
+| `db/awaited.rs` | messaggi che aspettano una risposta |
 | `db/outbox.rs` | messaggi posticipati, in uscita e a metà |
 | `db/copies.rs` | copia, controllo e ripristino |
 | `db/moving.rs` | passaggio dal server di vinciraia99 e verso di lui |

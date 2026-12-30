@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountView, Office, OfficeSignature } from '../../../webui/shared/types.js';
+import type { AccountView, Office, OfficeClicks, OfficeSignature } from '../../../webui/shared/types.js';
 import { Motore } from './engine.js';
 
 /** Signatures for everybody: who may decide them, and what really arrives. */
@@ -11,7 +11,7 @@ let ctx: Motore;
 let owner = '';
 let other = '';
 const boxes: Record<string, string> = {};
-const NONE = { on: true, design: null, place: 'instead', senders: ['@ufficio.example'], except: [], towards: 'all', kind: 'all', from: null, until: null };
+const NONE = { on: true, design: null, place: 'instead', senders: ['@ufficio.example'], except: [], towards: 'all', kind: 'all', from: null, until: null, clicks: false };
 
 async function api<T = Record<string, unknown>>(method: string, url: string, body?: unknown, cookie = owner): Promise<{ status: number; json: T }> {
   const r = await ctx.inject({ method, url, headers: { cookie, 'x-posta': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, payload: body === undefined ? undefined : JSON.stringify(body) });
@@ -115,6 +115,22 @@ describe('firme per tutti', () => {
     const t = await arrived('Ordine');
     expect(t).toContain('Firma nuova');
     expect(t).not.toContain('Direttrice');
+  });
+  it('i link contati portano alla pagina e si sommano, senza dire chi', async () => {
+    const s = (await api<OfficeSignature>('POST', '/api/office/signatures', { ...NONE, name: 'Contata', place: 'below', clicks: true, html: '<p><a href="https://example.com/offerta?a=1&amp;b=2">Offerta</a> <a href="mailto:x@example.com">Scrivi</a></p>' })).json;
+    await send(ANNA, 'Con i clic', '<p>Ciao</p>');
+    const t = await arrived('Con i clic');
+    const path = /https?:\/\/[^/"]+(\/c\/[\w-]{22})"/.exec(t)![1]!;
+    expect(t).toContain('mailto:x@example.com');
+    const follow = (ua: string, url = path) => ctx.inject({ method: 'GET', url, headers: { 'user-agent': ua, 'sec-fetch-site': 'cross-site' } });
+    const person = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+    const r = await follow(person);
+    expect([r.statusCode, r.headers.location]).toEqual([302, 'https://example.com/offerta?a=1&b=2']);
+    await follow('curl/8.0');
+    expect((await follow(person, '/c/aaaaaaaaaaaaaaaaaaaaaa')).statusCode).toBe(404);
+    const c = (await api<OfficeClicks>('GET', '/api/office/clicks')).json.signatures;
+    expect(c).toMatchObject([{ id: s.id, name: 'Contata', counting: true, sent: 1, links: [{ url: 'https://example.com/offerta?a=1&b=2', total: 1, recent: 1 }], days: [{ clicks: 1 }] }]);
+    expect((await api('GET', '/api/office/clicks', undefined, other)).status).toBe(403);
   });
   it('l’anteprima è quella che arriva', async () => {
     const r = await api<{ html: string }>('POST', '/api/office/preview', { html: '<p>{{role}}</p><p>{{mobile}}</p>', email: ANNA });

@@ -9,3 +9,4 @@ export type * from './types/sorting.js';
 export type * from './types/calendar.js';
 export type * from './types/assistants.js';
 export type * from './types/signatures.js';
+export type * from './types/replies.js';

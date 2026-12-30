@@ -24,6 +24,7 @@ La stessa descrizione, in formato OpenAPI: [`it.json`](../../server/src/openapi/
 - [Mettere in ordine](#mettere-in-ordine): Segnare, spostare, eliminare, iscrizioni, spam, categorie e regole.
 - [Scrivere e inviare](#scrivere-e-inviare): Invio, bozze, messaggi in uscita, pixel di lettura e file grandi.
 - [Firme](#firme): Firme con un nome, per tutte le caselle o per una sola. Quale usare si sceglie nelle preferenze (`signatureUse`).
+- [Risposte pronte e assenze](#risposte-pronte-e-assenze): Testi da mettere in un messaggio, risposta automatica di chi è via e messaggi che aspettano una risposta.
 - [Esportare e importare](#esportare-e-importare): Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella.
 - [Immagini e pixel spia](#immagini-e-pixel-spia): Di chi si mostrano le immagini e chi può sapere quando si apre un messaggio.
 - [Calendari](#calendari): CalDAV, indirizzi iCal in sola lettura e Google.
@@ -1576,6 +1577,274 @@ Solo proprietario e gestori.
 
 **Errori**: 400, 401, 403
 
+### Quanto si seguono i link delle firme per tutti
+
+`GET /api/office/clicks`
+
+Solo proprietario e gestori.
+
+Solo numeri: né chi, né da quale messaggio.
+
+**Riceve**: [OfficeClicks](#officeclicks)
+
+**Errori**: 401, 403
+
+### Un link contato di una firma
+
+`GET /c/{token}`
+
+Porta alla pagina (302) e aggiunge un clic al giorno.
+
+Senza accesso.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `token` | string |  |
+
+**Riceve**: `text/plain`
+
+**Errori**: 404
+
+## Risposte pronte e assenze
+
+Testi da mettere in un messaggio, risposta automatica di chi è via e messaggi che aspettano una risposta.
+
+### Le mie risposte pronte
+
+`GET /api/replies`
+
+**Riceve**: { own: elenco di [ReadyReply](#readyreply); shared: elenco di [ReadyReply](#readyreply) }
+
+**Errori**: 401
+
+### Aggiungi una risposta pronta
+
+`POST /api/replies`
+
+Al massimo 200.
+
+**Manda**: [ReadyReplyInput](#readyreplyinput)
+
+**Riceve**: [ReadyReply](#readyreply)
+
+**Errori**: 400, 401, 403
+
+### Cambia una risposta pronta
+
+`PUT /api/replies/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della risposta. |
+
+**Manda**: [ReadyReplyInput](#readyreplyinput)
+
+**Riceve**: [ReadyReply](#readyreply)
+
+**Errori**: 400, 401, 403, 404
+
+### Elimina una risposta pronta
+
+`DELETE /api/replies/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della risposta. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 404
+
+### Il testo per questo messaggio
+
+`POST /api/replies/{id}/text`
+
+Con i dati già compilati; dove manca qualcosa della persona o del messaggio c’è “…”.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della risposta, propria o condivisa. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `to` (facoltativo) | string | I destinatari, come nel messaggio. |
+| `subject` (facoltativo) | string |  |
+
+**Riceve**: { html: string; text: string }
+
+**Errori**: 400, 401, 403, 404
+
+### Le risposte condivise
+
+`GET /api/office/replies`
+
+Solo proprietario e gestori.
+
+**Riceve**: { replies: elenco di [ReadyReply](#readyreply) }
+
+**Errori**: 401, 403
+
+### Condividi una risposta
+
+`POST /api/office/replies`
+
+Solo proprietario e gestori.
+
+**Manda**: [ReadyReplyInput](#readyreplyinput)
+
+**Riceve**: [ReadyReply](#readyreply)
+
+**Errori**: 400, 401, 403
+
+### Cambia una risposta condivisa
+
+`PUT /api/office/replies/{id}`
+
+Solo proprietario e gestori.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della risposta. |
+
+**Manda**: [ReadyReplyInput](#readyreplyinput)
+
+**Riceve**: [ReadyReply](#readyreply)
+
+**Errori**: 400, 401, 403, 404
+
+### Elimina una risposta condivisa
+
+`DELETE /api/office/replies/{id}`
+
+Solo proprietario e gestori.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della risposta. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 404
+
+### La mia risposta automatica
+
+`GET /api/away`
+
+**Riceve**: [AwayStatus](#awaystatus)
+
+**Errori**: 401
+
+### Cambia la risposta automatica
+
+`PUT /api/away`
+
+**Manda**: [Away](#away)
+
+**Riceve**: [AwayStatus](#awaystatus)
+
+**Errori**: 400, 401, 403, 404
+
+### Le risposte automatiche decise per gli altri
+
+`GET /api/office/away`
+
+Solo proprietario e gestori.
+
+**Riceve**: { away: elenco di [OfficeAway](#officeaway) }
+
+**Errori**: 401, 403
+
+### Decidi le risposte automatiche per gli altri
+
+`PUT /api/office/away`
+
+Solo proprietario e gestori.
+
+Sostituisce tutto l’elenco; al massimo 500 indirizzi.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `away` | elenco di [OfficeAway](#officeaway) |  |
+
+**Riceve**: { away: elenco di [OfficeAway](#officeaway) }
+
+**Errori**: 400, 401, 403
+
+### I messaggi che aspettano una risposta
+
+`GET /api/awaited`
+
+Si aggiungono spedendo con `awaitUntil`; chi risponde li toglie.
+
+**Riceve**: [Awaited](#awaited)
+
+**Errori**: 401
+
+### Aspetta ancora
+
+`PUT /api/awaited/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’attesa. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `until` | string |  |
+
+**Riceve**: [Awaited](#awaited)
+
+**Errori**: 400, 401, 403, 404
+
+### Non aspettare più
+
+`DELETE /api/awaited/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’attesa. |
+
+**Riceve**: [Awaited](#awaited)
+
+**Errori**: 401, 403, 404
+
+### La pagina di quel messaggio
+
+`GET /api/awaited/{id}/open`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id dell’attesa. |
+
+**Riceve**: { url: string }
+
+**Errori**: 401, 404, 502
+
 ## Esportare e importare
 
 Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella.
@@ -1705,6 +1974,26 @@ Facoltativa. Vale due minuti, per l’esportazione con lo stesso `id`.
 **Riceve**: [Ok](#ok)
 
 **Errori**: 401, 403
+
+### Scarica le impostazioni
+
+`GET /api/settings/export`
+
+**Riceve**: [SettingsFile](#settingsfile)
+
+**Errori**: 401
+
+### Riprendi le impostazioni da un file
+
+`POST /api/settings/import`
+
+Si aggiungono a ciò che c’è, senza doppioni; le preferenze lo sostituiscono. Le caselle si riconoscono dall’indirizzo.
+
+**Manda**: [SettingsFile](#settingsfile)
+
+**Riceve**: [SettingsImported](#settingsimported)
+
+**Errori**: 400, 401, 403, 413
 
 ## Immagini e pixel spia
 
@@ -2187,7 +2476,7 @@ Model Context Protocol via HTTP (JSON-RPC 2.0), con `Authorization: Bearer <gett
 
 **Errori**: 401
 
-### Chiedi aiuto per scrivere
+### Chiedi aiuto per scrivere, o un riassunto
 
 `POST /api/writing-help`
 
@@ -2198,10 +2487,11 @@ Qui non gira nessun modello: la richiesta la legge un assistente collegato con i
 | Campo | Tipo | Che cos’è |
 |---|---|---|
 | `accountId` | string |  |
-| `task` | `reply`, `improve` | `reply`: una risposta. `improve`: lo stesso testo, detto meglio. |
+| `task` | `reply`, `improve`, `summary` | `reply`: una risposta. `improve`: lo stesso testo, detto meglio. `summary`: il riassunto di `thread`. |
 | `written` (facoltativo) | string | Che cosa c’è già di scritto. |
 | `wish` (facoltativo) | string |  |
 | `about` (facoltativo) | [MessageRef](#messageref) oppure null | Il messaggio a cui si risponde. |
+| `thread` (facoltativo) | elenco di [MessageRef](#messageref) | La conversazione da riassumere, dal più vecchio; contano gli ultimi 25. |
 
 **Riceve**: { id: string; prompt: string; url: string }
 
@@ -2639,12 +2929,91 @@ Una firma per tutti. La mette il server quando il messaggio parte.
 | `kind` | `all`, `fresh`, `reply` | `reply`: risposte e inoltri. |
 | `from` (facoltativo) | string oppure null |  |
 | `until` (facoltativo) | string oppure null |  |
+| `clicks` (facoltativo) | boolean | I link passano da questo server, che conta quante volte si seguono. |
 
 ### OfficePeople
 
 I dati di ognuno, per indirizzo: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`.
 
 object
+
+### ReadyReplyInput
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `html` | string | Con i dati di chi scrive, come nelle firme per tutti, e in più `{{recipient}}`, `{{subject}}` e `{{today}}`. Al massimo 1 MB. |
+| `senders` (facoltativo) | elenco di string | Di una condivisa: per quali indirizzi e domini. Vuoto: per tutti. |
+
+### ReadyReply
+
+[ReadyReplyInput](#readyreplyinput) +
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string |  |
+
+### Away
+
+La risposta automatica di chi è via. Una volta sola a persona, mai a liste e programmi.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `on` | boolean |  |
+| `from` (facoltativo) | string oppure null |  |
+| `until` (facoltativo) | string oppure null |  |
+| `subject` (facoltativo) | string | Vuoto: fatto con quello del messaggio ricevuto. |
+| `text` | string |  |
+| `accounts` (facoltativo) | elenco di string | Le caselle per cui vale. Vuoto: tutte. |
+
+### AwayStatus
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `own` | [Away](#away) |  |
+| `office` | elenco di { accountId: string; away: [Away](#away) } | Decise da chi gestisce il server: valgono se la propria è spenta. |
+| `active` | elenco di { accountId: string; office: boolean } | Le caselle che oggi rispondono da sole. |
+
+### OfficeAway
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `email` | string |  |
+| `away` | [Away](#away) |  |
+
+### Awaited
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `messages` | elenco di { id: string; accountId: string; messageId: string; until: string; late: boolean; subject: string; to: elenco di [Address](#address); sentAt: string } |  |
+
+### OfficeClicks
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `since` | string |  |
+| `days` | integer | Quanti giorni contano come recenti. |
+| `signatures` | elenco di { id: string; name: string; counting: boolean; sent: integer; links: elenco di { url: string; total: integer; recent: integer }; days: elenco di { day: string; clicks: integer } } |  |
+
+### SettingsFile
+
+Firme, regole, categorie, risposte pronte, risposta automatica e preferenze. Per chi gestisce il server, anche ciò che ha deciso per tutti. Nessuna password.
+
+object
+
+### SettingsImported
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `signatures` | integer |  |
+| `rules` | integer |  |
+| `topics` | integer |  |
+| `senders` | integer |  |
+| `replies` | integer |  |
+| `away` | boolean |  |
+| `office` | integer |  |
+| `preferences` | boolean |  |
+| `missing` | elenco di string | Caselle del file che qui non ci sono. |
 
 ### CalendarAlerts
 
@@ -2994,6 +3363,7 @@ Dove sono finiti i messaggi: per annullare si spostano da `folder` a `restoreTo`
 | `sendAt` (facoltativo) | string oppure null | Invio programmato, al massimo fra cinque anni. |
 | `undoSeconds` (facoltativo) | integer | Secondi in cui si può ancora annullare. |
 | `autosave` (facoltativo) | string | Id del salvataggio automatico, che a questo punto si cancella. |
+| `awaitUntil` (facoltativo) | string oppure null | Se per allora nessuno ha risposto, avvisa. Dopo la partenza. |
 | `track` (facoltativo) | boolean | Mette il pixel di lettura. |
 | `trackNotice` (facoltativo) | boolean | Con `track`: una riga in fondo avvisa chi riceve. |
 

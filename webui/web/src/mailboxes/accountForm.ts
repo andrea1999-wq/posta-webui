@@ -76,7 +76,6 @@ export const FORNITORI: Fornitore[] = [
   { id: 'ionosde', nome: tr`IONOS (Germania)`, domini: [], imap: tls('imap.ionos.de', 993), smtp: tls('smtp.ionos.de', 465), appendSent: true },
   { id: 'mailbox', nome: 'mailbox.org', domini: ['mailbox.org'], imap: tls('imap.mailbox.org', 993), smtp: tls('smtp.mailbox.org', 465), appendSent: true },
   { id: 'posteo', nome: 'Posteo', domini: ['posteo.de', 'posteo.net', 'posteo.eu'], imap: tls('posteo.de', 993), smtp: tls('posteo.de', 465), appendSent: true },
-  { id: 'proton', nome: 'Proton Mail', domini: ['proton.me', 'protonmail.com', 'pm.me'], appendSent: false, chiuso: tr`Proton non lascia entrare i programmi di posta: serve il suo Bridge, che gira solo sul computer. Da un server come Posta non si può collegare.` },
   { id: 'strato', nome: 'Strato', domini: [], imap: tls('imap.strato.de', 993), smtp: tls('smtp.strato.de', 465), appendSent: true },
   { id: 'tonline', nome: 'T-Online', domini: ['t-online.de', 'magenta.de'], imap: tls('secureimap.t-online.de', 993), smtp: tls('securesmtp.t-online.de', 465), appendSent: true, nota: tr`Serve la “Passwort für E-Mail-Programme”, diversa da quella del sito.` },
   { id: 'tim', nome: 'TIM', domini: ['tim.it'], imap: starttls('imap.tim.it', 143), smtp: starttls('smtp.tim.it', 587), appendSent: true },

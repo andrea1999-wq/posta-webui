@@ -2074,5 +2074,19 @@
   "Questa richiesta è scaduta: chiedi di nuovo": ["This request has expired: ask again", "Diese Anfrage ist abgelaufen: Frag noch einmal"],
   "Nessuna richiesta di scrittura in attesa": ["No writing request is waiting", "Keine Schreibanfrage wartet"],
   "Leggi che cosa scrivere": ["Read what to write", "Schreibauftrag lesen"],
-  "Consegna il testo": ["Hand over the text", "Text übergeben"]
+  "Consegna il testo": ["Hand over the text", "Text übergeben"],
+  "Al massimo {0} risposte pronte": ["At most {0} ready-made replies", "Höchstens {0} Textbausteine"],
+  "Apri Posta per vedere quale.": ["Open Posta to see which one.", "Öffne Posta, um zu sehen, welche es ist."],
+  "Il nome della risposta va da 1 a 80 caratteri": ["The reply's name must be 1 to 80 characters long", "Der Name des Textbausteins muss 1 bis 80 Zeichen lang sein"],
+  "La risposta pesa troppo: al massimo 1 MB. Usa foto più piccole.": ["The reply is too big: at most 1 MB. Use smaller pictures.", "Der Textbaustein ist zu groß: höchstens 1 MB. Verwende kleinere Bilder."],
+  "La risposta si può aspettare solo dopo che il messaggio è partito": ["You can only wait for a reply after the message has left", "Auf eine Antwort kann erst gewartet werden, wenn die Nachricht gesendet ist"],
+  "Nessuno ha ancora risposto": ["Nobody has replied yet", "Noch hat niemand geantwortet"],
+  "Questa risposta pronta non c'è più": ["This ready-made reply is gone", "Diesen Textbaustein gibt es nicht mehr"],
+  "Questo file non contiene le impostazioni di Posta": ["This file doesn't contain Posta settings", "Diese Datei enthält keine Posta-Einstellungen"],
+  "Questo file viene da una versione più nuova di Posta: aggiorna prima questo server": ["This file comes from a newer version of Posta: update this server first", "Diese Datei stammt aus einer neueren Version von Posta: Aktualisiere zuerst diesen Server"],
+  "Questo messaggio non aspetta più una risposta": ["This message is no longer waiting for a reply", "Diese Nachricht wartet nicht mehr auf eine Antwort"],
+  "Risposta automatica: {0}": ["Automatic reply: {0}", "Automatische Antwort: {0}"],
+  "Scrivi il testo della risposta": ["Write the text of the reply", "Schreib den Text der Antwort"],
+  "Scrivi il testo della risposta automatica": ["Write the text of the automatic reply", "Schreib den Text der automatischen Antwort"],
+  "“{0}” non è un indirizzo valido": ["“{0}” isn't a valid address", "„{0}“ ist keine gültige Adresse"]
 }

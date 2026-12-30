@@ -72,7 +72,7 @@ impl Centro {
     /// Through the outbox: if the mail server doesn't answer it tries again, and what doesn't leave is seen there.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn manda_ics(&self, utente: &str, casella: &Account, a: &str, oggetto: String, html: String, ics: &str, metodo: &str) -> Esito<()> {
-        let b = Bozza { account_id: casella.id.clone(), to: a.into(), cc: String::new(), bcc: String::new(), subject: oggetto, html: html.clone(), in_reply_to: None, references: vec![], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None, track: false, track_notice: false };
+        let b = Bozza { account_id: casella.id.clone(), to: a.into(), cc: String::new(), bcc: String::new(), subject: oggetto, html: html.clone(), in_reply_to: None, references: vec![], forward_from: None, replace_draft: None, answering: None, send_at: None, undo_seconds: 0, autosave: None, track: false, track_notice: false, await_until: None };
         let testo = crate::sanitize::testo_da_html(&html);
         let (p, _) = compose::componi(casella, &b, (html, testo), &[compose::File { nome: "invite.ics".into(), tipo: format!("text/calendar; method={metodo}"), dati: ics.as_bytes().to_vec() }])?;
         self.accoda(utente, &casella.id, adesso(), false, &Busta { crudo: crypto::b64(&p.crudo), answering: None, assistente: None }).map(drop)

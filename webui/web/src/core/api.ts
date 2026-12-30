@@ -25,11 +25,20 @@ import type {
   OauthProvider,
   Signature,
   SignatureInput,
+  Awaited,
+  Away,
+  AwayStatus,
   Office,
+  OfficeAway,
+  OfficeClicks,
   OfficeMine,
   OfficePeople,
   OfficeSignature,
   OfficeSignatureInput,
+  ReadyReplies,
+  ReadyReply,
+  ReadyReplyInput,
+  SettingsImported,
   ServerOauth,
   ServerUsers, ServerVersion,
   UserLimits,
@@ -260,6 +269,37 @@ export const api = {
   orderOfficeSignatures: (ids: string[]) => request<{ ok: boolean }>('PUT', '/api/office/order', { ids }),
   saveOfficePeople: (people: OfficePeople) => request<OfficePeople>('PUT', '/api/office/people', { people }),
   previewOffice: (html: string, email: string) => request<{ html: string }>('POST', '/api/office/preview', { html, email }),
+  officeClicks: () => request<OfficeClicks>('GET', '/api/office/clicks'),
+
+  replies: () => request<ReadyReplies>('GET', '/api/replies'),
+  sharedReplies: () => request<{ replies: ReadyReply[] }>('GET', '/api/office/replies'),
+  /** Without an id, a new one. `shared`: for everybody, by whoever manages the server. */
+  saveReply: (r: ReadyReply | ReadyReplyInput, shared: boolean) => {
+    const [url, body] = [shared ? '/api/office/replies' : '/api/replies', { name: r.name, html: r.html, senders: r.senders ?? [] }];
+    return 'id' in r ? request<ReadyReply>('PUT', `${url}/${r.id}`, body) : request<ReadyReply>('POST', url, body);
+  },
+  removeReply: (id: string, shared: boolean) => request<{ ok: boolean }>('DELETE', `${shared ? '/api/office/replies' : '/api/replies'}/${id}`),
+  replyText: (id: string, m: { accountId: string; to: string; subject: string }) => request<{ html: string; text: string }>('POST', `/api/replies/${id}/text`, m),
+
+  away: () => request<AwayStatus>('GET', '/api/away'),
+  saveAway: (a: Away) => request<AwayStatus>('PUT', '/api/away', a),
+  officeAway: () => request<{ away: OfficeAway[] }>('GET', '/api/office/away'),
+  saveOfficeAway: (away: OfficeAway[]) => request<{ away: OfficeAway[] }>('PUT', '/api/office/away', { away }),
+
+  awaited: () => request<{ messages: Awaited[] }>('GET', '/api/awaited'),
+  awaitUntil: (id: string, until: string) => request<{ messages: Awaited[] }>('PUT', `/api/awaited/${id}`, { until }),
+  stopAwaiting: (id: string) => request<{ messages: Awaited[] }>('DELETE', `/api/awaited/${id}`),
+  /** The page of that very message in Sent. */
+  awaitedPage: (id: string) => request<{ url: string }>('GET', `/api/awaited/${id}/open`),
+  importSettings: (file: string) => {
+    let settings: unknown;
+    try {
+      settings = JSON.parse(file);
+    } catch {
+      throw new Error(tr`Questo file non contiene le impostazioni di Posta`);
+    }
+    return request<SettingsImported>('POST', '/api/settings/import', settings);
+  },
 
   askWritingHelp: (h: WritingHelpInput) => request<WritingHelpAsked>('POST', '/api/writing-help', h),
   writingHelp: (id: string) => request<WritingHelp>('GET', `/api/writing-help/${id}`),

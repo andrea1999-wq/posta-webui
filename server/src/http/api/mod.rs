@@ -17,6 +17,10 @@ mod calendars;
 mod invitations;
 mod signatures;
 mod office;
+mod replies;
+mod away;
+mod awaited;
+mod settings;
 mod writing_help;
 mod live;
 
@@ -73,7 +77,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
         .route("/api/outbox", get(uscita)).route("/api/outbox/{id}", delete(scarta_uscita)).route("/api/outbox/{id}/cancel", post(annulla_uscita)).route("/api/outbox/{id}/send-now", post(uscita_ora))
-        .merge(calendars::routes()).merge(signatures::routes()).merge(office::routes()).merge(writing_help::routes())
+        .merge(calendars::routes()).merge(signatures::routes()).merge(office::routes()).merge(replies::routes()).merge(away::routes()).merge(awaited::routes()).merge(settings::routes()).merge(crate::clicks::routes()).merge(writing_help::routes())
         .route("/api/ws", get(ws)).route("/api/notifications", get(avvisi));
     for chi in [Chi::Google, Chi::Microsoft] {
         let torna = move |State(a): State<App>, Ip(ip): Ip, h: HeaderMap, Domanda(d): Domanda<RitornoOauth>| ritorno(a, chi, ip, h, d, false);

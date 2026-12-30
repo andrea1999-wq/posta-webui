@@ -1,21 +1,21 @@
 //! Signatures for everybody, decided by whoever manages the server (mail/office.rs). They see the addresses they write here themselves,
 //! never whose mailboxes there are.
 use super::*;
-use crate::{office::{self, MAX_OFFICE, OfficeSignature, People, Place}, signatures::MAX_HTML, users::solo_gestore};
+use crate::{clicks, office::{self, MAX_OFFICE, OfficeSignature, People, Place}, signatures::MAX_HTML, users::solo_gestore};
 
 pub(super) fn routes() -> Router<App> {
     Router::new().route("/api/office", get(all)).route("/api/office/signatures", post(add)).route("/api/office/signatures/{id}", put(change).delete(remove))
-        .route("/api/office/order", put(order)).route("/api/office/people", put(people)).route("/api/office/preview", post(preview)).route("/api/office/mine", get(mine))
+        .route("/api/office/order", put(order)).route("/api/office/people", put(people)).route("/api/office/preview", post(preview)).route("/api/office/mine", get(mine)).route("/api/office/clicks", get(counts))
         .layer(DefaultBodyLimit::max(2 * MAX_HTML))
 }
 fn gone() -> Errore { Errore::Assente(tr!("Questa firma non c'è più")) }
-fn day(a: &App, user: &str, at: i64) -> Esito<String> { Ok(chrono::DateTime::from_timestamp_millis(at).unwrap_or_default().with_timezone(&a.c.db.fuso_di(user)?).format("%Y-%m-%d").to_string()) }
+pub(super) fn day(a: &App, user: &str, at: i64) -> Esito<String> { Ok(chrono::DateTime::from_timestamp_millis(at).unwrap_or_default().with_timezone(&a.c.db.fuso_di(user)?).format("%Y-%m-%d").to_string()) }
 
 async fn all(State(a): State<App>, io: Io) -> Risposta {
     solo_gestore(&a, &io)?;
     Ok(Json(json!({"signatures": a.c.db.office_signatures()?, "people": a.c.db.office_people()?})))
 }
-async fn cleaned(mut s: OfficeSignature, id: String) -> Esito<OfficeSignature> {
+pub(super) async fn cleaned(mut s: OfficeSignature, id: String) -> Esito<OfficeSignature> {
     if s.html.len() > MAX_HTML || s.design.to_string().len() > MAX_HTML / 10 { return Err(Errore::Dati(tr!("La firma pesa troppo: al massimo 3 MB. Usa foto più piccole."))) }
     s.id = id;
     s.html = uscita_a_parte(&s.html).await?.0;
@@ -76,8 +76,25 @@ async fn mine(State(a): State<App>, io: Io, Domanda(q): Domanda<Whose>) -> Rispo
     Ok(Json(json!({"instead": names(Place::Instead), "below": names(Place::Below)})))
 }
 
+/// How many days the recent clicks go back.
+const RECENT: i64 = 30;
+/// Of the signatures that count their links: how many messages they left with, and how often each link was followed. Never by whom.
+async fn counts(State(a): State<App>, io: Io) -> Risposta {
+    solo_gestore(&a, &io)?;
+    let since = iso(adesso() - (RECENT - 1) * 86_400_000)[..10].to_string();
+    let mut l = vec![];
+    for s in a.c.db.office_signatures()? {
+        let (sent, links, days) = a.c.db.office_clicks(&s.id, &since)?;
+        // One that no longer counts still shows what it had.
+        if !s.clicks && sent == 0 { continue }
+        l.push(json!({"id": s.id, "name": s.name, "counting": s.clicks, "sent": sent, "links": links.iter().map(|(url, total, recent)| json!({"url": url, "total": total, "recent": recent})).collect::<Vec<_>>(),
+            "days": days.iter().map(|(day, n)| json!({"day": day, "clicks": n})).collect::<Vec<_>>()}));
+    }
+    Ok(Json(json!({"since": since, "days": RECENT, "signatures": l})))
+}
+
 /// What was written of them; the name of the mailbox if there is nothing better.
-fn details(people: &People, email: &str, name: &str) -> std::collections::BTreeMap<String, String> {
+pub(super) fn details(people: &People, email: &str, name: &str) -> std::collections::BTreeMap<String, String> {
     let email = email.trim().to_lowercase();
     let mut d = people.get(&email).cloned().unwrap_or_default();
     if !name.trim().is_empty() { d.entry("name".into()).or_insert_with(|| name.trim().into()); }
@@ -93,8 +110,14 @@ pub async fn sign(a: &App, user: &str, account: &Account, b: &Bozza, (html, text
     let (instead, below) = office::chosen(&l, &account.email.to_lowercase(), &to, b.in_reply_to.is_some() || b.forward_from.is_some(), &day(a, user, at)?);
     if instead.is_none() && below.is_empty() { return Ok((html, text)) }
     let who = details(&a.c.db.office_people()?, &account.email, &account.display_name);
-    let instead = instead.map(|s| office::fill(&s.html, &who));
-    let below: Vec<_> = below.into_iter().map(|s| office::fill(&s.html, &who)).collect();
+    let made = |s: &OfficeSignature| -> Esito<String> {
+        let html = office::fill(&s.html, &who);
+        if !s.clicks { return Ok(html) }
+        a.c.db.office_count(&s.id)?;
+        clicks::counted(&html, &a.c.cfg.base, |url| a.c.db.office_link(&s.id, url))
+    };
+    let instead = instead.map(made).transpose()?;
+    let below = below.into_iter().map(made).collect::<Esito<Vec<_>>>()?;
     // Cleaned again: the plain text comes from there too.
     uscita_a_parte(&office::put_in(&html, instead.as_deref(), &below)).await
 }

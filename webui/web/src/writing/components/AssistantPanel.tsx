@@ -1,12 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
-import { Copy, ExternalLink, Sparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { MessageRef, WritingHelpAsked } from '../../../../shared/types';
-import { api } from '../../core/api';
+import { Sparkles, X } from 'lucide-react';
+import { useState, type RefObject } from 'react';
+import type { MessageRef } from '../../../../shared/types';
 import { tr } from '../../core/language';
 import { putText, writtenSoFar } from '../assistant';
+import { useAssistant } from '../useAssistant';
+import { AssistantWait } from './AssistantWait';
 
-const EVERY = 2000;
 const WISHES = [tr`Più breve`, tr`Più formale`, tr`Più cordiale`, tr`Correggi solo gli errori`];
 
 /**
@@ -15,50 +14,10 @@ const WISHES = [tr`Più breve`, tr`Più formale`, tr`Più cordiale`, tr`Correggi
  */
 export function AssistantPanel({ editor, accountId, answering, onUsed, onClose }: { editor: RefObject<HTMLDivElement | null>; accountId: string; answering: MessageRef | null; onUsed: () => void; onClose: () => void }) {
   const [wish, setWish] = useState('');
-  const [asked, setAsked] = useState<WritingHelpAsked | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState('');
+  const assistant = useAssistant();
+  const { asked, help, busy, error, again } = assistant;
   const [some] = useState(() => !!editor.current && !!writtenSoFar(editor.current));
-  const { data: help, error: lost } = useQuery({
-    queryKey: ['writing-help', asked?.id],
-    queryFn: () => api.writingHelp(asked!.id),
-    enabled: !!asked,
-    retry: false,
-    refetchInterval: (q) => (q.state.data?.state === 'done' || q.state.error ? false : EVERY),
-    // One is on the assistant's page meanwhile.
-    refetchIntervalInBackground: true,
-    gcTime: 0,
-  });
-  const last = useRef<string | null>(null);
-  last.current = asked?.id ?? null;
-  // Closed without waiting: the request doesn't stay there for an assistant to find.
-  useEffect(() => () => void (last.current && api.dropWritingHelp(last.current).catch(() => {})), []);
-
-  const ask = async (task: 'reply' | 'improve') => {
-    // Opened now, while the browser still sees the click: after waiting for the server it would be blocked.
-    const page = window.open('about:blank', '_blank');
-    setBusy(true);
-    setError('');
-    try {
-      const r = await api.askWritingHelp({ accountId, task, written: writtenSoFar(editor.current!), wish, about: answering });
-      if (page) {
-        page.opener = null;
-        page.location.replace(r.url);
-      }
-      setAsked(r);
-    } catch (err) {
-      page?.close();
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const again = () => {
-    if (asked) void api.dropWritingHelp(asked.id).catch(() => {});
-    setAsked(null);
-    setCopied(false);
-  };
+  const ask = (task: 'reply' | 'improve') => assistant.ask({ accountId, task, written: writtenSoFar(editor.current!), wish, about: answering });
   return (
     <div className="assistant-panel" role="group" aria-label={tr`Assistente`}>
       <div className="assistant-head">
@@ -74,15 +33,8 @@ export function AssistantPanel({ editor, accountId, answering, onUsed, onClose }
             <button type="button" className="btn" onClick={again}>{tr`Chiedi di nuovo`}</button>
           </div>
         </>
-      ) : asked && !lost ? (
-        <>
-          <span role="status">{help?.state === 'read' ? tr`L’assistente sta scrivendo…` : tr`Manda la richiesta nella pagina di Claude: il testo torna qui da solo.`}</span>
-          <div className="assistant-row">
-            <a className="btn" href={asked.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> {tr`Apri Claude`}</a>
-            <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(asked.prompt).then(() => setCopied(true), () => setError(asked.prompt))}><Copy size={15} /> {copied ? tr`Copiata` : tr`Copia la richiesta per un altro assistente`}</button>
-            <button type="button" className="btn ghost" onClick={again}>{tr`Annulla`}</button>
-          </div>
-        </>
+      ) : asked ? (
+        <AssistantWait {...assistant} />
       ) : (
         <>
           <input className="input" maxLength={1000} aria-label={tr`Che cosa vuoi`} placeholder={answering ? tr`Che cosa rispondere, se vuoi: “sì, ma giovedì”` : tr`Che cosa vuoi dire, in due parole`} value={wish} onChange={(e) => setWish(e.target.value)} />
@@ -94,7 +46,7 @@ export function AssistantPanel({ editor, accountId, answering, onUsed, onClose }
           <div className="hint">{answering ? tr`L’assistente legge questa richiesta e il messaggio a cui rispondi. Non spedisce niente.` : tr`L’assistente legge questa richiesta. Non spedisce niente.`}</div>
         </>
       )}
-      {(error || lost) && <div role="alert" className="error-text">{error || lost?.message}</div>}
+      {error && <div role="alert" className="error-text">{error}</div>}
     </div>
   );
 }

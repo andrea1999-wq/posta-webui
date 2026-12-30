@@ -1,3 +1,5 @@
+import { useAway } from '../../answers/away';
+import { useAwaited } from '../../answers/waiting';
 import { daSchermo } from '../../appearance/uiSize';
 import { usePosto } from '../../appearance/menuPlace';
 import {
@@ -11,6 +13,8 @@ import {
   ChevronRight,
   Clock,
   Eye,
+  Hourglass,
+  TreePalm,
   File,
   Folder,
   Inbox,
@@ -95,6 +99,9 @@ interface Props {
   onSubscriptions: () => void;
   /** Messages sent with the reading pixel. */
   onOpenings: () => void;
+  /** Messages waiting for an answer, and the automatic one: here only when there are any. */
+  onAwaited: () => void;
+  onAway: () => void;
   onReadAll: (sel: MailboxSel) => void;
   onCompose: () => void;
   onAccounts: () => void;
@@ -122,8 +129,11 @@ export function caselleChiuse(): Record<string, boolean> {
 /** Among the closed mailboxes, for the categories: no mailbox has this id. */
 const CATEGORIE = '\\Topics';
 
-export function Sidebar({ accounts, folders, starredUnread, topics, onTopics, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
+export function Sidebar({ accounts, folders, starredUnread, topics, onTopics, sel, onSelect, calendar, onCalendar, onSubscriptions, onOpenings, onAwaited, onAway, onReadAll, onCompose, onAccounts, onSettings, accent, onAccent, outbox, onOutbox, onLogout, userLabel }: Props) {
   const [tinte, setTinte] = useState(false);
+  const waiting = useAwaited().data ?? [];
+  const late = waiting.filter((w) => w.late).length;
+  const away = !!useAway().data?.active.length;
   const stretto = useStretto();
   const [collapsed, setCollapsed] = useState(caselleChiuse);
   useEffect(() => localStorage.setItem(CHIUSE, JSON.stringify(collapsed)), [collapsed]);
@@ -197,6 +207,19 @@ export function Sidebar({ accounts, folders, starredUnread, topics, onTopics, se
       <Eye size={16} />
       <span className="name">{tr`Pixel di lettura`}</span>
     </button>
+    {waiting.length > 0 && (
+      <button className={`nav-item ${late ? 'unread alert' : ''}`} onClick={onAwaited} title={tr`Messaggi che aspettano una risposta`}>
+        <Hourglass size={16} />
+        <span className="name">{tr`Aspetto risposta`}</span>
+        <span className="count">{late || waiting.length}</span>
+      </button>
+    )}
+    {away && (
+      <button className="nav-item" onClick={onAway} title={tr`Chi ti scrive riceve la risposta automatica`}>
+        <TreePalm size={16} />
+        <span className="name">{tr`Risposta automatica`}</span>
+      </button>
+    )}
     {outbox.count > 0 && (
       <button className={`nav-item unread ${outbox.failed ? 'alert' : ''}`} onClick={onOutbox} title={tr`Posta in uscita`}>
         <Clock size={16} />

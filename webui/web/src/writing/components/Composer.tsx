@@ -13,6 +13,9 @@ import { SignatureMenu } from '../../signatures/components/SignatureMenu';
 import { formatSize, LINGUA } from '../../core/util';
 import { AssistantPanel } from './AssistantPanel';
 import { FileGrandi } from './BigFiles';
+import { ReplyMenu } from '../../answers/components/ReplyMenu';
+import { WaitMenu } from '../../answers/components/WaitMenu';
+import { answerBy } from '../../answers/waiting';
 import { AddressInput } from './Recipients';
 import { SnoozeMenu } from '../../list/components/SnoozeMenu';
 import { ORA, tr } from '../../core/language';
@@ -49,7 +52,7 @@ interface Props {
   onSent: (result: SendResult, answering: MessageRef | null, allegati: string) => void;
   /** Seconds to cancel the send (from the settings). */
   undoSeconds: number;
-  /** Asks about the reading pixel at every send; otherwise there is a button for it. */
+  /** Asks about the reading pixel at every send, unless its button has already been used. */
   chiediPixel: boolean;
   /** Mirrors the unsaved-changes state, so browser Back can ask before discarding. */
   dirtyRef?: { current: boolean };
@@ -77,8 +80,11 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   const [draft, setDraft] = useState<MessageRef | null>(init.replaceDraft);
   const [busy, setBusy] = useState<'send' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Chosen with the button. Always off at the start: never by default. */
-  const [pixel, setPixel] = useState<Traccia>('no');
+  /** Chosen with the button; null: not yet, and then it's off. Never by default. */
+  const [pixel, setPixel] = useState<Traccia | null>(null);
+  const traced = pixel ?? 'no';
+  /** Days after which to be told, if nobody has answered. */
+  const [wait, setWait] = useState(0);
   const [maximized, setMaximized] = useState(false);
   const [assistant, setAssistant] = useState(false);
   // A resumed message isn't safe anywhere else yet.
@@ -190,21 +196,21 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
     if (accountId) api.sendLimit(accountId).then((r) => vivo && setLimite(r.files), () => {});
     return () => void (vivo = false);
   }, [accountId]);
-  const domandaPixel = () => scegli(tr`Vuoi sapere se viene aperto?`, TRACCIA(chiediPixel), tr`Chi blocca le immagini non risulta. Nell'Unione Europea di regola serve il consenso di chi riceve.`);
+  const domandaPixel = (sending = false) => scegli(tr`Vuoi sapere se viene aperto?`, TRACCIA(sending), tr`Chi blocca le immagini non risulta. Nell'Unione Europea di regola serve il consenso di chi riceve.`);
   const send = async (at?: Date) => {
     if (busy) return;
     if (![to, cc, bcc].some((x) => x.trim())) return setError(tr`Aggiungi almeno un destinatario`);
     const pesano = troppo(peso, limite);
     if (pesano) return setError(pesano);
-    // Asked every time, if so chosen: without an answer nothing leaves.
-    const traccia = chiediPixel ? await domandaPixel() : pixel;
+    // Asked every time, if so chosen and the button wasn't used: without an answer nothing leaves.
+    const traccia = chiediPixel && !pixel ? await domandaPixel(true) : traced;
     if (!traccia) return;
     setBusy('send');
     setError(null);
     // An autosave arriving after the send would offer a message already sent.
     await auto.ferma();
     try {
-      const res = await api.send({ ...payload(), track: traccia !== 'no', trackNotice: traccia === 'avviso', undoSeconds, sendAt: at?.toISOString() ?? null }, files);
+      const res = await api.send({ ...payload(), track: traccia !== 'no', trackNotice: traccia === 'avviso', undoSeconds, sendAt: at?.toISOString() ?? null, awaitUntil: answerBy(at?.getTime() ?? Date.now() + undoSeconds * 1000, wait) }, files);
       onClose();
       onSent(res, init.answering, allegati);
     } catch (err) {
@@ -446,16 +452,17 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
             cambiato();
           }}
         />
-        {!chiediPixel && (
-          <button
-            className={`icon-btn ${pixel === 'no' ? '' : 'active'}`}
-            title={pixel === 'no' ? tr`Pixel di lettura: spento` : pixel === 'avviso' ? tr`Pixel di lettura: acceso, con avviso` : tr`Pixel di lettura: acceso, nascosto`}
-            aria-pressed={pixel !== 'no'}
-            onClick={() => void domandaPixel().then((x) => x && setPixel(x))}
-          >
-            {pixel === 'no' ? <EyeOff size={17} /> : <Eye size={17} />}
-          </button>
-        )}
+        <ReplyMenu editor={editor} accountId={accountId} to={to} subject={subject} onError={setError} onUsed={() => { setDirty(true); cambiato(); }} />
+        <WaitMenu days={wait} onPick={setWait} />
+        <button
+          type="button"
+          className={`icon-btn ${traced === 'no' ? '' : 'active'}`}
+          title={traced === 'no' ? tr`Pixel di lettura: spento` : traced === 'avviso' ? tr`Pixel di lettura: acceso, con avviso` : tr`Pixel di lettura: acceso, nascosto`}
+          aria-pressed={traced !== 'no'}
+          onClick={() => void domandaPixel().then((x) => x && setPixel(x))}
+        >
+          {traced === 'no' ? <EyeOff size={17} /> : <Eye size={17} />}
+        </button>
         {error ? <span className="grow error-text">{error}</span> : (
           <span className={`grow ${salvataggio.tipo === 'errore' ? 'error-text' : 'muted'}`} role="status">
             {busy === 'send' && allegati ? tr`Invio…` + ' ' + allegati : salvataggio.tipo === 'salvato' ? tr`Salvato alle ${salvataggio.ora.toLocaleTimeString(LINGUA, ORA)}` : salvataggio.tipo === 'errore' ? tr`Non salvato, riprovo` : ''}

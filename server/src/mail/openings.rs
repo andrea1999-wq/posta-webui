@@ -52,6 +52,8 @@ fn da_solo(programma: &str, ip: &str, passati: i64) -> Option<&'static str> {
     if PROGRAMMI.iter().any(|x| p.contains(x)) { Some("programma") } else if di_server(ip) { Some("rete di server") } else { (passati < CONTROLLI).then_some("appena arrivata") }
 }
 
+/// Whether whoever asks is a program and not a person, whenever it asks.
+pub fn by_program(program: &str, ip: &str) -> bool { da_solo(program, ip, i64::MAX).is_some() }
 /// The answer is always the same, even for a mark that doesn't exist: from outside you can't tell which are real.
 async fn apri(State(a): State<App>, m: Method, h: HeaderMap, Ip(ip): Ip, Path(nome): Path<String>) -> Response {
     let segno = |fine: &str| nome.strip_suffix(fine).filter(|s| s.len() == 22 && !a.c.in_prova());

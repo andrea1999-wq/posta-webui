@@ -28,6 +28,7 @@ mod search;
 mod list;
 mod reading;
 mod actions;
+mod answers;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +39,7 @@ use lines::*;
 use kept::*;
 use search::*;
 pub use reading::*;
+pub use answers::answers;
 
 type Filo2 = MutexA<Option<(Imap, Instant)>>;
 #[derive(Default)]

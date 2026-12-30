@@ -5,7 +5,7 @@ impl Centro {
     pub(super) fn con_push(&self, utente: &str) -> bool { self.da_annunciare(utente) > 0 }
     /// Starts or stops watching: needed while there's an open browser or a phone to alert.
     pub fn guardie(self: &Arc<Self>, utente: &str) {
-        let serve = b(&self.presenti).get(utente).is_some_and(|l| !l.is_empty()) || self.con_push(utente);
+        let serve = b(&self.presenti).get(utente).is_some_and(|l| !l.is_empty()) || self.con_push(utente) || self.away_on(utente);
         let caselle: Vec<String> = if serve { self.db.caselle(utente).unwrap_or_default().into_iter().map(|a| a.id).collect() } else { vec![] };
         let mut g = b(&self.guardie);
         g.retain(|(u, c), h| { let resta = u != utente || caselle.contains(c); if !resta { h.abort() } resta && !h.is_finished() });
@@ -74,7 +74,9 @@ impl Centro {
         }
         *validita = Some(ap.validita);
         self.posta_nuova(utente, &a, &mut i).await?;
+        self.away_arrivals(utente, &a, &mut i).await?;
         if self.regole_arrivi(utente, casella, &mut i).await? > 0 { ev("mailbox") }
+        self.awaited_arrivals(utente, casella, &mut i).await?;
         // Only now: a server refusing what we ask must be tried less and less often, since every attempt makes the open pages reload.
         *attesa = 5;
         let mut visti = ap.esistono;
@@ -95,6 +97,8 @@ impl Centro {
             if arrivi {
                 self.posta.iscrizioni.arrivata(casella);
                 self.posta_nuova(utente, &a, &mut i).await?;
+                self.away_arrivals(utente, &a, &mut i).await?;
+                self.awaited_arrivals(utente, casella, &mut i).await?;
                 if self.regole_arrivi(utente, casella, &mut i).await? > 0 { ev("mailbox"); self.prepara(utente) }
             }
             if cambi { self.arrivo_cambiato(utente, casella) }

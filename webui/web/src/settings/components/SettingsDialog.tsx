@@ -22,6 +22,7 @@ import { ApriScaricati, AvvioConIlPc, DimensioneInterfaccia, DimensioneTesto, Di
 import { OfflineSettings } from '../../offline/components/OfflineSettings';
 import { TransferSettings } from '../../transfer/components/TransferSettings';
 import { SignatureSettings } from '../../signatures/components/SignatureSettings';
+import { ReplySettings } from '../../answers/components/ReplySettings';
 import { CalendarSettings } from './CalendarSettings';
 import { EmailLinks, ImageDomains, PixelPermessi } from './MailSettings';
 import { Notifications } from './NotificationSettings';
@@ -249,6 +250,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
             </>
           )}
           {tab === 'firme' && <SignatureSettings prefs={signed} save={save} manager={gestore} />}
+          {tab === 'risposte' && <ReplySettings manager={gestore} />}
           {tab === 'filtri' && (
             <>
               <div>

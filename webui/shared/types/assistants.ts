@@ -27,15 +27,18 @@ export interface AssistantEvent {
   times: number;
 }
 
-/** Help while writing, asked to one's own assistant (POST /api/writing-help). */
+/** Help while writing, or a summary, asked to one's own assistant (POST /api/writing-help). */
 export interface WritingHelpInput {
   accountId: string;
-  task: 'reply' | 'improve';
+  /** `summary`: of the messages in `thread`. */
+  task: 'reply' | 'improve' | 'summary';
   /** What there is so far. */
   written: string;
   /** What one wants, in a few words. */
   wish: string;
   about: { accountId: string; folder: string; uid: number; uidValidity: string } | null;
+  /** From the oldest. */
+  thread?: { accountId: string; folder: string; uid: number; uidValidity: string }[];
 }
 /** What to tell the assistant, and Claude's page with it already written. */
 export interface WritingHelpAsked {

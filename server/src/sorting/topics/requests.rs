@@ -109,6 +109,28 @@ impl Posta {
     pub async fn argomento_via(&self, u: &str, id: &str) -> Esito<Value> {
         self.cambia_argomenti(u, |s| { s.topics.retain(|t| t.id != id); s.said.retain(|x| x.1 != id); Ok(()) }).await
     }
+    /// From another server. Those of the file come first, as they were there; the user's own ones that aren't in it stay, and so do the built-in ones they had changed.
+    pub async fn take_topics(&self, u: &str, on: bool, l: Vec<Argomento>) -> Esito<usize> {
+        let mut n = 0;
+        self.cambia_argomenti(u, |s| {
+            let mut mine = std::mem::take(&mut s.topics);
+            for t in l {
+                let builtin = nome_di(&t.id).is_some();
+                let Ok(name) = (if builtin && t.name.is_empty() { Ok(String::new()) } else { nome_pulito(&t.name) }) else { continue };
+                let Ok(rules) = regole_pulite(t.rules) else { continue };
+                if s.topics.len() >= MASSIMO || s.topics.iter().any(|x| if builtin { x.id == t.id } else { x.name == name }) { continue }
+                let id = match mine.iter().position(|x| if builtin { x.id == t.id } else { x.name == name }) { Some(i) => mine.remove(i).id, None if builtin => t.id, None => crate::crypto::nuovo_id() };
+                s.topics.push(Argomento { id, name, rules, hidden: t.hidden });
+                n += 1;
+            }
+            mine.retain(|t| nome_di(&t.id).is_none() || !t.name.is_empty() || !t.rules.is_empty() || t.hidden);
+            s.topics.extend(mine);
+            s.topics.truncate(MASSIMO);
+            s.on = on;
+            Ok(())
+        }).await?;
+        Ok(n)
+    }
     pub async fn argomenti_accesi(&self, u: &str, si: bool) -> Esito<Value> { self.cambia_argomenti(u, |s| { s.on = si; Ok(()) }).await }
     pub async fn argomenti_di_serie(&self, u: &str) -> Esito<Value> { self.cambia_argomenti(u, |s| { s.rimetti(); Ok(()) }).await }
     /// The user says where a message goes; `mittente`: from now on everything from that address.

@@ -81,3 +81,4 @@
 .assistant-head, .assistant-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .assistant-head .grow { flex: 1; }
 .assistant-text { max-height: 240px; overflow: auto; padding: 12px 14px; border-radius: 14px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.summary-ask { padding: 0 12px 6px; }

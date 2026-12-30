@@ -205,4 +205,16 @@ UPDATE users SET preferences = json_set(preferences, '$.calendarAlerts', json_ob
 ", "
 -- Le firme decise da chi gestisce, e i dati delle persone che ci vanno dentro: tutto cifrato.
 CREATE TABLE office (name TEXT PRIMARY KEY, data BLOB NOT NULL);
+", "
+-- Le cose che ognuno si scrive da sé: risposte pronte e assenza. Tutto cifrato.
+CREATE TABLE personal (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (user_id, name)) WITHOUT ROWID;
+-- I messaggi di cui si aspetta la risposta: quando ricordarlo, e se il momento è passato. Oggetto e destinatari sono cifrati.
+CREATE TABLE awaited (id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, message_id TEXT NOT NULL, due INTEGER NOT NULL, late INTEGER NOT NULL DEFAULT 0, data BLOB NOT NULL, UNIQUE (account_id, message_id));
+CREATE INDEX awaited_due ON awaited(due) WHERE late = 0;
+-- La risposta automatica: fin dove si è guardato in ogni casella, per quale assenza, e a chi si è già risposto (solo l'impronta).
+CREATE TABLE away_state (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, which TEXT NOT NULL, uid_validity TEXT NOT NULL, last_uid INTEGER NOT NULL);
+CREATE TABLE away_told (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, who BLOB NOT NULL, PRIMARY KEY (account_id, who)) WITHOUT ROWID;
+-- I collegamenti delle firme decise da chi gestisce, e quante volte al giorno si seguono: mai da chi. Le firme partite si contano allo stesso modo.
+CREATE TABLE office_links (token TEXT PRIMARY KEY, signature TEXT NOT NULL, url TEXT NOT NULL, UNIQUE (signature, url));
+CREATE TABLE office_counts (what TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (what, day)) WITHOUT ROWID;
 "];

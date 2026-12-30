@@ -35,6 +35,7 @@ describe('signatures for everybody', () => {
   it('opens the settings at the page the apps ask for, and no other', () => {
     expect(verso('?settings=firme')).toBe('firme');
     expect(verso('?settings=sicurezza')).toBe('sicurezza');
+    expect(verso('?settings=risposte')).toBe('risposte');
     expect(verso('?settings=altro')).toBeNull();
     expect(verso('')).toBeNull();
   });

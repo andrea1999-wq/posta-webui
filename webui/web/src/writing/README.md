@@ -19,6 +19,7 @@
 | `sendDelay.ts` | seconds to change one’s mind |
 | `openings.ts` | what is known about a followed message |
 | `assistant.ts` | the text already written, and putting the assistant’s in its place |
+| `useAssistant.ts` | a request to one’s own assistant, followed until the answer |
 | `components/Composer.tsx` | the writing window |
 | `components/Toolbar.tsx` | the bar above the text, with its colours and tables |
 | `components/PicturePanel.tsx` | the strip of the picture chosen: place, width, description |
@@ -29,6 +30,7 @@
 | `components/OutboxDialog.tsx` | outbox |
 | `components/OpeningsDialog.tsx` | messages sent with the reading pixel |
 | `components/AssistantPanel.tsx` | asking one’s own assistant for a reply or a better text |
+| `components/AssistantWait.tsx` | the request on its way to the assistant |
 
 ---
 
@@ -53,6 +55,7 @@
 | `sendDelay.ts` | secondi per ripensarci |
 | `openings.ts` | che cosa si sa di un messaggio seguito |
 | `assistant.ts` | il testo già scritto, e come ci entra quello dell’assistente |
+| `useAssistant.ts` | una richiesta al proprio assistente, seguita fino alla risposta |
 | `components/Composer.tsx` | la finestra per scrivere |
 | `components/Toolbar.tsx` | la barra sopra il testo, con colori e tabelle |
 | `components/PicturePanel.tsx` | la striscia dell’immagine scelta: posto, larghezza, descrizione |
@@ -63,3 +66,4 @@
 | `components/OutboxDialog.tsx` | in uscita |
 | `components/OpeningsDialog.tsx` | messaggi inviati con il pixel di lettura |
 | `components/AssistantPanel.tsx` | chiedere al proprio assistente una risposta o un testo migliore |
+| `components/AssistantWait.tsx` | la richiesta in viaggio verso l’assistente |
