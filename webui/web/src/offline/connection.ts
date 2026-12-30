@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Me } from '../../../shared/types';
-import { listen, offlineOn, offlineWait, owner, say, setOn, setOwner } from './settings';
+import { canKeep, listen, owner, say, setOwner, WAIT } from './settings';
 import { forget, look, now, write } from './store';
 
 let away = false;
@@ -15,12 +15,6 @@ const change = (v: boolean) => {
 /** Any answer from the server itself. */
 export const arrived = (): void => change(false);
 const lost = (): void => change(true);
-
-export async function turnOffline(on: boolean): Promise<void> {
-  if (!on) away = false;
-  setOn(on);
-  if (!on) await forget();
-}
 
 /** The server isn't there, or whoever stands before it says so. */
 export const isAbsent = (e: unknown): boolean => e instanceof TypeError || (e as { absent?: boolean } | null)?.absent === true;
@@ -38,14 +32,14 @@ let patient = 0;
  * `takesLong`: it is waited for, unless the server is already known to be away.
  */
 export async function orCopy<T>(ask: () => Promise<T>, copy: () => Promise<T | undefined>, late?: (v: T) => void, takesLong = false): Promise<T> {
-  if (!offlineOn()) return ask();
+  if (!canKeep()) return ask();
   // A phone that just woke up often fails the first request.
   const asked = ask().catch(async (e: unknown) => {
     if (!isAbsent(e) || away || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw e;
     await wait(TIMES.again);
     return ask();
   });
-  const slow = away ? TIMES.away : !late && (takesLong || Date.now() < patient) ? 0 : offlineWait() * TIMES.second;
+  const slow = away ? TIMES.away : !late && (takesLong || Date.now() < patient) ? 0 : WAIT * TIMES.second;
   let given = false;
   const failed = asked.catch(async (e: unknown): Promise<T> => {
     if (given || !(isAbsent(e) || isProviderDown(e))) throw e;
@@ -75,7 +69,7 @@ export function answer<T>(path: string, ask: () => Promise<T>): Promise<T> {
   const mine = now();
   return orCopy(async () => {
     const v = await ask();
-    if (offlineOn() && !(v as { stale?: boolean } | null)?.stale) void write(mine, 'answers', [[path, v]]);
+    if (canKeep() && !(v as { stale?: boolean } | null)?.stale) void write(mine, 'answers', [[path, v]]);
     return v;
   }, () => look<T>('answers', path));
 }
@@ -85,14 +79,14 @@ export function whoAmI(ask: () => Promise<Me>): Promise<Me> {
   return orCopy(async () => {
     try {
       const me = await ask();
-      if (offlineOn()) {
+      if (canKeep()) {
         if ((owner() ?? me.id) !== me.id) await forget();
         setOwner(me.id);
         void write(now(), 'answers', [['/api/me', me]]);
       }
       return me;
     } catch (e) {
-      if ((e as { status?: number }).status === 401 && offlineOn()) await forget();
+      if ((e as { status?: number }).status === 401 && canKeep()) await forget();
       throw e;
     }
   }, () => look<Me>('answers', '/api/me'));

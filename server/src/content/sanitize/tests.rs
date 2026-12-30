@@ -100,6 +100,13 @@ fn pixel_di_tracciamento() {
     }
     let p = pulisci(h, Fonti { lascia_pixel: true, ..Default::default() }.into());
     assert_eq!((p.pixel, p.remote.len(), p.bloccate), (3, 4, 4));
+    // Inside a block that is thrown away whole: never downloaded, but said.
+    for (prima, dopo) in [("<object data=\"\">", "</object>"), ("<noscript>", "</noscript>"), ("<button>", "</button>")] {
+        let p = giro(&format!(r#"<p>x</p>{prima}<img src="https://click.negozio.example.com/o/9" width="1" height="1">{dopo}"#), true, Some(PIXEL));
+        assert_eq!((p.pixel, p.traccia.join(","), p.remote.len(), p.bloccate), (1, "click.negozio.example.com".into(), 0, 0), "{prima} {}", p.html);
+    }
+    let nostro = pulisci(r#"<object><img src="https://posta.example.com/i/a.gif" width="1" height="1"></object>"#, Fonti { nostre: "https://posta.example.com/i/".into(), ..Default::default() }.into());
+    assert_eq!(nostro.pixel, 0);
     // What can't be recognised before is recognised after, and we say so.
     let muto = r#"<img src="https://negozio.example.com/9f3"><img src="https://negozio.example.com/logo.png" alt="Logo">"#;
     assert_eq!(giro(muto, false, None).passati.len(), 0);

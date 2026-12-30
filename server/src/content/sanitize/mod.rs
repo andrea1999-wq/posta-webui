@@ -159,6 +159,7 @@ fn pochi_attributi(html: &str) -> Cow<'_, str> {
 
 pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
     let html = &*pochi_attributi(html);
+    let (lascia_pixel, nostre) = (f.lascia_pixel, f.nostre.clone());
     let stili = fogli(html);
     let conto = RefCell::new(Conto { trovate: trackers::cerca(html, &stili), ..Default::default() });
     let css = stili.iter().map(|s| css::foglio(s, &mut |u| solo_dati(risorsa(u, &f, &mut conto.borrow_mut())))).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
@@ -215,6 +216,11 @@ pub fn pulisci(html: &str, f: Arc<Fonti>) -> Pulito {
     let out = p.clean(&corpo_in_blocco(html)).to_string();
     drop(p);
     let mut c = std::mem::take(&mut *conto.lock().unwrap_or_else(|e| e.into_inner()));
+    // Those inside what is thrown away whole (`<object>`, `<noscript>`…) were never asked for: they are blocked, and whoever put them there is told.
+    if !lascia_pixel {
+        let fuori: Vec<String> = c.trovate.invisibili.iter().filter(|u| !c.pixel.contains(*u) && (nostre.is_empty() || !u.to_lowercase().starts_with(&nostre))).filter(|u| immagine_remota(u).is_some()).cloned().collect();
+        for u in fuori { if let Ok(x) = url::Url::parse(&u) { c.chi.insert(trackers::noto(&x).unwrap_or_else(|| trackers::nome(&x))); c.pixel.insert(u); } }
+    }
     if c.immagini >= 3 { c.segnali += 1 }
     if c.tabelle >= 2 { c.segnali += 1 }
     let da_dopo = Regex::new(&format!(r#" src="{}([0-9.]+)""#, regex::escape(&segno))).expect("espressione valida");

@@ -800,6 +800,15 @@ describe('sender-domain image allowlist', () => {
         expect((await api<MessageDetail>('GET', `/api/message?${q}`)).json, q).toMatchObject({ remoteContentLoaded: false, remoteContentBlocked: 1 });
         expect((await api<MessageDetail>('GET', `/api/message?${q}&remote=1`)).json.remoteContentLoaded, q).toBe(true);
       }
+      // Without exceptions; an app that doesn't know the choice leaves it as it is.
+      await api('PUT', '/api/preferences', { ...preferences, alwaysShowImages: true, imagesEverywhere: true });
+      const { imagesEverywhere: _, ...older } = preferences;
+      expect((await api<{ imagesEverywhere: boolean }>('PUT', '/api/preferences', { ...older, alwaysShowImages: true })).json.imagesEverywhere).toBe(true);
+      expect(await message('spoofed')).toMatchObject({ remoteContentLoaded: true, remoteContentBlocked: 0, allowlistSkipped: null });
+      for (const q of altrove) expect((await api<MessageDetail>('GET', `/api/message?${q}`)).json, q).toMatchObject({ remoteContentLoaded: true, remoteContentBlocked: 0 });
+      // On its own it does nothing.
+      await api('PUT', '/api/preferences', { ...preferences, imagesEverywhere: true });
+      expect((await message('spoofed')).remoteContentLoaded).toBe(false);
     } finally {
       await api('PUT', '/api/preferences', preferences);
     }

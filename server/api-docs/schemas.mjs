@@ -48,6 +48,7 @@ export const schemas = {
     notificationContent: d(uno('preview', 'full', 'minimal'), 'Che cosa dicono gli avvisi: anche l’inizio del messaggio, solo mittente e oggetto, oppure niente.', 'What alerts say: the start of the message too, only sender and subject, or nothing.'),
     contactPhotos: B,
     alwaysShowImages: d(B, 'Immagini esterne mostrate subito, tranne in spam, cestino e con un mittente falso.', 'External images shown right away, except in spam, trash and with a forged sender.'),
+    'imagesEverywhere?': d(B, 'Con `alwaysShowImages`: anche nello spam, nel cestino e con un mittente che sembra falso. Senza, resta come prima.', 'With `alwaysShowImages`: also in spam and trash, and with a sender that looks forged. Without it, it stays as it was.'),
     spamFilter: B,
     blockTrackers: d(B, 'I pixel spia non si scaricano mai.', 'Tracking pixels are never downloaded.'),
     undoSendSeconds: d({ type: 'integer', minimum: 0, maximum: 600 }, 'Secondi per annullare un invio (0: parte subito).', 'Seconds to cancel a send (0: it leaves right away).'),

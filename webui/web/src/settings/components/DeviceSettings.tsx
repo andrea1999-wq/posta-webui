@@ -196,14 +196,21 @@ export function PostoDelMenu() {
   );
 }
 
-/** Panes are resized by dragging: here one finds out, and puts them back. */
+/** Panes are resized by dragging: here one finds out, and puts them back. The window behind is covered, so what happened is said. */
 export function LarghezzaRiquadri() {
   const scelte = Object.keys(useLarghezze()) as Riquadro[];
+  const [fatto, setFatto] = useState(false);
+  const rimetti = () => {
+    scelte.forEach((r) => scegliLarghezza(r, null));
+    setFatto(true);
+  };
   return (
     <div className="solo-largo">
       <label className="label">{tr`Larghezza dei riquadri`}</label>
-      <div className="hint">{tr`Trascina il bordo fra menu, elenco e messaggio. Vale solo su questo dispositivo.`}</div>
-      {scelte.length > 0 && <button type="button" className="btn" onClick={() => scelte.forEach((r) => scegliLarghezza(r, null))}>{tr`Rimetti le larghezze di serie`}</button>}
+      <button type="button" className="btn" disabled={!scelte.length} onClick={rimetti}>{tr`Rimetti le larghezze di serie`}</button>
+      <div className="hint" role="status">
+        {scelte.length ? tr`Trascina il bordo fra menu, elenco e messaggio. Vale solo su questo dispositivo.` : fatto ? tr`Fatto: menu ed elenco sono tornati alla larghezza di serie.` : tr`Menu ed elenco sono già alla larghezza di serie. Per cambiarla trascina il loro bordo.`}
+      </div>
     </div>
   );
 }

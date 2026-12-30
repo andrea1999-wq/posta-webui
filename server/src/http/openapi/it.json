@@ -16022,6 +16022,10 @@
       "type": "boolean",
       "description": "Immagini esterne mostrate subito, tranne in spam, cestino e con un mittente falso."
      },
+     "imagesEverywhere": {
+      "type": "boolean",
+      "description": "Con `alwaysShowImages`: anche nello spam, nel cestino e con un mittente che sembra falso. Senza, resta come prima."
+     },
      "spamFilter": {
       "type": "boolean"
      },

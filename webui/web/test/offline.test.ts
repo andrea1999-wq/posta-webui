@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountFolders, ListResponse, Me, AttachedMessage, MessageDetail, MessageSummary } from '../../shared/types';
-import { answer, arrived, isAway, TIMES, turnOffline, whoAmI } from '../src/offline/connection';
+import { answer, arrived, isAway, TIMES, whoAmI } from '../src/offline/connection';
 import { acted, list, rememberRows } from '../src/offline/lists';
 import { certified, lateMessages, message, rememberBody } from '../src/offline/messages';
 import { tooMuch, trim, usage } from '../src/offline/room';
 import { dayOf, pick } from '../src/offline/search';
-import { offlineDays, offlineRoom, setDays, setRoom } from '../src/offline/settings';
+import { canKeep, offlineRoom, setRoom } from '../src/offline/settings';
 import { forget, keyOf, type Part, type Store, useStore } from '../src/offline/store';
 
 const row = (uid: number, more: Partial<MessageSummary> = {}): MessageSummary => ({
@@ -34,7 +34,6 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: (k: string) => l.get(k) ?? null, setItem: (k: string, v: string) => void l.set(k, v), removeItem: (k: string) => void l.delete(k) });
   vi.stubGlobal('indexedDB', {});
   vi.stubGlobal('window', { isSecureContext: true });
-  localStorage.setItem('posta-offline', '1');
   Object.assign(TIMES, { away: 30, again: 1, second: 10 });
   useStore(memory());
 });
@@ -46,8 +45,14 @@ afterEach(() => {
 });
 
 describe('posta senza server', () => {
-  it('spenta non tiene niente e non cambia niente', async () => {
+  it('è sempre accesa, anche per chi l’aveva spenta', async () => {
     localStorage.setItem('posta-offline', '0');
+    expect(await answer('/api/x', async () => 1)).toBe(1);
+    expect(await answer('/api/x', gone)).toBe(1);
+  });
+  it('dove il browser non può tenere dati non cambia niente', async () => {
+    vi.stubGlobal('window', { isSecureContext: false });
+    expect(canKeep()).toBe(false);
     expect(await answer('/api/x', async () => 1)).toBe(1);
     await expect(answer('/api/x', gone)).rejects.toThrow('Failed to fetch');
     expect(data.answers.size).toBe(0);
@@ -137,7 +142,7 @@ describe('posta senza server', () => {
     await slow;
     expect([data.rows.size, data.answers.size]).toEqual([0, 0]);
     await rememberRows(page([row(1)]));
-    await turnOffline(false);
+    await forget();
     expect(data.rows.size).toBe(0);
   });
   it('accesso tolto o di un altro: la copia va via', async () => {
@@ -180,11 +185,12 @@ describe('posta senza server', () => {
     for (const s of ['2026-12-01', '1/12/2026', '1.12.26']) expect(dayOf(s), s).toBe(d);
     for (const s of ['ieri', '31/2/2026', '', null]) expect(dayOf(s)).toBeNull();
   });
-  it('90 giorni e 500 MB finché non si sceglie; un numero assurdo non conta', () => {
-    expect([offlineDays(), offlineRoom()]).toEqual([90, 500 * 1024 * 1024]);
-    setDays(30);
+  it('1 GB finché non si sceglie; un numero assurdo non conta', () => {
+    expect(offlineRoom()).toBe(1024 * 1024 * 1024);
+    setRoom(500);
+    expect(offlineRoom()).toBe(500 * 1024 * 1024);
     setRoom(9_999_999);
-    expect([offlineDays(), offlineRoom()]).toEqual([30, 500 * 1024 * 1024]);
+    expect(offlineRoom()).toBe(1024 * 1024 * 1024);
   });
   it('quando lo spazio finisce se ne va il più vecchio, e solo quanto basta', async () => {
     expect(tooMuch([{ size: 40, at: 2 }, { size: 40, at: 1 }, { size: 40, at: 3 }], 100)).toEqual([{ size: 40, at: 1 }]);

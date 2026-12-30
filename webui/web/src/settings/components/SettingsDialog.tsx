@@ -67,7 +67,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
       await api.savePreferences(next);
       await qc.invalidateQueries({ queryKey: ['me'] });
       await qc.invalidateQueries({ queryKey: ['messages'] });
-      if (next.blockTrackers !== v.blockTrackers || next.alwaysShowImages !== v.alwaysShowImages) await qc.invalidateQueries({ queryKey: ['message'] });
+      if (next.blockTrackers !== v.blockTrackers || next.alwaysShowImages !== v.alwaysShowImages || next.imagesEverywhere !== v.imagesEverywhere) await qc.invalidateQueries({ queryKey: ['message'] });
     } catch (err) {
       setError((err as Error).message);
     }
@@ -143,6 +143,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               </div>
               <DimensioneInterfaccia />
               <DimensioneTesto />
+              <LarghezzaRiquadri />
               <div>
                 <label className="label" htmlFor="lingua">{tr`Lingua`}</label>
                 <select id="lingua" className="select" value={v.language ?? ''} onChange={(e) => void save({ ...v, language: (e.target.value || null) as Lingua | null })}>
@@ -192,7 +193,6 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               </div>
               <Disposizione />
               <PostoDelMenu />
-              <LarghezzaRiquadri />
             </>
           )}
           {tab === 'lettura' && (
@@ -210,7 +210,17 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                   {tr`Le immagini esterne si vedono appena apri un messaggio, senza chiedere. Restano bloccate nello spam, nel cestino e quando il mittente sembra falso. Le scarica il server, ma chi scrive può capire che hai aperto il messaggio.`}
                 </div>
               </div>
-              {!v.alwaysShowImages && <ImageDomains />}
+              {v.alwaysShowImages ? (
+                <div>
+                  <label className="check">
+                    <input type="checkbox" checked={v.imagesEverywhere} onChange={(e) => void save({ ...v, imagesEverywhere: e.target.checked })} />
+                    {tr`Per tutte le mail, senza eccezioni`}
+                  </label>
+                  <div className="hint">{tr`Anche nello spam, nel cestino e quando il mittente sembra falso. Chi manda spam può capire che il tuo indirizzo è attivo. I pixel di tracciamento restano bloccati, se lo hai scelto qui sotto.`}</div>
+                </div>
+              ) : (
+                <ImageDomains />
+              )}
               <div>
                 <label className="check">
                   <input type="checkbox" checked={v.blockTrackers} onChange={(e) => void save({ ...v, blockTrackers: e.target.checked })} />

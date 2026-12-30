@@ -12,7 +12,7 @@ import { avviaFogli } from './appearance/sheets';
 import { fermaZoomPagina } from './appearance/pinch';
 import { applicaDimensione } from './appearance/textSize';
 import { applicaScala } from './appearance/uiSize';
-import { offlineOn } from './offline/settings';
+import { canKeep } from './offline/settings';
 import './styles';
 
 // Apply the system theme before the first render to avoid a flash.
@@ -40,7 +40,7 @@ prendiInvito();
 
 const queryClient = new QueryClient({
   // With a copy on the device (offline/) things are asked for even without a network: the copy answers.
-  defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1, networkMode: offlineOn() ? 'always' : 'online', refetchOnReconnect: true } },
+  defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1, networkMode: canKeep() ? 'always' : 'online', refetchOnReconnect: true } },
 });
 
 // Texts first, then the interface. If they don't arrive we go on in Italian: better than an empty page.

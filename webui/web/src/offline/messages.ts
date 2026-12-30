@@ -1,7 +1,7 @@
 import type { AttachedMessage, MessageDetail, MessageRef } from '../../../shared/types';
 import { orCopy } from './connection';
 import { trim } from './room';
-import { cutoff, offlineOn } from './settings';
+import { canKeep, cutoff } from './settings';
 import { keyOf, look, now, type Size, write } from './store';
 
 /** With the message inside a certified envelope, which is an attachment of its own. */
@@ -9,7 +9,7 @@ type Kept = MessageDetail & { original?: AttachedMessage };
 
 export async function rememberBody(r: MessageRef, m: Kept, mine = now()): Promise<void> {
   const at = Date.parse(m.date) || 0;
-  if (!offlineOn() || at < cutoff()) return;
+  if (!canKeep() || at < cutoff()) return;
   // Read again without it: the one already kept stays good.
   const original = m.original ?? (m.pec && (await look<Kept>('bodies', keyOf(r)))?.original);
   const d: Kept = original ? { ...m, original } : m;

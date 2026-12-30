@@ -7,24 +7,24 @@ import { collect } from './collect';
 import { useAway } from './connection';
 import { lateMessages } from './messages';
 import { trim } from './room';
-import { useOffline, useOfflineMinutes } from './settings';
+import { canKeep, MINUTES } from './settings';
 
 /** The copy on this device: keeps it up to date, and notices when the server goes away and comes back. */
 export function useCopy(enabled: boolean): void {
   const qc = useQueryClient();
   const away = useAway();
-  const on = useOffline();
-  const minutes = useOfflineMinutes();
   useEffect(() => {
-    if (!enabled || !on || away) return;
+    if (!enabled || !canKeep() || away) return;
+    // Asks the browser not to empty it on its own when space runs out. Firefox would ask the user, and nobody has touched anything yet.
+    if (!/firefox/i.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => {});
     // After the first lists, so as not to slow them down.
     const first = window.setTimeout(() => void collect(), 4_000);
-    const every = window.setInterval(() => void collect(), minutes * 60_000);
+    const every = window.setInterval(() => void collect(), MINUTES * 60_000);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(every);
     };
-  }, [enabled, on, away, minutes]);
+  }, [enabled, away]);
 
   useEffect(() => {
     const late = (r: MessageRef, d: MessageDetail) => qc.setQueryData(['message', refKey(r), 'auto'], d);

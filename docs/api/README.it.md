@@ -2889,6 +2889,7 @@ Senza accesso.
 | `notificationContent` | `preview`, `full`, `minimal` | Che cosa dicono gli avvisi: anche l’inizio del messaggio, solo mittente e oggetto, oppure niente. |
 | `contactPhotos` | boolean |  |
 | `alwaysShowImages` | boolean | Immagini esterne mostrate subito, tranne in spam, cestino e con un mittente falso. |
+| `imagesEverywhere` (facoltativo) | boolean | Con `alwaysShowImages`: anche nello spam, nel cestino e con un mittente che sembra falso. Senza, resta come prima. |
 | `spamFilter` | boolean |  |
 | `blockTrackers` | boolean | I pixel spia non si scaricano mai. |
 | `undoSendSeconds` | integer | Secondi per annullare un invio (0: parte subito). |

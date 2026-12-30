@@ -2889,6 +2889,7 @@ No sign-in needed.
 | `notificationContent` | `preview`, `full`, `minimal` | What alerts say: the start of the message too, only sender and subject, or nothing. |
 | `contactPhotos` | boolean |  |
 | `alwaysShowImages` | boolean | External images shown right away, except in spam, trash and with a forged sender. |
+| `imagesEverywhere` (optional) | boolean | With `alwaysShowImages`: also in spam and trash, and with a sender that looks forged. Without it, it stays as it was. |
 | `spamFilter` | boolean |  |
 | `blockTrackers` | boolean | Tracking pixels are never downloaded. |
 | `undoSendSeconds` | integer | Seconds to cancel a send (0: it leaves right away). |

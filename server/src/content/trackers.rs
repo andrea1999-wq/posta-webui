@@ -12,7 +12,7 @@ use url::Url;
 /// Domain (its subdomains count too; `name.*` = with any suffix), piece of the address telling it apart from
 /// a normal image (empty = that domain does only this), name to show.
 const NOTI: &[(&str, &str, &str)] = &[
-    ("awstrack.me", "", "Amazon"), ("amazon-adsystem.com", "", "Amazon"), ("amazon.*", "/gp/r.html", "Amazon"), ("amazon.*", "/gp/forum/email/tracking", "Amazon"),
+    ("awstrack.me", "", "Amazon"), ("amazon-adsystem.com", "", "Amazon"), ("amazon.*", "/gp/r.html", "Amazon"), ("amazon.*", "/gp/forum/email/tracking", "Amazon"), ("amazon.*", "/1/batch/1/op/", "Amazon"),
     ("google-analytics.com", "", "Google"), ("analytics.google.com", "", "Google"), ("googletagmanager.com", "", "Google"), ("doubleclick.net", "", "Google"), ("googleadservices.com", "", "Google"),
     ("googlesyndication.com", "", "Google"), ("google.*", "/ads/", "Google"), ("google.*", "/pagead/", "Google"), ("google.com", "/appserve/mkt/img/", "Google"), ("notifications.google.com", "/g/img/", "Google"),
     ("notifications.googleapis.com", "/email/t/", "Google"),
@@ -27,9 +27,21 @@ const NOTI: &[(&str, &str, &str)] = &[
     ("returnpath.net", "/pixel.gif", "Validity"), ("demdex.net", "", "Adobe"), ("omtrdc.net", "", "Adobe"), ("2o7.net", "", "Adobe"), ("scorecardresearch.com", "", "Comscore"), ("criteo.com", "", "Criteo"),
     ("tr.snapchat.com", "", "Snapchat"), ("ct.pinterest.com", "", "Pinterest"), ("analytics.tiktok.com", "", "TikTok"), ("pixel.wp.com", "", "WordPress"), ("stats.wp.com", "", "WordPress"), ("quantserve.com", "", "Quantcast"),
     ("mc.yandex.ru", "", "Yandex"), ("adnxs.com", "", "Microsoft"), ("hotjar.com", "", "Hotjar"),
+    // A visible logo, but with an address made for each recipient.
+    ("am-track.pl", "/logo.php", "am-track.pl"),
+];
+/// Only the name to show: from these domains normal images come too, so the address alone isn't enough to call one a pixel.
+const NAMES: &[(&str, &str)] = &[
+    ("amazonmusic.com", "Amazon"), ("primevideo.com", "Amazon"), ("audible.*", "Amazon"), ("amazonses.com", "Amazon"), ("gstatic.com", "Google"), ("licdn.com", "LinkedIn"), ("ebayadservices.com", "eBay"), ("ebaystatic.com", "eBay"),
+    ("sendibm1.com", "Brevo"), ("sendibm2.com", "Brevo"), ("sendibm3.com", "Brevo"), ("brevo.net", "Brevo"), ("mailinblue.com", "Brevo"), ("klclick.com", "Klaviyo"), ("klclick1.com", "Klaviyo"),
+    ("mailersend.net", "MailerSend"), ("spmailtechnol.com", "SparkPost"), ("crsend.com", "CleverReach"), ("musvc2.net", "MailUp"), ("wizrocketmail.net", "CleverTap"), ("maileon.de", "Maileon"), ("inxshare.de", "Inxmail"),
+    ("eoapxl.com", "Email on Acid"), ("vialoops.com", "Loops"),
 ];
 /// Paths newsletter programs only use to count openings, even on the sender's domain.
 const PERCORSI: &[&str] = &["/wf/open?", "/track/open.php", "/e2t/to/", "/open.aspx?", "/trk/open", "/email/open.gif", "/email_open_log_pic.php"];
+
+/// Amazon's mail service on the sender's own domain: `/I0/<message>/<signature>=<number>`.
+static AMAZON_SES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^/i0/[0-9a-f]{16}-[0-9a-f-]{36,}/[^/]+=\d+$").unwrap());
 
 fn ospita(host: &str, regola: &str) -> bool {
     match regola.strip_suffix(".*") {
@@ -43,11 +55,13 @@ pub fn noto(u: &Url) -> Option<String> {
     let host = u.host_str()?.trim_end_matches('.').to_lowercase();
     let via = format!("{}{}", u.path(), u.query().map(|q| format!("?{q}")).unwrap_or_default()).to_lowercase();
     if let Some(r) = NOTI.iter().find(|r| ospita(&host, r.0) && via.contains(r.1)) { return Some(r.2.into()) }
+    if AMAZON_SES.is_match(&u.path().to_lowercase()) { return Some("Amazon".into()) }
     PERCORSI.iter().any(|p| via.contains(p)).then(|| nome(u))
 }
 /// For services without a name we show the server that would have received the request.
 pub fn nome(u: &Url) -> String {
-    NOTI.iter().find(|r| u.host_str().is_some_and(|h| ospita(&h.to_lowercase(), r.0))).map_or_else(|| u.host_str().unwrap_or("").trim_start_matches("www.").chars().take(80).collect(), |r| r.2.into())
+    let host = u.host_str().unwrap_or("").to_lowercase();
+    NOTI.iter().map(|r| (r.0, r.2)).chain(NAMES.iter().copied()).find(|r| ospita(&host, r.0)).map_or_else(|| host.trim_start_matches("www.").chars().take(80).collect(), |r| r.1.into())
 }
 
 /// Address of an image as it's compared and downloaded.
@@ -234,9 +248,14 @@ mod prove {
     fn servizi_noti() {
         for (u, n) in [("https://abc.r.eu-west-1.awstrack.me/I0/0102/x=1", "Amazon"), ("https://www.amazon.de/gp/r.html?C=1&T=O", "Amazon"), ("https://www.amazon.co.uk/gp/r.html?C=1", "Amazon"), ("https://www.google-analytics.com/collect?v=1", "Google"),
             ("https://notifications.google.com/g/img/AD-x.gif", "Google"), ("https://ad.doubleclick.net/ddm/x", "Google"), ("https://www.facebook.com/tr?id=1", "Meta"), ("https://x.us1.list-manage.com/track/open.php?u=1", "Mailchimp"),
-            ("https://u1.ct.sendgrid.net/wf/open?upn=1", "SendGrid"), ("https://click.negozio.example/wf/open?upn=1", "click.negozio.example")] { assert_eq!(chi(u).as_deref(), Some(n), "{u}") }
+            ("https://u1.ct.sendgrid.net/wf/open?upn=1", "SendGrid"), ("https://click.negozio.example/wf/open?upn=1", "click.negozio.example"),
+            ("https://mail.negozio.example/I0/0102018f1a2b3c4d-1a2b3c4d-1111-2222-3333-444455556666-000000/AbC-dEf_9=412", "Amazon"), ("https://fls-eu.amazon.de/1/batch/1/OP/A1:1:X$uedata=s", "Amazon"), ("https://t1.am-track.pl/logo.php?site=1&md5=2", "am-track.pl")] { assert_eq!(chi(u).as_deref(), Some(n), "{u}") }
         for u in ["https://m.media-amazon.com/images/I/x.jpg", "https://www.amazon.de/images/logo.png", "https://lh3.googleusercontent.com/a.png", "https://www.google.com/images/logo.png", "https://amazon.negozio.example.com/gp/r.html", "https://notdoubleclick.net/a.png",
-            "https://scontent.facebook.com/foto.jpg", "https://img.example.com/open.gif"] { assert_eq!(chi(u), None, "{u}") }
+            "https://scontent.facebook.com/foto.jpg", "https://img.example.com/open.gif", "https://img.example.com/I0/foto=1", "https://m.media-amazon.com/images/G/01/outbound/etc/pixel.gif", "https://static.licdn.com/logo"] { assert_eq!(chi(u), None, "{u}") }
+    }
+    #[test]
+    fn nomi_da_mostrare() {
+        for (u, n) in [("https://click.msg.amazonmusic.com/o/1", "Amazon"), ("https://9x.r.ag.d.sendibm3.com/a", "Brevo"), ("https://www.negozio.example/a", "negozio.example")] { assert_eq!(nome(&Url::parse(u).unwrap()), n, "{u}") }
     }
     #[test]
     fn immagini_invisibili() {

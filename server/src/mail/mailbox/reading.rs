@@ -184,7 +184,7 @@ impl Posta {
     }
     /// The pictures of what arrived in the last day, before anyone opens it: the same rules as opening it (trusted senders,
     /// tracking pixels kept out), and nothing for what looks like spam, which would learn that the address is alive.
-    pub async fn prepara_immagini(&self, utente: &str, sempre: bool, ferma_pixel: bool, immagini: &Immagini) {
+    pub async fn prepara_immagini(&self, utente: &str, sempre: Images, ferma_pixel: bool, immagini: &Immagini) {
         if self.cache.is_none() { return }
         // One at a time, for everybody: the server may be a small one.
         static UNO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -200,21 +200,21 @@ impl Posta {
         }
     }
     /// `remoto`: true = load images, false = keep them blocked, absent = `sempre` and the list of trusted domains decide.
-    /// `sempre`: from everyone, except in spam and trash, without a valid sender or if the sender is forged.
+    /// `sempre`: from everyone; unless it says `All`, not in spam and trash, without a valid sender or if the sender is forged.
     /// `ferma_pixel`: tracking ones stay out even with images on.
     /// `pixel_ora`: but this time the user wants to let them through.
     #[allow(clippy::too_many_arguments)]
-    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: bool, ferma_pixel: bool, pixel_ora: bool, immagini: &Immagini) -> Esito<Value> { self.componi(utente, r, remoto, sempre, ferma_pixel, pixel_ora, immagini, false).await }
+    pub async fn messaggio(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: Images, ferma_pixel: bool, pixel_ora: bool, immagini: &Immagini) -> Esito<Value> { self.componi(utente, r, remoto, sempre, ferma_pixel, pixel_ora, immagini, false).await }
     /// `anticipo`: nobody has opened it yet.
     #[allow(clippy::too_many_arguments)]
-    pub(super) async fn componi(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: bool, ferma_pixel: bool, pixel_ora: bool, immagini: &Immagini, anticipo: bool) -> Esito<Value> {
+    pub(super) async fn componi(&self, utente: &str, r: &Rif, remoto: Option<bool>, sempre: Images, ferma_pixel: bool, pixel_ora: bool, immagini: &Immagini, anticipo: bool) -> Esito<Value> {
         let ora = Instant::now();
         let (m, flag, arrivo, parti) = self.carica(utente, r).await?;
         let ms_carica = ora.elapsed().as_millis() as u64;
         let dominio = msg::dominio_mittente(&m);
         let permesso = match (&dominio, remoto) { (Some(d), None) => msg::dominio_permesso(d, &self.db.domini(utente)?), _ => None };
-        let tutti = sempre && remoto.is_none() && permesso.is_none() && dominio.is_some() && !self.da_spam(utente, r).await;
-        let falso = (permesso.is_some() || tutti) && msg::dmarc_fallito(&m, dominio.as_deref().unwrap_or(""));
+        let tutti = sempre != Images::Trusted && remoto.is_none() && permesso.is_none() && (sempre == Images::All || dominio.is_some() && !self.da_spam(utente, r).await);
+        let falso = sempre != Images::All && (permesso.is_some() || tutti) && msg::dmarc_fallito(&m, dominio.as_deref().unwrap_or(""));
         let carica = remoto.unwrap_or((permesso.is_some() || tutti) && !falso);
         // Who is allowed to know when it's opened. A forged sender doesn't inherit it.
         let pixel_da = match (&dominio, m.da.first()) { (Some(d), Some(a)) if ferma_pixel && !msg::dmarc_fallito(&m, d) => msg::mittente_permesso(&a.address, &self.db.pixel_permessi(utente)?), _ => None };

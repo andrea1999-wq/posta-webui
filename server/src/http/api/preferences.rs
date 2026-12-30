@@ -20,7 +20,7 @@ pub(super) async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }
 /// Preferences that stay as they were when missing: the apps older than them don't send them.
-const RESTANO: [&str; 6] = ["mailAlerts", "calendarAlerts", "inviteTarget", "signatureUse", "accountSounds", "assistantDirect"];
+const RESTANO: [&str; 7] = ["mailAlerts", "calendarAlerts", "inviteTarget", "signatureUse", "accountSounds", "assistantDirect", "imagesEverywhere"];
 pub(super) async fn preferenze(State(a): State<App>, io: Io, Corpo(mut nuove): Corpo<serde_json::Map<String, Value>>) -> Esito<Json<Preferenze>> {
     let prima = json!(io.u.preferenze);
     let knows_signatures = nuove.get("signatureUse").is_some_and(|x| !x.is_null());

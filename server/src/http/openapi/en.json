@@ -16022,6 +16022,10 @@
       "type": "boolean",
       "description": "External images shown right away, except in spam, trash and with a forged sender."
      },
+     "imagesEverywhere": {
+      "type": "boolean",
+      "description": "With `alwaysShowImages`: also in spam and trash, and with a sender that looks forged. Without it, it stays as it was."
+     },
      "spamFilter": {
       "type": "boolean"
      },

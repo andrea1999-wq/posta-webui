@@ -235,6 +235,8 @@ pub struct Preferenze {
     pub contact_photos: bool,
     /// External images are shown right away, except in spam and trash and with a forged sender.
     pub always_show_images: bool,
+    /// With the one above: also in spam and trash, and when the sender looks forged.
+    pub images_everywhere: bool,
     /// Tracking pixels are never downloaded, not even when showing images.
     pub block_trackers: bool,
     /// Warns if an incoming message looks like spam, and learns from what is moved to Spam.
@@ -270,11 +272,15 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "preview".into(), contact_photos: false, always_show_images: false, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: false, mail_alerts: true, notify_people_only: false, account_sounds: HashMap::new(), assistant_direct: true, signature: String::new(), signatures: HashMap::new(), signature_use: None, invite_target: String::new(), calendar_alerts: None,
+            notification_content: "preview".into(), contact_photos: false, always_show_images: false, images_everywhere: false, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: false, mail_alerts: true, notify_people_only: false, account_sounds: HashMap::new(), assistant_direct: true, signature: String::new(), signatures: HashMap::new(), signature_use: None, invite_target: String::new(), calendar_alerts: None,
         }
     }
 }
+/// Whose external images are shown without being asked.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Images { /** Only the domains chosen. */ Trusted, /** Everyone's, except in spam and trash and with a forged sender. */ Most, All }
 impl Preferenze {
+    pub fn images(&self) -> Images { match (self.always_show_images, self.images_everywhere) { (false, _) => Images::Trusted, (_, false) => Images::Most, _ => Images::All } }
     pub fn valide(&self) -> bool {
         ["system", "light", "white", "sepia", "dark", "amoled", "gray", "darcula", "dracula", "nord"].contains(&self.theme.as_str())
             && ["blue", "teal", "green", "orange", "red", "pink", "purple", "graphite"].contains(&self.accent.as_str())

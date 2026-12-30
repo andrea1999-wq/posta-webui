@@ -63,8 +63,8 @@ Open <http://localhost:8090> and register with the code it printed.
 - **Smart inbox**: people, notifications and newsletters are kept apart; you can correct the group of any sender.
 - One view for all mailboxes (inbox and sent mail), conversations, touch gestures, light and dark look in the style of iOS and One UI. The whole interface can be made smaller or larger, from 80% to 130%, on each device.
 - **Search**: latest searches, the same on every device, and contacts while you type. Filters as buttons or typed: `from:anna@example.com subject:hello has:attachment is:unread after:2026-12-01`, in English, German and Italian together.
-- **Reading without the server**: the Android app and the iPhone and iPad version keep the latest messages, to read and search them when the server or the connection is missing.
-  In browsers and in the desktop app it can be turned on in the settings, where you also choose how many days and how much space (90 days unless changed). Sending, moving and deleting need the server.
+- **Reading without the server**: every version keeps the last 90 days of mail on the device, to read and search it when the server or the connection is missing. It is always on and updated every hour;
+  in the settings you choose how much space it may take (1 GB unless changed). Sending, moving and deleting need the server.
 - **Undo send**: messages wait before leaving, up to 10 minutes as you choose (10 seconds by default, or not at all), with a countdown to stop them or "Send now". **Scheduled send**, snooze, drafts, text saved while you write, attachments.
 - **Signatures**: as many as you need, each with a name, for all mailboxes or a single one, and a different one for replies. With pictures, ready-made layouts, your own templates and social icons.
 - **Signatures for everybody**: whoever manages the server decides them in one place (Settings → Signatures): in place of the personal one or below it, for some senders, only outside or only on new messages, between two dates.
@@ -511,8 +511,8 @@ scritto dall'ultimo. Per usarla davvero c'è la [guida completa](#installazione)
 - **Posta smart**: persone, notifiche e newsletter separate; si può correggere il gruppo di un mittente.
 - Vista unica di tutte le caselle (posta in arrivo e inviati), conversazioni, gesti sul telefono, aspetto chiaro e scuro in stile iOS e One UI. Tutta l'interfaccia si può rimpicciolire o ingrandire, dall'80% al 130%, su ogni dispositivo.
 - **Ricerca**: le ultime ricerche, uguali su ogni dispositivo, e i contatti mentre si scrive. I filtri sono pulsanti o si scrivono: `da:anna@example.com oggetto:ciao ha:allegato è:nonletto dopo:2026-12-01`, in italiano, inglese e tedesco insieme.
-- **Lettura senza server**: l'app per Android e la versione per iPhone e iPad tengono gli ultimi messaggi, da leggere e cercare quando manca il server o la connessione.
-  Nei browser e nell'app per PC si accende nelle impostazioni, dove si sceglie anche per quanti giorni e quanto spazio (di serie 90 giorni). Per spedire, spostare e cancellare serve il server.
+- **Lettura senza server**: ogni versione tiene sul dispositivo la posta degli ultimi 90 giorni, da leggere e cercare quando manca il server o la connessione. È sempre accesa e si aggiorna ogni ora;
+  nelle impostazioni si sceglie quanto spazio può occupare (di serie 1 GB). Per spedire, spostare e cancellare serve il server.
 - **Annulla invio**: i messaggi aspettano prima di partire, fino a 10 minuti a scelta (di serie 10 secondi, oppure niente attesa), con un conto alla rovescia per fermarli oppure "Invia ora". **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati.
 - **Firme**: quante ne servono, ognuna con un nome, per tutte le caselle o per una sola, e una diversa per le risposte. Con foto, disposizioni pronte, modelli propri e icone dei social.
 - **Firme per tutti**: le decide in un solo posto chi gestisce il server (Impostazioni → Firme): al posto di quella personale o sotto, per certi mittenti, solo verso l'esterno o solo nei messaggi nuovi, fra due date.

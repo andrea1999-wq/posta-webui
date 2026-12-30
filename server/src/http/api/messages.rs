@@ -98,7 +98,7 @@ impl Quale { pub(super) fn rif(&self) -> Esito<Rif> { let r = Rif { account_id: 
 pub(super) async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
     let remoto = match q.remote.as_deref() { None => None, Some("1") => Some(true), Some("0") => Some(false), _ => return Err(Errore::Dati(tr!("Richiesta non valida"))) };
     let r = q.rif()?;
-    let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, io.u.preferenze.always_show_images, io.u.preferenze.block_trackers, q.pixel.as_deref() == Some("1"), &a.c.immagini)).await
+    let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, remoto, io.u.preferenze.images(), io.u.preferenze.block_trackers, q.pixel.as_deref() == Some("1"), &a.c.immagini)).await
         .map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))??;
     if let Some(id) = v["messageId"].as_str() && let Some(l) = a.c.db.lettura(&io.u.id, &r.account_id, id)? { v["reads"] = l }
     if let Some(m) = a.c.posta.riga_nota(&io.u.id, &r) && let Err(e) = crate::habits::impara(&a.c.db, &io.u.id, &m, true) { tracing::warn!(errore = %e, "abitudini: non imparato") }
@@ -109,7 +109,7 @@ pub(super) async fn messaggio(State(a): State<App>, io: Io, Domanda(q): Domanda<
 /// and nothing is asked to whoever wrote it.
 pub(super) async fn da_tenere(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
     let r = q.rif()?;
-    let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, Some(false), false, io.u.preferenze.block_trackers, false, &a.c.immagini)).await
+    let mut v = tokio::time::timeout(Duration::from_secs(60), a.c.posta.messaggio(&io.u.id, &r, Some(false), crate::types::Images::Trusted, io.u.preferenze.block_trackers, false, &a.c.immagini)).await
         .map_err(|_| Errore::Tempo(tr!("Il server di posta impiega troppo a mandare questo messaggio. Riprova fra poco.")))??;
     if let Some(id) = v["messageId"].as_str() && let Some(l) = a.c.db.lettura(&io.u.id, &r.account_id, id)? { v["reads"] = l }
     if let Some(l) = a.c.posta.sembra_spam(&io.u.id, &r).await { v["spam"] = l.into() }

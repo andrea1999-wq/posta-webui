@@ -2,7 +2,7 @@ import type { ListResponse, MessageAction, MessageDetail, MessageRef, MessageSum
 import type { MailboxSel } from '../core/api';
 import { orCopy } from './connection';
 import { pick, type Places, when } from './search';
-import { cutoff, offlineOn, updatedAt, updatedNow } from './settings';
+import { canKeep, cutoff, updatedAt, updatedNow } from './settings';
 import { dropMessages, everything, keyOf, look, now, write } from './store';
 
 const PAGE = 100;
@@ -13,14 +13,14 @@ export const tooOld = (m: MessageSummary, day: number): boolean => when(m) < day
 
 /** The rows of a list just arrived from the server. */
 export function rememberRows(r: ListResponse, mine = now(), inbox = false): Promise<unknown> | undefined {
-  if (!offlineOn() || r.stale || mine !== now()) return undefined;
+  if (!canKeep() || r.stale || mine !== now()) return undefined;
   const day = cutoff();
   if (inbox) updatedNow();
   return write(mine, 'rows', [...r.messages, ...(r.related ?? [])].filter((m) => !tooOld(m, day)).map((m) => [keyOf(m), m]));
 }
 /** An action the server carried out. */
 export async function acted(refs: MessageRef[], action: MessageAction): Promise<void> {
-  if (!offlineOn()) return;
+  if (!canKeep()) return;
   const mine = now();
   if (action.type !== 'seen' && action.type !== 'flagged') return dropMessages(refs.map(keyOf));
   const rows = await Promise.all(refs.map((r) => look<MessageSummary>('rows', keyOf(r))));

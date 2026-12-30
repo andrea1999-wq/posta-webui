@@ -23,6 +23,8 @@ export interface Preferences {
   contactPhotos: boolean;
   /** External images are shown right away, except in spam and trash and with a forged sender. */
   alwaysShowImages: boolean;
+  /** With the one above: also in spam and trash, and when the sender looks forged. */
+  imagesEverywhere: boolean;
   /** Warns if an incoming message looks like spam and learns from what is moved to Spam. */
   spamFilter: boolean;
   /** Tracking pixels are never downloaded, not even when showing images. */

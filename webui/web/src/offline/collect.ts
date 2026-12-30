@@ -8,10 +8,11 @@ import { rememberRows, tooOld } from './lists';
 import { rememberBody } from './messages';
 import { keepPage } from './page';
 import { roomLeft, trim } from './room';
-import { cutoff, offlineOn, offlineRoom } from './settings';
+import { canKeep, cutoff, MINUTES, offlineRoom } from './settings';
 import { dropBodies, dropMessages, everything, kept, keyOf, now } from './store';
 
-const HOUR = 3_600_000;
+/** A little less than between two rounds, or every other one would read only the first page. */
+const WHOLE = (MINUTES - 5) * 60_000;
 const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 const quiet = (e: unknown) => console.info('offline copy', e);
 /** The browser was told to save data: only what one opens is kept. */
@@ -23,7 +24,7 @@ let whole = 0;
 
 /** In the background: the lists of the last days, then the messages still missing, then the page itself. `all`: from the start, also if it was done a moment ago. */
 export function collect(all = false): Promise<void> {
-  if (!offlineOn() || isAway()) return Promise.resolve();
+  if (!canKeep() || isAway()) return Promise.resolve();
   if (all) whole = 0;
   else if (running) return running;
   const mine: Promise<void> = (running ?? Promise.resolve())
@@ -36,7 +37,7 @@ export function collect(all = false): Promise<void> {
 
 async function round(): Promise<void> {
   const age = now();
-  const go = () => { if (age !== now() || !offlineOn() || isAway()) throw new Error('stopped'); };
+  const go = () => { if (age !== now() || !canKeep() || isAway()) throw new Error('stopped'); };
   await openFiles();
   await keepPage().catch(quiet);
   go();
@@ -45,7 +46,7 @@ async function round(): Promise<void> {
   await Promise.all([api.accounts(), api.topics().catch(quiet), api.starredUnread().catch(quiet), api.calendars().catch(quiet)]);
   go();
   const day = cutoff();
-  if (Date.now() - whole > HOUR) {
+  if (Date.now() - whole > WHOLE) {
     const well = [await readAll('INBOX', folders, day, go), await readAll(INVIATI, folders, day, go)].every(Boolean);
     whole = well ? Date.now() : 0;
   } else await rememberRows(await api.messagesToKeep('INBOX', null), age, true);

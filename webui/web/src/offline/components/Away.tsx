@@ -2,11 +2,11 @@ import { CloudOff } from 'lucide-react';
 import { tr } from '../../core/language';
 import { formatListDate } from '../../core/util';
 import { useAway } from '../connection';
-import { offlineOn, updatedAt } from '../settings';
+import { canKeep, updatedAt } from '../settings';
 
 /** Above the list, while what is shown is the copy. */
 export function Away() {
-  if (!useAway() || !offlineOn()) return null;
+  if (!useAway() || !canKeep()) return null;
   return (
     <div className="banner senza-server" role="status">
       <CloudOff size={16} />

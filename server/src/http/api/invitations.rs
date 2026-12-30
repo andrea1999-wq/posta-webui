@@ -40,7 +40,7 @@ pub(super) async fn answer_invite(State(a): State<App>, io: Io, Corpo(d): Corpo<
 pub(super) async fn propose_event(State(a): State<App>, io: Io, Domanda(q): Domanda<Quale>) -> Risposta {
     use chrono::TimeZone;
     let tz = calendar::fuso(zone(&q))?;
-    let v = tokio::time::timeout(SLOW, a.c.posta.messaggio(&io.u.id, &q.rif()?, Some(false), false, true, false, &a.c.immagini)).await.map_err(slow)??;
+    let v = tokio::time::timeout(SLOW, a.c.posta.messaggio(&io.u.id, &q.rif()?, Some(false), crate::types::Images::Trusted, true, false, &a.c.immagini)).await.map_err(slow)??;
     let proposal = crate::language::fuori(move || {
         let text = v["text"].as_str().filter(|t| !t.trim().is_empty()).map(String::from).unwrap_or_else(|| crate::sanitize::testo_da_html(v["html"].as_str().unwrap_or("")));
         let written = v["date"].as_str().and_then(da_iso).unwrap_or_else(adesso);

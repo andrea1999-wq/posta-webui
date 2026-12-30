@@ -1,15 +1,15 @@
-A sound for each mailbox, and the assistant’s text straight into your message
+Your mail also without the server, always; and pictures in every message, if you want
 
-- **A sound for each mailbox**, in Settings → Notifications and while adding one: six sounds, none, or the device’s own. In the browser it is heard while Posta is open in a tab; on iPhone and iPad the system always decides.
-- **Direct answer.** What you ask your assistant to write goes straight into the message, without passing through its chat again. “Cancel” brings your text back, and nothing is sent by itself. It can be turned off in Settings → Assistants.
-- **PDF reader**: a switch in Settings → Reading. Off, a click downloads the file. The reader is loaded only when you open a PDF.
-- **Lighter**: messages already closed no longer pile up in the browser’s memory.
+- **Reading without the server is always on.** The last 90 days of mail stay on each device and are updated every hour. In Settings → Reading you only choose how much space they may take: 1 GB unless you change it. On the phone you can still download them only over Wi-Fi.
+- **Pictures in every message, no exceptions**: a new option under “Always show images”. It also covers spam, the trash and senders that look forged. It is off until you turn it on, and tracking pixels stay blocked.
+- **Tracking pixels**: those hidden in parts of a message that Posta throws away are now reported too, and more senders appear with their name.
+- **Pane widths** (web and PC): the button that restores the default widths is now in Settings → Appearance, and tells you what it did.
 
 ---
 
-Un suono per ogni casella, e il testo dell’assistente subito nel messaggio
+La posta anche senza server, sempre; e le immagini in tutte le mail, se vuoi
 
-- **Un suono per ogni casella**, in Impostazioni → Notifiche e mentre ne aggiungi una: sei suoni, nessuno, o quello del dispositivo. Nel browser si sente con Posta aperta in una scheda; su iPhone e iPad decide sempre il sistema.
-- **Risposta diretta.** Quello che chiedi di scrivere all’assistente finisce subito nel messaggio, senza ripassare dalla sua chat. Con «Annulla» torna il tuo testo, e non parte mai niente da solo. Si spegne in Impostazioni → Assistenti.
-- **Lettore PDF**: un interruttore in Impostazioni → Lettura. Spento, un clic scarica il file. Il lettore si carica solo quando apri un PDF.
-- **Più leggera**: i messaggi già chiusi non si accumulano più nella memoria del browser.
+- **Leggere senza server è sempre acceso.** La posta degli ultimi 90 giorni resta su ogni dispositivo e si aggiorna ogni ora. In Impostazioni → Lettura scegli solo quanto spazio può occupare: 1 GB se non lo cambi. Sul telefono puoi ancora scaricarla solo con il Wi-Fi.
+- **Immagini in tutte le mail, senza eccezioni**: una scelta nuova sotto “Mostra sempre le immagini”. Vale anche per lo spam, il cestino e i mittenti che sembrano falsi. È spenta finché non la accendi, e i pixel di tracciamento restano bloccati.
+- **Pixel di tracciamento**: ora si segnalano anche quelli nascosti nelle parti di mail che Posta butta via, e più mittenti compaiono con il loro nome.
+- **Larghezza dei riquadri** (sito e PC): il tasto che rimette quella di serie è in Impostazioni → Aspetto, e dice che cosa ha fatto.

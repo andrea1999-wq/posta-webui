@@ -1,32 +1,26 @@
 import { useSyncExternalStore } from 'react';
-import { IOS_HOME } from '../core/ios';
 
 /**
- * The mail of the last days kept in this browser, to be read when the server can't be reached. Each device
- * decides for itself, so the choices stay in the browser too; on iPhone and iPad opened from the Home Screen it's on from the start. Everything goes away on signing out.
+ * The mail of the last days kept in this browser, to be read when the server can't be reached. It is always on: each device
+ * only decides how much room it takes, so the choice stays in the browser too. Everything goes away on signing out.
  */
-const KEY = { on: 'posta-offline', days: 'posta-offline-days', room: 'posta-offline-mb', every: 'posta-offline-minutes', wait: 'posta-offline-wait', at: 'posta-offline-at', who: 'posta-offline-who' };
-/** What each number may be, and what it is until chosen. */
-export const DAYS = { min: 1, max: 365, usual: 90 };
-export const ROOM_MB = { min: 50, max: 5000, usual: 500 };
-export const MINUTES = [5, 10, 30, 60];
-export const SECONDS = [3, 5, 10, 20];
+const KEY = { room: 'posta-offline-mb', at: 'posta-offline-at', who: 'posta-offline-who' };
+/** What the room may be, and what it is until chosen. */
+export const ROOM_MB = { min: 50, max: 5120, usual: 1024 };
+const DAYS = 90;
+/** How often the copy is brought up to date. */
+export const MINUTES = 60;
+/** How long the server has before the copy is shown in its place, in seconds. */
+export const WAIT = 5;
 
 const read = (k: string) => (typeof localStorage === 'undefined' ? null : localStorage.getItem(k));
-const number = (k: string, { min, max, usual }: typeof DAYS) => {
-  const n = Number(read(k));
-  return n >= min && n <= max ? Math.round(n) : usual;
-};
 export const canKeep = (): boolean => typeof indexedDB !== 'undefined' && typeof window !== 'undefined' && window.isSecureContext;
-export const offlineOn = (): boolean => canKeep() && (read(KEY.on) ? read(KEY.on) === '1' : IOS_HOME);
-export const offlineDays = (): number => number(KEY.days, DAYS);
-export const offlineRoom = (): number => number(KEY.room, ROOM_MB) * 1024 * 1024;
-const oneOf = (k: string, l: number[], usual: number) => (l.includes(Number(read(k))) ? Number(read(k)) : usual);
-export const offlineMinutes = (): number => oneOf(KEY.every, MINUTES, 10);
-/** How long the server has before the copy is shown in its place. */
-export const offlineWait = (): number => oneOf(KEY.wait, SECONDS, 5);
+export const offlineRoom = (): number => {
+  const n = Number(read(KEY.room));
+  return (n >= ROOM_MB.min && n <= ROOM_MB.max ? Math.round(n) : ROOM_MB.usual) * 1024 * 1024;
+};
 /** Older than this isn't kept. */
-export const cutoff = (): number => Date.now() - offlineDays() * 86_400_000;
+export const cutoff = (): number => Date.now() - DAYS * 86_400_000;
 
 /** When the server last answered with the inbox. */
 export const updatedAt = (): number => Number(read(KEY.at)) || 0;
@@ -43,18 +37,8 @@ export const listen = (f: () => void) => {
   listeners.add(f);
   return () => void listeners.delete(f);
 };
-const set = (k: string, v: number) => {
-  localStorage.setItem(k, String(v));
+export const setRoom = (mb: number): void => {
+  localStorage.setItem(KEY.room, String(mb));
   say();
 };
-export const setOn = (on: boolean): void => set(KEY.on, on ? 1 : 0);
-export const setDays = (n: number): void => set(KEY.days, n);
-export const setRoom = (mb: number): void => set(KEY.room, mb);
-export const setMinutes = (n: number): void => set(KEY.every, n);
-export const setWait = (n: number): void => set(KEY.wait, n);
-
-export const useOffline = (): boolean => useSyncExternalStore(listen, offlineOn, () => false);
-export const useOfflineDays = (): number => useSyncExternalStore(listen, offlineDays, () => DAYS.usual);
 export const useOfflineRoom = (): number => useSyncExternalStore(listen, () => offlineRoom() / 1024 / 1024, () => ROOM_MB.usual);
-export const useOfflineMinutes = (): number => useSyncExternalStore(listen, offlineMinutes, () => 10);
-export const useOfflineWait = (): number => useSyncExternalStore(listen, offlineWait, () => 5);
