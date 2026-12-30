@@ -233,7 +233,7 @@ fn spezza_lunghe(html: &str) -> String {
     }).into_owned()
 }
 
-const SEGNI: [&str; 2] = ["posta-firma", "posta-social"];
+const SEGNI: [&str; 3] = ["posta-firma", "posta-sotto", "posta-social"];
 /// HTML written by the user in the editor: this is cleaned too before leaving.
 pub fn pulisci_in_uscita(html: &str) -> String {
     let html = &*pochi_attributi(html);

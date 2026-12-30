@@ -202,4 +202,7 @@ CREATE INDEX signatures_user ON signatures(user_id, at);
 ", "
 -- Gli avvisi del calendario hanno ora impostazioni proprie: chi li aveva spenti li ritrova spenti.
 UPDATE users SET preferences = json_set(preferences, '$.calendarAlerts', json_object('enabled', json('false'))) WHERE json_valid(preferences) AND json_extract(preferences, '$.eventReminders') = 0 AND json_type(preferences, '$.calendarAlerts') IS NULL;
+", "
+-- Le firme decise da chi gestisce, e i dati delle persone che ci vanno dentro: tutto cifrato.
+CREATE TABLE office (name TEXT PRIMARY KEY, data BLOB NOT NULL);
 "];

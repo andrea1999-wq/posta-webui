@@ -1,4 +1,4 @@
-import { Copy, CornerUpRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Building2, Copy, CornerUpRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { AccountView, Preferences, Signature } from '../../../../shared/types';
 import { conferma, scegli } from '../../core/dialogs';
@@ -6,20 +6,23 @@ import { useAccounts } from '../../core/hooks';
 import { tr } from '../../core/language';
 import { signatureFor } from '../choose';
 import { useSignatureChanges, useSignatures } from '../useSignatures';
+import { OfficeSettings } from './OfficeSettings';
 import { SignatureEditor } from './SignatureEditor';
 import { WhereUsed } from './WhereUsed';
 
 /** The section of the settings: the signatures, the templates, and which goes where. */
-export function SignatureSettings({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
+export function SignatureSettings({ prefs, save, manager }: { prefs: Preferences; save: (p: Preferences) => Promise<void>; /** Manages the server: decides those for everybody too. */ manager: boolean }) {
   const accounts = useAccounts(true).data ?? [];
   const list = useSignatures(true);
   const changes = useSignatureChanges();
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [office, setOffice] = useState(false);
   const all = list.data;
   const use = prefs.signatureUse;
   if (list.error) return <div className="error-text">{list.error.message}</div>;
   if (!all || !use) return <div className="hint">{tr`Carico le firme…`}</div>;
+  if (office) return <OfficeSettings onBack={() => setOffice(false)} />;
   const editing = all.find((s) => s.id === open);
   if (editing) return <SignatureEditor key={editing.id} signature={editing} all={all} accounts={accounts} photo={use.photo} onBack={() => setOpen(null)} />;
 
@@ -61,6 +64,13 @@ export function SignatureSettings({ prefs, save }: { prefs: Preferences; save: (
   const templates = all.filter((s) => s.template);
   return (
     <>
+      {manager && (
+        <div className="notice">
+          <Building2 size={17} />
+          <span className="grow">{tr`Firme per tutti: le decidi tu, e il server le mette in ogni messaggio che parte.`}</span>
+          <button type="button" className="btn" onClick={() => setOffice(true)}>{tr`Gestisci`}</button>
+        </div>
+      )}
       <div>
         <span className="label">{tr`Le tue firme`}</span>
         {signatures.length > 0 ? <ul className="signature-list">{signatures.map(row)}</ul> : <div className="hint">{tr`Nessuna firma`}</div>}

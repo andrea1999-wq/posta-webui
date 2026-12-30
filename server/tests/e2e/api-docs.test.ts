@@ -34,7 +34,7 @@ describe('documentazione delle API', () => {
   });
   it('le chiamate senza parametri che si possono provare rispondono come descritto', async () => {
     const { json } = await leggi();
-    const chiuse = ['/api/server/version', '/api/server/oauth', '/api/users'];
+    const chiuse = ['/api/server/version', '/api/server/oauth', '/api/users', '/api/office'];
     for (const [url, l] of Object.entries<any>(json.paths)) {
       const op = l.get;
       if (!op?.['x-posta-try'] || url.includes('{') || (op.parameters ?? []).some((p: { required?: boolean }) => p.required)) continue;

@@ -324,11 +324,11 @@
     "Diese Nachricht unterstützt keine Abmeldung mit einem Klick"
   ],
   "Questo file non è un PDF leggibile. Puoi comunque scaricarlo.": [
-    "This file isn't a readable PDF. You can still download it.",
+    "This file isn’t a readable PDF. You can still download it.",
     "Diese Datei ist kein lesbares PDF. Du kannst sie trotzdem herunterladen."
   ],
   "Questo allegato non è un messaggio": [
-    "This attachment isn't a message",
+    "This attachment isn’t a message",
     "Dieser Anhang ist keine Nachricht"
   ],
   "Indica l'allegato": [
@@ -648,7 +648,7 @@
     "und {0} weitere"
   ],
   "{0} messaggi di nuovo in arrivo": [
-    "{0} messages back in your inbox",
+    "{0} messages back in the inbox",
     "{0} Nachrichten wieder im Posteingang"
   ],
   "{0} nuovi messaggi in {1}": [
@@ -844,11 +844,11 @@
     "Das ist ein Hinweis von Google Kalender zu einem Termin von {0}: Google bürgt für den Versand, nicht für den Veranstalter."
   ],
   "{0} contiene macro che partono da sole e avviano altri programmi: è così che si infetta un computer. Non aprirlo.": [
-    "{0} contains macros that start by themselves and run other programs: this is how computers get infected. Don't open it.",
+    "{0} contains macros that start by themselves and run other programs: this is how computers get infected. Don’t open it.",
     "{0} enthält Makros, die von selbst starten und andere Programme ausführen: So werden Computer infiziert. Nicht öffnen."
   ],
   "{0} prova ad avviare un programma quando lo apri. Non aprirlo.": [
-    "{0} tries to start a program when you open it. Don't open it.",
+    "{0} tries to start a program when you open it. Don’t open it.",
     "{0} versucht beim Öffnen, ein Programm zu starten. Nicht öffnen."
   ],
   "{0} è un programma o può avviarne uno: aprilo solo se sai per certo cos'è.": [
@@ -868,7 +868,7 @@
     "„{0}“ in {1}"
   ],
   "Un collegamento porta a una pagina nota perché diffonde virus, su {0}. Non aprirlo.": [
-    "A link leads to a page known for spreading viruses, on {0}. Don't open it.",
+    "A link leads to a page known for spreading viruses, on {0}. Don’t open it.",
     "Ein Link führt zu einer Seite auf {0}, die bekanntermaßen Viren verbreitet. Nicht öffnen."
   ],
   "Un collegamento porta a {0}, un sito dove sono stati trovati dei virus.": [
@@ -1093,7 +1093,7 @@
   ],
   "Crea un evento": [
     "Create an event",
-    "Termin anlegen"
+    "Termin erstellen"
   ],
   "Cambia un evento": [
     "Change an event",
@@ -1396,12 +1396,12 @@
     "Kalender verbunden"
   ],
   "La richiesta dell'app non è valida: riprova dall'app": [
-    "The app's request isn't valid: try again from the app",
-    "Die Anfrage der App ist ungültig: Versuche es in der App noch einmal"
+    "The app’s request isn’t valid: try again from the app",
+    "Die Anfrage der App ist ungültig: Versuch es in der App noch einmal"
   ],
   "Il collegamento dell'app è scaduto: riprova": [
     "The app link has expired: try again",
-    "Die Verbindung der App ist abgelaufen: Versuche es noch einmal"
+    "Die Verbindung der App ist abgelaufen: Versuch es noch einmal"
   ],
   "Somiglia ai messaggi che hai segnato come spam.": [
     "It resembles the messages you marked as spam.",
@@ -1452,12 +1452,12 @@
     "Höchstens 100 Regeln"
   ],
   "{0} ha dato una risposta che non capisco": [
-    "{0} gave an answer I don't understand",
+    "{0} gave an answer I don’t understand",
     "{0} hat eine Antwort gegeben, die ich nicht verstehe"
   ],
   "Nel progetto di Google manca l'API di Drive: chi gestisce il server deve aprire \"Google Drive API\" e premere \"Abilita\"": [
-    "The Drive API is missing from the Google project: whoever manages the server must open \"Google Drive API\" and press \"Enable\"",
-    "Im Google-Projekt fehlt die Drive-API: Wer den Server verwaltet, muss \"Google Drive API\" öffnen und \"Aktivieren\" drücken"
+    "The Drive API is missing from the Google project: whoever manages the server must open “Google Drive API” and press “Enable”",
+    "Im Google-Projekt fehlt die Drive-API: Wer den Server verwaltet, muss „Google Drive API“ öffnen und „Aktivieren“ drücken"
   ],
   "Su {0} non c'è più spazio": [
     "There is no space left on {0}",
@@ -1476,7 +1476,7 @@
     "Hochladen nicht gefunden: fang neu an"
   ],
   "Questo file non si può caricare": [
-    "This file can't be uploaded",
+    "This file can’t be uploaded",
     "Diese Datei kann nicht hochgeladen werden"
   ],
   "{0} non permette di creare link pubblici: con un account di lavoro lo decide l'amministratore": [
@@ -1576,7 +1576,7 @@
     "Anzeigen und Verkäufe"
   ],
   "È un ricatto molto diffuso: dice di averti ripreso e chiede criptovaluta. Lo mandano a caso a migliaia di persone: non pagare e non rispondere.": [
-    "This is a very common blackmail: it claims to have filmed you and asks for cryptocurrency. It is sent at random to thousands of people: don't pay and don't reply.",
+    "This is a very common blackmail: it claims to have filmed you and asks for cryptocurrency. It is sent at random to thousands of people: don’t pay and don’t reply.",
     "Das ist eine sehr verbreitete Erpressung: Angeblich wurdest du gefilmt, und es wird Kryptowährung verlangt. Sie geht wahllos an Tausende: nicht zahlen und nicht antworten."
   ],
   "Parla di un IBAN nuovo o cambiato: è una truffa frequente anche da caselle vere rubate. Prima di pagare chiedi conferma al telefono, a un numero che conosci già.": [
@@ -1592,11 +1592,11 @@
     "Die Nachricht drängt wegen eines Kontos, einer Zahlung oder eines Pakets und führt zu {0}, wo jeder eine Seite anlegen kann."
   ],
   "Mette fretta su un account, un pagamento o un pacco, e i collegamenti non portano al sito di chi scrive. Meglio entrare dal sito che conosci.": [
-    "It rushes you about an account, a payment or a parcel, and the links don't lead to the sender's website. Better sign in from the website you know.",
+    "It rushes you about an account, a payment or a parcel, and the links don’t lead to the sender’s website. Better sign in from the website you know.",
     "Die Nachricht drängt wegen eines Kontos, einer Zahlung oder eines Pakets, und die Links führen nicht zur Website des Absenders. Melde dich besser über die Website an, die du kennst."
   ],
   "«{0}» è una pagina che chiede una password: è un accesso finto.": [
-    "“{0}” is a page asking for a password: it's a fake sign-in.",
+    "“{0}” is a page asking for a password: it’s a fake sign-in.",
     "„{0}“ ist eine Seite, die nach einem Passwort fragt: eine gefälschte Anmeldung."
   ],
   "Mette fretta su un account, un pagamento o un pacco.": [
@@ -1700,7 +1700,7 @@
     "Einbehaltene Steuer"
   ],
   "Questo allegato non è una fattura elettronica che so leggere: scaricalo.": [
-    "This attachment isn't an electronic invoice I can read: download it.",
+    "This attachment isn’t an electronic invoice I can read: download it.",
     "Dieser Anhang ist keine elektronische Rechnung, die ich lesen kann: Lade ihn herunter."
   ],
   "Entro il {0}": [
@@ -1776,7 +1776,7 @@
     "Bestellung oder Referenz"
   ],
   "Posta mostra che cosa c'è scritto nel file: non controlla la firma né se la fattura è vera.": [
-    "Posta shows what is written in the file: it doesn't check the signature or whether the invoice is genuine.",
+    "Posta shows what is written in the file: it doesn’t check the signature or whether the invoice is genuine.",
     "Posta zeigt, was in der Datei steht: Weder die Signatur noch die Echtheit der Rechnung wird geprüft."
   ],
   "Ci sono già troppi inviti in attesa: prima togline qualcuno": [
@@ -1836,7 +1836,7 @@
     "Du hast den Posta-Server abgegeben"
   ],
   "GitHub non risponde: riprova più tardi": [
-    "GitHub isn't answering: try again later",
+    "GitHub isn’t answering: try again later",
     "GitHub antwortet nicht: Versuch es später noch einmal"
   ],
   "Gli invitati li cambia solo chi ha organizzato l'appuntamento": [
@@ -1848,11 +1848,11 @@
     "in einer Minute"
   ],
   "La ricerca dei luoghi non risponde: scrivi l'indirizzo a mano": [
-    "The place search isn't answering: write the address by hand",
+    "The place search isn’t answering: write the address by hand",
     "Die Ortssuche antwortet nicht: Schreib die Adresse von Hand"
   ],
   "Ci sarò.": [
-    "I'll be there.",
+    "I’ll be there.",
     "Ich nehme teil."
   ],
   "Aggiornato: {0}": [
@@ -1880,7 +1880,7 @@
     "in {0} Minuten"
   ],
   "un calendario non risponde: riprova fra poco": [
-    "a calendar isn't responding: try again shortly",
+    "a calendar isn’t responding: try again shortly",
     "ein Kalender antwortet nicht: Versuch es gleich noch einmal"
   ],
   "Questo invito è troppo grande": [
@@ -1888,11 +1888,11 @@
     "Diese Einladung ist zu groß"
   ],
   "Appuntamento": [
-    "Appointment",
+    "Event",
     "Termin"
   ],
   "L'invito non dice a chi rispondere": [
-    "The invitation doesn't say whom to answer",
+    "The invitation doesn’t say whom to answer",
     "Die Einladung sagt nicht, wem man antworten soll"
   ],
   "Promemoria non valido": [
@@ -1908,11 +1908,11 @@
     "In diesem Anhang ist kein Termin"
   ],
   "Non so ancora se potrò esserci.": [
-    "I don't know yet whether I can attend.",
+    "I don’t know yet whether I can attend.",
     "Ich weiß noch nicht, ob ich teilnehmen kann."
   ],
   "Non potrò esserci.": [
-    "I won't be able to attend.",
+    "I won’t be able to attend.",
     "Ich kann nicht teilnehmen."
   ],
   "Rifiutato: {0}": [
@@ -1924,7 +1924,7 @@
     "in {0} Stunden"
   ],
   "La ricerca dei luoghi ha dato una risposta che non si capisce": [
-    "The place search gave an answer that can't be understood",
+    "The place search gave an answer that can’t be understood",
     "Die Ortssuche hat eine unverständliche Antwort gegeben"
   ],
   "fra un'ora": [
@@ -1972,7 +1972,7 @@
     "Ordner nicht gefunden"
   ],
   "I file .gz e .tgz non si possono importare: estraili prima, o scegli il formato ZIP.": [
-    ".gz and .tgz files can't be imported: extract them first, or choose the ZIP format.",
+    ".gz and .tgz files can’t be imported: extract them first, or choose the ZIP format.",
     ".gz- und .tgz-Dateien lassen sich nicht importieren: Entpacke sie zuerst oder wähle das ZIP-Format."
   ],
   "Il caricamento si è interrotto: ricomincia. I messaggi già importati non si ripetono.": [
@@ -1992,11 +1992,11 @@
     "Importiert"
   ],
   "La password del file non è arrivata: riprova.": [
-    "The file's password didn't arrive: try again.",
+    "The file’s password didn’t arrive: try again.",
     "Das Passwort der Datei ist nicht angekommen: Versuch es noch einmal."
   ],
   "La password del file non è giusta": [
-    "The file's password is not right",
+    "The file’s password is not right",
     "Das Passwort der Datei stimmt nicht"
   ],
   "Nessun messaggio importato: in questo file non ci sono mail che so leggere, o la casella le ha rifiutate. Servono uno ZIP, un MBOX o un EML.": [
@@ -2008,7 +2008,7 @@
     "Nicht exportiert"
   ],
   "Non riesco a creare la cartella {0}: {1}": [
-    "I can't create the folder {0}: {1}",
+    "I can’t create the folder {0}: {1}",
     "Ich kann den Ordner {0} nicht anlegen: {1}"
   ],
   "Per il file serve una password di almeno {0} caratteri": [
@@ -2016,7 +2016,7 @@
     "Die Datei braucht ein Passwort mit mindestens {0} Zeichen"
   ],
   "Questo ZIP è compresso in un modo che non conosco.": [
-    "This ZIP is compressed in a way I don't know.",
+    "This ZIP is compressed in a way I don’t know.",
     "Diese ZIP-Datei ist auf eine unbekannte Weise komprimiert."
   ],
   "Questo file è protetto da una password": [
@@ -2024,7 +2024,7 @@
     "Diese Datei ist mit einem Passwort geschützt"
   ],
   "Sul server non c'è abbastanza spazio per questo file. Dividilo in parti più piccole, per esempio una cartella alla volta.": [
-    "There isn't enough space on the server for this file. Split it into smaller parts, for example one folder at a time.",
+    "There isn’t enough space on the server for this file. Split it into smaller parts, for example one folder at a time.",
     "Auf dem Server ist nicht genug Platz für diese Datei. Teile sie in kleinere Teile auf, zum Beispiel einen Ordner nach dem anderen."
   ],
   "messaggio troppo grande": [
@@ -2058,5 +2058,21 @@
   "Puoi spedire al massimo {0} messaggi al giorno, contando ogni destinatario. Riprova domani, o chiedi a chi gestisce il server.": [
     "You can send at most {0} messages a day, counting every recipient. Try again tomorrow, or ask whoever manages the server.",
     "Du kannst höchstens {0} Nachrichten am Tag senden, jeder Empfänger zählt. Versuch es morgen noch einmal oder frag die Person, die den Server verwaltet."
-  ]
+  ],
+  "Troppi indirizzi: usa il dominio, per esempio @example.com": ["Too many addresses: use the domain, for example @example.com", "Zu viele Adressen: Nimm die Domain, zum Beispiel @example.com"],
+  "“{0}” non è un indirizzo né un dominio come @example.com": ["“{0}” is neither an address nor a domain like @example.com", "„{0}“ ist weder eine Adresse noch eine Domain wie @example.com"],
+  "Scrivi per quali indirizzi vale, per esempio @example.com": ["Say which addresses it’s for, for example @example.com", "Gib an, für welche Adressen sie gilt, zum Beispiel @example.com"],
+  "L'ultimo giorno viene prima del primo": ["The last day comes before the first", "Der letzte Tag liegt vor dem ersten"],
+  "Non conosco il campo {0}": ["I don’t know the field {0}", "Das Feld {0} kenne ich nicht"],
+  "Al massimo {0} persone": ["At most {0} people", "Höchstens {0} Personen"],
+  "“{0}” non è un indirizzo": ["“{0}” is not an address", "„{0}“ ist keine Adresse"],
+  "Al massimo {0} firme": ["At most {0} signatures", "Höchstens {0} Signaturen"],
+  "Scrivi prima qualcosa da migliorare": ["First write something to improve", "Schreib zuerst etwas, das verbessert werden soll"],
+  "Scrivi in due parole che cosa vuoi dire": ["Say in a few words what you want to write", "Schreib kurz, was du sagen möchtest"],
+  "Serve un assistente collegato, che possa preparare bozze per questa casella: si aggiunge in Impostazioni, Assistenti.": ["You need a connected assistant that may prepare drafts for this mailbox: add one in Settings, Assistants.", "Du brauchst einen verbundenen Assistenten, der für dieses Postfach Entwürfe vorbereiten darf: in den Einstellungen unter Assistenten hinzufügen."],
+  "Usa il connettore Posta: leggi la richiesta {0} con get_writing_request e consegna il testo con answer_writing_request. Non spedire niente.": ["Use the Posta connector: read request {0} with get_writing_request and hand over the text with answer_writing_request. Don’t send anything.", "Nutze den Posta-Connector: Lies die Anfrage {0} mit get_writing_request und übergib den Text mit answer_writing_request. Verschicke nichts."],
+  "Questa richiesta è scaduta: chiedi di nuovo": ["This request has expired: ask again", "Diese Anfrage ist abgelaufen: Frag noch einmal"],
+  "Nessuna richiesta di scrittura in attesa": ["No writing request is waiting", "Keine Schreibanfrage wartet"],
+  "Leggi che cosa scrivere": ["Read what to write", "Schreibauftrag lesen"],
+  "Consegna il testo": ["Hand over the text", "Text übergeben"]
 }

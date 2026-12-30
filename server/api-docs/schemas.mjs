@@ -68,6 +68,16 @@ export const schemas = {
   }), 'Quale firma va dove: id di una firma, vuoto per nessuna, null per fare come tutte le caselle.', 'Which signature goes where: a signature id, empty for none, null to do as all the mailboxes.'),
   SignatureInput: o({ name: d({ type: 'string', maxLength: 60 }, 'Il nome lo vedi solo tu.', 'Only you see the name.'), html: d(S, 'Con le foto dentro (`data:`), al massimo 3 MB. Il server lo ripulisce.', 'Pictures included (`data:`), 3 MB at most. The server cleans it.'), accountId: d(nul(S), 'null: per tutte le caselle.', 'null: for all the mailboxes.'), 'template?': d(B, 'Un modello da cui partire, non una firma.', 'A template to start from, not a signature.'), 'design?': d({ type: 'object', nullable: true }, 'Con che cosa è stata fatta: lo usa solo la pagina.', 'What it was made with: only the page uses it.') }),
   Signature: more('SignatureInput', { id: S }),
+  OfficeSignature: d(o({
+    'id?': d(S, 'Lo sceglie il server.', 'Chosen by the server.'), name: { type: 'string', maxLength: 60 }, on: B,
+    html: d(S, 'Con i dati della persona fra doppie graffe: `{{name}}`, `{{role}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{mobile}}`, `{{email}}`, `{{website}}`, `{{address}}`, anche in italiano e in tedesco. Al massimo 3 MB.', 'With the person’s details in double braces: `{{name}}`, `{{role}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{mobile}}`, `{{email}}`, `{{website}}`, `{{address}}`, also in Italian and German. 3 MB at most.'),
+    'design?': d(nul({ type: 'object' }), 'Con che cosa è stata disegnata.', 'What it was drawn with.'),
+    place: d(uno('instead', 'below'), '`instead`: al posto di quella personale. `below`: sotto.', '`instead`: in place of the personal one. `below`: under it.'),
+    senders: d(list({ type: 'string', example: '@example.com' }), 'Indirizzi e domini di chi scrive.', 'Addresses and domains of the senders.'), 'except?': list(S),
+    towards: d(uno('all', 'inside', 'outside'), '`inside`: solo verso il proprio dominio.', '`inside`: only to one’s own domain.'), kind: d(uno('all', 'fresh', 'reply'), '`reply`: risposte e inoltri.', '`reply`: replies and forwards.'),
+    'from?': nul({ type: 'string', format: 'date' }), 'until?': nul({ type: 'string', format: 'date' }),
+  }), 'Una firma per tutti. La mette il server quando il messaggio parte.', 'A signature for everybody. The server puts it in when the message leaves.'),
+  OfficePeople: d({ type: 'object', additionalProperties: { type: 'object', additionalProperties: S } }, 'I dati di ognuno, per indirizzo: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`.', 'Everyone’s details, by address: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`.'),
   CalendarAlerts: d(o({
     enabled: B,
     content: d(uno('full', 'minimal'), 'Titolo, ora e luogo, oppure solo che c’è un appuntamento.', 'Title, time and place, or just that there is an appointment.'),

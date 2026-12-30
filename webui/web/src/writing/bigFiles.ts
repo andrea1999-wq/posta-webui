@@ -60,9 +60,10 @@ export async function carica(
 /** The line put in the message, above the signature and the original message. */
 export function mettiLink(editor: HTMLElement, l: FileInLink[]) {
   const d = editor.ownerDocument;
-  const prima = [...editor.children].find((x) => x.matches('[data-firma], blockquote') || x.querySelector('blockquote')) ?? null;
+  const prima = [...editor.children].find((x) => x.matches('.posta-firma, [data-firma], blockquote') || x.querySelector('.posta-firma, blockquote')) ?? null;
   for (const f of l) {
     const p = d.createElement('p');
+    p.dataset.file = '';
     const a = d.createElement('a');
     a.href = f.url;
     a.textContent = f.name;

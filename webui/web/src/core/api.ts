@@ -25,6 +25,11 @@ import type {
   OauthProvider,
   Signature,
   SignatureInput,
+  Office,
+  OfficeMine,
+  OfficePeople,
+  OfficeSignature,
+  OfficeSignatureInput,
   ServerOauth,
   ServerUsers, ServerVersion,
   UserLimits,
@@ -57,6 +62,9 @@ import type {
   TrackedMessage,
   Transfer,
   UndoInfo,
+  WritingHelp,
+  WritingHelpAsked,
+  WritingHelpInput,
 } from '../../../shared/types';
 import { LINGUA_ORA, tr } from './language';
 import { categoriaDi, usoUnica } from './routing';
@@ -243,6 +251,19 @@ export const api = {
   addSignature: ({ name, html, accountId, template, design }: SignatureInput) => request<Signature>('POST', '/api/signatures', { name, html, accountId, template, design }),
   changeSignature: ({ id, name, html, accountId, template, design }: Signature) => request<Signature>('PUT', `/api/signatures/${id}`, { name, html, accountId, template, design }),
   removeSignature: (id: string) => request<{ ok: boolean }>('DELETE', `/api/signatures/${id}`),
+
+  office: () => request<Office>('GET', '/api/office'),
+  officeMine: (accountId: string) => request<OfficeMine>('GET', `/api/office/mine?accountId=${encodeURIComponent(accountId)}`),
+  addOfficeSignature: (s: OfficeSignatureInput) => request<OfficeSignature>('POST', '/api/office/signatures', s),
+  changeOfficeSignature: ({ id, ...s }: OfficeSignature) => request<OfficeSignature>('PUT', `/api/office/signatures/${id}`, s),
+  removeOfficeSignature: (id: string) => request<{ ok: boolean }>('DELETE', `/api/office/signatures/${id}`),
+  orderOfficeSignatures: (ids: string[]) => request<{ ok: boolean }>('PUT', '/api/office/order', { ids }),
+  saveOfficePeople: (people: OfficePeople) => request<OfficePeople>('PUT', '/api/office/people', { people }),
+  previewOffice: (html: string, email: string) => request<{ html: string }>('POST', '/api/office/preview', { html, email }),
+
+  askWritingHelp: (h: WritingHelpInput) => request<WritingHelpAsked>('POST', '/api/writing-help', h),
+  writingHelp: (id: string) => request<WritingHelp>('GET', `/api/writing-help/${id}`),
+  dropWritingHelp: (id: string) => request<{ ok: boolean }>('DELETE', `/api/writing-help/${id}`, undefined, { keepalive: true }),
 
   transfers: () => request<Transfer[]>('GET', '/api/transfers'),
   transferRemove: (id: string) => request<{ ok: boolean }>('DELETE', `/api/transfers/${id}`),

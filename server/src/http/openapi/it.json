@@ -8427,6 +8427,650 @@
     "x-posta-try": false
    }
   },
+  "/api/office/mine": {
+   "get": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "getApiOfficeMine",
+    "summary": "Che cosa si aggiunge a ciò che scrivo",
+    "description": "Solo quelle che oggi possono valere per questo indirizzo; quali esattamente dipende anche dai destinatari.",
+    "parameters": [
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "description": "La casella da cui si scrive.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "instead",
+          "below"
+         ],
+         "properties": {
+          "instead": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           },
+           "description": "I nomi di quelle che prendono il posto della propria."
+          },
+          "below": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/office": {
+   "get": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "getApiOffice",
+    "summary": "Le firme per tutti e i dati delle persone",
+    "description": "Solo proprietario e gestori.",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "signatures",
+          "people"
+         ],
+         "properties": {
+          "signatures": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/OfficeSignature"
+           }
+          },
+          "people": {
+           "$ref": "#/components/schemas/OfficePeople"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/office/signatures": {
+   "post": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "postApiOfficeSignatures",
+    "summary": "Aggiungi una firma per tutti",
+    "description": "Solo proprietario e gestori.\n\nAl massimo 50.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfficeSignature"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficeSignature"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/signatures/{id}": {
+   "put": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "putApiOfficeSignaturesId",
+    "summary": "Cambia una firma per tutti",
+    "description": "Solo proprietario e gestori.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della firma.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfficeSignature"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficeSignature"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "deleteApiOfficeSignaturesId",
+    "summary": "Elimina una firma per tutti",
+    "description": "Solo proprietario e gestori.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della firma.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/order": {
+   "put": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "putApiOfficeOrder",
+    "summary": "Cambia l’ordine delle firme per tutti",
+    "description": "Solo proprietario e gestori.\n\nFra quelle che prendono il posto della propria vale la prima.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "ids"
+        ],
+        "properties": {
+         "ids": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/people": {
+   "put": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "putApiOfficePeople",
+    "summary": "Salva i dati delle persone",
+    "description": "Solo proprietario e gestori.\n\nSostituisce tutto l’elenco; al massimo 2000.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "people"
+        ],
+        "properties": {
+         "people": {
+          "$ref": "#/components/schemas/OfficePeople"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficePeople"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/preview": {
+   "post": {
+    "tags": [
+     "Firme"
+    ],
+    "operationId": "postApiOfficePreview",
+    "summary": "Come viene una firma per una persona",
+    "description": "Solo proprietario e gestori.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "html",
+         "email"
+        ],
+        "properties": {
+         "html": {
+          "type": "string"
+         },
+         "email": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "html"
+         ],
+         "properties": {
+          "html": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/transfers": {
    "get": {
     "tags": [
@@ -11985,6 +12629,296 @@
     "x-posta-try": true
    }
   },
+  "/api/writing-help": {
+   "post": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "postApiWritingHelp",
+    "summary": "Chiedi aiuto per scrivere",
+    "description": "Qui non gira nessun modello: la richiesta la legge un assistente collegato con il permesso di preparare bozze (409 se non ce n’è uno per questa casella), con gli strumenti `get_writing_request` e `answer_writing_request`. Resta in memoria per 30 minuti.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "accountId",
+         "task"
+        ],
+        "properties": {
+         "accountId": {
+          "type": "string"
+         },
+         "task": {
+          "type": "string",
+          "enum": [
+           "reply",
+           "improve"
+          ],
+          "description": "`reply`: una risposta. `improve`: lo stesso testo, detto meglio."
+         },
+         "written": {
+          "type": "string",
+          "maxLength": 40000,
+          "description": "Che cosa c’è già di scritto."
+         },
+         "wish": {
+          "type": "string",
+          "maxLength": 1000
+         },
+         "about": {
+          "allOf": [
+           {
+            "$ref": "#/components/schemas/MessageRef"
+           }
+          ],
+          "nullable": true,
+          "description": "Il messaggio a cui si risponde."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id",
+          "prompt",
+          "url"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "prompt": {
+           "type": "string",
+           "description": "Che cosa dire all’assistente."
+          },
+          "url": {
+           "type": "string",
+           "description": "La pagina di Claude con la richiesta già scritta."
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Non va d’accordo con lo stato attuale. Con `stale` la cartella è cambiata: rileggi l’elenco.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/writing-help/{id}": {
+   "get": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "getApiWritingHelpId",
+    "summary": "A che punto è",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della richiesta.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id",
+          "state",
+          "text",
+          "by"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "state": {
+           "type": "string",
+           "enum": [
+            "waiting",
+            "read",
+            "done"
+           ],
+           "description": "`waiting`: nessuno l’ha letta. `read`: l’assistente ci lavora. `done`: c’è il testo."
+          },
+          "text": {
+           "type": "string"
+          },
+          "by": {
+           "type": "string",
+           "description": "Il nome dell’assistente."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "delete": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "deleteApiWritingHelpId",
+    "summary": "Lascia perdere",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della richiesta.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/users": {
    "get": {
     "tags": [
@@ -13671,6 +14605,101 @@
       }
      }
     ]
+   },
+   "OfficeSignature": {
+    "type": "object",
+    "required": [
+     "name",
+     "on",
+     "html",
+     "place",
+     "senders",
+     "towards",
+     "kind"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Lo sceglie il server."
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 60
+     },
+     "on": {
+      "type": "boolean"
+     },
+     "html": {
+      "type": "string",
+      "description": "Con i dati della persona fra doppie graffe: `{{name}}`, `{{role}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{mobile}}`, `{{email}}`, `{{website}}`, `{{address}}`, anche in italiano e in tedesco. Al massimo 3 MB."
+     },
+     "design": {
+      "type": "object",
+      "nullable": true,
+      "description": "Con che cosa è stata disegnata."
+     },
+     "place": {
+      "type": "string",
+      "enum": [
+       "instead",
+       "below"
+      ],
+      "description": "`instead`: al posto di quella personale. `below`: sotto."
+     },
+     "senders": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "example": "@example.com"
+      },
+      "description": "Indirizzi e domini di chi scrive."
+     },
+     "except": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "towards": {
+      "type": "string",
+      "enum": [
+       "all",
+       "inside",
+       "outside"
+      ],
+      "description": "`inside`: solo verso il proprio dominio."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "all",
+       "fresh",
+       "reply"
+      ],
+      "description": "`reply`: risposte e inoltri."
+     },
+     "from": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     },
+     "until": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     }
+    },
+    "description": "Una firma per tutti. La mette il server quando il messaggio parte."
+   },
+   "OfficePeople": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "description": "I dati di ognuno, per indirizzo: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`."
    },
    "CalendarAlerts": {
     "type": "object",

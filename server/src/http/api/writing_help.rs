@@ -1,0 +1,105 @@
+//! Help while writing, from the user's own assistant and only through `/mcp`: no model runs here and no key is needed. The page or an app
+//! leaves a request; the assistant, which already has the user's permission to prepare drafts, reads it and hands back a text; whoever
+//! writes looks at it and decides. Kept in memory only, and for a short time.
+use super::*;
+use std::{sync::Mutex, time::Instant};
+
+const LASTS: Duration = Duration::from_secs(30 * 60);
+const MAX_EACH: usize = 5;
+pub const MAX_WRITTEN: usize = 40_000;
+const MAX_WISH: usize = 1000;
+const SCOPE: &str = "mail:draft";
+
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Task { /** A reply from nothing, or from a few words. */ Reply, /** The same thing, said better. */ Improve }
+#[derive(Clone)]
+pub struct Help {
+    pub id: String, user: String, pub account: String, pub about: Option<Rif>, pub task: Task, pub written: String, pub wish: String,
+    since: Instant, state: &'static str, answer: String, by: String,
+}
+#[derive(Default)]
+pub struct Requests(Mutex<Vec<Help>>);
+impl Requests {
+    fn with<T>(&self, f: impl FnOnce(&mut Vec<Help>) -> T) -> T {
+        let mut l = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        l.retain(|h| h.since.elapsed() < LASTS);
+        f(&mut l)
+    }
+    fn add(&self, h: Help) {
+        self.with(|l| {
+            // The oldest makes room: nobody is waiting for it any more.
+            while l.iter().filter(|x| x.user == h.user).count() >= MAX_EACH { let i = l.iter().position(|x| x.user == h.user).unwrap_or(0); l.remove(i); }
+            l.push(h);
+        });
+    }
+    fn get(&self, user: &str, id: &str) -> Option<Help> { self.with(|l| l.iter().find(|h| h.user == user && h.id == id).cloned()) }
+    fn forget(&self, user: &str, id: &str) { self.with(|l| l.retain(|h| h.user != user || h.id != id)) }
+    /// For an assistant: the one asked for, or the latest nobody has answered yet.
+    pub fn take(&self, user: &str, id: &str, sees: impl Fn(&Help) -> bool) -> Option<Help> {
+        self.with(|l| {
+            let h = l.iter_mut().rev().find(|h| h.user == user && if id.is_empty() { h.state != "done" } else { h.id == id }).filter(|h| sees(h))?;
+            if h.state == "waiting" { h.state = "read" }
+            Some(h.clone())
+        })
+    }
+    pub fn answer(&self, user: &str, id: &str, by: &str, text: String, sees: impl Fn(&Help) -> bool) -> bool {
+        self.with(|l| {
+            let Some(h) = l.iter_mut().find(|h| h.user == user && h.id == id && sees(h)) else { return false };
+            (h.state, h.answer, h.by) = ("done", text, by.into());
+            true
+        })
+    }
+}
+
+pub(super) fn routes() -> Router<App> { Router::new().route("/api/writing-help", post(ask)).route("/api/writing-help/{id}", get(look).delete(drop_it)) }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Asked { account_id: String, task: Task, #[serde(default)] written: String, #[serde(default)] wish: String, #[serde(default)] about: Option<Rif> }
+async fn ask(State(a): State<App>, io: Io, Corpo(q): Corpo<Asked>) -> Risposta {
+    let u = &io.u.id;
+    if q.written.chars().count() > MAX_WRITTEN || q.wish.chars().count() > MAX_WISH { return Err(Errore::Dati(tr!("Il testo è troppo lungo"))) }
+    if q.task == Task::Improve && q.written.trim().is_empty() { return Err(Errore::Dati(tr!("Scrivi prima qualcosa da migliorare"))) }
+    a.c.db.possiede(u, &q.account_id)?;
+    if let Some(r) = &q.about { rif_valido(r)?; a.c.db.possiede(u, &r.account_id)? }
+    if q.task == Task::Reply && q.about.is_none() && q.wish.trim().is_empty() && q.written.trim().is_empty() { return Err(Errore::Dati(tr!("Scrivi in due parole che cosa vuoi dire"))) }
+    // Only the mailboxes its permissions reach: nobody else could read the request.
+    let boxes: Vec<&str> = std::iter::once(q.account_id.as_str()).chain(q.about.iter().map(|r| r.account_id.as_str())).collect();
+    let able = a.c.db.gettoni(u)?.into_iter().any(|t| {
+        t["scopes"].as_array().is_some_and(|s| s.iter().any(|s| s == SCOPE)) && t["expiresAt"].as_str().and_then(da_iso).is_none_or(|x| x > adesso())
+            && t["accounts"].as_array().is_none_or(|l| boxes.iter().all(|b| l.iter().any(|x| x == b)))
+    });
+    if !able { return Err(Errore::Codice(409, tr!("Serve un assistente collegato, che possa preparare bozze per questa casella: si aggiunge in Impostazioni, Assistenti."))) }
+    let id = crypto::nuovo_id();
+    let prompt = tr!("Usa il connettore Posta: leggi la richiesta {0} con get_writing_request e consegna il testo con answer_writing_request. Non spedire niente.", id);
+    let url = url::Url::parse_with_params("https://claude.ai/new", [("q", prompt.as_str())]).map_err(|e| Errore::Interno(e.to_string()))?;
+    a.helps.add(Help { id: id.clone(), user: u.clone(), account: q.account_id, about: q.about, task: q.task, written: q.written, wish: q.wish.trim().into(), since: Instant::now(), state: "waiting", answer: String::new(), by: String::new() });
+    Ok(Json(json!({"id": id, "prompt": prompt, "url": url.as_str()})))
+}
+/// `waiting`: nobody has read it; `read`: the assistant is at it; `done`: with the text.
+async fn look(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
+    let h = a.helps.get(&io.u.id, &id).ok_or_else(|| Errore::Assente(tr!("Questa richiesta è scaduta: chiedi di nuovo")))?;
+    Ok(Json(json!({"id": h.id, "state": h.state, "text": h.answer, "by": h.by})))
+}
+async fn drop_it(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta { a.helps.forget(&io.u.id, &id); Ok(Json(json!({"ok": true}))) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn help(user: &str, id: &str) -> Help { Help { id: id.into(), user: user.into(), account: "c".into(), about: None, task: Task::Reply, written: String::new(), wish: String::new(), since: Instant::now(), state: "waiting", answer: String::new(), by: String::new() } }
+    #[test]
+    fn each_sees_only_their_own() {
+        let r = Requests::default();
+        for i in 0..7 { r.add(help("anna", &i.to_string())) }
+        r.add(help("bruno", "b"));
+        assert!(r.get("anna", "0").is_none() && r.get("anna", "6").is_some() && r.get("anna", "b").is_none());
+        assert!(r.take("anna", "b", |_| true).is_none() && r.take("bruno", "", |h| h.account != "c").is_none());
+        assert_eq!(r.take("anna", "", |_| true).unwrap().id, "6");
+        assert_eq!(r.get("anna", "6").unwrap().state, "read");
+        assert!(!r.answer("bruno", "6", "Claude", "x".into(), |_| true) && r.answer("anna", "6", "Claude", "Ciao".into(), |_| true));
+        assert_eq!((r.get("anna", "6").unwrap().answer.as_str(), r.take("anna", "", |_| true).unwrap().id.as_str()), ("Ciao", "5"));
+        r.forget("anna", "6");
+        assert!(r.get("anna", "6").is_none());
+    }
+}

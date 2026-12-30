@@ -74,3 +74,10 @@
 
 .login-second { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--text-2); }
 .login-second svg { color: var(--success); }
+
+/* Help from one's own assistant, between the text and the buttons. */
+.assistant-panel { display: flex; flex-direction: column; gap: 10px; margin: 8px 12px; padding: 12px 14px; border-radius: 18px; background: var(--fill); font-size: 13.5px; }
+.assistant-panel .input { background: var(--surface); }
+.assistant-head, .assistant-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.assistant-head .grow { flex: 1; }
+.assistant-text { max-height: 240px; overflow: auto; padding: 12px 14px; border-radius: 14px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }

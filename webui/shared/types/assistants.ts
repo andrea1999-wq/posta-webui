@@ -26,3 +26,27 @@ export interface AssistantEvent {
   failed: boolean;
   times: number;
 }
+
+/** Help while writing, asked to one's own assistant (POST /api/writing-help). */
+export interface WritingHelpInput {
+  accountId: string;
+  task: 'reply' | 'improve';
+  /** What there is so far. */
+  written: string;
+  /** What one wants, in a few words. */
+  wish: string;
+  about: { accountId: string; folder: string; uid: number; uidValidity: string } | null;
+}
+/** What to tell the assistant, and Claude's page with it already written. */
+export interface WritingHelpAsked {
+  id: string;
+  prompt: string;
+  url: string;
+}
+export interface WritingHelp {
+  id: string;
+  state: 'waiting' | 'read' | 'done';
+  text: string;
+  /** Which assistant answered. */
+  by: string;
+}

@@ -15,7 +15,8 @@ pubbliche si generano da qui e non si modificano a mano.
 Dal 29/12/2026 server e pagina web stanno insieme in `posta-webui`, con il lavoro di `vinciraia99`; `posta-api` è chiusa e privata.
 
 `node scripts/pubblico.mjs NOTE.md` prepara le repo e si ferma se trova un dato personale.
-`node scripts/pubblica.mjs X.Y.Z NOTE.md` le pubblica una dopo l'altra (pagina e server, PC, Android), aspetta le prove e firma il server.
+`node scripts/pubblica.mjs NOTE.md webui=1.29.0 windows=1.24.0 android=1.31` pubblica quelle nominate, una dopo l'altra, aspetta le prove e firma il server.
+Dal 30/12/2026 ogni parte ha la sua numerazione, la stessa di `vinciraia99` (`versions.json`). Le app riconoscono il server con `Mail.has` e `state::has`: sotto la 1 vale la vecchia numerazione comune, dalla 1 quella del server.
 **Le prove girano solo su GitHub**, mai in locale: dopo due fallimenti sullo stesso punto ci si ferma e si chiede.
 
 ## Cartelle, file e README
@@ -29,7 +30,7 @@ Server, in `server/src/` (fuori resta solo `main.rs`):
 |---|---|
 | `http/` | Che cosa risponde il server: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
 | `access/` | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
-| `mail/` | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
+| `mail/` | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `office.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | `sorting/` | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
 | `content/` | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | `calendars/` | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
@@ -48,12 +49,12 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 | `mailboxes/` | Caselle: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountForm.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
 | `list/` | Menu ed elenco dei messaggi: `smart.ts`, `filters.ts`, `messageActions.ts`, `arrivals.ts`, `sticky.ts`, `swipe.ts`, `snooze.ts`, `Sidebar.tsx`, `MessageList.tsx`, `SwipeRow.tsx`, `SearchBox.tsx`, `Avatar.tsx`, `MoveMenu.tsx`, `SnoozeMenu.tsx`, `CategoryMenu.tsx` |
 | `reading/` | Il messaggio aperto: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pec.ts`, `pdf.ts`, `pdfDocument.ts`, `pdfZoom.ts`, `Reader.tsx`, `MessageCard.tsx`, `MessageParts.tsx`, `AttachmentChip.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `PdfReader.tsx`, `PecMessage.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
-| `writing/` | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `formatting.ts`, `pictures.ts`, `pictureFrame.ts`, `photo.ts`, `links.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `Composer.tsx`, `Toolbar.tsx`, `PicturePanel.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx` |
+| `writing/` | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `formatting.ts`, `pictures.ts`, `pictureFrame.ts`, `photo.ts`, `links.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `assistant.ts`, `Composer.tsx`, `Toolbar.tsx`, `PicturePanel.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx`, `AssistantPanel.tsx` |
 | `sorting/` | Categorie, regole, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
 | `calendar/` | Calendario: `calendar.ts`, `eventForm.ts`, `reminders.ts`, `places.ts`, `invites.ts`, `moving.ts`, `drag.ts`, `useDragEvents.ts`, `services.ts`, `CalendarView.tsx`, `MonthView.tsx`, `WeekView.tsx`, `EventRow.tsx`, `EventSearch.tsx`, `EventDialog.tsx`, `PlaceField.tsx`, `RemindersField.tsx`, `GuestList.tsx`, `EventLinks.tsx`, `EventFromMessage.tsx`, `Invites.tsx`, `InviteCard.tsx`, `CalendarsDialog.tsx` |
 | `offline/` | Senza server: `settings.ts`, `store.ts`, `connection.ts`, `lists.ts`, `search.ts`, `messages.ts`, `files.ts`, `page.ts`, `room.ts`, `collect.ts`, `useCopy.ts`, `OfflineSettings.tsx`, `Away.tsx` |
 | `transfer/` | Esportare e importare una casella: `export.ts`, `upload.ts`, `transferText.ts`, `TransferSettings.tsx`, `ExportForm.tsx`, `ImportForm.tsx`, `TransferStatus.tsx` |
-| `signatures/` | Firme: `choose.ts`, `useSignatures.ts`, `layouts.ts`, `networks.ts`, `social.ts`, `SignatureSettings.tsx`, `WhereUsed.tsx`, `SignatureEditor.tsx`, `LayoutPanel.tsx`, `SocialPanel.tsx`, `NumberField.tsx`, `SignatureMenu.tsx` |
+| `signatures/` | Firme: `choose.ts`, `useSignatures.ts`, `layouts.ts`, `networks.ts`, `social.ts`, `office.ts`, `SignatureSettings.tsx`, `WhereUsed.tsx`, `SignatureEditor.tsx`, `LayoutPanel.tsx`, `SocialPanel.tsx`, `NumberField.tsx`, `SignatureMenu.tsx`, `OfficeSettings.tsx`, `OfficeEditor.tsx`, `OfficePeople.tsx`, `OfficeNote.tsx` |
 | `settings/` | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | `apiDocs/` | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
 | `app/` | La pagina principale: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |

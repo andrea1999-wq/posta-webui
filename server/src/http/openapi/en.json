@@ -8427,6 +8427,650 @@
     "x-posta-try": false
    }
   },
+  "/api/office/mine": {
+   "get": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "getApiOfficeMine",
+    "summary": "What is added to what I write",
+    "description": "Only those that may apply to this address today; which ones exactly also depends on the recipients.",
+    "parameters": [
+     {
+      "name": "accountId",
+      "in": "query",
+      "required": true,
+      "description": "The mailbox one writes from.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "instead",
+          "below"
+         ],
+         "properties": {
+          "instead": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           },
+           "description": "The names of those that replace one’s own."
+          },
+          "below": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/office": {
+   "get": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "getApiOffice",
+    "summary": "Signatures for everybody and people’s details",
+    "description": "Owner and managers only.",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "signatures",
+          "people"
+         ],
+         "properties": {
+          "signatures": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/OfficeSignature"
+           }
+          },
+          "people": {
+           "$ref": "#/components/schemas/OfficePeople"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   }
+  },
+  "/api/office/signatures": {
+   "post": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "postApiOfficeSignatures",
+    "summary": "Add a signature for everybody",
+    "description": "Owner and managers only.\n\nAt most 50.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfficeSignature"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficeSignature"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/signatures/{id}": {
+   "put": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "putApiOfficeSignaturesId",
+    "summary": "Change a signature for everybody",
+    "description": "Owner and managers only.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Signature id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfficeSignature"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficeSignature"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   },
+   "delete": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "deleteApiOfficeSignaturesId",
+    "summary": "Delete a signature for everybody",
+    "description": "Owner and managers only.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Signature id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/order": {
+   "put": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "putApiOfficeOrder",
+    "summary": "Reorder the signatures for everybody",
+    "description": "Owner and managers only.\n\nAmong those that replace one’s own, the first applies.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "ids"
+        ],
+        "properties": {
+         "ids": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/people": {
+   "put": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "putApiOfficePeople",
+    "summary": "Save people’s details",
+    "description": "Owner and managers only.\n\nReplaces the whole list; at most 2000.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "people"
+        ],
+        "properties": {
+         "people": {
+          "$ref": "#/components/schemas/OfficePeople"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficePeople"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/office/preview": {
+   "post": {
+    "tags": [
+     "Signatures"
+    ],
+    "operationId": "postApiOfficePreview",
+    "summary": "How a signature comes out for a person",
+    "description": "Owner and managers only.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "html",
+         "email"
+        ],
+        "properties": {
+         "html": {
+          "type": "string"
+         },
+         "email": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "html"
+         ],
+         "properties": {
+          "html": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/transfers": {
    "get": {
     "tags": [
@@ -11985,6 +12629,296 @@
     "x-posta-try": true
    }
   },
+  "/api/writing-help": {
+   "post": {
+    "tags": [
+     "Assistants (MCP)"
+    ],
+    "operationId": "postApiWritingHelp",
+    "summary": "Ask for help writing",
+    "description": "No model runs here: the request is read by a connected assistant allowed to prepare drafts (409 if there is none for this mailbox), with the tools `get_writing_request` and `answer_writing_request`. It stays in memory for 30 minutes.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "accountId",
+         "task"
+        ],
+        "properties": {
+         "accountId": {
+          "type": "string"
+         },
+         "task": {
+          "type": "string",
+          "enum": [
+           "reply",
+           "improve"
+          ],
+          "description": "`reply`: a reply. `improve`: the same text, said better."
+         },
+         "written": {
+          "type": "string",
+          "maxLength": 40000,
+          "description": "What is already written."
+         },
+         "wish": {
+          "type": "string",
+          "maxLength": 1000
+         },
+         "about": {
+          "allOf": [
+           {
+            "$ref": "#/components/schemas/MessageRef"
+           }
+          ],
+          "nullable": true,
+          "description": "The message being answered."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id",
+          "prompt",
+          "url"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "prompt": {
+           "type": "string",
+           "description": "What to tell the assistant."
+          },
+          "url": {
+           "type": "string",
+           "description": "Claude’s page with the request already written."
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/writing-help/{id}": {
+   "get": {
+    "tags": [
+     "Assistants (MCP)"
+    ],
+    "operationId": "getApiWritingHelpId",
+    "summary": "How far it is",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Request id.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id",
+          "state",
+          "text",
+          "by"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "state": {
+           "type": "string",
+           "enum": [
+            "waiting",
+            "read",
+            "done"
+           ],
+           "description": "`waiting`: nobody has read it. `read`: the assistant is at it. `done`: the text is there."
+          },
+          "text": {
+           "type": "string"
+          },
+          "by": {
+           "type": "string",
+           "description": "The assistant’s name."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": true
+   },
+   "delete": {
+    "tags": [
+     "Assistants (MCP)"
+    ],
+    "operationId": "deleteApiWritingHelpId",
+    "summary": "Never mind",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Request id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/users": {
    "get": {
     "tags": [
@@ -13671,6 +14605,101 @@
       }
      }
     ]
+   },
+   "OfficeSignature": {
+    "type": "object",
+    "required": [
+     "name",
+     "on",
+     "html",
+     "place",
+     "senders",
+     "towards",
+     "kind"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Chosen by the server."
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 60
+     },
+     "on": {
+      "type": "boolean"
+     },
+     "html": {
+      "type": "string",
+      "description": "With the person’s details in double braces: `{{name}}`, `{{role}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{mobile}}`, `{{email}}`, `{{website}}`, `{{address}}`, also in Italian and German. 3 MB at most."
+     },
+     "design": {
+      "type": "object",
+      "nullable": true,
+      "description": "What it was drawn with."
+     },
+     "place": {
+      "type": "string",
+      "enum": [
+       "instead",
+       "below"
+      ],
+      "description": "`instead`: in place of the personal one. `below`: under it."
+     },
+     "senders": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "example": "@example.com"
+      },
+      "description": "Addresses and domains of the senders."
+     },
+     "except": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "towards": {
+      "type": "string",
+      "enum": [
+       "all",
+       "inside",
+       "outside"
+      ],
+      "description": "`inside`: only to one’s own domain."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "all",
+       "fresh",
+       "reply"
+      ],
+      "description": "`reply`: replies and forwards."
+     },
+     "from": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     },
+     "until": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+     }
+    },
+    "description": "A signature for everybody. The server puts it in when the message leaves."
+   },
+   "OfficePeople": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "description": "Everyone’s details, by address: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`."
    },
    "CalendarAlerts": {
     "type": "object",

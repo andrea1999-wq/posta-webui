@@ -162,6 +162,39 @@ describe('assistenti', () => {
     expect((await usa(g, 'update_messages', { ids: [c.id], action: 'delete' })).errore).toContain('sconosciuta');
     expect((await usa(g, 'update_messages', { ids: [c.id], action: 'move', folder: 'INBOX' })).errore).toBeNull();
   });
+  it('aiuta a scrivere: legge la richiesta, consegna il testo e non spedisce', async () => {
+    const id = conti[0]!.id;
+    const ask = (x: object = {}) => api('POST', '/api/writing-help', { accountId: id, task: 'reply', written: '', wish: 'digli di sì', about: null, ...x });
+    for (const t of (await api('GET', '/api/assistants')).json.tokens as AssistantView[]) await api('DELETE', `/api/assistants/${t.id}`);
+    // Nobody could read it: no assistant, one that only reads, one that sees another mailbox.
+    expect((await ask()).status).toBe(409);
+    const reader = await nuovo(['mail:read']);
+    await nuovo(['mail:draft'], { accounts: [conti[1]!.id] });
+    expect((await ask()).status).toBe(409);
+    const g = await nuovo(['mail:draft']);
+    const [m] = (await usa(g, 'search_messages', { mailbox_id: id })).dati.messages;
+    const [row] = (await api('GET', `/api/messages?folder=INBOX&accountId=${id}`)).json.messages;
+    const about = { accountId: id, folder: row.folder, uid: row.uid, uidValidity: row.uidValidity };
+    expect((await ask({ task: 'improve' })).status).toBe(400);
+    const r = await ask({ about, written: 'Ciao Bruno' });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(new URL(r.json.url).searchParams.get('q')).toBe(r.json.prompt);
+    expect(r.json.prompt).toContain(r.json.id);
+    const state = async () => (await api('GET', `/api/writing-help/${r.json.id}`)).json;
+    expect(await state()).toMatchObject({ state: 'waiting', text: '' });
+    expect((await usa(reader, 'get_writing_request')).errore).toContain('non permesso');
+    const q = (await usa(g, 'get_writing_request', { id: r.json.id })).dati;
+    expect(q).toMatchObject({ id: r.json.id, wish: 'digli di sì', written_so_far: 'Ciao Bruno' });
+    expect(q.replying_to.subject).toBe(m.subject);
+    expect(await state()).toMatchObject({ state: 'read' });
+    expect((await usa(g, 'answer_writing_request', { id: r.json.id, text: ' ' })).errore).toContain('vuoto');
+    expect((await usa(g, 'answer_writing_request', { id: 'altra', text: 'x' })).errore).toContain('scaduta');
+    expect((await usa(g, 'answer_writing_request', { id: r.json.id, text: 'Va bene.\r\n\r\nA giovedì' })).dati).toMatchObject({ delivered: true });
+    expect(await state()).toMatchObject({ state: 'done', text: 'Va bene.\n\nA giovedì', by: 'Claude' });
+    expect((await api('GET', '/api/outbox')).json).toEqual([]);
+    expect((await api('DELETE', `/api/writing-help/${r.json.id}`)).status).toBe(200);
+    expect((await api('GET', `/api/writing-help/${r.json.id}`)).status).toBe(404);
+  });
   it('prepara bozze e risposte; spedisce solo con il suo permesso e lascia un minuto per ripensarci', async () => {
     const id = conti[0]!.id;
     const g = await nuovo(['mail:draft']);

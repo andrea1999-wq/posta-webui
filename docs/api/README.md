@@ -1449,6 +1449,133 @@ At most 60. Copying one to another mailbox is adding it again with that `account
 
 **Errors**: 401, 403, 404
 
+### What is added to what I write
+
+`GET /api/office/mine`
+
+Only those that may apply to this address today; which ones exactly also depends on the recipients.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `accountId` | string | The mailbox one writes from. |
+
+**Get**: { instead: list of string; below: list of string }
+
+**Errors**: 400, 401, 404
+
+### Signatures for everybody and people’s details
+
+`GET /api/office`
+
+Owner and managers only.
+
+**Get**: { signatures: list of [OfficeSignature](#officesignature); people: [OfficePeople](#officepeople) }
+
+**Errors**: 401, 403
+
+### Add a signature for everybody
+
+`POST /api/office/signatures`
+
+Owner and managers only.
+
+At most 50.
+
+**Send**: [OfficeSignature](#officesignature)
+
+**Get**: [OfficeSignature](#officesignature)
+
+**Errors**: 400, 401, 403
+
+### Change a signature for everybody
+
+`PUT /api/office/signatures/{id}`
+
+Owner and managers only.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Signature id. |
+
+**Send**: [OfficeSignature](#officesignature)
+
+**Get**: [OfficeSignature](#officesignature)
+
+**Errors**: 400, 401, 403, 404
+
+### Delete a signature for everybody
+
+`DELETE /api/office/signatures/{id}`
+
+Owner and managers only.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Signature id. |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 401, 403, 404
+
+### Reorder the signatures for everybody
+
+`PUT /api/office/order`
+
+Owner and managers only.
+
+Among those that replace one’s own, the first applies.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `ids` | list of string |  |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 400, 401, 403
+
+### Save people’s details
+
+`PUT /api/office/people`
+
+Owner and managers only.
+
+Replaces the whole list; at most 2000.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `people` | [OfficePeople](#officepeople) |  |
+
+**Get**: [OfficePeople](#officepeople)
+
+**Errors**: 400, 401, 403
+
+### How a signature comes out for a person
+
+`POST /api/office/preview`
+
+Owner and managers only.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `html` | string |  |
+| `email` | string |  |
+
+**Get**: { html: string }
+
+**Errors**: 400, 401, 403
+
 ## Export and import
 
 A mailbox in a file, and back: a ZIP with one MBOX per folder.
@@ -2060,6 +2187,54 @@ Model Context Protocol over HTTP (JSON-RPC 2.0), with `Authorization: Bearer <to
 
 **Errors**: 401
 
+### Ask for help writing
+
+`POST /api/writing-help`
+
+No model runs here: the request is read by a connected assistant allowed to prepare drafts (409 if there is none for this mailbox), with the tools `get_writing_request` and `answer_writing_request`. It stays in memory for 30 minutes.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `accountId` | string |  |
+| `task` | `reply`, `improve` | `reply`: a reply. `improve`: the same text, said better. |
+| `written` (optional) | string | What is already written. |
+| `wish` (optional) | string |  |
+| `about` (optional) | [MessageRef](#messageref) or null | The message being answered. |
+
+**Get**: { id: string; prompt: string; url: string }
+
+**Errors**: 400, 401, 403, 404, 409
+
+### How far it is
+
+`GET /api/writing-help/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Request id. |
+
+**Get**: { id: string; state: `waiting`, `read`, `done`; text: string; by: string }
+
+**Errors**: 401, 404
+
+### Never mind
+
+`DELETE /api/writing-help/{id}`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Request id. |
+
+**Get**: [Ok](#ok)
+
+**Errors**: 401, 403
+
 ## Managing the server
 
 Users, invitations, limits, Google and Microsoft sign-in, version. Only for whoever manages it.
@@ -2445,6 +2620,31 @@ Which signature goes where: a signature id, empty for none, null to do as all th
 | Field | Type | What it is |
 |---|---|---|
 | `id` | string |  |
+
+### OfficeSignature
+
+A signature for everybody. The server puts it in when the message leaves.
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` (optional) | string | Chosen by the server. |
+| `name` | string |  |
+| `on` | boolean |  |
+| `html` | string | With the person’s details in double braces: `{{name}}`, `{{role}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{mobile}}`, `{{email}}`, `{{website}}`, `{{address}}`, also in Italian and German. 3 MB at most. |
+| `design` (optional) | object or null | What it was drawn with. |
+| `place` | `instead`, `below` | `instead`: in place of the personal one. `below`: under it. |
+| `senders` | list of string | Addresses and domains of the senders. |
+| `except` (optional) | list of string |  |
+| `towards` | `all`, `inside`, `outside` | `inside`: only to one’s own domain. |
+| `kind` | `all`, `fresh`, `reply` | `reply`: replies and forwards. |
+| `from` (optional) | string or null |  |
+| `until` (optional) | string or null |  |
+
+### OfficePeople
+
+Everyone’s details, by address: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`.
+
+object
 
 ### CalendarAlerts
 

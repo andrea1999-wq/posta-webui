@@ -16,6 +16,8 @@ mod writing;
 mod calendars;
 mod invitations;
 mod signatures;
+mod office;
+mod writing_help;
 mod live;
 
 pub use extractors::*;
@@ -24,9 +26,11 @@ use accounts::*;
 pub use messages::*;
 pub use actions::*;
 pub use writing::*;
+pub use office::sign;
+pub use writing_help::{MAX_WRITTEN, Task};
 use live::*;
 
-pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, oauth: oauth::Richieste, pub passkey: crate::passkey::Usate, pub carichi: crate::drives::Carichi, pub trasferimenti: crate::transfer::Trasferimenti }
+pub struct Stato { pub c: Arc<Centro>, pub limiti: Limiti, pub codice_avvio: Option<String>, pub registrazione: tokio::sync::Mutex<()>, oauth: oauth::Richieste, pub passkey: crate::passkey::Usate, pub carichi: crate::drives::Carichi, pub trasferimenti: crate::transfer::Trasferimenti, pub helps: writing_help::Requests }
 pub type App = Arc<Stato>;
 type Risposta = Esito<Json<Value>>;
 
@@ -38,7 +42,7 @@ pub fn stato(c: Arc<Centro>) -> Esito<App> {
     if let Some(x) = &codice_avvio { tracing::warn!("codice di avvio per creare il primo utente: {x}") }
     if c.cfg.sviluppo { tracing::warn!("POSTA_SVILUPPO attivo: chiunque può entrare senza password. Mai su un server vero.") }
     let trasferimenti = crate::transfer::Trasferimenti::nuovi(&c.cfg.dati);
-    Ok(Arc::new(Stato { c, trasferimenti, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), oauth: Default::default(), passkey: Default::default(), carichi: Default::default() }))
+    Ok(Arc::new(Stato { c, trasferimenti, limiti: Limiti::default(), codice_avvio, registrazione: Default::default(), oauth: Default::default(), passkey: Default::default(), carichi: Default::default(), helps: Default::default() }))
 }
 pub fn rotte(a: App) -> Router {
     let grandi = DefaultBodyLimit::max(a.c.cfg.max_allegati + 12 * 1024 * 1024);
@@ -69,7 +73,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/send", post(invia).layer(grandi)).route("/api/drafts", post(bozza).layer(grandi))
         .route("/api/autosaves", get(a_meta)).route("/api/autosaves/{id}", get(uno_a_meta).put(salva_a_meta).layer(DefaultBodyLimit::max(MAX_A_META)).delete(togli_a_meta))
         .route("/api/outbox", get(uscita)).route("/api/outbox/{id}", delete(scarta_uscita)).route("/api/outbox/{id}/cancel", post(annulla_uscita)).route("/api/outbox/{id}/send-now", post(uscita_ora))
-        .merge(calendars::routes()).merge(signatures::routes())
+        .merge(calendars::routes()).merge(signatures::routes()).merge(office::routes()).merge(writing_help::routes())
         .route("/api/ws", get(ws)).route("/api/notifications", get(avvisi));
     for chi in [Chi::Google, Chi::Microsoft] {
         let torna = move |State(a): State<App>, Ip(ip): Ip, h: HeaderMap, Domanda(d): Domanda<RitornoOauth>| ritorno(a, chi, ip, h, d, false);

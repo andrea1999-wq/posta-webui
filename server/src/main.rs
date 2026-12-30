@@ -29,6 +29,8 @@ mod message;
 mod compose;
 #[path = "mail/signatures.rs"]
 mod signatures;
+#[path = "mail/office.rs"]
+mod office;
 #[path = "mail/query.rs"]
 mod query;
 #[path = "mail/contacts.rs"]
@@ -120,6 +122,15 @@ fn copia(dove: &str) -> Result<(), String> {
     println!("Copia pronta: {dove}\nDa sola non basta a leggere le password: conserva la chiave in un altro posto.");
     Ok(())
 }
+/// `posta copia <file> vinciraia99`: the same, in the shape vinciraia99's server opens. The data here stays as it is.
+fn copia_per_lui(dove: &str) -> Result<(), String> {
+    let (c, k, f) = archivio(dove)?;
+    db::copia(&c.dati.join("posta.db"), &f)?;
+    // A copy left halfway must not look like a good one.
+    db::per_vinciraia99(&f, k).inspect_err(|_| { let _ = std::fs::remove_file(&f); })?;
+    println!("Copia pronta per il server di vinciraia99 (dalla 1.28): {dove}\nServe la stessa chiave. Le firme decise da chi gestisce là non ci sono, quindi restano fuori.");
+    Ok(())
+}
 fn archivio(copia: &str) -> Result<(config::Config, std::sync::Arc<crypto::Chiavi>, std::path::PathBuf), String> {
     let c = prepara()?;
     let k = std::sync::Arc::new(crypto::Chiavi::nuove(&c.chiave));
@@ -199,9 +210,10 @@ fn main() -> ExitCode {
         ["regole", fonte, pronte] => virus::prepara(fonte, pronte),
         ["reimposta", nome] => reimposta(nome),
         ["copia", dove] => copia(dove),
+        ["copia", dove, "vinciraia99"] => copia_per_lui(dove),
         ["verifica", file] => verifica(file),
         ["ripristina", file] => ripristina(file),
-        _ => Err("uso: posta [reimposta <utente> | copia <file> | verifica <file> | ripristina <file>]".into()),
+        _ => Err("uso: posta [reimposta <utente> | copia <file> [vinciraia99] | verifica <file> | ripristina <file>]".into()),
     };
     match r { Ok(()) => ExitCode::SUCCESS, Err(e) => { eprintln!("posta: {e}"); ExitCode::FAILURE } }
 }

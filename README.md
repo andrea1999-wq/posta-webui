@@ -67,6 +67,8 @@ Open <http://localhost:8090> and register with the code it printed.
   In browsers and in the desktop app it can be turned on in the settings, where you also choose how many days and how much space (90 days unless changed). Sending, moving and deleting need the server.
 - **Undo send**: messages wait before leaving, up to 10 minutes as you choose (10 seconds by default, or not at all), with a countdown to stop them or "Send now". **Scheduled send**, snooze, drafts, text saved while you write, attachments.
 - **Signatures**: as many as you need, each with a name, for all mailboxes or a single one, and a different one for replies. With pictures, ready-made layouts, your own templates and social icons.
+- **Signatures for everybody**: whoever manages the server decides them in one place (Settings → Signatures): in place of the personal one or below it, for some senders, only outside or only on new messages, between two dates.
+  Name, role and phone of each person are filled in by the server, from a table you can load as CSV. They are put in when the message leaves, whichever device it is written on.
 - **Know if a message was opened**, if you ask for it: the eye on the left of the bar at the bottom of a new message opens the choice, for that message only; for all of them it is in the settings.
   Off by default. It is a hint, not proof: see [how it works](#knowing-whether-a-message-was-opened).
 - **Certified mail (PEC) and `.eml` files**: the original message opens inside the envelope, with its attachments, and receipts are recognised. Attached
@@ -219,6 +221,20 @@ Unpack `posta-server.tgz` from the [latest release](https://github.com/andrea199
 `create.sh` there (usage is at the top of the file; up to 0.24 the scripts are called `crea.sh`, `dentro.sh` and `prova.sh`). To update, copy the new `posta-server.tgz` into the container as `/root/posta-nuova.tgz` and run
 `aggiorna.sh <version>`, from the same package, there: if the new version doesn't answer, the previous one comes back with its data. `create.sh` creates a Debian container with Posta as a restricted service, nginx for HTTPS and a firewall that isolates it
 from the rest of the network: only the proxy can reach it. `test.sh`, run inside the container, checks it with fake data.
+
+### Moving to vinciraia99's server and back
+
+The two servers keep the same data and the same key, so you can move from one to the other without losing users, mailboxes, signatures, rules or assistants.
+With Docker, in the folder with `compose.yml`:
+
+    curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/deploy/switch.sh
+    sudo bash switch.sh andrea1999-wq     # or: vinciraia99
+
+It sets aside data, key and `compose.yml`, changes the image and waits for an answer; if none comes, everything goes back as it was by itself. Address, users and passwords stay the same and the apps reconnect on their own.
+Without Docker: this server opens the other's data by itself. For the way back, `posta copia <file> vinciraia99` writes the data the way the other one reads it (from 1.28), and there `posta ripristina <file>` puts them in place, with the same key.
+
+Good to know: the signatures for everybody don't exist there, so they stay out; the built-in antivirus is on there unless you turn it off, here it's the opposite (`POSTA_VIRUS`).
+Export and Import in the settings move something else, only the mail of a mailbox, and work with both servers.
 
 ### Antivirus (optional)
 
@@ -397,6 +413,10 @@ on that path only. From Claude Code:
 
     claude mcp add --transport http posta https://…/mcp --header "Authorization: Bearer posta_…"
 
+**Help with writing**: the "AI" button of a message being written prepares a reply or rewords what you wrote. There is no AI service or key in Posta: the
+request waits on the server, Claude opens with the question ready, and your connected assistant leaves the text through MCP. You read it, then use it or not.
+The key needs the "Prepare drafts" permission; an assistant connected before 1.29 must be connected again to see the new tools.
+
 ## Windows, Linux and Android apps
 
 They keep a connection open for notifications: no Google or Microsoft in between. Both apps are native, in Rust with Slint for Windows and Linux
@@ -495,6 +515,8 @@ scritto dall'ultimo. Per usarla davvero c'è la [guida completa](#installazione)
   Nei browser e nell'app per PC si accende nelle impostazioni, dove si sceglie anche per quanti giorni e quanto spazio (di serie 90 giorni). Per spedire, spostare e cancellare serve il server.
 - **Annulla invio**: i messaggi aspettano prima di partire, fino a 10 minuti a scelta (di serie 10 secondi, oppure niente attesa), con un conto alla rovescia per fermarli oppure "Invia ora". **Invio programmato**, posticipo dei messaggi, bozze, testo salvato mentre si scrive, allegati.
 - **Firme**: quante ne servono, ognuna con un nome, per tutte le caselle o per una sola, e una diversa per le risposte. Con foto, disposizioni pronte, modelli propri e icone dei social.
+- **Firme per tutti**: le decide in un solo posto chi gestisce il server (Impostazioni → Firme): al posto di quella personale o sotto, per certi mittenti, solo verso l'esterno o solo nei messaggi nuovi, fra due date.
+  Nome, ruolo e telefono di ognuno li mette il server, da una tabella che si può caricare in CSV. Entrano quando il messaggio parte, da qualunque dispositivo sia scritto.
 - **Sapere se un messaggio è stato aperto**, se lo si chiede: l'occhio a sinistra nella barra in fondo a un messaggio nuovo apre la scelta, solo per quel messaggio;
   per tutti si accende nelle impostazioni. Di serie è spento. È un indizio, non una prova: vedi [come funziona](#sapere-se-un-messaggio-è-stato-aperto).
 - **PEC e file `.eml`**: il messaggio originale si apre dentro la busta, con i suoi allegati, e le ricevute vengono riconosciute. I file `.eml` allegati
@@ -648,6 +670,20 @@ Si apre `posta-server.tgz` dell'[ultima versione](https://github.com/andrea1999-
 `create.sh` (in cima al file c'è come; fino alla 0.24 gli script si chiamano `crea.sh`, `dentro.sh` e `prova.sh`). Per aggiornare si copia il nuovo `posta-server.tgz` nel contenitore come `/root/posta-nuova.tgz` e lì si esegue
 `aggiorna.sh <versione>`, che è nello stesso pacchetto: se la versione nuova non risponde, torna quella di prima con i suoi dati. `create.sh` crea un contenitore Debian con Posta come servizio ristretto, nginx per HTTPS e un firewall che la isola dal
 resto della rete: la raggiunge solo il proxy. `test.sh`, da eseguire nel contenitore, la verifica con dati finti.
+
+### Passare al server di vinciraia99 e tornare
+
+I due server tengono gli stessi dati con la stessa chiave: si passa dall'uno all'altro senza perdere utenti, caselle, firme, regole e assistenti.
+Con Docker, nella cartella con `compose.yml`:
+
+    curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/deploy/switch.sh
+    sudo bash switch.sh andrea1999-wq     # oppure: vinciraia99
+
+Mette da parte dati, chiave e `compose.yml`, cambia l'immagine e aspetta che risponda; se non risponde, rimette da solo tutto com'era. Indirizzo, utenti e password restano gli stessi e le app si ricollegano da sole.
+Senza Docker: questo server apre da solo i dati dell'altro. Per tornare, `posta copia <file> vinciraia99` scrive i dati come li legge lui (dalla 1.28), e là `posta ripristina <file>` li mette al loro posto, con la stessa chiave.
+
+Da sapere: le firme per tutti da lui non ci sono, quindi restano fuori; l'antivirus integrato da lui è acceso finché non si spegne, qui è il contrario (`POSTA_VIRUS`).
+Esporta e Importa nelle impostazioni spostano un'altra cosa, solo la posta di una casella, e funzionano con tutti e due i server.
 
 ### Antivirus (facoltativo)
 
@@ -825,6 +861,10 @@ Per usarlo da claude.ai il proxy deve lasciar entrare [gli indirizzi di Anthropi
 solo su quel percorso. Da Claude Code:
 
     claude mcp add --transport http posta https://…/mcp --header "Authorization: Bearer posta_…"
+
+**Aiuto per scrivere**: il tasto "AI" di un messaggio che si sta scrivendo prepara una risposta o riformula il testo. In Posta non c'è nessun servizio di AI né chiave:
+la richiesta aspetta sul server, si apre Claude con la domanda pronta e l'assistente collegato lascia il testo via MCP. Lo si legge, poi si usa o no.
+Alla chiave serve il permesso "Preparare bozze"; un assistente collegato prima della 1.29 va ricollegato per vedere gli strumenti nuovi.
 
 ## App per Windows, Linux e Android
 

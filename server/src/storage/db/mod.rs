@@ -18,13 +18,16 @@ mod learning;
 mod openings;
 mod choices;
 mod signatures;
+mod office;
 mod outbox;
 mod copies;
+mod moving;
 #[cfg(test)]
 mod tests;
 
 use migrations::*;
 pub use copies::*;
+pub use moving::per_vinciraia99;
 pub use calendars::impronta_evento;
 
 /// A session ends after 30 days without use and in any case 90 days after sign-in: a stolen cookie can't
@@ -78,7 +81,7 @@ pub struct Archivio { db: Arc<Mutex<Connection>>, chiavi: Arc<Chiavi>, /** Both 
 
 impl Archivio {
     pub fn apri(file: &Path, chiavi: Arc<Chiavi>) -> Esito<Self> {
-        let db = if file == Path::new(":memory:") { Connection::open_in_memory()? } else {
+        let mut db = if file == Path::new(":memory:") { Connection::open_in_memory()? } else {
             if let Some(d) = file.parent() {
                 std::fs::create_dir_all(d).map_err(|e| Errore::Interno(format!("{}: {e}", d.display())))?;
             }
@@ -95,6 +98,7 @@ impl Archivio {
         db.execute_batch("PRAGMA temp_store = MEMORY; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;")?;
         let versione: usize = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
         if versione > MIGRAZIONI.len() { return Err(Errore::Interno(format!("il database {} è di una versione più nuova di Posta (schema {versione}, questa arriva a {}): aggiorna Posta oppure rimetti la copia di prima", file.display(), MIGRAZIONI.len()))) }
+        moving::accogli(&mut db, file, versione)?;
         for (i, m) in MIGRAZIONI.iter().enumerate().skip(versione) {
             db.execute_batch(&format!("BEGIN; {m} PRAGMA user_version = {}; COMMIT;", i + 1))?;
         }

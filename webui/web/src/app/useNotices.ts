@@ -5,7 +5,7 @@ import { useLiveUpdates, useToasts, type OutboxEvent, type ReadAllEvent, type Re
 import { takeMailtoParam } from '../writing/mailto';
 import { useRouter } from '../core/router';
 import { notificationTarget, registerServiceWorker, syncPush } from '../core/push';
-import { HOME, parseLocation, versoSicurezza, versoUscita, type Route } from '../core/routing';
+import { HOME, parseLocation, verso, versoUscita, type Route } from '../core/routing';
 import { tr } from '../core/language';
 
 interface Ctx {
@@ -73,9 +73,10 @@ export function useNotices({ loggedIn, accounts, accountMap, push, dismiss, go, 
 
   // Opened from a security alert when the page wasn't there yet.
   useEffect(() => {
-    if (!loggedIn || !versoSicurezza(window.location.search)) return;
+    const section = verso(window.location.search);
+    if (!loggedIn || !section) return;
     window.history.replaceState(window.history.state, '', '/');
-    openSettings('sicurezza');
+    openSettings(section);
   }, [loggedIn, openSettings]);
   // Opened from the alert of an assistant about to send.
   useEffect(() => {
@@ -95,7 +96,8 @@ export function useNotices({ loggedIn, accounts, accountMap, push, dismiss, go, 
       if (!target) return false;
       const u = new URL(target, window.location.origin);
       if (takeMailtoParam(u.search)) return false;
-      if (versoSicurezza(u.search)) openSettings('sicurezza');
+      const section = verso(u.search);
+      if (section) openSettings(section);
       else if (versoUscita(u.search)) openOverlay('outbox');
       else go(parseLocation(u.pathname, u.search));
       return true;

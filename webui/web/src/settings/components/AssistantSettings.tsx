@@ -33,6 +33,8 @@ const FATTI: Record<string, [string, string]> = {
   create_event: [tr`Ha creato un evento`, tr`Ha provato a creare un evento, senza riuscirci`],
   update_event: [tr`Ha cambiato un evento`, tr`Ha provato a cambiare un evento, senza riuscirci`],
   delete_event: [tr`Ha eliminato un evento`, tr`Ha provato a eliminare un evento, senza riuscirci`],
+  get_writing_request: [tr`Ha letto che cosa gli chiedevi di scrivere`, tr`Ha provato a leggere che cosa gli chiedevi di scrivere, senza riuscirci`],
+  answer_writing_request: [tr`Ti ha consegnato un testo`, tr`Ha provato a consegnarti un testo, senza riuscirci`],
 };
 const AZIONI: Record<string, (n: string) => string> = {
   mark_read: (n) => (n === '1' ? tr`Ha segnato letto un messaggio` : tr`Ha segnato letti ${n} messaggi`),

@@ -71,3 +71,39 @@ export interface SocialSet {
   size: number;
   gap: number;
 }
+
+/** A signature decided by whoever manages the server, put in while a message leaves (GET /api/office). */
+export interface OfficeSignatureInput {
+  name: string;
+  on: boolean;
+  /** With `{{nome}}`, `{{ruolo}}`… in place of the details of who writes. */
+  html: string;
+  design: SignatureDesign | null;
+  /** In place of the writer's own, or under it. */
+  place: 'instead' | 'below';
+  /** Addresses and `@domains` it's for; never empty. */
+  senders: string[];
+  except: string[];
+  /** `inside`: all the recipients are of the writer's domain. */
+  towards: 'all' | 'inside' | 'outside';
+  /** `reply`: replies and forwards. */
+  kind: 'all' | 'fresh' | 'reply';
+  /** First and last day, 2026-12-31. */
+  from: string | null;
+  until: string | null;
+}
+export interface OfficeSignature extends OfficeSignatureInput {
+  id: string;
+}
+export type OfficeField = 'name' | 'role' | 'department' | 'company' | 'phone' | 'mobile' | 'website' | 'address';
+/** By address. */
+export type OfficePeople = Record<string, Partial<Record<OfficeField, string>>>;
+export interface Office {
+  signatures: OfficeSignature[];
+  people: OfficePeople;
+}
+/** For whoever writes from a mailbox: the names of those that will be added. */
+export interface OfficeMine {
+  instead: string[];
+  below: string[];
+}

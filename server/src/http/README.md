@@ -16,6 +16,8 @@ The addresses of the server and who answers them. Each component adds its own ro
 | `api/calendars.rs` | calendars and events |
 | `api/invitations.rs` | appointments received by mail |
 | `api/signatures.rs` | signatures and templates |
+| `api/office.rs` | signatures for everybody, decided by whoever manages the server |
+| `api/writing_help.rs` | help while writing, from the user’s own assistant |
 | `api/live.rs` | live updates: WebSocket of the pages, alerts for the apps |
 | `mcp.rs` | access for assistants (Model Context Protocol) |
 | `pages.rs` | public pages: what Posta is, privacy, terms |
@@ -42,6 +44,8 @@ Gli indirizzi del server e chi risponde. Ogni componente aggiunge le sue rotte; 
 | `api/calendars.rs` | calendari ed eventi |
 | `api/invitations.rs` | appuntamenti ricevuti per posta |
 | `api/signatures.rs` | firme e modelli |
+| `api/office.rs` | firme per tutti, decise da chi gestisce il server |
+| `api/writing_help.rs` | aiuto mentre si scrive, dall’assistente dell’utente |
 | `api/live.rs` | aggiornamenti in diretta: WebSocket delle pagine, avvisi per le app |
 | `mcp.rs` | accesso per gli assistenti (Model Context Protocol) |
 | `pages.rs` | pagine pubbliche: che cos’è Posta, privacy, condizioni |

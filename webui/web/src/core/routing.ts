@@ -120,8 +120,11 @@ export function parseLocation(pathname: string, search: string): Route {
   return { accountId: null, folder: 'INBOX', q, unread, open };
 }
 
-/** The address in security alerts: opens the settings on that page. */
-export const versoSicurezza = (search: string): boolean => new URLSearchParams(search).get('settings') === 'sicurezza';
+/** The address in security alerts, and that of the signatures from the apps: opens the settings on that page. */
+export const verso = (search: string): 'sicurezza' | 'firme' | null => {
+  const s = new URLSearchParams(search).get('settings');
+  return s === 'sicurezza' || s === 'firme' ? s : null;
+};
 
 /** The address in alerts about an assistant sending: opens the outbox. */
 export const versoUscita = (search: string): boolean => new URLSearchParams(search).get('outbox') === '1';

@@ -4,10 +4,10 @@ use super::*;
 const MAX_RECENTI: usize = 500;
 const MAX_SUGGERITI: usize = 8;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-struct Recente { address: String, name: String, last: i64, uses: i64 }
+pub(super) struct Recente { pub address: String, pub name: String, pub last: i64, pub uses: i64 }
 
 impl Archivio {
-    fn recenti(&self, utente: &str) -> Esito<Vec<Recente>> {
+    pub(super) fn recenti(&self, utente: &str) -> Esito<Vec<Recente>> {
         let b: Option<Vec<u8>> = self.db().query_row("SELECT data FROM recents WHERE user_id = ?", [utente], |r| r.get(0)).optional()?;
         Ok(b.and_then(|b| crypto::decifra(&self.chiavi.credenziali, &b, &format!("recenti:{utente}")).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default())
     }

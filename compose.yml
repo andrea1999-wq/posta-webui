@@ -1,7 +1,7 @@
 # Before starting, in the same folder: see "Installation" in the README.
 services:
   posta:
-    image: ghcr.io/andrea1999-wq/posta-webui:latest # or a precise version, such as :1.28.0
+    image: ghcr.io/andrea1999-wq/posta-webui:latest # or a precise version, such as :1.29.0
     build: . # only with --build, from this code
     restart: unless-stopped
     stop_grace_period: 30s # finishes the sends in progress before stopping

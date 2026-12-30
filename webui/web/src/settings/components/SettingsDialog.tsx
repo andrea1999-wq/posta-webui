@@ -248,7 +248,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               <EmailLinks />
             </>
           )}
-          {tab === 'firme' && <SignatureSettings prefs={signed} save={save} />}
+          {tab === 'firme' && <SignatureSettings prefs={signed} save={save} manager={gestore} />}
           {tab === 'filtri' && (
             <>
               <div>

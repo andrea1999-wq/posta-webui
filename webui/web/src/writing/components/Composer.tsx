@@ -1,4 +1,4 @@
-import { CalendarClock, Eye, EyeOff, Link, Maximize2, Minimize2, Paperclip, Send, Trash2, X } from 'lucide-react';
+import { CalendarClock, Eye, EyeOff, Link, Maximize2, Minimize2, Paperclip, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { AccountView, AttachmentView, ComposePayload, MessageRef, SendResult } from '../../../../shared/types';
 import { api } from '../../core/api';
@@ -8,8 +8,10 @@ import { Autosalva, type StatoSalvataggio } from '../autosave';
 import { conferma, scegli } from '../../core/dialogs';
 import { askLink } from '../links';
 import { followMailbox, swapSignature } from '../../signatures/choose';
+import { OfficeNote } from '../../signatures/components/OfficeNote';
 import { SignatureMenu } from '../../signatures/components/SignatureMenu';
 import { formatSize, LINGUA } from '../../core/util';
+import { AssistantPanel } from './AssistantPanel';
 import { FileGrandi } from './BigFiles';
 import { AddressInput } from './Recipients';
 import { SnoozeMenu } from '../../list/components/SnoozeMenu';
@@ -78,6 +80,7 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
   /** Chosen with the button. Always off at the start: never by default. */
   const [pixel, setPixel] = useState<Traccia>('no');
   const [maximized, setMaximized] = useState(false);
+  const [assistant, setAssistant] = useState(false);
   // A resumed message isn't safe anywhere else yet.
   const [dirty, setDirty] = useState(!!init.autosave);
   const [salvataggio, setSalvataggio] = useState<StatoSalvataggio>({ tipo: 'fermo' });
@@ -381,6 +384,19 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
           }}
         />
       )}
+      <OfficeNote accountId={accountId} />
+      {assistant && (
+        <AssistantPanel
+          editor={editor}
+          accountId={accountId}
+          answering={init.answering}
+          onClose={() => setAssistant(false)}
+          onUsed={() => {
+            setDirty(true);
+            cambiato();
+          }}
+        />
+      )}
       <div className="composer-foot">
         <div className="send-group">
           <button className="btn primary" onClick={() => void send()} disabled={busy !== null}>
@@ -417,6 +433,9 @@ export function Composer({ init, accounts, firma, onClose, onToast, onSent, onCh
         />
         <button className="icon-btn" title={tr`Allega file`} onClick={() => fileInput.current?.click()}>
           <Paperclip size={17} />
+        </button>
+        <button type="button" className={`icon-btn ${assistant ? 'active' : ''}`} title={tr`Assistente: scrivi o migliora il testo`} aria-expanded={assistant} onClick={() => setAssistant((x) => !x)}>
+          <Sparkles size={17} />
         </button>
         <SignatureMenu
           accountId={accountId}

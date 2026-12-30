@@ -1449,6 +1449,133 @@ Al massimo 60. Copiarne una in un’altra casella è aggiungerla di nuovo con qu
 
 **Errori**: 401, 403, 404
 
+### Che cosa si aggiunge a ciò che scrivo
+
+`GET /api/office/mine`
+
+Solo quelle che oggi possono valere per questo indirizzo; quali esattamente dipende anche dai destinatari.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string | La casella da cui si scrive. |
+
+**Riceve**: { instead: elenco di string; below: elenco di string }
+
+**Errori**: 400, 401, 404
+
+### Le firme per tutti e i dati delle persone
+
+`GET /api/office`
+
+Solo proprietario e gestori.
+
+**Riceve**: { signatures: elenco di [OfficeSignature](#officesignature); people: [OfficePeople](#officepeople) }
+
+**Errori**: 401, 403
+
+### Aggiungi una firma per tutti
+
+`POST /api/office/signatures`
+
+Solo proprietario e gestori.
+
+Al massimo 50.
+
+**Manda**: [OfficeSignature](#officesignature)
+
+**Riceve**: [OfficeSignature](#officesignature)
+
+**Errori**: 400, 401, 403
+
+### Cambia una firma per tutti
+
+`PUT /api/office/signatures/{id}`
+
+Solo proprietario e gestori.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della firma. |
+
+**Manda**: [OfficeSignature](#officesignature)
+
+**Riceve**: [OfficeSignature](#officesignature)
+
+**Errori**: 400, 401, 403, 404
+
+### Elimina una firma per tutti
+
+`DELETE /api/office/signatures/{id}`
+
+Solo proprietario e gestori.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della firma. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403, 404
+
+### Cambia l’ordine delle firme per tutti
+
+`PUT /api/office/order`
+
+Solo proprietario e gestori.
+
+Fra quelle che prendono il posto della propria vale la prima.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `ids` | elenco di string |  |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 400, 401, 403
+
+### Salva i dati delle persone
+
+`PUT /api/office/people`
+
+Solo proprietario e gestori.
+
+Sostituisce tutto l’elenco; al massimo 2000.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `people` | [OfficePeople](#officepeople) |  |
+
+**Riceve**: [OfficePeople](#officepeople)
+
+**Errori**: 400, 401, 403
+
+### Come viene una firma per una persona
+
+`POST /api/office/preview`
+
+Solo proprietario e gestori.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `html` | string |  |
+| `email` | string |  |
+
+**Riceve**: { html: string }
+
+**Errori**: 400, 401, 403
+
 ## Esportare e importare
 
 Una casella in un file, e viceversa: uno ZIP con un MBOX per cartella.
@@ -2060,6 +2187,54 @@ Model Context Protocol via HTTP (JSON-RPC 2.0), con `Authorization: Bearer <gett
 
 **Errori**: 401
 
+### Chiedi aiuto per scrivere
+
+`POST /api/writing-help`
+
+Qui non gira nessun modello: la richiesta la legge un assistente collegato con il permesso di preparare bozze (409 se non ce n’è uno per questa casella), con gli strumenti `get_writing_request` e `answer_writing_request`. Resta in memoria per 30 minuti.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `accountId` | string |  |
+| `task` | `reply`, `improve` | `reply`: una risposta. `improve`: lo stesso testo, detto meglio. |
+| `written` (facoltativo) | string | Che cosa c’è già di scritto. |
+| `wish` (facoltativo) | string |  |
+| `about` (facoltativo) | [MessageRef](#messageref) oppure null | Il messaggio a cui si risponde. |
+
+**Riceve**: { id: string; prompt: string; url: string }
+
+**Errori**: 400, 401, 403, 404, 409
+
+### A che punto è
+
+`GET /api/writing-help/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della richiesta. |
+
+**Riceve**: { id: string; state: `waiting`, `read`, `done`; text: string; by: string }
+
+**Errori**: 401, 404
+
+### Lascia perdere
+
+`DELETE /api/writing-help/{id}`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della richiesta. |
+
+**Riceve**: [Ok](#ok)
+
+**Errori**: 401, 403
+
 ## Gestione del server
 
 Utenti, inviti, limiti, accessi di Google e Microsoft, versione. Solo per chi gestisce.
@@ -2445,6 +2620,31 @@ Quale firma va dove: id di una firma, vuoto per nessuna, null per fare come tutt
 | Campo | Tipo | Che cos’è |
 |---|---|---|
 | `id` | string |  |
+
+### OfficeSignature
+
+Una firma per tutti. La mette il server quando il messaggio parte.
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` (facoltativo) | string | Lo sceglie il server. |
+| `name` | string |  |
+| `on` | boolean |  |
+| `html` | string | Con i dati della persona fra doppie graffe: `{{name}}`, `{{role}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{mobile}}`, `{{email}}`, `{{website}}`, `{{address}}`, anche in italiano e in tedesco. Al massimo 3 MB. |
+| `design` (facoltativo) | object oppure null | Con che cosa è stata disegnata. |
+| `place` | `instead`, `below` | `instead`: al posto di quella personale. `below`: sotto. |
+| `senders` | elenco di string | Indirizzi e domini di chi scrive. |
+| `except` (facoltativo) | elenco di string |  |
+| `towards` | `all`, `inside`, `outside` | `inside`: solo verso il proprio dominio. |
+| `kind` | `all`, `fresh`, `reply` | `reply`: risposte e inoltri. |
+| `from` (facoltativo) | string oppure null |  |
+| `until` (facoltativo) | string oppure null |  |
+
+### OfficePeople
+
+I dati di ognuno, per indirizzo: `name`, `role`, `department`, `company`, `phone`, `mobile`, `website`, `address`.
+
+object
 
 ### CalendarAlerts
 

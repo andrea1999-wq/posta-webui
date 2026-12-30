@@ -88,14 +88,14 @@ pub(super) async fn invia(State(a): State<App>, io: Io, m: Multipart) -> Rispost
         let mb = |n: usize| format!("{:.1}", n as f64 / 1048576.0);
         if peso > max { return Err(Errore::Dati(tr!("Gli allegati pesano {0} MB: con questa casella possono pesare al massimo {1} MB in tutto", mb(peso), mb(max)))) }
     }
-    let (mut html, testo) = uscita_a_parte(&b.html).await?;
+    let attesa = b.undo_seconds.min(MAX_ATTESA);
+    let parte = quando.unwrap_or(adesso() + attesa as i64 * 1000);
+    let (mut html, testo) = sign(&a, u, &casella, &b, uscita_a_parte(&b.html).await?, parte).await?;
     let segno = b.track.then(openings::nuovo_segno);
     if segno.is_some() && b.track_notice { html += &openings::avviso() }
     if let Some(s) = &segno { html += &openings::immagine(&openings::prefisso(&a.c.cfg.base), s) }
     let (p, dest) = compose::componi(&casella, &b, (html, testo), &file)?;
     if dest.is_empty() { return Err(Errore::Dati(tr!("Aggiungi almeno un destinatario"))) }
-    let attesa = b.undo_seconds.min(MAX_ATTESA);
-    let parte = quando.unwrap_or(adesso() + attesa as i64 * 1000);
     if let Some(s) = &segno {
         a.c.db.traccia(u, &casella.id, s, &p.id, parte)?;
         a.c.db.descrivi_traccia(u, &casella.id, &p.id, &json!({"subject": b.subject, "to": dest.iter().take(20).collect::<Vec<_>>(), "sentAt": iso(parte)}))?;
