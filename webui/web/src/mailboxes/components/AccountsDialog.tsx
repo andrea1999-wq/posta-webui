@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import { useMe } from '../../core/hooks';
 import { conferma } from '../../core/dialogs';
 import type { AccountDefaults, AccountInput, AccountView, OauthProvider } from '../../../../shared/types';
 import { mancanti, newAccountInput, primaVista, segnaVista } from '../accountForm';
@@ -29,6 +30,7 @@ export function AccountsDialog({
   startWithNew?: boolean;
 }) {
   const qc = useQueryClient();
+  const sounds = useMe().data?.preferences.accountSounds;
   const [editing, setEditing] = useState<{ id?: string; oauth?: OauthProvider | null; input: AccountInput } | null>(
     startWithNew ? { input: newAccountInput(accounts.map((a) => a.color), defaults) } : null,
   );
@@ -36,6 +38,7 @@ export function AccountsDialog({
   const mancano = mancanti(accessi);
   const [prima, setPrima] = useState(() => !!startWithNew && gestore && mancano.length > 0 && !primaVista());
   const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['me'] });
     void qc.invalidateQueries({ queryKey: ['accounts'] });
     void qc.invalidateQueries({ queryKey: ['folders'] });
     void qc.invalidateQueries({ queryKey: ['messages'] });
@@ -70,6 +73,7 @@ export function AccountsDialog({
             initial={editing.input}
             altre={accounts.filter((a) => a.id !== editing.id)}
             id={editing.id}
+            sound={(editing.id && sounds?.[editing.id]) || ''}
             oauth={editing.oauth}
             accessi={accessi}
             onConfigura={gestore ? onConfigura : undefined}

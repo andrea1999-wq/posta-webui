@@ -1,9 +1,10 @@
 import type { NotificationContent, Preferences } from '../../../../shared/types';
 import { tr } from '../../core/language';
+import { AccountSounds } from './AccountSounds';
 import { DevicePush } from './DevicePush';
 
 /** Notifications of the mail. Those of the calendar are in CalendarSettings.tsx. */
-export function Notifications({ prefs, save }: { prefs: Preferences; save: (p: Preferences) => Promise<void> }) {
+export function Notifications({ prefs, save, saved }: { prefs: Preferences; save: (p: Preferences) => Promise<void>; /** Changed without `save`. */ saved: (p: Preferences) => void }) {
   return (
     <>
       <DevicePush />
@@ -29,6 +30,7 @@ export function Notifications({ prefs, save }: { prefs: Preferences; save: (p: P
             </select>
             <div className="hint">{tr`Arrivano quando Posta non è aperta davanti a te.`}</div>
           </div>
+          <AccountSounds sounds={prefs.accountSounds} saved={saved} />
         </>
       )}
     </>

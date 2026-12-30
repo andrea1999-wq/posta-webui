@@ -1,6 +1,8 @@
 import { Sparkles, X } from 'lucide-react';
-import { useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { MessageRef } from '../../../../shared/types';
+import { conferma } from '../../core/dialogs';
+import { useMe } from '../../core/hooks';
 import { tr } from '../../core/language';
 import { putText, writtenSoFar } from '../assistant';
 import { useAssistant } from '../useAssistant';
@@ -10,14 +12,52 @@ const WISHES = [tr`Più breve`, tr`Più formale`, tr`Più cordiale`, tr`Correggi
 
 /**
  * A reply written, or the text said better, by one's own assistant. It goes only through the connector (MCP): Posta leaves the request,
- * the assistant reads it and hands back a text, and nothing changes in the message until one says so.
+ * the assistant reads it and hands back a text. With the direct answer on (settings, assistants) the text goes straight into the message, and
+ * can be taken back; off, or if one went on writing meanwhile, nothing changes until one says so.
  */
 export function AssistantPanel({ editor, accountId, answering, onUsed, onClose }: { editor: RefObject<HTMLDivElement | null>; accountId: string; answering: MessageRef | null; onUsed: () => void; onClose: () => void }) {
   const [wish, setWish] = useState('');
   const assistant = useAssistant();
   const { asked, help, busy, error, again } = assistant;
   const [some] = useState(() => !!editor.current && !!writtenSoFar(editor.current));
-  const ask = (task: 'reply' | 'improve') => assistant.ask({ accountId, task, written: writtenSoFar(editor.current!), wish, about: answering });
+  const direct = useMe().data?.preferences.assistantDirect !== false;
+  /** One's own text when it was asked: if it's still that, the answer can take its place. */
+  const written = useRef('');
+  /** Already in the message: who wrote it, the message before and after. */
+  const [put, setPut] = useState<{ by: string; before: string; after: string } | null>(null);
+  const use = (text: string) => {
+    putText(editor.current!, text);
+    onUsed();
+  };
+  const ask = (task: 'reply' | 'improve') => {
+    written.current = writtenSoFar(editor.current!);
+    return assistant.ask({ accountId, task, written: written.current, wish, about: answering });
+  };
+  useEffect(() => {
+    const e = editor.current;
+    if (!direct || put || help?.state !== 'done' || !e || writtenSoFar(e) !== written.current) return;
+    const before = e.innerHTML;
+    use(help.text);
+    setPut({ by: help.by, before, after: e.innerHTML });
+  });
+  const back = async () => {
+    // Changed since then: one's own changes aren't thrown away without a word.
+    if (editor.current?.innerHTML !== put!.after && !(await conferma(tr`Rimettere il testo di prima?`, tr`Rimetti`, { testo: tr`Quello che hai cambiato dopo si perde.`, pericolo: true }))) return;
+    if (editor.current) editor.current.innerHTML = put!.before;
+    onUsed();
+    onClose();
+  };
+  if (put)
+    return (
+      <div className="assistant-panel" role="status">
+        <div className="assistant-head">
+          <Sparkles size={15} />
+          <b className="grow">{tr`Il testo di ${put.by} è nel messaggio`}</b>
+          <button type="button" className="btn" onClick={() => void back()}>{tr`Annulla`}</button>
+          <button type="button" className="icon-btn" title={tr`Chiudi`} onClick={onClose}><X size={15} /></button>
+        </div>
+      </div>
+    );
   return (
     <div className="assistant-panel" role="group" aria-label={tr`Assistente`}>
       <div className="assistant-head">
@@ -29,7 +69,7 @@ export function AssistantPanel({ editor, accountId, answering, onUsed, onClose }
         <>
           <div className="assistant-text">{help.text}</div>
           <div className="assistant-row">
-            <button type="button" className="btn primary" onClick={() => { putText(editor.current!, help.text); onUsed(); onClose(); }}>{some ? tr`Usa al posto del mio testo` : tr`Usa questo testo`}</button>
+            <button type="button" className="btn primary" onClick={() => { use(help.text); onClose(); }}>{some ? tr`Usa al posto del mio testo` : tr`Usa questo testo`}</button>
             <button type="button" className="btn" onClick={again}>{tr`Chiedi di nuovo`}</button>
           </div>
         </>

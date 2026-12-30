@@ -18,7 +18,7 @@ import { type Lingua, NOMI_LINGUE, tr } from '../../core/language';
 import { TEMI, type Tema } from '../../appearance/themes';
 import { SceltaColore } from '../../appearance/components/AccentColor';
 import { SEZIONI, type Tab, scivolaVia, versoDi } from './sections';
-import { ApriScaricati, AvvioConIlPc, DimensioneInterfaccia, DimensioneTesto, Disposizione, LarghezzaRiquadri, PostoDelMenu, RigheAnteprima, VersioneApp } from './DeviceSettings';
+import { ApriScaricati, AvvioConIlPc, DimensioneInterfaccia, DimensioneTesto, Disposizione, LarghezzaRiquadri, PdfDentro, PostoDelMenu, RigheAnteprima, VersioneApp } from './DeviceSettings';
 import { OfflineSettings } from '../../offline/components/OfflineSettings';
 import { TransferSettings } from '../../transfer/components/TransferSettings';
 import { SignatureSettings } from '../../signatures/components/SignatureSettings';
@@ -221,6 +221,7 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
                 </div>
               </div>
               {v.blockTrackers && <PixelPermessi />}
+              <PdfDentro />
               <ApriScaricati />
               <OfflineSettings />
             </>
@@ -265,10 +266,10 @@ export function SettingsDialog({ prefs, hasPassword, version, gestore, mancano, 
               <SpamSettings prefs={v} save={save} />
             </>
           )}
-          {tab === 'notifiche' && <Notifications prefs={v} save={save} />}
+          {tab === 'notifiche' && <Notifications prefs={v} save={save} saved={setV} />}
           {tab === 'calendario' && <CalendarSettings prefs={v} save={save} />}
           {tab === 'trasferimenti' && <TransferSettings />}
-          {tab === 'assistenti' && <AssistantSettings />}
+          {tab === 'assistenti' && <AssistantSettings direct={v.assistantDirect} setDirect={(assistantDirect) => void save({ ...v, assistantDirect })} />}
           {tab === 'sicurezza' && <SecuritySettings />}
           {error && <div className="error-text">{error}</div>}
         </div>

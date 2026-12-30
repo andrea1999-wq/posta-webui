@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAccounts } from '../../core/hooks';
 import { tr } from '../../core/language';
 import { COLONNE, type Colonne, scegliColonne, useColonneDiSerie } from '../../appearance/columns';
-import { scegliApriPdf, useApriPdf } from '../../reading/openAfter';
+import { choosePdfInside, scegliApriPdf, useApriPdf, usePdfInside } from '../../reading/openAfter';
 import { RIGHE, scegliRighe, useRighe } from '../../appearance/previewLines';
 import { POSTI, type PostoMenu, scegliPosto, usePosto } from '../../appearance/menuPlace';
 import { scegliLarghezza, useLarghezze, type Riquadro } from '../../appearance/paneWidths';
@@ -115,7 +115,19 @@ export function Disposizione() {
   );
 }
 
-/** How much of each message the list lets one read. */
+export function PdfDentro() {
+  const dentro = usePdfInside();
+  return (
+    <label className="check">
+      <input type="checkbox" checked={dentro} onChange={(e) => choosePdfInside(e.target.checked)} />
+      <span>
+        {tr`Leggi i PDF dentro Posta`}
+        <div className="hint">{tr`Spento, un clic li scarica. Il lettore si carica solo quando apri un PDF. Vale solo per questo browser.`}</div>
+      </span>
+    </label>
+  );
+}
+
 export function ApriScaricati() {
   const apre = useApriPdf();
   return (
@@ -129,6 +141,7 @@ export function ApriScaricati() {
   );
 }
 
+/** How much of each message the list lets one read. */
 export function RigheAnteprima() {
   const scelte = useRighe();
   return (

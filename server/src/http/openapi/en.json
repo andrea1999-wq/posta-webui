@@ -2586,6 +2586,106 @@
     "x-posta-try": false
    }
   },
+  "/api/accounts/{id}/sound": {
+   "put": {
+    "tags": [
+     "Mailboxes"
+    ],
+    "operationId": "putApiAccountsIdSound",
+    "summary": "The sound of its new mail",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Mailbox id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "sound"
+        ],
+        "properties": {
+         "sound": {
+          "type": "string",
+          "description": "As in `accountSounds`; empty for the device’s."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Preferences"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/accounts/test": {
    "post": {
     "tags": [
@@ -15951,6 +16051,26 @@
      },
      "notifyPeopleOnly": {
       "type": "boolean"
+     },
+     "accountSounds": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string",
+       "enum": [
+        "none",
+        "bell",
+        "chime",
+        "drop",
+        "marimba",
+        "knock",
+        "pop"
+       ]
+      },
+      "description": "The sound of new mail: mailbox id → sound. One that is missing uses the device’s. Without it, it stays as it was."
+     },
+     "assistantDirect": {
+      "type": "boolean",
+      "description": "What the assistant writes goes straight into the message, without being proposed first. Without it, it stays as it was."
      },
      "signature": {
       "type": "string",

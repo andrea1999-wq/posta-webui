@@ -15,6 +15,7 @@ What goes on without anybody asking.
 | `hub/awaited.rs` | messages nobody has answered yet |
 | `hub/away.rs` | sending the automatic answers |
 | `hub/imported.rs` | mail being imported, which isn’t new mail |
+| `sounds.rs` | the sound of new mail, chosen for each mailbox |
 | `push.rs` | browser notifications (Web Push) |
 
 ---
@@ -36,4 +37,5 @@ Ciò che va avanti senza che nessuno lo chieda.
 | `hub/awaited.rs` | messaggi a cui nessuno ha ancora risposto |
 | `hub/away.rs` | invio delle risposte automatiche |
 | `hub/imported.rs` | la posta che si importa, che non è posta nuova |
+| `sounds.rs` | il suono della posta nuova, scelto per ogni casella |
 | `push.rs` | notifiche del browser (Web Push) |

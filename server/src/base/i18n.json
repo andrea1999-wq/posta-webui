@@ -195,6 +195,10 @@
     "Invalid colour",
     "Ungültige Farbe"
   ],
+  "Suono non valido": [
+    "Invalid sound",
+    "Ungültiger Ton"
+  ],
   "Nome del server non valido": [
     "Invalid server name",
     "Ungültiger Servername"

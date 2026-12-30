@@ -72,6 +72,20 @@ function sameOriginPath(url) {
   }
 }
 
+/** Asks the pages one by one, a moment each, to play it: a page on its way out may never answer. */
+async function heard(sound) {
+  for (const page of (await self.clients.matchAll({ type: 'window' })).slice(0, 3)) {
+    const yes = await new Promise((ok) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = (e) => ok(e.data === true);
+      setTimeout(() => ok(false), 600);
+      page.postMessage({ type: 'sound', sound }, [port2]);
+    });
+    if (yes) return true;
+  }
+  return false;
+}
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -98,10 +112,13 @@ self.addEventListener('push', (event) => {
   const title = typeof data.title === 'string' && data.title ? data.title : { it: 'Nuova posta', de: 'Neue E-Mail' }[self.navigator.language.slice(0, 2)] || 'New mail';
   event.waitUntil(
     (async () => {
+      // The sound chosen for the mailbox can only come from an open page: heard there, the notification itself keeps quiet.
+      const silent = data.sound === 'none' || (typeof data.sound === 'string' && (await heard(data.sound)));
       // Browsers require a visible notification for every push, so always show one.
       await self.registration.showNotification(title, {
         body: typeof data.body === 'string' ? data.body : '',
         tag: typeof data.tag === 'string' ? data.tag : undefined,
+        ...(silent && { silent }),
         icon: '/icons/icon-192.png',
         badge: '/icons/badge-96.png',
         data: { url: sameOriginPath(data.url || '/'), join: meeting(data.join) },

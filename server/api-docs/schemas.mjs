@@ -56,6 +56,8 @@ export const schemas = {
     askTracking: B,
     mailAlerts: d(B, 'Avvisi della posta nuova, su ogni dispositivo. Quelli del calendario sono a parte.', 'New mail alerts, on every device. Those of the calendar are apart.'),
     notifyPeopleOnly: B,
+    'accountSounds?': d({ type: 'object', additionalProperties: uno('none', 'bell', 'chime', 'drop', 'marimba', 'knock', 'pop') }, 'Il suono della posta nuova: id della casella → suono. Chi manca usa quello del dispositivo. Senza, resta come prima.', 'The sound of new mail: mailbox id → sound. One that is missing uses the device’s. Without it, it stays as it was.'),
+    'assistantDirect?': d(B, 'Il testo scritto dall’assistente va subito nel messaggio, senza essere proposto prima. Senza, resta come prima.', 'What the assistant writes goes straight into the message, without being proposed first. Without it, it stays as it was.'),
     signature: d({ type: 'string', maxLength: 5000 }, 'Solo testo, per le app che non conoscono `signatureUse`: il server la tiene uguale alla firma scelta lì.', 'Plain text, for the apps that don’t know `signatureUse`: the server keeps it equal to the signature chosen there.'),
     signatures: d({ type: 'object', additionalProperties: S }, 'Firme diverse per singole caselle: id della casella → testo.', 'Different signatures for single mailboxes: mailbox id → text.'),
     'signatureUse?': d(nul(ref('SignatureUse')), 'Senza, resta come prima. null: si chiede /api/signatures, che prepara le firme.', 'Without it, it stays as it was. null: ask /api/signatures, which prepares the signatures.'),

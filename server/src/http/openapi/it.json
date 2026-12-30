@@ -2586,6 +2586,106 @@
     "x-posta-try": false
    }
   },
+  "/api/accounts/{id}/sound": {
+   "put": {
+    "tags": [
+     "Caselle"
+    ],
+    "operationId": "putApiAccountsIdSound",
+    "summary": "Il suono della sua posta nuova",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id della casella.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "sound"
+        ],
+        "properties": {
+         "sound": {
+          "type": "string",
+          "description": "Come in `accountSounds`; vuoto per quello del dispositivo."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Preferences"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/accounts/test": {
    "post": {
     "tags": [
@@ -15951,6 +16051,26 @@
      },
      "notifyPeopleOnly": {
       "type": "boolean"
+     },
+     "accountSounds": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string",
+       "enum": [
+        "none",
+        "bell",
+        "chime",
+        "drop",
+        "marimba",
+        "knock",
+        "pop"
+       ]
+      },
+      "description": "Il suono della posta nuova: id della casella → suono. Chi manca usa quello del dispositivo. Senza, resta come prima."
+     },
+     "assistantDirect": {
+      "type": "boolean",
+      "description": "Il testo scritto dall’assistente va subito nel messaggio, senza essere proposto prima. Senza, resta come prima."
      },
      "signature": {
       "type": "string",

@@ -194,7 +194,7 @@ fn strumenti() -> Vec<(&'static str, Value)> {
         ("calendar:write", s("calendar:write", "update_event", &tr!("Cambia un evento"), "Riscrive titolo, orario, luogo e note di un evento. Se si ripete cambia tutta la serie. Se ci sono invitati il servizio di calendario li può avvisare.", con(&evento, json!({"id": t("id preso da list_events"), "repeat": {"type": "string", "enum": ["daily", "weekly", "monthly", "yearly"], "description": "Solo per cambiare ogni quanto si ripete; se manca resta com'è"}, "repeat_until": t("Insieme a repeat: ultimo giorno della ripetizione")})), &["id", "title", "start", "end", "timezone"], (false, true, true)).1),
         ("calendar:write", s("calendar:write", "delete_event", &tr!("Elimina un evento"), "Elimina un evento, oppure una sola ripetizione. Se ci sono invitati il servizio di calendario li può avvisare.", json!({"id": t("id preso da list_events"), "only_this": {"type": "boolean", "description": "Solo questa ripetizione, non tutta la serie"}, "timezone": t("Fuso IANA dell'utente")}), &["id", "timezone"], (false, true, true)).1),
         ("mail:draft", s("mail:draft", "get_writing_request", &tr!("Leggi che cosa scrivere"), "Quello che l'utente ha chiesto con il tasto dell'assistente in Posta: una risposta, un testo da migliorare o una conversazione da riassumere, con i messaggi che servono.", json!({"id": t("id della richiesta; se manca, l'ultima in attesa")}), &[], (true, false, true)).1),
-        ("mail:draft", s("mail:draft", "answer_writing_request", &tr!("Consegna il testo"), "Consegna il testo per una richiesta di scrittura o di riassunto. L'utente lo rivede in Posta: non spedisce e non salva niente.", json!({"id": t("id della richiesta"), "text": t("Solo il testo del messaggio o del riassunto, semplice, con a capo normali")}), &["id", "text"], (false, false, false)).1),
+        ("mail:draft", s("mail:draft", "answer_writing_request", &tr!("Consegna il testo"), "Consegna il testo per una richiesta di scrittura o di riassunto. Arriva direttamente in Posta, senza doverlo riscrivere nella chat: non spedisce e non salva niente.", json!({"id": t("id della richiesta"), "text": t("Solo il testo del messaggio o del riassunto, semplice, con a capo normali")}), &["id", "text"], (false, false, false)).1),
     ]
 }
 fn leggi<T: DeserializeOwned>(v: Value) -> Esito<T> { serde_json::from_value(v).map_err(|e| Errore::Dati(tr!("Parametri non validi: {0}", e))) }
@@ -350,7 +350,9 @@ async fn chiama(a: &App, chi: &Chi, nome: &str, x: Value) -> Esito<Value> {
             let t = q.text.replace("\r\n", "\n").trim().to_string();
             if t.is_empty() || t.chars().count() > MAX_WRITTEN { return Err(Errore::Dati(tr!("Il messaggio è vuoto o troppo lungo"))) }
             if !a.helps.answer(u, &q.id, &chi.nome, t, |h| h.boxes().all(|b| chi.vede(b))) { return Err(Errore::Assente(tr!("Questa richiesta è scaduta: chiedi di nuovo"))) }
-            json!({"delivered": true, "note": "L'utente lo vede in Posta e decide se usarlo. Non è stato spedito niente."})
+            // Every tool's answer goes back to the model: what can be spared is having it say the text a second time.
+            let direct = a.c.db.utente(u)?.is_none_or(|x| x.preferenze.assistant_direct);
+            json!({"delivered": true, "note": if direct { "Il testo è già davanti all'utente, in Posta. Non ripeterlo, non riassumerlo e non commentarlo qui: rispondi solo «Fatto». Non è stato spedito niente." } else { "L'utente lo vede in Posta e decide se usarlo. Non è stato spedito niente." }})
         }
         "list_calendars" => json!({"calendars": a.c.db.calendari(u)?.iter().map(|(c, f)| json!({"calendar_id": c.id, "name": c.nome, "service": f.nome, "writable": c.scrive, "visible": c.visibile})).collect::<Vec<_>>()}),
         "list_events" => {

@@ -11,6 +11,7 @@ The sections and their colours are the same in the Android and PC apps, except â
 | `components/DeviceSettings.tsx` | choices that hold for this device only |
 | `components/MailSettings.tsx` | signatures, reading pixels, trusted domains, e-mail links |
 | `components/NotificationSettings.tsx` | mail notifications |
+| `components/AccountSounds.tsx` | a sound for each mailbox |
 | `components/DevicePush.tsx` | notifications on or off on this device |
 | `components/CalendarSettings.tsx` | calendar: notifications, reminders, received appointments |
 | `components/SecuritySettings.tsx` | password, two steps, passkeys, devices |
@@ -34,6 +35,7 @@ Le sezioni e i loro colori sono gli stessi nelle app per Android e PC, tranne "C
 | `components/DeviceSettings.tsx` | scelte che valgono solo per questo dispositivo |
 | `components/MailSettings.tsx` | firme, pixel di lettura, domini fidati, collegamenti e-mail |
 | `components/NotificationSettings.tsx` | notifiche della posta |
+| `components/AccountSounds.tsx` | un suono per ogni casella |
 | `components/DevicePush.tsx` | notifiche accese o spente su questo dispositivo |
 | `components/CalendarSettings.tsx` | calendario: notifiche, promemoria, appuntamenti ricevuti |
 | `components/SecuritySettings.tsx` | password, due passaggi, passkey, dispositivi |

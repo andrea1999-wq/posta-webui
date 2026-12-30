@@ -249,6 +249,10 @@ pub struct Preferenze {
     pub mail_alerts: bool,
     /// Notifications only for messages written by people.
     pub notify_people_only: bool,
+    /// Mailbox -> sound of its new mail (`sounds.rs`). One that is missing sounds as the device decides.
+    pub account_sounds: HashMap<String, String>,
+    /// What the assistant writes goes straight into the message, without being proposed first.
+    pub assistant_direct: bool,
     /// Plain text, for the apps that don't know `signature_use` yet: the server keeps it equal to the signature chosen there.
     pub signature: String,
     /// Different signatures for single mailboxes (id -> text). Empty = no signature; if missing `signature` applies.
@@ -266,7 +270,7 @@ impl Default for Preferenze {
     fn default() -> Self {
         Preferenze {
             theme: "system".into(), accent: "blue".into(), language: None, page_size: 50, mark_read_on_open: true, swipe_left: Scorri::Delete, swipe_right: Scorri::Archive,
-            notification_content: "preview".into(), contact_photos: false, always_show_images: false, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: false, mail_alerts: true, notify_people_only: false, signature: String::new(), signatures: HashMap::new(), signature_use: None, invite_target: String::new(), calendar_alerts: None,
+            notification_content: "preview".into(), contact_photos: false, always_show_images: false, block_trackers: true, spam_filter: true, undo_send_seconds: 10, smart_inbox: true, track_opens: false, ask_tracking: false, mail_alerts: true, notify_people_only: false, account_sounds: HashMap::new(), assistant_direct: true, signature: String::new(), signatures: HashMap::new(), signature_use: None, invite_target: String::new(), calendar_alerts: None,
         }
     }
 }
@@ -281,6 +285,7 @@ impl Preferenze {
             && self.calendar_alerts.as_ref().is_none_or(|a| a.valid())
             && self.signature_use.as_ref().is_none_or(|u| u.valid())
             && self.invite_target.len() <= 64
+            && crate::sounds::valid(&self.account_sounds)
             && self.signature.len() <= 5000
             && self.signatures.len() <= 100
             && self.signatures.iter().all(|(c, f)| c.len() <= 64 && f.len() <= 5000)

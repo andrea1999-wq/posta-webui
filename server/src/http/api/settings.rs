@@ -120,6 +120,7 @@ fn preferences_in(a: &App, u: &str, new: serde_json::Map<String, Value>, boxes: 
     // They name calendars of the other server.
     p.invite_target = now.invite_target.clone();
     if let Some(c) = &mut p.calendar_alerts { c.muted = now.calendar_alerts.as_ref().map(|x| x.muted.clone()).unwrap_or_default() }
+    p.account_sounds = p.account_sounds.into_iter().filter_map(|(k, s)| Some((boxes.get(&k)?.clone(), s))).collect();
     p.signatures = p.signatures.into_iter().filter_map(|(k, t)| Some((boxes.get(&k)?.clone(), t))).collect();
     if let Some(s) = &mut p.signature_use {
         // Empty means "none", and stays so. One that didn't come through counts as not chosen.

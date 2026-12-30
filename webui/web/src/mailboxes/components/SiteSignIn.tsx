@@ -62,7 +62,7 @@ export function AccessoSito({
   calendari?: boolean;
   /** The permission to upload files to Drive or OneDrive. */
   file?: boolean;
-  onDone: (avviso?: string | null) => void;
+  onDone: (avviso?: string | null, accountId?: string) => void;
 }) {
   const [pronta, setPronta] = useState<{ id: string; url: string } | null>(null);
   const [attesa, setAttesa] = useState<string | null>(null);
@@ -100,7 +100,7 @@ export function AccessoSito({
     const guarda = async () => {
       const s = await api.oauthState(chi, attesa).catch(() => null); // no network: try again
       if (via) return;
-      if (s?.state === 'done') return fine.current(s.warning);
+      if (s?.state === 'done') return fine.current(s.warning, s.accountId);
       if (s?.state === 'error') {
         setErrore(s.error ?? tr`Accesso non riuscito.`);
         setAttesa(null);

@@ -130,6 +130,19 @@ describe('phone notifications for new mail', () => {
     await api('PUT', '/api/preferences', { notificationContent: 'full', mailAlerts: true, inviteTarget: '' });
   });
 
+  it('carries the sound chosen for the mailbox, also after an older app saves', async () => {
+    const url = `/api/accounts/${account.id}/sound`;
+    expect((await api('PUT', url, { sound: 'trumpet' })).status).toBe(400);
+    expect((await api('PUT', '/api/accounts/another/sound', { sound: 'bell' })).status).toBe(404);
+    expect((await api('PUT', url, { sound: 'marimba' })).json).toMatchObject({ accountSounds: { [account.id]: 'marimba' }, notificationContent: 'full' });
+    expect((await api('PUT', '/api/preferences', { notificationContent: 'full' })).json).toMatchObject({ accountSounds: { [account.id]: 'marimba' } });
+    sent.length = 0;
+    await deliver('With its own sound');
+    expect(await until(() => sent.length > 0)).toBe(true);
+    expect(sent[0]!.payload).toMatchObject({ sound: 'marimba' });
+    expect((await api('PUT', url, { sound: '' })).json).toMatchObject({ accountSounds: {} });
+  });
+
   it('carries the one-time code, unless the content is minimal', async () => {
     sent.length = 0;
     await deliver('Your login code is 482913');

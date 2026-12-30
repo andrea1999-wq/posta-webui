@@ -100,7 +100,7 @@ export function DaCopiare({ testo }: { testo: string }) {
 }
 
 /** The assistants (Claude and others) that can use Posta, each with its own permissions. */
-export function AssistantSettings() {
+export function AssistantSettings({ direct, setDirect }: { /** What it writes goes straight into the message. */ direct: boolean; setDirect: (yes: boolean) => void }) {
   const qc = useQueryClient();
   const { data: stato, error } = useQuery({ queryKey: ['assistants'], queryFn: api.assistants });
   const caselle = useAccounts(true).data ?? [];
@@ -210,6 +210,15 @@ export function AssistantSettings() {
             </form>
           ) : (
             <div><button className="btn primary" onClick={() => setNuovo(true)}>{tr`Collega un assistente`}</button></div>
+          )}
+          {!nuovo && (
+            <div>
+              <label className="check">
+                <input type="checkbox" checked={direct} onChange={(e) => setDirect(e.target.checked)} />
+                {tr`Risposta diretta`}
+              </label>
+              <div className="hint">{tr`Il testo che chiedi all'assistente finisce subito nel messaggio, senza ripassare dalla sua chat; con “Annulla” torna il tuo. Spenta, Posta te lo propone e decidi tu. Non parte mai niente da solo.`}</div>
+            </div>
           )}
           {!nuovo && <Registro />}
           {!nuovo && (

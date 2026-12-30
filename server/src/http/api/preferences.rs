@@ -20,7 +20,7 @@ pub(super) async fn io(State(a): State<App>, io: Io, h: HeaderMap) -> Risposta {
         "accountDefaults": {"name": "", "displayName": "", "email": "", "imap": s(993, "tls"), "smtp": s(465, "tls"), "password": false}})))
 }
 /// Preferences that stay as they were when missing: the apps older than them don't send them.
-const RESTANO: [&str; 4] = ["mailAlerts", "calendarAlerts", "inviteTarget", "signatureUse"];
+const RESTANO: [&str; 6] = ["mailAlerts", "calendarAlerts", "inviteTarget", "signatureUse", "accountSounds", "assistantDirect"];
 pub(super) async fn preferenze(State(a): State<App>, io: Io, Corpo(mut nuove): Corpo<serde_json::Map<String, Value>>) -> Esito<Json<Preferenze>> {
     let prima = json!(io.u.preferenze);
     let knows_signatures = nuove.get("signatureUse").is_some_and(|x| !x.is_null());
@@ -29,6 +29,17 @@ pub(super) async fn preferenze(State(a): State<App>, io: Io, Corpo(mut nuove): C
     if knows_signatures { signatures::fill_texts(&a, &io.u.id, &mut p)? } else { signatures::from_app(&a, &io.u.id, &io.u.preferenze, &mut p)? }
     a.c.db.salva_preferenze(&io.u.id, &p)?;
     if p.calendar_alerts != io.u.preferenze.calendar_alerts { a.c.calendari.mosso(&io.u.id) }
+    Ok(Json(p))
+}
+#[derive(Deserialize)]
+pub(super) struct Sound { /** Empty: the one of the device. */ sound: String }
+/// On its own, and not with all the preferences: it is also asked for by whoever has just added the mailbox.
+pub(super) async fn account_sound(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(x): Corpo<Sound>) -> Esito<Json<Preferenze>> {
+    a.c.db.possiede(&io.u.id, &id)?;
+    let mut p = io.u.preferenze.clone();
+    if !crate::sounds::choose(&mut p.account_sounds, &id, &x.sound) { return Err(Errore::Dati(tr!("Suono non valido"))) }
+    a.c.db.salva_preferenze(&io.u.id, &p)?;
+    a.c.evento(&io.u.id, json!({"type": "settings"}));
     Ok(Json(p))
 }
 #[derive(Deserialize)]

@@ -506,6 +506,26 @@ Da Posta, non dal servizio: i messaggi restano dove sono. 409 se ha ancora messa
 
 **Errori**: 401, 403, 404, 409
 
+### Il suono della sua posta nuova
+
+`PUT /api/accounts/{id}/sound`
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `id` | string | Id della casella. |
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `sound` | string | Come in `accountSounds`; vuoto per quello del dispositivo. |
+
+**Riceve**: [Preferences](#preferences)
+
+**Errori**: 400, 401, 403, 404
+
 ### Prova i dati senza salvare
 
 `POST /api/accounts/test`
@@ -2877,6 +2897,8 @@ Senza accesso.
 | `askTracking` | boolean |  |
 | `mailAlerts` | boolean | Avvisi della posta nuova, su ogni dispositivo. Quelli del calendario sono a parte. |
 | `notifyPeopleOnly` | boolean |  |
+| `accountSounds` (facoltativo) | object | Il suono della posta nuova: id della casella → suono. Chi manca usa quello del dispositivo. Senza, resta come prima. |
+| `assistantDirect` (facoltativo) | boolean | Il testo scritto dall’assistente va subito nel messaggio, senza essere proposto prima. Senza, resta come prima. |
 | `signature` | string | Solo testo, per le app che non conoscono `signatureUse`: il server la tiene uguale alla firma scelta lì. |
 | `signatures` | object | Firme diverse per singole caselle: id della casella → testo. |
 | `signatureUse` (facoltativo) | [SignatureUse](#signatureuse) oppure null | Senza, resta come prima. null: si chiede /api/signatures, che prepara le firme. |

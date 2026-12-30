@@ -189,7 +189,7 @@ describe('assistenti', () => {
     expect(await state()).toMatchObject({ state: 'read' });
     expect((await usa(g, 'answer_writing_request', { id: r.json.id, text: ' ' })).errore).toContain('vuoto');
     expect((await usa(g, 'answer_writing_request', { id: 'altra', text: 'x' })).errore).toContain('scaduta');
-    expect((await usa(g, 'answer_writing_request', { id: r.json.id, text: 'Va bene.\r\n\r\nA giovedì' })).dati).toMatchObject({ delivered: true });
+    expect((await usa(g, 'answer_writing_request', { id: r.json.id, text: 'Va bene.\r\n\r\nA giovedì' })).dati).toMatchObject({ delivered: true, note: expect.stringContaining('Non ripeterlo') });
     expect(await state()).toMatchObject({ state: 'done', text: 'Va bene.\n\nA giovedì', by: 'Claude' });
     expect((await api('GET', '/api/outbox')).json).toEqual([]);
     expect((await api('DELETE', `/api/writing-help/${r.json.id}`)).status).toBe(200);

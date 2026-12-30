@@ -93,6 +93,8 @@ mod scheduling;
 mod suggest;
 #[path = "calendars/places.rs"]
 mod places;
+#[path = "alerts/sounds.rs"]
+mod sounds;
 #[path = "transfer/mod.rs"]
 mod transfer;
 #[path = "alerts/hub/mod.rs"]

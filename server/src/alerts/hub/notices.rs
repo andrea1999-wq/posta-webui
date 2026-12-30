@@ -51,6 +51,7 @@ impl Centro {
         let Some(a) = caselle.iter().find(|a| a.id == casella) else { return };
         let mut v = language::qui(u.lingua, || notifica(a, &l, u.preferenze.notification_content != "minimal", ritorno));
         v["account"] = a.email.clone().into();
+        if let Some(s) = u.preferenze.account_sounds.get(casella) { v["sound"] = s.as_str().into() }
         let singole = una_per_una(a, &l, u.preferenze.notification_content != "minimal", ritorno);
         if !singole.is_empty() { v["items"] = singole.clone().into() }
         if let Some(n) = self.posta.da_leggere(utente).await { v["badge"] = n.into() }

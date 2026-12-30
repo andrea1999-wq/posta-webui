@@ -1,10 +1,11 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { DEFAULT_PORTS } from '../../../../shared/mailPorts';
-import type { AccountInput, AccountView, DiscoveredServers, OauthProvider, TlsMode } from '../../../../shared/types';
+import type { AccountInput, AccountView, DiscoveredServers, OauthProvider, Sound, TlsMode } from '../../../../shared/types';
 import { conAccessi, conFornitore, conServer, fornitoreDelServer, fornitoreDi, FORNITORI, indirizzoIntero, newAccountInput, NOMI, type Fornitore } from '../accountForm';
 import { api } from '../../core/api';
 import { ColoreCasella } from './AccountColor';
+import { SoundPicker } from './SoundPicker';
 import { AccessoSito } from './SiteSignIn';
 import { Logo } from './Logo';
 import { tr, trn } from '../../core/language';
@@ -95,9 +96,12 @@ export function AccountForm({
   onDone,
   onCancel,
   altre,
+  sound: soundNow,
 }: {
   /** The other mailboxes, to tell which colours are taken. */
   altre: AccountView[];
+  /** Of its new mail; empty for the one of the device. */
+  sound: Sound | '';
   initial: AccountInput;
   id?: string;
   /** Mailbox already connected on Google's or Microsoft's site: no servers or password. */
@@ -124,6 +128,12 @@ export function AccountForm({
   /** The less used services too. */
   const [altri, setAltri] = useState(false);
   const ricerca = useRef(0);
+  const [sound, setSound] = useState(soundNow);
+  /** The mailbox is there by now: a sound that isn't saved doesn't undo it. */
+  const done = async (accountId?: string, avviso?: string | null) => {
+    const failed = accountId && sound !== soundNow ? await api.accountSound(accountId, sound).then(() => null, (err: Error) => err.message) : null;
+    onDone(avviso ?? failed);
+  };
   const email = v.email.trim();
   /** Gmail still allows app passwords: whoever already has one keeps it until they change it. */
   const [conPassword, setConPassword] = useState(!!id && !oauth && !!servizio?.imap);
@@ -217,9 +227,7 @@ export function AccountForm({
         await api.testAccount(invio, id);
         setStatus({ ok: true, text: tr`Collegamento riuscito, in arrivo e in uscita.` });
       } else {
-        if (id) await api.updateAccount(id, invio);
-        else await api.createAccount(invio);
-        onDone();
+        await done((id ? await api.updateAccount(id, invio) : await api.createAccount(invio)).id);
       }
     } catch (err) {
       setStatus({ ok: false, text: (err as Error).message });
@@ -234,6 +242,12 @@ export function AccountForm({
     </span>
   );
 
+  const soundField = (
+    <div>
+      <label className="label" htmlFor="sound">{tr`Suono della posta nuova`}</label>
+      <SoundPicker id="sound" value={sound} onChange={setSound} />
+    </div>
+  );
   const servizi = FORNITORI.map((f) => conAccessi(f, accessi));
   if (passo === 'indirizzo')
     return (
@@ -248,7 +262,7 @@ export function AccountForm({
           {accessi.length > 0 && (
             <div className="siti">
               {accessi.map((chi) => (
-                <AccessoSito key={chi} chi={chi} email="" displayName={v.displayName} color={v.color} breve onDone={onDone} />
+                <AccessoSito key={chi} chi={chi} email="" displayName={v.displayName} color={v.color} breve onDone={(avviso, accountId) => void done(accountId, avviso)} />
               ))}
             </div>
           )}
@@ -281,6 +295,7 @@ export function AccountForm({
               )}
             </div>
           </div>
+          {soundField}
         </div>
         <div className="dialog-foot">
           {piede}
@@ -352,7 +367,7 @@ export function AccountForm({
             )}
             {sito ? (
               <>
-                <AccessoSito key={sito} chi={sito} email={v.email} displayName={v.displayName} color={v.color} ricollega={!!oauth} onDone={onDone} />
+                <AccessoSito key={sito} chi={sito} email={v.email} displayName={v.displayName} color={v.color} ricollega={!!oauth} onDone={(avviso, accountId) => void done(accountId, avviso)} />
                 {!oauth && servizio?.imap && <button type="button" className="link-btn" onClick={() => setConPassword(true)}>{id ? tr`Resta con la password per le app` : tr`Usa una password per le app`}</button>}
               </>
             ) : (
@@ -389,6 +404,7 @@ export function AccountForm({
                 <ServerFields kind="smtp" value={v.smtp} editing={!!id} passwordHint={tr`Come in arrivo`} onChange={(smtp) => setV({ ...v, smtp })} />
               </>
             )}
+            {soundField}
             <details className="altro" open={!!id || manuale}>
               <summary>{sito ? tr`Nome, colore` : tr`Nome, colore e server`}</summary>
               {dettagli}

@@ -506,6 +506,26 @@ From Posta, not from the service: the messages stay where they are. 409 if it st
 
 **Errors**: 401, 403, 404, 409
 
+### The sound of its new mail
+
+`PUT /api/accounts/{id}/sound`
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | string | Mailbox id. |
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `sound` | string | As in `accountSounds`; empty for the device’s. |
+
+**Get**: [Preferences](#preferences)
+
+**Errors**: 400, 401, 403, 404
+
 ### Try the settings without saving
 
 `POST /api/accounts/test`
@@ -2877,6 +2897,8 @@ No sign-in needed.
 | `askTracking` | boolean |  |
 | `mailAlerts` | boolean | New mail alerts, on every device. Those of the calendar are apart. |
 | `notifyPeopleOnly` | boolean |  |
+| `accountSounds` (optional) | object | The sound of new mail: mailbox id → sound. One that is missing uses the device’s. Without it, it stays as it was. |
+| `assistantDirect` (optional) | boolean | What the assistant writes goes straight into the message, without being proposed first. Without it, it stays as it was. |
 | `signature` | string | Plain text, for the apps that don’t know `signatureUse`: the server keeps it equal to the signature chosen there. |
 | `signatures` | object | Different signatures for single mailboxes: mailbox id → text. |
 | `signatureUse` (optional) | [SignatureUse](#signatureuse) or null | Without it, it stays as it was. null: ask /api/signatures, which prepares the signatures. |

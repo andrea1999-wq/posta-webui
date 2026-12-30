@@ -26,7 +26,7 @@ still `crate::auth`, whatever the folder: the changes of the original project, w
 | [`src/content/`](src/content/README.md) | What is inside a message: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | [`src/calendars/`](src/calendars/README.md) | Calendars: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | [`src/transfer/`](src/transfer/README.md) | Export and import a mailbox: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
-| [`src/alerts/`](src/alerts/README.md) | Alerts and background work: `hub/`, `push.rs` |
+| [`src/alerts/`](src/alerts/README.md) | Alerts and background work: `hub/`, `push.rs`, `sounds.rs` |
 | [`src/storage/`](src/storage/README.md) | What is kept: `db/`, `cache.rs`, `crypto.rs` |
 | [`src/base/`](src/base/README.md) | What everyone uses: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
 | [`api-docs/`](api-docs) | where the documentation of the API is written |
@@ -82,7 +82,7 @@ restano `crate::auth`, qualunque sia la cartella: così si possono ancora unire 
 | [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | [`src/calendars/`](src/calendars/README.md) | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | [`src/transfer/`](src/transfer/README.md) | Esportare e importare una casella: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
-| [`src/alerts/`](src/alerts/README.md) | Avvisi e lavori di fondo: `hub/`, `push.rs` |
+| [`src/alerts/`](src/alerts/README.md) | Avvisi e lavori di fondo: `hub/`, `push.rs`, `sounds.rs` |
 | [`src/storage/`](src/storage/README.md) | Che cosa si conserva: `db/`, `cache.rs`, `crypto.rs` |
 | [`src/base/`](src/base/README.md) | Ciò che usano tutti: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
 | [`api-docs/`](api-docs) | dove si scrive la documentazione delle API |

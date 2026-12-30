@@ -63,7 +63,7 @@ pub fn rotte(a: App) -> Router {
         .route("/api/star-rules", get(regole).post(aggiungi_regola)).route("/api/star-rules/{id}", delete(togli_regola)).route("/api/starred/unread", get(stelle_da_leggere))
         .route("/api/topics", get(argomenti).post(argomento_nuovo)).route("/api/topics/settings", put(argomenti_accesi)).route("/api/topics/defaults", post(argomenti_di_serie))
         .route("/api/topics/said", post(argomento_detto)).route("/api/topics/{id}", put(argomento_cambiato).delete(argomento_via)).route("/api/topics/{id}/menu", put(argomento_nel_menu))
-        .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella))
+        .route("/api/accounts", get(caselle).post(crea_casella)).route("/api/accounts/test", post(prova_casella)).route("/api/accounts/discover", post(cerca_casella)).route("/api/accounts/{id}", put(cambia_casella).delete(elimina_casella)).route("/api/accounts/{id}/sound", put(account_sound))
         .route("/api/server/oauth", get(accessi_server)).route("/api/server/oauth/{chi}", put(accendi_accesso).delete(spegni_accesso))
         .route("/api/oauth/{chi}/start", post(accesso_oauth)).route("/api/oauth/{chi}/start/{id}", get(stato_oauth))
         .merge(crate::pages::rotte()).route("/api/openapi.json", get(descrizione))

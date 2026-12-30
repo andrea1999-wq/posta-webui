@@ -15,7 +15,10 @@ const file = (filename: string, mimeType = 'application/octet-stream'): Attachme
 
 describe('allegati che si leggono qui', () => {
   it('messaggi e PDF ovunque, il resto si scarica', () => {
-    expect([file('Inoltro.EML'), file('x', 'message/rfc822'), file('conto.pdf'), file('x', 'application/pdf'), file('foto.jpg', 'image/jpeg')].map(lettorePer)).toEqual(['eml', 'eml', 'pdf', 'pdf', null]);
+    expect([file('Inoltro.EML'), file('x', 'message/rfc822'), file('conto.pdf'), file('x', 'application/pdf'), file('foto.jpg', 'image/jpeg')].map((f) => lettorePer(f))).toEqual(['eml', 'eml', 'pdf', 'pdf', null]);
+    // Turned off in the settings: a PDF is downloaded, an invoice inside it can still be read.
+    expect(lettorePer(file('conto.pdf'), false)).toBeNull();
+    expect(lettorePer({ ...file('conto.pdf'), invoice: true }, false)).toBe('fattura');
   });
   it('le fatture si leggono qui, e quelle dentro un PDF hanno un pulsante loro', () => {
     const f = (nome: string) => ({ ...file(nome), invoice: true });

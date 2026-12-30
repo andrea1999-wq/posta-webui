@@ -15,6 +15,7 @@
 | `environment.ts` | what this browser can do: alerts, Home Screen |
 | `ios.ts` | what iPhones and iPads do differently |
 | `push.ts` | browser notifications |
+| `sounds.ts` | the sounds of new mail, and playing one |
 | `outcome.ts` | what to say after an action |
 | `util.ts` | dates, sizes, colours |
 | `components/InstallHint.tsx` | on iPhone, once: how to have Posta as an app |
@@ -40,6 +41,7 @@
 | `environment.ts` | che cosa sa fare questo browser: avvisi, schermata Home |
 | `ios.ts` | ciò che iPhone e iPad fanno a modo loro |
 | `push.ts` | notifiche del browser |
+| `sounds.ts` | i suoni della posta nuova, e come si sentono |
 | `outcome.ts` | che cosa dire dopo un’azione |
 | `util.ts` | date, dimensioni, colori |
 | `components/InstallHint.tsx` | su iPhone, una volta: come avere Posta come app |

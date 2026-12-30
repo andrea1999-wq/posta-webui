@@ -9,6 +9,7 @@ The message’s HTML is shown in an isolated frame: never add `allow-scripts` th
 | `pixel.ts` | what to say about tracking pixels |
 | `download.ts` | downloading attachments |
 | `openAfter.ts` | what opens by itself once downloaded |
+| `keep.ts` | how many messages already read stay in memory |
 | `print.ts` | printing |
 | `pec.ts` | certified mail (PEC): the real message, and what a receipt says |
 | `pdf.ts` | export to PDF, written here |
@@ -42,6 +43,7 @@ L’HTML del messaggio si mostra in un riquadro isolato: non aggiungerci mai `al
 | `pixel.ts` | che cosa dire dei pixel spia |
 | `download.ts` | scaricamento degli allegati |
 | `openAfter.ts` | che cosa si apre da solo appena scaricato |
+| `keep.ts` | quanti messaggi già letti restano in memoria |
 | `print.ts` | stampa |
 | `pec.ts` | posta certificata (PEC): il messaggio vero, e che cosa dice una ricevuta |
 | `pdf.ts` | esportazione in PDF, scritta qui |

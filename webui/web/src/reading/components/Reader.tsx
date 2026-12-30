@@ -14,6 +14,7 @@ import { azioneSpam } from '../../sorting/spam';
 import { aTutti } from '../../writing/replies';
 import { conLeFoto } from '../../writing/inlineImages';
 import { tr } from '../../core/language';
+import { forgetOldMessages } from '../keep';
 import { MIE, MessageCard } from './MessageCard';
 import { ENOUGH, Summary } from './Summary';
 
@@ -116,6 +117,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
   const toggle = (k: string) => setToggled((t) => new Map(t).set(k, !isExpanded(k)));
 
   const qc = useQueryClient();
+  useEffect(() => forgetOldMessages(qc), [qc, key]);
   // The newest message: what the toolbar replies to (shared with its card's query).
   const q = useQuery({
     queryKey: ['message', primaryKey, 'auto'],

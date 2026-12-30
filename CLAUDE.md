@@ -35,7 +35,7 @@ Server, in `server/src/` (fuori resta solo `main.rs`):
 | `content/` | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
 | `calendars/` | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | `transfer/` | Esportare e importare una casella: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
-| `alerts/` | Avvisi e lavori di fondo: `hub/`, `push.rs` |
+| `alerts/` | Avvisi e lavori di fondo: `hub/`, `push.rs`, `sounds.rs` |
 | `storage/` | Che cosa si conserva: `db/`, `cache.rs`, `crypto.rs` |
 | `base/` | Ciò che usano tutti: `config.rs`, `language.rs`, `i18n.json`, `network.rs`, `types.rs`, `error.rs` |
 
@@ -43,12 +43,12 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 
 | Cartella | Che cosa c'è |
 |---|---|
-| `core/` | Ciò che usano tutte le schermate: `api.ts`, `hooks.ts`, `router.ts`, `routing.ts`, `language.ts`, `i18n`, `dialogs.tsx`, `devices.ts`, `environment.ts`, `ios.ts`, `push.ts`, `outcome.ts`, `util.ts`, `InstallHint.tsx`, `ServerDown.tsx`, `ToastView.tsx` |
+| `core/` | Ciò che usano tutte le schermate: `api.ts`, `hooks.ts`, `router.ts`, `routing.ts`, `language.ts`, `i18n`, `dialogs.tsx`, `devices.ts`, `environment.ts`, `ios.ts`, `push.ts`, `sounds.ts`, `outcome.ts`, `util.ts`, `InstallHint.tsx`, `ServerDown.tsx`, `ToastView.tsx` |
 | `appearance/` | Aspetto: `themes.ts`, `themeColor.ts`, `textSize.ts`, `uiSize.ts`, `columns.ts`, `paneWidths.ts`, `previewLines.ts`, `menuPlace.ts`, `sheets.ts`, `pinch.ts`, `AccentColor.tsx`, `ColumnsButton.tsx`, `PaneDivider.tsx` |
 | `sign-in/` | Accesso: `passkey.ts`, `connectApp.ts`, `invitation.ts`, `Login.tsx`, `ConnectApp.tsx`, `Invitation.tsx` |
-| `mailboxes/` | Caselle: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountForm.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `Logo.tsx` |
+| `mailboxes/` | Caselle: `accountForm.ts`, `monoLogos.ts`, `logos`, `AccountsDialog.tsx`, `AccountForm.tsx`, `AccountColor.tsx`, `SiteSignIn.tsx`, `SoundPicker.tsx`, `Logo.tsx` |
 | `list/` | Menu ed elenco dei messaggi: `smart.ts`, `filters.ts`, `messageActions.ts`, `arrivals.ts`, `sticky.ts`, `swipe.ts`, `snooze.ts`, `Sidebar.tsx`, `MessageList.tsx`, `SwipeRow.tsx`, `SearchBox.tsx`, `Avatar.tsx`, `MoveMenu.tsx`, `SnoozeMenu.tsx`, `CategoryMenu.tsx` |
-| `reading/` | Il messaggio aperto: `pixel.ts`, `download.ts`, `openAfter.ts`, `print.ts`, `pec.ts`, `pdf.ts`, `pdfDocument.ts`, `pdfZoom.ts`, `Reader.tsx`, `Summary.tsx`, `MessageCard.tsx`, `MessageParts.tsx`, `AttachmentChip.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `PdfReader.tsx`, `PecMessage.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
+| `reading/` | Il messaggio aperto: `pixel.ts`, `download.ts`, `openAfter.ts`, `keep.ts`, `print.ts`, `pec.ts`, `pdf.ts`, `pdfDocument.ts`, `pdfZoom.ts`, `Reader.tsx`, `Summary.tsx`, `MessageCard.tsx`, `MessageParts.tsx`, `AttachmentChip.tsx`, `MessageFrame.tsx`, `MessageMenu.tsx`, `MessageCheck.tsx`, `AttachmentViewer.tsx`, `PdfReader.tsx`, `PecMessage.tsx`, `InvoiceView.tsx`, `Pixel.tsx`, `QuickButton.tsx` |
 | `writing/` | Scrivere e inviare: `recipients.ts`, `replies.ts`, `mailto.ts`, `autosave.ts`, `inlineImages.ts`, `formatting.ts`, `pictures.ts`, `pictureFrame.ts`, `photo.ts`, `links.ts`, `attachmentLimit.ts`, `bigFiles.ts`, `sendDelay.ts`, `openings.ts`, `assistant.ts`, `useAssistant.ts`, `Composer.tsx`, `Toolbar.tsx`, `PicturePanel.tsx`, `ComposerParts.tsx`, `Recipients.tsx`, `BigFiles.tsx`, `Countdown.tsx`, `OutboxDialog.tsx`, `OpeningsDialog.tsx`, `AssistantPanel.tsx`, `AssistantWait.tsx` |
 | `answers/` | Risposte pronte, automatiche e attese: `replies.ts`, `away.ts`, `waiting.ts`, `ReplySettings.tsx`, `ReplyEditor.tsx`, `ReplyMenu.tsx`, `AwaySettings.tsx`, `AwayForm.tsx`, `WaitMenu.tsx`, `AwaitedDialog.tsx` |
 | `sorting/` | Categorie, regole, spam: `spam.ts`, `Topics.tsx`, `StarRules.tsx`, `SpamSettings.tsx`, `SubscriptionsDialog.tsx` |
@@ -56,7 +56,7 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 | `offline/` | Senza server: `settings.ts`, `store.ts`, `connection.ts`, `lists.ts`, `search.ts`, `messages.ts`, `files.ts`, `page.ts`, `room.ts`, `collect.ts`, `useCopy.ts`, `OfflineSettings.tsx`, `Away.tsx` |
 | `transfer/` | Esportare e importare una casella: `export.ts`, `upload.ts`, `transferText.ts`, `TransferSettings.tsx`, `ExportForm.tsx`, `ImportForm.tsx`, `TransferStatus.tsx`, `SettingsFile.tsx` |
 | `signatures/` | Firme: `choose.ts`, `useSignatures.ts`, `layouts.ts`, `networks.ts`, `social.ts`, `office.ts`, `useFields.ts`, `SignatureSettings.tsx`, `WhereUsed.tsx`, `SignatureEditor.tsx`, `LayoutPanel.tsx`, `SocialPanel.tsx`, `NumberField.tsx`, `SignatureMenu.tsx`, `OfficeSettings.tsx`, `OfficeEditor.tsx`, `OfficePeople.tsx`, `OfficeClicks.tsx`, `OfficeNote.tsx` |
-| `settings/` | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
+| `settings/` | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `AccountSounds.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | `apiDocs/` | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
 | `app/` | La pagina principale: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
 | `styles/` | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `pdf.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `transfer.css`, `signatures.css`, `accounts.css`, `panes.css`, `ios.css` |

@@ -6,7 +6,7 @@ import type { AttachedMessage, AttachmentView, MessageRef } from '../../../../sh
 import { api } from '../../core/api';
 import type { ResolvedTheme } from '../../core/hooks';
 import { tr } from '../../core/language';
-import { ePdf } from '../openAfter';
+import { ePdf, usePdfInside } from '../openAfter';
 import { nomeStampa, stampa } from '../print';
 import { displayName, formatFullDate, refKey } from '../../core/util';
 import { FatturaAllegata } from './InvoiceView';
@@ -19,9 +19,9 @@ import { Destinatari } from '../../writing/components/Recipients';
 export type Lettore = 'eml' | 'pdf' | 'fattura';
 
 /** Which attachments open here. */
-export function lettorePer(a: Pick<AttachmentView, 'filename' | 'mimeType' | 'invoice'>): Lettore | null {
+export function lettorePer(a: Pick<AttachmentView, 'filename' | 'mimeType' | 'invoice'>, pdfInside = true): Lettore | null {
   if (a.mimeType === 'message/rfc822' || /\.eml$/i.test(a.filename)) return 'eml';
-  if (ePdf(a)) return 'pdf';
+  if (pdfInside && ePdf(a)) return 'pdf';
   return a.invoice ? 'fattura' : null;
 }
 
@@ -44,11 +44,12 @@ export function Attachments({ msgRef, inside, list, subject, theme, onMailto, pe
 }
 
 export function Elenco({ list, url, onApri, tutti, permesso }: { permesso?: (nomi: string[]) => Promise<boolean>; list: AttachmentView[]; url: (a: AttachmentView) => string; onApri: (a: AttachmentView, tipo: Lettore) => void; /** From two on, all together: a page can't create a folder, so it's a .zip with the folder inside. */ tutti?: { url: string; nome: string } }) {
+  const pdfInside = usePdfInside();
   const apri = (a: AttachmentView, tipo: Lettore) => void (permesso?.([a.filename]) ?? Promise.resolve(true)).then((si) => si && onApri(a, tipo));
   return (
     <div className="attachments">
       {list.map((a) => {
-        const tipo = lettorePer(a);
+        const tipo = lettorePer(a, pdfInside);
         return <AttachmentChip key={a.index} url={url(a)} attachment={a} permesso={permesso && (() => permesso([a.filename]))} onApri={tipo ? () => apri(a, tipo) : undefined} onFattura={a.invoice && tipo === 'pdf' ? () => apri(a, 'fattura') : undefined} />;
       })}
       {tutti && list.length > 1 && <AttachmentChip key="tutti" permesso={permesso && (() => permesso(list.map((a) => a.filename)))} url={tutti.url} etichetta={tr`Scarica tutti`} attachment={{ index: -1, filename: `${tutti.nome}.zip`, mimeType: 'application/zip', size: list.reduce((n, a) => n + a.size, 0), inline: false, contentId: null }} />}

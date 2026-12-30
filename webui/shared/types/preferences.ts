@@ -39,6 +39,10 @@ export interface Preferences {
   mailAlerts: boolean;
   /** Notifications only for messages written by people. */
   notifyPeopleOnly: boolean;
+  /** The sound of new mail, by mailbox id; one that is missing sounds as the device decides. */
+  accountSounds: Record<string, Sound>;
+  /** What the assistant writes goes straight into the message, without being proposed first. */
+  assistantDirect: boolean;
   /** Plain text, for the apps: the server keeps it equal to the signature chosen in `signatureUse`. */
   signature: string;
   /** Different signatures for single mailboxes; empty = none. Where missing `signature` applies. */
@@ -49,6 +53,9 @@ export interface Preferences {
   inviteTarget: string;
   calendarAlerts: CalendarAlerts;
 }
+
+/** As in server/src/alerts/sounds.rs: files of ours in web/public/sounds, except `none`. */
+export type Sound = 'none' | 'bell' | 'chime' | 'drop' | 'marimba' | 'knock' | 'pop';
 
 /** The notices of the appointments: separate from those of the mail. */
 export interface CalendarAlerts {

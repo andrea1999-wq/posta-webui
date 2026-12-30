@@ -213,6 +213,8 @@ pub(super) async fn elimina_casella(State(a): State<App>, io: Io, Path(id): Path
     }
     a.c.casella_cambiata(&io.u.id, &id);
     a.c.posta.svuota_casella(&id);
+    let mut p = io.u.preferenze.clone();
+    if p.account_sounds.remove(&id).is_some() { a.c.db.salva_preferenze(&io.u.id, &p)? }
     // The permission must not outlive the mailbox. If Google doesn't answer it is removed on its site: the token is gone from here.
     if let Some((v, c)) = v.as_ref().and_then(|v| Some((v, v.imap.oauth.as_ref()?))) {
         oauth::scorda(&v.imap);

@@ -24,6 +24,7 @@ import type {
   EventTarget,
   OauthProvider,
   Signature,
+  Sound,
   SignatureInput,
   Awaited,
   Away,
@@ -208,6 +209,8 @@ export const api = {
   testAccount: (account: AccountInput, id?: string) => request<{ ok: true }>('POST', '/api/accounts/test', { account, id }),
   discoverAccount: (email: string) => request<{ found: DiscoveredServers | null }>('POST', '/api/accounts/discover', { email }),
   createAccount: (a: AccountInput) => request<AccountView>('POST', '/api/accounts', a),
+  /** Empty: the one of the device again. */
+  accountSound: (id: string, sound: Sound | '') => request<Preferences>('PUT', `/api/accounts/${encodeURIComponent(id)}/sound`, { sound }),
   updateAccount: (id: string, a: AccountInput) => request<AccountView>('PUT', `/api/accounts/${encodeURIComponent(id)}`, a),
   deleteAccount: (id: string) => request<{ ok: true }>('DELETE', `/api/accounts/${encodeURIComponent(id)}`),
 

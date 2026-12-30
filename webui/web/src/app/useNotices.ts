@@ -7,6 +7,7 @@ import { useRouter } from '../core/router';
 import { notificationTarget, registerServiceWorker, syncPush } from '../core/push';
 import { HOME, parseLocation, toAwaited, verso, versoUscita, type Route } from '../core/routing';
 import { tr } from '../core/language';
+import { isSound, playSound } from '../core/sounds';
 
 interface Ctx {
   loggedIn: boolean;
@@ -108,8 +109,10 @@ export function useNotices({ loggedIn, accounts, accountMap, push, dismiss, go, 
     // From the PC and Android apps: if nobody answers (page not ready) they load the address themselves.
     const fromApp = (e: Event) => open((e as CustomEvent).detail) && e.preventDefault();
     const onMessage = (e: MessageEvent) => {
-      const data = e.data as { type?: string; url?: unknown } | null;
+      const data = e.data as { type?: string; url?: unknown; sound?: unknown } | null;
       if (data?.type === 'open') open(data.url);
+      // New mail with a sound of its own: the service worker can't play it, and wants to know whether it was heard.
+      if (data?.type === 'sound' && isSound(data.sound)) void playSound(data.sound).then((yes) => e.ports[0]?.postMessage(yes));
     };
     window.addEventListener('posta-apri', fromApp);
     navigator.serviceWorker?.addEventListener('message', onMessage);
