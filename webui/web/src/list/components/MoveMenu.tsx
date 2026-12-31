@@ -24,7 +24,12 @@ export function MoveMenu({ account, exclude, disabled, icon, onMove }: Props) {
   }, [open]);
   return (
     <div className="menu-wrap" ref={ref}>
-      <button className="icon-btn" title={disabled ? tr`Per spostare scegli messaggi di una sola casella` : tr`Sposta in…`} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+      <button
+        className="icon-btn"
+        title={disabled ? tr`Per spostare scegli messaggi di una sola casella` : tr`Sposta in…`}
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+      >
         {icon}
       </button>
       {open && (
@@ -44,16 +49,17 @@ export function MoveMenu({ account, exclude, disabled, icon, onMove }: Props) {
 }
 
 /** The folders to choose from, for any menu. */
-export function MoveChoices({ account, exclude, onPick }: Pick<Props, 'account' | 'exclude'> & { onPick: (path: string) => void }) {
+export function MoveChoices({
+  account,
+  exclude,
+  onPick,
+}: Pick<Props, 'account' | 'exclude'> & { onPick: (path: string) => void }) {
   const targets = (account?.folders ?? []).filter((f) => f.selectable && f.path !== exclude);
   return (
     <>
       <div className="menu-label">{tr`Sposta in`}</div>
       {targets.map((f) => (
-        <button
-          key={f.path}
-          onClick={() => onPick(f.path)}
-        >
+        <button key={f.path} onClick={() => onPick(f.path)}>
           {f.specialUse ? folderName(f, account!.folders) : f.path}
         </button>
       ))}

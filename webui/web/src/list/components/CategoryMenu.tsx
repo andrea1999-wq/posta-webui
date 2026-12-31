@@ -5,7 +5,15 @@ import { displayName } from '../../core/util';
 import { tr } from '../../core/language';
 
 /** The groups a sender's mail can end up in. */
-export function CategoryChoices({ sender, current, onPick }: { sender: Address; current: Category | undefined; onPick: (c: Category | null) => void }) {
+export function CategoryChoices({
+  sender,
+  current,
+  onPick,
+}: {
+  sender: Address;
+  current: Category | undefined;
+  onPick: (c: Category | null) => void;
+}) {
   return (
     <>
       <div className="menu-label">{tr`Metti ${displayName(sender)} in`}</div>

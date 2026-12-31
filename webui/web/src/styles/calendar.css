@@ -1,77 +1,412 @@
 /* ---- calendar -------------------------------------------------------------- */
-.calendario { grid-column: 2 / -1; position: relative; padding: 0 18px 18px 14px; }
-.cal-testa { display: flex; align-items: center; gap: 6px; padding: 18px 0 12px; }
-.cal-testa h1 { flex: 1; min-width: 0; margin: 0; padding-left: 4px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-viste button { padding: 6px 12px; font-size: 13px; }
-.cal-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; }
-.mese, .settimana, .elenco, .cal-lato { min-height: 0; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
-.mese { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); overflow: hidden; }
-.mese-nome { padding: 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: center; }
-.casella { min-width: 0; min-height: 0; overflow: hidden; padding: 4px; border-top: 1px solid var(--border); border-left: 1px solid var(--border); cursor: pointer; }
-.casella:nth-child(7n + 1) { border-left: 0; }
-.casella:hover { background: var(--hover); }
-.casella.scelta { background: var(--active); }
-.casella.fuori .numero, .casella.fuori .pillola { opacity: 0.55; }
-.numero { min-width: 26px; height: 26px; padding: 0 5px; border: 0; border-radius: 999px; background: none; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.numero.oggi { background: var(--accent-fill); color: var(--accent-text); }
-.casella-eventi { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
-.pillola { display: block; width: 100%; padding: 1px 6px; border: 0; border-left: 3px solid var(--cal); border-radius: 7px; background: color-mix(in srgb, var(--cal) 12%, transparent); font-size: 12px; line-height: 17px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; flex: none; }
-.pillola span { color: var(--text-2); font-variant-numeric: tabular-nums; }
-.pillola.piena { background: color-mix(in srgb, var(--cal) 30%, transparent); font-weight: 600; }
-.pillola.forse, .blocco.forse, .voce.forse { border-left-style: dashed; opacity: 0.8; }
-.altri { padding-left: 6px; font-size: 11.5px; color: var(--muted); }
-.puntini { display: none; }
-.settimana { overflow: auto; }
-.sett-testa, .sett-ore { display: grid; grid-template-columns: 48px repeat(7, minmax(0, 1fr)); }
-.sett-testa { position: sticky; top: 0; z-index: 3; background: var(--surface); border-bottom: 1px solid var(--border); }
-.sett-testa > div { display: flex; flex-direction: column; gap: 2px; padding: 6px 3px; min-width: 0; }
-.sett-testa > .scelta { background: var(--active); }
-.sett-giorno { border: 0; background: none; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; border-radius: 6px; }
-.sett-giorno.oggi { color: var(--accent); }
-.sett-ore { position: relative; }
-.ore { position: relative; }
-.ore span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.colonna { position: relative; border-left: 1px solid var(--border); background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 46px); }
-.blocco { position: absolute; padding: 2px 5px; border: 0; border-left: 3px solid var(--cal); border-radius: 9px; background: color-mix(in srgb, var(--cal) 22%, var(--surface)); font-size: 11.5px; line-height: 1.3; text-align: left; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; }
-.blocco b { max-width: 100%; }
-.adesso { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); pointer-events: none; }
-.elenco, .cal-lato { overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 18px; }
-.elenco section, .cal-lato section { display: flex; flex-direction: column; gap: 6px; }
-.elenco h2, .cal-lato h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 2px; font-size: 16px; font-weight: 700; }
-.elenco h2.oggi { color: var(--accent); }
-.voce { display: flex; flex-direction: column; gap: 1px; padding: 10px 14px; border: 0; border-left: 4px solid var(--cal); border-radius: 14px; background: color-mix(in srgb, var(--cal) 10%, transparent); text-align: left; cursor: pointer; flex: none; }
-.voce:hover, .pillola:hover, .blocco:hover { filter: brightness(0.96); }
-.voce-ora, .voce-dove { font-size: 12px; color: var(--text-2); }
-.voce-titolo { font-weight: 600; overflow-wrap: anywhere; }
-.voce svg { vertical-align: -1px; color: var(--muted); }
-.check.cal-scelta { flex-direction: row; justify-content: flex-start; gap: 10px; }
-.check.cal-scelta input[type=checkbox] { width: 22px; height: 22px; background: none; box-shadow: inset 0 0 0 2px var(--cal); }
-.check.cal-scelta input[type=checkbox]::after { top: 5px; left: 8px; width: 6px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; border-radius: 0; background: none; box-shadow: none; opacity: 0; transform: rotate(45deg); }
-.check.cal-scelta input[type=checkbox]:checked { background: var(--cal); }
-.check.cal-scelta input[type=checkbox]:checked::after { opacity: 1; transform: rotate(45deg); }
-.cal-scelta span { overflow: hidden; text-overflow: ellipsis; }
-.data-ora { display: flex; gap: 6px; }
-.data-ora .input[type=time] { flex: 0 0 116px; }
-.evento-note { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; max-height: 220px; overflow-y: auto; }
-.calendario > .banner { margin-bottom: 8px; }
-@media (max-width: 1100px) { .cal-corpo { grid-template-columns: minmax(0, 1fr) 220px; } }
+.calendario {
+  grid-column: 2 / -1;
+  position: relative;
+  padding: 0 18px 18px 14px;
+}
+.cal-testa {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 0 12px;
+}
+.cal-testa h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-left: 4px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cal-viste button {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.cal-corpo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 14px;
+}
+.mese,
+.settimana,
+.elenco,
+.cal-lato {
+  min-height: 0;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.mese {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  overflow: hidden;
+}
+.mese-nome {
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+.casella {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+}
+.casella:nth-child(7n + 1) {
+  border-left: 0;
+}
+.casella:hover {
+  background: var(--hover);
+}
+.casella.scelta {
+  background: var(--active);
+}
+.casella.fuori .numero,
+.casella.fuori .pillola {
+  opacity: 0.55;
+}
+.numero {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.numero.oggi {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+}
+.casella-eventi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+.pillola {
+  display: block;
+  width: 100%;
+  padding: 1px 6px;
+  border: 0;
+  border-left: 3px solid var(--cal);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--cal) 12%, transparent);
+  font-size: 12px;
+  line-height: 17px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  flex: none;
+}
+.pillola span {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.pillola.piena {
+  background: color-mix(in srgb, var(--cal) 30%, transparent);
+  font-weight: 600;
+}
+.pillola.forse,
+.blocco.forse,
+.voce.forse {
+  border-left-style: dashed;
+  opacity: 0.8;
+}
+.altri {
+  padding-left: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.puntini {
+  display: none;
+}
+.settimana {
+  overflow: auto;
+}
+.sett-testa,
+.sett-ore {
+  display: grid;
+  grid-template-columns: 48px repeat(7, minmax(0, 1fr));
+}
+.sett-testa {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.sett-testa > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 3px;
+  min-width: 0;
+}
+.sett-testa > .scelta {
+  background: var(--active);
+}
+.sett-giorno {
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.sett-giorno.oggi {
+  color: var(--accent);
+}
+.sett-ore {
+  position: relative;
+}
+.ore {
+  position: relative;
+}
+.ore span {
+  position: absolute;
+  right: 6px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.colonna {
+  position: relative;
+  border-left: 1px solid var(--border);
+  background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 46px);
+}
+.blocco {
+  position: absolute;
+  padding: 2px 5px;
+  border: 0;
+  border-left: 3px solid var(--cal);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--cal) 22%, var(--surface));
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.blocco b {
+  max-width: 100%;
+}
+.adesso {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--danger);
+  pointer-events: none;
+}
+.elenco,
+.cal-lato {
+  overflow-y: auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.elenco section,
+.cal-lato section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.elenco h2,
+.cal-lato h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.elenco h2.oggi {
+  color: var(--accent);
+}
+.voce {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 14px;
+  border: 0;
+  border-left: 4px solid var(--cal);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--cal) 10%, transparent);
+  text-align: left;
+  cursor: pointer;
+  flex: none;
+}
+.voce:hover,
+.pillola:hover,
+.blocco:hover {
+  filter: brightness(0.96);
+}
+.voce-ora,
+.voce-dove {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.voce-titolo {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.voce svg {
+  vertical-align: -1px;
+  color: var(--muted);
+}
+.check.cal-scelta {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.check.cal-scelta input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--cal);
+}
+.check.cal-scelta input[type='checkbox']::after {
+  top: 5px;
+  left: 8px;
+  width: 6px;
+  height: 10px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  opacity: 0;
+  transform: rotate(45deg);
+}
+.check.cal-scelta input[type='checkbox']:checked {
+  background: var(--cal);
+}
+.check.cal-scelta input[type='checkbox']:checked::after {
+  opacity: 1;
+  transform: rotate(45deg);
+}
+.cal-scelta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.data-ora {
+  display: flex;
+  gap: 6px;
+}
+.data-ora .input[type='time'] {
+  flex: 0 0 116px;
+}
+.evento-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.calendario > .banner {
+  margin-bottom: 8px;
+}
+@media (max-width: 1100px) {
+  .cal-corpo {
+    grid-template-columns: minmax(0, 1fr) 220px;
+  }
+}
 @media (max-width: 860px) {
-  .app[data-view='calendar'] .calendario { visibility: visible; pointer-events: auto; }
-  .calendario { grid-column: 1 / -1; padding: 0 12px; }
-  .cal-testa { flex-wrap: wrap; padding: 22px 0 12px; gap: 4px; row-gap: 14px; }
-  .cal-testa h1 { font-size: clamp(20px, 6vw, 26px); padding-left: 8px; }
-  .cal-testa .btn { padding: 0 13px; }
-  .cal-testa .icon-btn { width: 38px; }
-  .cal-viste { order: 9; width: 100%; display: flex; }
-  .cal-viste button { flex: 1; padding: 8px; }
-  .cal-corpo { display: block; overflow-y: auto; padding-bottom: 96px; }
-  .cal-corpo > * + * { margin-top: 10px; }
-  .elenco, .cal-lato, .settimana { overflow: visible; }
-  .settimana { height: 58vh; overflow: auto; }
-  .sett-testa, .sett-ore { grid-template-columns: 40px repeat(7, minmax(64px, 1fr)); min-width: 488px; }
+  .app[data-view='calendar'] .calendario {
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .calendario {
+    grid-column: 1 / -1;
+    padding: 0 12px;
+  }
+  .cal-testa {
+    flex-wrap: wrap;
+    padding: 22px 0 12px;
+    gap: 4px;
+    row-gap: 14px;
+  }
+  .cal-testa h1 {
+    font-size: clamp(20px, 6vw, 26px);
+    padding-left: 8px;
+  }
+  .cal-testa .btn {
+    padding: 0 13px;
+  }
+  .cal-testa .icon-btn {
+    width: 38px;
+  }
+  .cal-viste {
+    order: 9;
+    width: 100%;
+    display: flex;
+  }
+  .cal-viste button {
+    flex: 1;
+    padding: 8px;
+  }
+  .cal-corpo {
+    display: block;
+    overflow-y: auto;
+    padding-bottom: 96px;
+  }
+  .cal-corpo > * + * {
+    margin-top: 10px;
+  }
+  .elenco,
+  .cal-lato,
+  .settimana {
+    overflow: visible;
+  }
+  .settimana {
+    height: 58vh;
+    overflow: auto;
+  }
+  .sett-testa,
+  .sett-ore {
+    grid-template-columns: 40px repeat(7, minmax(64px, 1fr));
+    min-width: 488px;
+  }
   /* On a phone the month only has dots: the tapped day's events are below. */
-  .casella { min-height: 50px; text-align: center; }
-  .casella-eventi { display: none; }
-  .puntini { display: flex; justify-content: center; gap: 3px; margin-top: 3px; }
-  .puntini i { width: 6px; height: 6px; border-radius: 50%; background: var(--cal); }
+  .casella {
+    min-height: 50px;
+    text-align: center;
+  }
+  .casella-eventi {
+    display: none;
+  }
+  .puntini {
+    display: flex;
+    justify-content: center;
+    gap: 3px;
+    margin-top: 3px;
+  }
+  .puntini i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--cal);
+  }
 }

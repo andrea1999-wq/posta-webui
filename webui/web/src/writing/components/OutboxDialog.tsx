@@ -37,14 +37,15 @@ export function OutboxDialog({ items, accounts, onEdit, onSendNow, onDiscard, on
         <div className="dialog-body">
           {items.length === 0 && <div className="muted">{tr`Niente in attesa: tutto è partito.`}</div>}
           {items.map((i) => {
-            const partito = i.state === 'sent' || i.state === 'saving';
+            const departed = i.state === 'sent' || i.state === 'saving';
             const off = busy !== null || i.state === 'sending' || i.state === 'saving';
             return (
               <div className={`outbox-item ${i.state}`} key={i.id}>
                 <div className="grow">
                   <div className="outbox-subject">{i.subject || tr`(senza oggetto)`}</div>
                   <div className="sub">
-                    {tr`A ${i.to.map(displayName).join(', ') || tr`(solo destinatari nascosti)`}`} · {accounts.get(i.accountId)?.name ?? tr`Casella`}
+                    {tr`A ${i.to.map(displayName).join(', ') || tr`(solo destinatari nascosti)`}`} ·{' '}
+                    {accounts.get(i.accountId)?.name ?? tr`Casella`}
                     {i.assistant && <b> · {tr`scritto da “${i.assistant}”`}</b>}
                   </div>
                   <div className="outbox-when">
@@ -61,21 +62,39 @@ export function OutboxDialog({ items, accounts, onEdit, onSendNow, onDiscard, on
                       </>
                     ) : (
                       <>
-                        <Clock size={12} /> {i.attempts > 0 ? tr`Riprovo ${formatSnoozeTime(i.sendAt)}` : tr`Parte ${formatSnoozeTime(i.sendAt)}`}
+                        <Clock size={12} />{' '}
+                        {i.attempts > 0
+                          ? tr`Riprovo ${formatSnoozeTime(i.sendAt)}`
+                          : tr`Parte ${formatSnoozeTime(i.sendAt)}`}
                         {i.error && <span className="error-text"> · {i.error}</span>}
                       </>
                     )}
                   </div>
                 </div>
-                <button className="icon-btn" title={partito ? tr`Riprova la copia` : i.state === 'failed' ? tr`Riprova` : tr`Invia ora`} disabled={off} onClick={() => void run(i, onSendNow)}>
-                  {partito || i.state === 'failed' ? <RotateCw size={16} /> : <Send size={16} />}
+                <button
+                  className="icon-btn"
+                  title={departed ? tr`Riprova la copia` : i.state === 'failed' ? tr`Riprova` : tr`Invia ora`}
+                  disabled={off}
+                  onClick={() => void run(i, onSendNow)}
+                >
+                  {departed || i.state === 'failed' ? <RotateCw size={16} /> : <Send size={16} />}
                 </button>
-                {!partito && (
-                  <button className="icon-btn" title={tr`Ferma e modifica`} disabled={off} onClick={() => void run(i, onEdit)}>
+                {!departed && (
+                  <button
+                    className="icon-btn"
+                    title={tr`Ferma e modifica`}
+                    disabled={off}
+                    onClick={() => void run(i, onEdit)}
+                  >
                     <Pencil size={16} />
                   </button>
                 )}
-                <button className="icon-btn" title={partito ? tr`Rinuncia alla copia` : tr`Elimina`} disabled={off} onClick={() => void run(i, onDiscard)}>
+                <button
+                  className="icon-btn"
+                  title={departed ? tr`Rinuncia alla copia` : tr`Elimina`}
+                  disabled={off}
+                  onClick={() => void run(i, onDiscard)}
+                >
                   <Trash2 size={16} />
                 </button>
               </div>

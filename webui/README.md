@@ -35,7 +35,7 @@ In each folder of `web/src/` the logic comes first, without screens and with its
 | [`web/src/settings/`](web/src/settings/README.md) | Settings: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `AccountSounds.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | [`web/src/apiDocs/`](web/src/apiDocs/README.md) | Documentation of the API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
 | [`web/src/app/`](web/src/app/README.md) | The main page: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
-| [`web/src/styles/`](web/src/styles/README.md) | Style: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `pdf.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `transfer.css`, `signatures.css`, `accounts.css`, `panes.css`, `ios.css` |
+| [`web/src/styles/`](web/src/styles/README.md) | Style: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `attachments.css`, `pdf.css`, `dialogs.css`, `composer.css`, `settings.css`, `boxes.css`, `reply.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `transfer.css`, `signatures.css`, `accounts.css`, `panes.css`, `ios.css` |
 | `web/api-docs/` | the page of the API documentation |
 | `web/offlineFiles.ts` | build step: the list of the files the page needs to open without the server |
 | `web/scaleFonts.ts` | build step: every font size follows the text size chosen in the settings |
@@ -84,7 +84,7 @@ In ogni cartella di `web/src/` c’è prima la logica, senza schermate e con le 
 | [`web/src/settings/`](web/src/settings/README.md) | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `AccountSounds.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | [`web/src/apiDocs/`](web/src/apiDocs/README.md) | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
 | [`web/src/app/`](web/src/app/README.md) | La pagina principale: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
-| [`web/src/styles/`](web/src/styles/README.md) | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `pdf.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `transfer.css`, `signatures.css`, `accounts.css`, `panes.css`, `ios.css` |
+| [`web/src/styles/`](web/src/styles/README.md) | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `attachments.css`, `pdf.css`, `dialogs.css`, `composer.css`, `settings.css`, `boxes.css`, `reply.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `transfer.css`, `signatures.css`, `accounts.css`, `panes.css`, `ios.css` |
 | `web/api-docs/` | la pagina della documentazione delle API |
 | `web/offlineFiles.ts` | passo della build: l’elenco dei file che servono alla pagina per aprirsi senza server |
 | `web/scaleFonts.ts` | passo della build: ogni carattere segue la dimensione del testo scelta nelle impostazioni |

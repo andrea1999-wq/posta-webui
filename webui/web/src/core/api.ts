@@ -41,7 +41,8 @@ import type {
   ReadyReplyInput,
   SettingsImported,
   ServerOauth,
-  ServerUsers, ServerVersion,
+  ServerUsers,
+  ServerVersion,
   UserLimits,
   OauthState,
   ReadAllResult,
@@ -76,9 +77,9 @@ import type {
   WritingHelpAsked,
   WritingHelpInput,
 } from '../../../shared/types';
-import { LINGUA_ORA, tr } from './language';
-import { categoriaDi, usoUnica } from './routing';
-import { FUSO } from '../calendar/calendar';
+import { CURRENT_LANGUAGE, tr } from './language';
+import { categoryOf, uniqueUse } from './routing';
+import { ZONE } from '../calendar/calendar';
 import { answer, arrived, isAway, whoAmI } from '../offline/connection';
 import { acted, list } from '../offline/lists';
 import { message } from '../offline/messages';
@@ -101,31 +102,44 @@ export class ApiError extends Error {
 export const MESSAGE_TIMEOUT_MS = 75_000;
 
 /** Event fired when the server no longer recognises the session. */
-export const SCADUTA = 'posta:scaduta';
+export const EXPIRED = 'posta:scaduta';
 
-async function request<T>(method: string, url: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean; signal?: AbortSignal } = {}): Promise<T> {
-  const headers: Record<string, string> = { 'x-posta': '1', 'x-lingua': LINGUA_ORA };
+async function request<T>(
+  method: string,
+  url: string,
+  body?: unknown,
+  opts: { timeoutMs?: number; keepalive?: boolean; signal?: AbortSignal } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { 'x-posta': '1', 'x-lingua': CURRENT_LANGUAGE };
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body instanceof Blob) {
     headers['content-type'] = 'application/octet-stream';
     payload = body;
-  }
-  else if (body !== undefined) {
+  } else if (body !== undefined) {
     headers['content-type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const tempo = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
+  const time = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
   // Older browsers can't join the two: being able to stop matters more.
-  const signal = opts.signal && tempo && AbortSignal.any ? AbortSignal.any([opts.signal, tempo]) : (opts.signal ?? tempo);
+  const signal = opts.signal && time && AbortSignal.any ? AbortSignal.any([opts.signal, time]) : (opts.signal ?? time);
   let res: Response;
   try {
-    res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal, keepalive: opts.keepalive });
+    res = await fetch(url, {
+      method,
+      headers,
+      body: payload,
+      credentials: 'same-origin',
+      signal,
+      keepalive: opts.keepalive,
+    });
   } catch (err) {
     // 408: not retried automatically; the user decides whether to try again.
-    if (tempo?.aborted) throw new ApiError(tr`Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.`, 408);
+    if (time?.aborted)
+      throw new ApiError(tr`Ci sta mettendo troppo: il server di posta è lento o il messaggio è molto grande.`, 408);
     // Only what is kept can be read: doing things needs the server.
-    if (isAway() && method !== 'GET') throw new ApiError(tr`Senza server si può solo leggere: riprova quando torna.`, 503, false, false, true);
+    if (isAway() && method !== 'GET')
+      throw new ApiError(tr`Senza server si può solo leggere: riprova quando torna.`, 503, false, false, true);
     throw err;
   }
   if (!res.ok) {
@@ -145,7 +159,7 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
     }
     if (!absent) arrived();
     // Session expired or closed from another device: back to sign-in.
-    if (res.status === 401 && url.startsWith('/api/') && url !== '/api/me') window.dispatchEvent(new Event(SCADUTA));
+    if (res.status === 401 && url.startsWith('/api/') && url !== '/api/me') window.dispatchEvent(new Event(EXPIRED));
     throw new ApiError(msg, res.status, stale, totp, absent);
   }
   arrived();
@@ -153,7 +167,7 @@ async function request<T>(method: string, url: string, body?: unknown, opts: { t
 }
 
 /** With a copy for when the server isn't there (offline/). `key`: the address without what doesn't change the answer. */
-const kept = <T,>(path: string, key = path) => answer<T>(key, () => request<T>('GET', path));
+const kept = <T>(path: string, key = path) => answer<T>(key, () => request<T>('GET', path));
 
 export const refQuery = (r: MessageRef) =>
   `accountId=${encodeURIComponent(r.accountId)}&folder=${encodeURIComponent(r.folder)}&uid=${r.uid}&uidValidity=${r.uidValidity}`;
@@ -172,7 +186,14 @@ let freshUntil = 0;
 
 /** An attachment: its number, or its part in large messages. */
 type Piece = Pick<AttachmentView, 'index' | 'part'>;
-const inviteRef = (r: MessageRef, a: Piece) => ({ accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, ...(a.part ? { part: a.part } : { index: a.index }), tz: FUSO });
+const inviteRef = (r: MessageRef, a: Piece) => ({
+  accountId: r.accountId,
+  folder: r.folder,
+  uid: r.uid,
+  uidValidity: r.uidValidity,
+  ...(a.part ? { part: a.part } : { index: a.index }),
+  tz: ZONE,
+});
 
 export const api = {
   me: () => whoAmI(() => request<Me>('GET', '/api/me')),
@@ -181,21 +202,43 @@ export const api = {
   savePreferences: (p: Preferences) => request<Preferences>('PUT', '/api/preferences', p),
   logout: () => request<{ redirect: string }>('POST', '/auth/logout'),
   authMethods: () => request<AuthMethods>('GET', '/auth/methods'),
-  passwordLogin: (username: string, password: string, code = '') => request<{ ok: true }>('POST', '/auth/password/login', { username, password, code }),
-  register: (username: string, password: string, code = '') => request<{ ok: true }>('POST', '/auth/password/register', { username, password, code }),
+  passwordLogin: (username: string, password: string, code = '') =>
+    request<{ ok: true }>('POST', '/auth/password/login', { username, password, code }),
+  register: (username: string, password: string, code = '') =>
+    request<{ ok: true }>('POST', '/auth/password/register', { username, password, code }),
   changePassword: (current: string, next: string) => request<{ ok: true }>('PUT', '/api/password', { current, next }),
   twoFactor: () => request<{ enabled: boolean; recoveryCodes: number }>('GET', '/api/2fa'),
-  twoFactorSetup: (password: string) => request<{ secret: string; uri: string; qr: string }>('POST', '/api/2fa/setup', { password }),
+  twoFactorSetup: (password: string) =>
+    request<{ secret: string; uri: string; qr: string }>('POST', '/api/2fa/setup', { password }),
   twoFactorEnable: (code: string) => request<{ recoveryCodes: string[] }>('POST', '/api/2fa/enable', { code }),
-  twoFactorDisable: (password: string, code: string) => request<{ ok: true }>('POST', '/api/2fa/disable', { password, code }),
+  twoFactorDisable: (password: string, code: string) =>
+    request<{ ok: true }>('POST', '/api/2fa/disable', { password, code }),
   securityEvents: () => request<SecurityEvent[]>('GET', '/api/security-events'),
   passkeys: () => request<{ available: boolean; passkeys: Passkey[] }>('GET', '/api/passkeys'),
-  passkeyStart: (password: string, code: string) => request<{ challenge: string; rpId: string; userId: string; userName: string; exclude: string[] }>('POST', '/api/passkeys/start', { password, code }),
-  addPasskey: (p: { name: string; id: string; clientData: string; authenticatorData: string; publicKey: string; alg: number }) => request<unknown>('POST', '/api/passkeys', p),
+  passkeyStart: (password: string, code: string) =>
+    request<{ challenge: string; rpId: string; userId: string; userName: string; exclude: string[] }>(
+      'POST',
+      '/api/passkeys/start',
+      { password, code },
+    ),
+  addPasskey: (p: {
+    name: string;
+    id: string;
+    clientData: string;
+    authenticatorData: string;
+    publicKey: string;
+    alg: number;
+  }) => request<unknown>('POST', '/api/passkeys', p),
   deletePasskey: (id: string) => request<unknown>('DELETE', `/api/passkeys/${encodeURIComponent(id)}`),
-  codiceApp: (challenge: string) => request<{ code: string }>('POST', '/auth/app/code', { challenge }),
+  appCode: (challenge: string) => request<{ code: string }>('POST', '/auth/app/code', { challenge }),
   passkeyLoginStart: () => request<{ challenge: string; rpId: string }>('POST', '/auth/passkey/start'),
-  passkeyLogin: (p: { id: string; clientData: string; authenticatorData: string; signature: string; userHandle: string | null }) => request<{ ok: true }>('POST', '/auth/passkey/login', p),
+  passkeyLogin: (p: {
+    id: string;
+    clientData: string;
+    authenticatorData: string;
+    signature: string;
+    userHandle: string | null;
+  }) => request<{ ok: true }>('POST', '/auth/passkey/login', p),
   sessions: () => request<DeviceSession[]>('GET', '/api/sessions'),
   closeSession: (id: string) => request<{ ok: true }>('DELETE', `/api/sessions/${encodeURIComponent(id)}`),
   closeOtherSessions: () => request<{ closed: number }>('POST', '/api/sessions/revoke-others'),
@@ -203,86 +246,144 @@ export const api = {
   notSpam: (messages: MessageRef[]) => request<{ ok: true }>('POST', '/api/not-spam', { messages }),
   spamLearned: () => request<{ spam: number; ham: number }>('GET', '/api/spam'),
   spamForget: () => request<{ spam: number; ham: number }>('DELETE', '/api/spam'),
-  spamLearn: () => request<{ spam: number; ham: number; errors: { accountId: string; error: string }[] }>('POST', '/api/spam/learn'),
+  spamLearn: () =>
+    request<{ spam: number; ham: number; errors: { accountId: string; error: string }[] }>('POST', '/api/spam/learn'),
 
   accounts: () => kept<AccountView[]>('/api/accounts'),
-  testAccount: (account: AccountInput, id?: string) => request<{ ok: true }>('POST', '/api/accounts/test', { account, id }),
-  discoverAccount: (email: string) => request<{ found: DiscoveredServers | null }>('POST', '/api/accounts/discover', { email }),
+  testAccount: (account: AccountInput, id?: string) =>
+    request<{ ok: true }>('POST', '/api/accounts/test', { account, id }),
+  discoverAccount: (email: string) =>
+    request<{ found: DiscoveredServers | null }>('POST', '/api/accounts/discover', { email }),
   createAccount: (a: AccountInput) => request<AccountView>('POST', '/api/accounts', a),
   /** Empty: the one of the device again. */
-  accountSound: (id: string, sound: Sound | '') => request<Preferences>('PUT', `/api/accounts/${encodeURIComponent(id)}/sound`, { sound }),
-  updateAccount: (id: string, a: AccountInput) => request<AccountView>('PUT', `/api/accounts/${encodeURIComponent(id)}`, a),
+  accountSound: (id: string, sound: Sound | '') =>
+    request<Preferences>('PUT', `/api/accounts/${encodeURIComponent(id)}/sound`, { sound }),
+  updateAccount: (id: string, a: AccountInput) =>
+    request<AccountView>('PUT', `/api/accounts/${encodeURIComponent(id)}`, a),
   deleteAccount: (id: string) => request<{ ok: true }>('DELETE', `/api/accounts/${encodeURIComponent(id)}`),
 
   users: () => request<ServerUsers>('GET', '/api/users'),
   inviteUser: (note: string) => request<{ url: string; expiresAt: string }>('POST', '/api/users/invites', { note }),
   deleteInvite: (id: string) => request<ServerUsers>('DELETE', `/api/users/invites/${encodeURIComponent(id)}`),
   setLimits: (l: UserLimits) => request<ServerUsers>('PUT', '/api/users/limits', l),
-  setUserLimits: (id: string, l: UserLimits) => request<ServerUsers>('PUT', `/api/users/${encodeURIComponent(id)}/limits`, l),
-  resetUser: (id: string, password: string) => request<{ url: string; expiresAt: string }>('POST', `/api/users/${encodeURIComponent(id)}/reset`, { password }),
-  deleteUser: (id: string, password: string) => request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/delete`, { password }),
-  setManager: (id: string, manager: boolean, password: string) => request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/role`, { manager, password }),
-  giveServer: (id: string, password: string) => request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/owner`, { password }),
-  invitation: (code: string) => request<{ username: string | null; expiresAt: string }>('POST', '/auth/invite', { code }),
-  acceptInvitation: (code: string, username: string, password: string) => request<{ ok: true }>('POST', '/auth/invite/accept', { code, username, password }),
+  setUserLimits: (id: string, l: UserLimits) =>
+    request<ServerUsers>('PUT', `/api/users/${encodeURIComponent(id)}/limits`, l),
+  resetUser: (id: string, password: string) =>
+    request<{ url: string; expiresAt: string }>('POST', `/api/users/${encodeURIComponent(id)}/reset`, { password }),
+  deleteUser: (id: string, password: string) =>
+    request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/delete`, { password }),
+  setManager: (id: string, manager: boolean, password: string) =>
+    request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/role`, { manager, password }),
+  giveServer: (id: string, password: string) =>
+    request<ServerUsers>('POST', `/api/users/${encodeURIComponent(id)}/owner`, { password }),
+  invitation: (code: string) =>
+    request<{ username: string | null; expiresAt: string }>('POST', '/auth/invite', { code }),
+  acceptInvitation: (code: string, username: string, password: string) =>
+    request<{ ok: true }>('POST', '/auth/invite/accept', { code, username, password }),
   serverVersion: () => request<ServerVersion>('GET', '/api/server/version'),
   setServerVersionCheck: (check: boolean) => request<ServerVersion>('PUT', '/api/server/version', { check }),
   checkServerVersion: () => request<ServerVersion>('POST', '/api/server/version/check'),
   serverOauth: () => request<ServerOauth[]>('GET', '/api/server/oauth'),
-  setServerOauth: (chi: OauthProvider, a: { clientId: string; secret: string }) => request<ServerOauth[]>('PUT', `/api/server/oauth/${chi}`, a),
-  clearServerOauth: (chi: OauthProvider) => request<ServerOauth[]>('DELETE', `/api/server/oauth/${chi}`),
-  startOauth: (chi: OauthProvider, a: { email: string; displayName: string; color: string; calendar?: boolean; files?: boolean }) => request<{ id: string; url: string }>('POST', `/api/oauth/${chi}/start`, a),
-  oauthState: (chi: OauthProvider, id: string) => request<OauthState>('GET', `/api/oauth/${chi}/start/${encodeURIComponent(id)}`),
+  setServerOauth: (who: OauthProvider, a: { clientId: string; secret: string }) =>
+    request<ServerOauth[]>('PUT', `/api/server/oauth/${who}`, a),
+  clearServerOauth: (who: OauthProvider) => request<ServerOauth[]>('DELETE', `/api/server/oauth/${who}`),
+  startOauth: (
+    who: OauthProvider,
+    a: { email: string; displayName: string; color: string; calendar?: boolean; files?: boolean },
+  ) => request<{ id: string; url: string }>('POST', `/api/oauth/${who}/start`, a),
+  oauthState: (who: OauthProvider, id: string) =>
+    request<OauthState>('GET', `/api/oauth/${who}/start/${encodeURIComponent(id)}`),
 
   calendars: () => kept<CalendarSource[]>('/api/calendars'),
-  updateCalendar: (c: CalendarView) => request<CalendarSource[]>('PUT', `/api/calendars/${encodeURIComponent(c.id)}`, { name: c.name, color: c.color, visible: c.visible }),
+  updateCalendar: (c: CalendarView) =>
+    request<CalendarSource[]>('PUT', `/api/calendars/${encodeURIComponent(c.id)}`, {
+      name: c.name,
+      color: c.color,
+      visible: c.visible,
+    }),
   addCalendarSource: (s: CalendarSourceInput) => request<CalendarSource[]>('POST', '/api/calendar-sources', s),
-  deleteCalendarSource: (id: string) => request<CalendarSource[]>('DELETE', `/api/calendar-sources/${encodeURIComponent(id)}`),
-  refreshCalendarSource: (id: string) => request<CalendarSource[]>('POST', `/api/calendar-sources/${encodeURIComponent(id)}/refresh`),
+  deleteCalendarSource: (id: string) =>
+    request<CalendarSource[]>('DELETE', `/api/calendar-sources/${encodeURIComponent(id)}`),
+  refreshCalendarSource: (id: string) =>
+    request<CalendarSource[]>('POST', `/api/calendar-sources/${encodeURIComponent(id)}/refresh`),
   events: (from: string, to: string, tz: string, fast = false) => {
     const path = `/api/events?${new URLSearchParams({ from, to, tz })}`;
     return kept<EventsResponse>(fast ? `${path}&fast=1` : path, path);
   },
-  searchEvents: (q: string) => request<EventsResponse>('GET', `/api/events/search?${new URLSearchParams({ q, tz: FUSO })}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  searchEvents: (q: string) =>
+    request<EventsResponse>('GET', `/api/events/search?${new URLSearchParams({ q, tz: ZONE })}`, undefined, {
+      timeoutMs: MESSAGE_TIMEOUT_MS,
+    }),
   places: (q: string) => request<PlacesResponse>('GET', `/api/places?${new URLSearchParams({ q })}`),
   /** The event a message talks about, to fill in the form. */
-  messageEvent: (r: MessageRef) => request<EventProposal>('GET', `/api/message/event?${refQuery(r)}&tz=${encodeURIComponent(FUSO)}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  messageEvent: (r: MessageRef) =>
+    request<EventProposal>('GET', `/api/message/event?${refQuery(r)}&tz=${encodeURIComponent(ZONE)}`, undefined, {
+      timeoutMs: MESSAGE_TIMEOUT_MS,
+    }),
   /** The appointments of an attached .ics; `saved`: also whether they are in a calendar already. */
   invite: (r: MessageRef, a: Piece, saved: boolean) =>
-    request<Invite>('GET', `/api/invite?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}&tz=${encodeURIComponent(FUSO)}${saved ? '&saved=1' : ''}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
-  acceptInvite: (r: MessageRef, a: Piece, calendarId: string) => request<InviteResult>('POST', '/api/invite', { calendarId, message: inviteRef(r, a) }, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+    request<Invite>(
+      'GET',
+      `/api/invite?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}&tz=${encodeURIComponent(ZONE)}${saved ? '&saved=1' : ''}`,
+      undefined,
+      { timeoutMs: MESSAGE_TIMEOUT_MS },
+    ),
+  acceptInvite: (r: MessageRef, a: Piece, calendarId: string) =>
+    request<InviteResult>(
+      'POST',
+      '/api/invite',
+      { calendarId, message: inviteRef(r, a) },
+      { timeoutMs: MESSAGE_TIMEOUT_MS },
+    ),
   /** `calendarId`: where to keep it; `null`: only the answer leaves. */
   answerInvite: (r: MessageRef, a: Piece, answer: InviteAnswer, calendarId: string | null) =>
-    request<InviteResult>('POST', '/api/invite/answer', { answer, calendarId, message: inviteRef(r, a) }, { timeoutMs: MESSAGE_TIMEOUT_MS }),
-  createEvent: (calendarId: string, event: EventInput) => request<{ uid: string }>('POST', '/api/events', { calendarId, event }),
+    request<InviteResult>(
+      'POST',
+      '/api/invite/answer',
+      { answer, calendarId, message: inviteRef(r, a) },
+      { timeoutMs: MESSAGE_TIMEOUT_MS },
+    ),
+  createEvent: (calendarId: string, event: EventInput) =>
+    request<{ uid: string }>('POST', '/api/events', { calendarId, event }),
   updateEvent: (target: EventTarget, event: EventInput) => request<unknown>('PUT', '/api/events', { target, event }),
   /** `single`: only that occurrence, the others stay. */
-  deleteEvent: (target: EventTarget, single: boolean, tz: string) => request<unknown>('POST', '/api/events/delete', { target, single, tz }),
+  deleteEvent: (target: EventTarget, single: boolean, tz: string) =>
+    request<unknown>('POST', '/api/events/delete', { target, single, tz }),
 
   signatures: () => request<Signature[]>('GET', '/api/signatures'),
-  addSignature: ({ name, html, accountId, template, design }: SignatureInput) => request<Signature>('POST', '/api/signatures', { name, html, accountId, template, design }),
-  changeSignature: ({ id, name, html, accountId, template, design }: Signature) => request<Signature>('PUT', `/api/signatures/${id}`, { name, html, accountId, template, design }),
+  addSignature: ({ name, html, accountId, template, design }: SignatureInput) =>
+    request<Signature>('POST', '/api/signatures', { name, html, accountId, template, design }),
+  changeSignature: ({ id, name, html, accountId, template, design }: Signature) =>
+    request<Signature>('PUT', `/api/signatures/${id}`, { name, html, accountId, template, design }),
   removeSignature: (id: string) => request<{ ok: boolean }>('DELETE', `/api/signatures/${id}`),
 
   office: () => request<Office>('GET', '/api/office'),
-  officeMine: (accountId: string) => request<OfficeMine>('GET', `/api/office/mine?accountId=${encodeURIComponent(accountId)}`),
+  officeMine: (accountId: string) =>
+    request<OfficeMine>('GET', `/api/office/mine?accountId=${encodeURIComponent(accountId)}`),
   addOfficeSignature: (s: OfficeSignatureInput) => request<OfficeSignature>('POST', '/api/office/signatures', s),
-  changeOfficeSignature: ({ id, ...s }: OfficeSignature) => request<OfficeSignature>('PUT', `/api/office/signatures/${id}`, s),
+  changeOfficeSignature: ({ id, ...s }: OfficeSignature) =>
+    request<OfficeSignature>('PUT', `/api/office/signatures/${id}`, s),
   removeOfficeSignature: (id: string) => request<{ ok: boolean }>('DELETE', `/api/office/signatures/${id}`),
   orderOfficeSignatures: (ids: string[]) => request<{ ok: boolean }>('PUT', '/api/office/order', { ids }),
   saveOfficePeople: (people: OfficePeople) => request<OfficePeople>('PUT', '/api/office/people', { people }),
-  previewOffice: (html: string, email: string) => request<{ html: string }>('POST', '/api/office/preview', { html, email }),
+  previewOffice: (html: string, email: string) =>
+    request<{ html: string }>('POST', '/api/office/preview', { html, email }),
   officeClicks: () => request<OfficeClicks>('GET', '/api/office/clicks'),
 
   replies: () => request<ReadyReplies>('GET', '/api/replies'),
   sharedReplies: () => request<{ replies: ReadyReply[] }>('GET', '/api/office/replies'),
   /** Without an id, a new one. `shared`: for everybody, by whoever manages the server. */
   saveReply: (r: ReadyReply | ReadyReplyInput, shared: boolean) => {
-    const [url, body] = [shared ? '/api/office/replies' : '/api/replies', { name: r.name, html: r.html, senders: r.senders ?? [] }];
+    const [url, body] = [
+      shared ? '/api/office/replies' : '/api/replies',
+      { name: r.name, html: r.html, senders: r.senders ?? [] },
+    ];
     return 'id' in r ? request<ReadyReply>('PUT', `${url}/${r.id}`, body) : request<ReadyReply>('POST', url, body);
   },
-  removeReply: (id: string, shared: boolean) => request<{ ok: boolean }>('DELETE', `${shared ? '/api/office/replies' : '/api/replies'}/${id}`),
-  replyText: (id: string, m: { accountId: string; to: string; subject: string }) => request<{ html: string; text: string }>('POST', `/api/replies/${id}/text`, m),
+  removeReply: (id: string, shared: boolean) =>
+    request<{ ok: boolean }>('DELETE', `${shared ? '/api/office/replies' : '/api/replies'}/${id}`),
+  replyText: (id: string, m: { accountId: string; to: string; subject: string }) =>
+    request<{ html: string; text: string }>('POST', `/api/replies/${id}/text`, m),
 
   away: () => request<AwayStatus>('GET', '/api/away'),
   saveAway: (a: Away) => request<AwayStatus>('PUT', '/api/away', a),
@@ -306,18 +407,27 @@ export const api = {
 
   askWritingHelp: (h: WritingHelpInput) => request<WritingHelpAsked>('POST', '/api/writing-help', h),
   writingHelp: (id: string) => request<WritingHelp>('GET', `/api/writing-help/${id}`),
-  dropWritingHelp: (id: string) => request<{ ok: boolean }>('DELETE', `/api/writing-help/${id}`, undefined, { keepalive: true }),
+  dropWritingHelp: (id: string) =>
+    request<{ ok: boolean }>('DELETE', `/api/writing-help/${id}`, undefined, { keepalive: true }),
 
   transfers: () => request<Transfer[]>('GET', '/api/transfers'),
   transferRemove: (id: string) => request<{ ok: boolean }>('DELETE', `/api/transfers/${id}`),
   exportLock: (id: string, password: string) => request<{ ok: boolean }>('POST', '/api/export', { id, password }),
-  importStart: (name: string, size: number) => request<{ id: string; chunk: number }>('POST', '/api/import', { name, size }),
+  importStart: (name: string, size: number) =>
+    request<{ id: string; chunk: number }>('POST', '/api/import', { name, size }),
   /** `password`: of the file, if it is protected (otherwise the server answers 423). */
-  importRun: (id: string, accountId: string, folder: string | null, password?: string) => request<Transfer>('POST', `/api/import/${id}`, { accountId, folder, password }),
+  importRun: (id: string, accountId: string, folder: string | null, password?: string) =>
+    request<Transfer>('POST', `/api/import/${id}`, { accountId, folder, password }),
   importDiscard: (id: string) => request<{ ok: boolean }>('DELETE', `/api/import/${id}`),
 
   assistants: () => request<{ url: string; tokens: AssistantView[] }>('GET', '/api/assistants'),
-  createAssistant: (a: { name: string; scopes: AssistantScope[]; accounts: string[] | null; days: number | null; password: string }) => request<{ token: string }>('POST', '/api/assistants', a),
+  createAssistant: (a: {
+    name: string;
+    scopes: AssistantScope[];
+    accounts: string[] | null;
+    days: number | null;
+    password: string;
+  }) => request<{ token: string }>('POST', '/api/assistants', a),
   assistantActivity: () => request<AssistantEvent[]>('GET', '/api/assistants/activity'),
   deleteAssistant: (id: string) => request<{ ok: true }>('DELETE', `/api/assistants/${encodeURIComponent(id)}`),
 
@@ -334,7 +444,7 @@ export const api = {
     if (sel.accountId) {
       p.set('accountId', sel.accountId);
       p.set('folder', sel.folder);
-    } else if (usoUnica(sel.folder) || categoriaDi(sel.folder)) p.set('folder', sel.folder);
+    } else if (uniqueUse(sel.folder) || categoryOf(sel.folder)) p.set('folder', sel.folder);
     if (cursor) p.set('cursor', cursor);
     if (q) p.set('q', q);
     if (unread) p.set('unread', '1');
@@ -345,37 +455,84 @@ export const api = {
   },
   /** Pages and messages to keep on the device: the server doesn't take them as opened. */
   messagesToKeep: (folder: string, cursor: string | null) =>
-    request<ListResponse>('GET', `/api/messages?${new URLSearchParams({ limit: '100', ...(folder === 'INBOX' ? {} : { folder }), ...(cursor ? { cursor } : {}) })}`, undefined, { timeoutMs: 60_000 }),
-  messageToKeep: (r: MessageRef) => request<MessageDetail>('GET', `/api/offline/message?${refQuery(r)}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+    request<ListResponse>(
+      'GET',
+      `/api/messages?${new URLSearchParams({ limit: '100', ...(folder === 'INBOX' ? {} : { folder }), ...(cursor ? { cursor } : {}) })}`,
+      undefined,
+      { timeoutMs: 60_000 },
+    ),
+  messageToKeep: (r: MessageRef) =>
+    request<MessageDetail>('GET', `/api/offline/message?${refQuery(r)}`, undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
   /** auto: the server applies the sender-domain allowlist; load / block: override it. */
   message: (r: MessageRef, remote: RemoteMode) =>
-    message(r, remote === 'auto', () => request<MessageDetail>('GET', `/api/message?${refQuery(r)}${remote === 'auto' ? '' : `&remote=${remote === 'block' ? 0 : 1}${remote === 'pixel' ? '&pixel=1' : ''}`}`, undefined, {
-      timeoutMs: MESSAGE_TIMEOUT_MS,
-    })),
+    message(r, remote === 'auto', () =>
+      request<MessageDetail>(
+        'GET',
+        `/api/message?${refQuery(r)}${remote === 'auto' ? '' : `&remote=${remote === 'block' ? 0 : 1}${remote === 'pixel' ? '&pixel=1' : ''}`}`,
+        undefined,
+        {
+          timeoutMs: MESSAGE_TIMEOUT_MS,
+        },
+      ),
+    ),
   /** Antivirus and signs of fraud, on our server. */
-  unsubscribe: (r: MessageRef, forged = false) => request<{ ok: true; host: string }>('POST', '/api/message/unsubscribe', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, forged }, { timeoutMs: 30_000 }),
+  unsubscribe: (r: MessageRef, forged = false) =>
+    request<{ ok: true; host: string }>(
+      'POST',
+      '/api/message/unsubscribe',
+      { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, forged },
+      { timeoutMs: 30_000 },
+    ),
   /** `once`: the server doesn't check again what it has already checked. */
-  checkMessage: (r: MessageRef) => request<MessageCheck>('POST', '/api/message/check', { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, once: true }, { timeoutMs: 95_000 }),
+  checkMessage: (r: MessageRef) =>
+    request<MessageCheck>(
+      'POST',
+      '/api/message/check',
+      { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, once: true },
+      { timeoutMs: 95_000 },
+    ),
   /** By part for messages that were opened without downloading them whole, else by index. */
   /** `inside`: the way down to an attachment of an attached message, e.g. [0, 2]. */
   attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>, inside: number[] = []) =>
     `/api/attachment?${refQuery(r)}&${a.part ? `part=${encodeURIComponent(a.part)}` : `index=${a.index}`}${inside.length ? `&inside=${inside.join('.')}` : ''}`,
   /** An attached message, to read here: `url` is the one to download it. */
   attachedMessage: (url: string, images: boolean) =>
-    request<AttachedMessage>('GET', url.replace('/api/attachment?', '/api/attachment/message?') + (images ? '&remote=1' : ''), undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+    request<AttachedMessage>(
+      'GET',
+      url.replace('/api/attachment?', '/api/attachment/message?') + (images ? '&remote=1' : ''),
+      undefined,
+      { timeoutMs: MESSAGE_TIMEOUT_MS },
+    ),
   /** An electronic invoice among the attachments: `url` is the one to download it. */
-  invoice: (url: string) => request<{ invoices: InvoiceView[]; warning: string }>('GET', url.replace('/api/attachment?', '/api/attachment/invoice?'), undefined, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  invoice: (url: string) =>
+    request<{ invoices: InvoiceView[]; warning: string }>(
+      'GET',
+      url.replace('/api/attachment?', '/api/attachment/invoice?'),
+      undefined,
+      { timeoutMs: MESSAGE_TIMEOUT_MS },
+    ),
   /** All of them in a .zip, in a folder named after the message. */
   attachmentsZipUrl: (r: MessageRef, l: Pick<AttachmentView, 'index' | 'part'>[], folder: string) =>
     `/api/attachments/zip?${refQuery(r)}&all=${encodeURIComponent(l.map((a) => (a.part ? `p${a.part}` : a.index)).join(','))}&name=${encodeURIComponent(folder.slice(0, 200))}`,
   /** Messages sent with the reading pixel. */
-  forgetTracked: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) => request('POST', '/api/tracked/forget', { accountId: m.accountId, messageId: m.messageId }),
+  forgetTracked: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) =>
+    request('POST', '/api/tracked/forget', { accountId: m.accountId, messageId: m.messageId }),
   /** The page of that very message in Sent. */
-  trackedPage: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) => request<{ url: string }>('GET', `/api/tracked/open?${new URLSearchParams({ accountId: m.accountId, messageId: m.messageId })}`),
+  trackedPage: (m: Pick<TrackedMessage, 'accountId' | 'messageId'>) =>
+    request<{ url: string }>(
+      'GET',
+      `/api/tracked/open?${new URLSearchParams({ accountId: m.accountId, messageId: m.messageId })}`,
+    ),
   tracked: () => request<{ messages: TrackedMessage[] }>('GET', '/api/tracked'),
   subscriptions: () => request<SubscriptionsResponse>('GET', '/api/subscriptions'),
   /** A bit at a time: called again until `remaining` is zero. */
-  trashSubscription: (accountId: string, address: string) => request<{ undo: UndoInfo[]; moved: number; remaining: number }>('POST', '/api/subscriptions/trash', { accountId, address }, { timeoutMs: 120_000 }),
+  trashSubscription: (accountId: string, address: string) =>
+    request<{ undo: UndoInfo[]; moved: number; remaining: number }>(
+      'POST',
+      '/api/subscriptions/trash',
+      { accountId, address },
+      { timeoutMs: 120_000 },
+    ),
   readAll: (sel: MailboxSel) => request<ReadAllResult>('POST', '/api/folders/read', sel),
   action: async (messages: MessageRef[], action: MessageAction) => {
     const r = await request<ActionResult>('POST', '/api/messages/actions', { messages, action });
@@ -383,63 +540,86 @@ export const api = {
     return r;
   },
 
-  send: (payload: ComposePayload, files: File[]) => request<SendResult>('POST', '/api/send', composeForm(payload, files)),
-  saveDraft: (payload: ComposePayload, files: File[]) => request<DraftResult>('POST', '/api/drafts', composeForm(payload, files)),
+  send: (payload: ComposePayload, files: File[]) =>
+    request<SendResult>('POST', '/api/send', composeForm(payload, files)),
+  saveDraft: (payload: ComposePayload, files: File[]) =>
+    request<DraftResult>('POST', '/api/drafts', composeForm(payload, files)),
   outbox: () => request<OutboxItem[]>('GET', '/api/outbox'),
   /** Stops the send: the message goes back to Drafts. */
   cancelSend: (id: string) => request<DraftResult>('POST', `/api/outbox/${encodeURIComponent(id)}/cancel`),
   autosaves: () => request<AutosaveInfo[]>('GET', '/api/autosaves'),
   autosave: (id: string) => request<Autosave>('GET', `/api/autosaves/${encodeURIComponent(id)}`),
   /** Even while the page is closing, if the message is short enough for browsers (64 KB). */
-  putAutosave: (id: string, a: Autosave) => request<{ updatedAt: string }>('PUT', `/api/autosaves/${encodeURIComponent(id)}`, a, { timeoutMs: 30_000, keepalive: a.html.length < 15_000 }),
+  putAutosave: (id: string, a: Autosave) =>
+    request<{ updatedAt: string }>('PUT', `/api/autosaves/${encodeURIComponent(id)}`, a, {
+      timeoutMs: 30_000,
+      keepalive: a.html.length < 15_000,
+    }),
   deleteAutosave: (id: string) => request<{ ok: true }>('DELETE', `/api/autosaves/${encodeURIComponent(id)}`),
   sendNow: (id: string) => request<{ ok: true }>('POST', `/api/outbox/${encodeURIComponent(id)}/send-now`),
   discardSend: (id: string) => request<{ ok: true }>('DELETE', `/api/outbox/${encodeURIComponent(id)}`),
   /** Corrects a sender's group in smart mail; null = automatic again. */
-  setCategory: (address: string, category: Category | null) => request<{ ok: true }>('POST', '/api/categories', { address, category }),
+  setCategory: (address: string, category: Category | null) =>
+    request<{ ok: true }>('POST', '/api/categories', { address, category }),
 
   starRules: () => request<StarRule[]>('GET', '/api/star-rules'),
-  addStarRule: (r: Omit<StarRule, 'id'> & { existing: boolean }) => request<{ rules: StarRule[]; starred: number; unreachable: string[] }>('POST', '/api/star-rules', r, { timeoutMs: 95_000 }),
+  addStarRule: (r: Omit<StarRule, 'id'> & { existing: boolean }) =>
+    request<{ rules: StarRule[]; starred: number; unreachable: string[] }>('POST', '/api/star-rules', r, {
+      timeoutMs: 95_000,
+    }),
   removeStarRule: (id: string) => request<StarRule[]>('DELETE', `/api/star-rules/${encodeURIComponent(id)}`),
   topics: () => kept<TopicsResponse>('/api/topics'),
-  addTopic: (name: string, rules: Omit<StarRule, 'id'>[]) => request<TopicsResponse>('POST', '/api/topics', { name, rules }, { timeoutMs: 95_000 }),
-  changeTopic: (id: string, name: string, rules: Omit<StarRule, 'id'>[]) => request<TopicsResponse>('PUT', `/api/topics/${encodeURIComponent(id)}`, { name, rules }, { timeoutMs: 95_000 }),
+  addTopic: (name: string, rules: Omit<StarRule, 'id'>[]) =>
+    request<TopicsResponse>('POST', '/api/topics', { name, rules }, { timeoutMs: 95_000 }),
+  changeTopic: (id: string, name: string, rules: Omit<StarRule, 'id'>[]) =>
+    request<TopicsResponse>('PUT', `/api/topics/${encodeURIComponent(id)}`, { name, rules }, { timeoutMs: 95_000 }),
   deleteTopic: (id: string) => request<TopicsResponse>('DELETE', `/api/topics/${encodeURIComponent(id)}`),
-  topicInMenu: (id: string, on: boolean) => request<TopicsResponse>('PUT', `/api/topics/${encodeURIComponent(id)}/menu`, { on }),
+  topicInMenu: (id: string, on: boolean) =>
+    request<TopicsResponse>('PUT', `/api/topics/${encodeURIComponent(id)}/menu`, { on }),
   topicsOn: (on: boolean) => request<TopicsResponse>('PUT', '/api/topics/settings', { on }),
   topicDefaults: () => request<TopicsResponse>('POST', '/api/topics/defaults'),
   /** The user puts messages in a category (null: none); `sender`: the sender's other ones too. */
-  setTopic: (messages: MessageRef[], topic: string | null, sender: boolean) => request<TopicsResponse>('POST', '/api/topics/said', { messages, topic, sender }),
+  setTopic: (messages: MessageRef[], topic: string | null, sender: boolean) =>
+    request<TopicsResponse>('POST', '/api/topics/said', { messages, topic, sender }),
   starredUnread: () => kept<{ unread: number }>('/api/starred/unread'),
   pixelAllowed: () => request<string[]>('GET', '/api/pixel-allowed'),
   allowPixel: (who: string) => request<string[]>('POST', '/api/pixel-allowed', { who }),
   blockPixel: (who: string) => request<string[]>('DELETE', `/api/pixel-allowed/${encodeURIComponent(who)}`),
   imageDomains: () => request<DomainName[]>('GET', '/api/image-domains'),
   addImageDomain: (domain: string) => request<DomainName[]>('POST', '/api/image-domains', { domain }),
-  removeImageDomain: (domain: string) => request<DomainName[]>('DELETE', `/api/image-domains/${encodeURIComponent(domain)}`),
+  removeImageDomain: (domain: string) =>
+    request<DomainName[]>('DELETE', `/api/image-domains/${encodeURIComponent(domain)}`),
 
   pushKey: () => request<{ publicKey: string }>('GET', '/api/push'),
   addPushSubscription: (sub: PushSubscriptionInput) => request<{ ok: true }>('POST', '/api/push/subscriptions', sub),
-  removePushSubscription: (endpoint: string) => request<{ ok: true }>('DELETE', '/api/push/subscriptions', { endpoint }),
+  removePushSubscription: (endpoint: string) =>
+    request<{ ok: true }>('DELETE', '/api/push/subscriptions', { endpoint }),
   testPush: () => request<{ delivered: number }>('POST', '/api/push/test'),
 
   drives: () => request<Drives>('GET', '/api/drives'),
   checkDrives: () => request<{ google: DriveState }>('GET', '/api/drives/check'),
   removeDrive: (id: string) => request<Drives>('DELETE', `/api/drives/${encodeURIComponent(id)}`),
   /** Files too big for a message, in pieces of `chunk` bytes to the user's Drive or OneDrive. */
-  startUpload: (f: { driveId: string; name: string; type: string; size: number }) => request<{ id: string; chunk: number }>('POST', '/api/uploads', f),
+  startUpload: (f: { driveId: string; name: string; type: string; size: number }) =>
+    request<{ id: string; chunk: number }>('POST', '/api/uploads', f),
   /** `next`: where to go on from; `url`: it's all there, and this is its link. */
-  uploadChunk: (id: string, from: number, piece: Blob, signal: AbortSignal) => request<{ next: number; url?: string }>('PUT', `/api/uploads/${encodeURIComponent(id)}?from=${from}`, piece, { timeoutMs: 10 * 60_000, signal }),
+  uploadChunk: (id: string, from: number, piece: Blob, signal: AbortSignal) =>
+    request<{ next: number; url?: string }>('PUT', `/api/uploads/${encodeURIComponent(id)}?from=${from}`, piece, {
+      timeoutMs: 10 * 60_000,
+      signal,
+    }),
   /** Stops it, or deletes the file just uploaded. */
   cancelUpload: (id: string) => request<{ ok: true }>('DELETE', `/api/uploads/${encodeURIComponent(id)}`),
   /** Bytes of attachments that fit in a message from this mailbox. */
-  sendLimit: (accountId: string) => request<{ files: number }>('GET', `/api/send-limit?accountId=${encodeURIComponent(accountId)}`),
+  sendLimit: (accountId: string) =>
+    request<{ files: number }>('GET', `/api/send-limit?accountId=${encodeURIComponent(accountId)}`),
   /** Latest searches, newest first, the same on every device. */
   searches: () => request<string[]>('GET', '/api/searches'),
   rememberSearch: (q: string) => request<string[]>('POST', '/api/searches', { q }),
   /** Without one, all of them. */
   forgetSearch: (q?: string) => request<string[]>('POST', '/api/searches/remove', { q }),
-  recipients: (q: string) => request<{ name: string; address: string }[]>('GET', `/api/recipients?q=${encodeURIComponent(q)}`),
+  recipients: (q: string) =>
+    request<{ name: string; address: string }[]>('GET', `/api/recipients?q=${encodeURIComponent(q)}`),
 };
 
 function composeForm(payload: ComposePayload, files: File[]): FormData {

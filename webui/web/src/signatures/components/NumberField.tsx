@@ -1,9 +1,21 @@
 import { useState } from 'react';
 
 /** A number typed by hand, taken when one leaves the field and kept within its limits. */
-export function NumberField({ label, now, from, to, onPick }: { label: string; now: number; from: number; to: number; onPick: (n: number) => void }) {
+export function NumberField({
+  label,
+  current,
+  from,
+  to,
+  onPick,
+}: {
+  label: string;
+  current: number;
+  from: number;
+  to: number;
+  onPick: (n: number) => void;
+}) {
   const [typed, setTyped] = useState<string | null>(null);
-  const done = () => {
+  const commit = () => {
     const n = Math.round(Number(typed));
     if (typed?.trim() && Number.isFinite(n)) onPick(Math.min(to, Math.max(from, n)));
     setTyped(null);
@@ -11,7 +23,15 @@ export function NumberField({ label, now, from, to, onPick }: { label: string; n
   return (
     <label className="signature-number">
       <span>{label}</span>
-      <input className="input" inputMode="numeric" value={typed ?? now} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && done()} />
+      <input
+        className="input"
+        inputMode="numeric"
+        value={typed ?? current}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setTyped(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
     </label>
   );
 }

@@ -5,36 +5,42 @@ import { tr } from '../core/language';
  * How a computer's screen is divided, chosen in each browser: menu, list and message side by side, or only two
  * columns, where the open message takes the place of the list. A button changes it for the moment.
  */
-export const COLONNE = { tre: tr`Tre colonne`, due: tr`Due colonne` } as const;
-export type Colonne = keyof typeof COLONNE;
+export const COLUMNS = { tre: tr`Tre colonne`, due: tr`Due colonne` } as const;
+export type Columns = keyof typeof COLUMNS;
 
-const CHIAVE = 'posta-colonne';
-const ascolta = new Set<() => void>();
-const avvisa = () => {
-  for (const f of ascolta) f();
+const KEY = 'posta-colonne';
+const listen = new Set<() => void>();
+const notify = () => {
+  for (const f of listen) f();
 };
-const segui = (f: () => void) => {
-  ascolta.add(f);
-  return () => void ascolta.delete(f);
+const subscribe = (f: () => void) => {
+  listen.add(f);
+  return () => void listen.delete(f);
 };
 
-export const colonneValide = (v: string | null): Colonne => (v === 'due' ? 'due' : 'tre');
-const serie = (): Colonne => colonneValide(localStorage.getItem(CHIAVE));
+export const validColumns = (v: string | null): Columns => (v === 'due' ? 'due' : 'tre');
+const savedColumns = (): Columns => validColumns(localStorage.getItem(KEY));
 /** The button's choice, until the page is reloaded. null: as in the settings. */
-let adesso: Colonne | null = null;
+let current: Columns | null = null;
 
-export function scegliColonne(c: Colonne): void {
-  localStorage.setItem(CHIAVE, c);
-  adesso = null;
-  avvisa();
+export function chooseColumns(c: Columns): void {
+  localStorage.setItem(KEY, c);
+  current = null;
+  notify();
 }
-export function cambiaColonne(): void {
-  adesso = (adesso ?? serie()) === 'due' ? 'tre' : 'due';
-  avvisa();
+export function changeColumns(): void {
+  current = (current ?? savedColumns()) === 'due' ? 'tre' : 'due';
+  notify();
 }
-export const useColonneDiSerie = (): Colonne => useSyncExternalStore(segui, serie, () => 'tre');
-export const useColonne = (): Colonne => useSyncExternalStore(segui, () => adesso ?? serie(), () => 'tre');
+export const useDefaultColumns = (): Columns => useSyncExternalStore(subscribe, savedColumns, () => 'tre');
+export const useColumns = (): Columns =>
+  useSyncExternalStore(
+    subscribe,
+    () => current ?? savedColumns(),
+    () => 'tre',
+  );
 /** Which of the two shares the screen with the menu. Undefined: both. */
-export const soloUno = (c: Colonne, calendario: boolean, aperto: boolean): 'elenco' | 'messaggio' | undefined => (c === 'tre' || calendario ? undefined : aperto ? 'messaggio' : 'elenco');
+export const paneOnly = (c: Columns, calendar: boolean, isOpen: boolean): 'elenco' | 'messaggio' | undefined =>
+  c === 'tre' || calendar ? undefined : isOpen ? 'messaggio' : 'elenco';
 /** Side by side, one button is enough: over the list. The message has it only while the list is hidden, to bring it back. */
-export const tastoQui = (c: Colonne, nelMessaggio: boolean): boolean => !nelMessaggio || c === 'due';
+export const showsColumnsButton = (c: Columns, inMessage: boolean): boolean => !inMessage || c === 'due';

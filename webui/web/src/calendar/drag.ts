@@ -1,91 +1,92 @@
 import { useEffect, type PointerEvent as ReactPointerEvent } from 'react';
 
 /** How far the mouse goes before it's a drag, and how long a finger rests (a finger that moves at once is scrolling). */
-const PASSO = 5;
-const ATTESA_DITO = 350;
+const STEP = 5;
+const FINGER_WAIT = 350;
 
-let inCorso = false;
-const fermo = (m: TouchEvent) => {
-  if (inCorso && m.cancelable) m.preventDefault();
+let inProgress = false;
+const stopped = (m: TouchEvent) => {
+  if (inProgress && m.cancelable) m.preventDefault();
 };
 /**
  * Keeps the page from scrolling under a finger that is dragging. It has to be listening before the
- * finger comes down, or the browser doesn't ask: that's why it's here and not in `trascina`.
+ * finger comes down, or the browser doesn't ask: that's why it's here and not where the drag starts.
  */
-export function usePaginaFerma(): void {
+export function useStillPage(): void {
   useEffect(() => {
-    window.addEventListener('touchmove', fermo, { passive: false });
-    return () => window.removeEventListener('touchmove', fermo);
+    window.addEventListener('touchmove', stopped, { passive: false });
+    return () => window.removeEventListener('touchmove', stopped);
   }, []);
 }
 
-export interface Trascina {
+export interface Dragging {
   /** `x`, `y`: how far from where it started, and where it is now, in screen pixels. */
-  muovi: (dx: number, dy: number, x: number, y: number) => void;
-  /** `si`: let go normally; otherwise it was cancelled (Esc, a call coming in…). */
-  fine: (si: boolean) => void;
+  onDrag: (dx: number, dy: number, x: number, y: number) => void;
+  /** `yes`: let go normally; otherwise it was cancelled (Esc, a call coming in…). */
+  end: (yes: boolean) => void;
 }
 
 /** Follows the pointer until it's let go. What was grabbed may be redrawn elsewhere meanwhile: the window listens. */
-export function trascina(e: ReactPointerEvent, t: Trascina): void {
+export function drag(e: ReactPointerEvent, t: Dragging): void {
   if (e.button !== 0 || !e.isPrimary) return;
-  const [x0, y0, id, dito] = [e.clientX, e.clientY, e.pointerId, e.pointerType !== 'mouse'];
-  let partito = false;
+  const [x0, y0, id, finger] = [e.clientX, e.clientY, e.pointerId, e.pointerType !== 'mouse'];
+  let departed = false;
   // The finger stays tied to what it touched first, even once that is redrawn elsewhere and out of the page.
-  const preso = e.currentTarget as HTMLElement;
-  preso.addEventListener('touchmove', fermo, { passive: false });
-  const parti = () => {
-    partito = inCorso = true;
+  const taken = e.currentTarget as HTMLElement;
+  taken.addEventListener('touchmove', stopped, { passive: false });
+  const parts = () => {
+    departed = inProgress = true;
     document.body.classList.add('trascina');
-    if (dito) navigator.vibrate?.(15);
+    if (finger) navigator.vibrate?.(15);
   };
-  const attesa = dito ? window.setTimeout(parti, ATTESA_DITO) : 0;
+  const wait = finger ? window.setTimeout(parts, FINGER_WAIT) : 0;
   let [xu, yu] = [x0, y0];
-  const muove = (m: PointerEvent) => {
+  const moves = (m: PointerEvent) => {
     if (m.pointerId !== id) return;
     [xu, yu] = [m.clientX, m.clientY];
     const [dx, dy] = [m.clientX - x0, m.clientY - y0];
-    if (!partito) {
-      if (Math.hypot(dx, dy) < (dito ? 10 : PASSO)) return;
-      if (dito) return chiudi(false);
-      parti();
+    if (!departed) {
+      if (Math.hypot(dx, dy) < (finger ? 10 : STEP)) return;
+      if (finger) return close(false);
+      parts();
     }
-    t.muovi(dx, dy, m.clientX, m.clientY);
+    t.onDrag(dx, dy, m.clientX, m.clientY);
   };
-  const menu = (m: Event) => dito && m.preventDefault();
-  const lascia = (m: PointerEvent) => m.pointerId === id && chiudi(m.type === 'pointerup');
+  const menu = (m: Event) => finger && m.preventDefault();
+  const leave = (m: PointerEvent) => m.pointerId === id && close(m.type === 'pointerup');
   const esc = (k: KeyboardEvent) => {
-    if (k.key !== 'Escape' || !partito) return;
+    if (k.key !== 'Escape' || !departed) return;
     k.stopPropagation();
-    chiudi(false);
+    close(false);
   };
   /** After a drag the browser still sends a click: it must not open the event. Only that one: whoever is quick may already be pressing something else. */
-  const clic = (m: MouseEvent) => {
+  const click = (m: MouseEvent) => {
     if (Math.hypot(m.clientX - xu, m.clientY - yu) > 3) return;
     m.stopPropagation();
     m.preventDefault();
   };
-  function chiudi(si: boolean) {
-    window.clearTimeout(attesa);
-    preso.removeEventListener('touchmove', fermo);
-    window.removeEventListener('pointermove', muove);
-    window.removeEventListener('pointerup', lascia);
-    window.removeEventListener('pointercancel', lascia);
+  function close(yes: boolean) {
+    window.clearTimeout(wait);
+    taken.removeEventListener('touchmove', stopped);
+    window.removeEventListener('pointermove', moves);
+    window.removeEventListener('pointerup', leave);
+    window.removeEventListener('pointercancel', leave);
     window.removeEventListener('contextmenu', menu, true);
     window.removeEventListener('keydown', esc, true);
     document.body.classList.remove('trascina');
-    inCorso = false;
-    if (!partito) return;
-    window.addEventListener('click', clic, true);
-    window.setTimeout(() => window.removeEventListener('click', clic, true), 50);
-    t.fine(si);
+    inProgress = false;
+    if (!departed) return;
+    window.addEventListener('click', click, true);
+    window.setTimeout(() => window.removeEventListener('click', click, true), 50);
+    t.end(yes);
   }
-  window.addEventListener('pointermove', muove);
-  window.addEventListener('pointerup', lascia);
-  window.addEventListener('pointercancel', lascia);
+  window.addEventListener('pointermove', moves);
+  window.addEventListener('pointerup', leave);
+  window.addEventListener('pointercancel', leave);
   window.addEventListener('contextmenu', menu, true);
   window.addEventListener('keydown', esc, true);
 }
 
 /** The day under the pointer: the boxes say theirs in `data-giorno`. */
-export const giornoSotto = (x: number, y: number): string | undefined => document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-giorno]')?.dataset.giorno;
+export const dayUnder = (x: number, y: number): string | undefined =>
+  document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-giorno]')?.dataset.giorno;

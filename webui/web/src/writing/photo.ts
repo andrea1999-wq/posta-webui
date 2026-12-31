@@ -20,6 +20,8 @@ export async function lighten(src: string, most: number): Promise<string> {
   pen.imageSmoothingQuality = 'high';
   pen.drawImage(image, 0, 0, canvas.width, canvas.height);
   // Only a photo can lose what is behind it: a logo keeps its transparent background.
-  const small = src.startsWith('data:image/jpeg') ? canvas.toDataURL('image/jpeg', 0.88) : canvas.toDataURL('image/png');
+  const small = src.startsWith('data:image/jpeg')
+    ? canvas.toDataURL('image/jpeg', 0.88)
+    : canvas.toDataURL('image/png');
   return small.length < src.length ? small : src;
 }

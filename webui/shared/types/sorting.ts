@@ -46,7 +46,8 @@ export interface MessageCheck {
 }
 
 /** click: the server asks; mail: a message to send; pagina: a site to open. */
-export type Unsubscribe = { kind: 'clic'; host: string } | { kind: 'mail'; mailto: string } | { kind: 'pagina'; url: string; host: string };
+export type Unsubscribe =
+  { kind: 'clic'; host: string } | { kind: 'mail'; mailto: string } | { kind: 'pagina'; url: string; host: string };
 
 /** Who sends newsletters or lists to a mailbox, among inbox mail. */
 export interface SubscriptionSender {
@@ -64,7 +65,15 @@ export interface SubscriptionSender {
 export interface SubscriptionsResponse {
   senders: SubscriptionSender[];
   /** scanning: the reading goes on, ask again shortly. complete: read in full at least once. limited: the oldest messages aren't looked at. */
-  mailboxes: { accountId: string; scanned: number; total: number; scanning: boolean; complete: boolean; limited: boolean; error: string | null }[];
+  mailboxes: {
+    accountId: string;
+    scanned: number;
+    total: number;
+    scanning: boolean;
+    complete: boolean;
+    limited: boolean;
+    error: string | null;
+  }[];
 }
 
 /** What was marked read with "Mark all as read". */

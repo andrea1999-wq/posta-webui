@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AccountFolders, ListResponse, Me, AttachedMessage, MessageDetail, MessageSummary } from '../../shared/types';
+import type {
+  AccountFolders,
+  ListResponse,
+  Me,
+  AttachedMessage,
+  MessageDetail,
+  MessageSummary,
+} from '../../shared/types';
 import { answer, arrived, isAway, TIMES, whoAmI } from '../src/offline/connection';
 import { acted, list, rememberRows } from '../src/offline/lists';
 import { certified, lateMessages, message, rememberBody } from '../src/offline/messages';
@@ -9,10 +16,36 @@ import { canKeep, offlineRoom, setRoom } from '../src/offline/settings';
 import { forget, keyOf, type Part, type Store, useStore } from '../src/offline/store';
 
 const row = (uid: number, more: Partial<MessageSummary> = {}): MessageSummary => ({
-  accountId: 'a', folder: 'INBOX', uid, uidValidity: '1', messageId: `<${uid}@example.com>`, inReplyTo: null, references: [], subject: `Oggetto ${uid}`, from: [{ name: 'Anna', address: 'anna@example.com' }],
-  to: [{ name: '', address: 'io@example.com' }], date: new Date(Date.now() - uid * 60_000).toISOString(), snippet: '', seen: true, flagged: false, answered: false, draft: false, hasAttachments: false, size: 1, arrived: Date.now() - uid * 60_000, category: 'person', ...more,
+  accountId: 'a',
+  folder: 'INBOX',
+  uid,
+  uidValidity: '1',
+  messageId: `<${uid}@example.com>`,
+  inReplyTo: null,
+  references: [],
+  subject: `Oggetto ${uid}`,
+  from: [{ name: 'Anna', address: 'anna@example.com' }],
+  to: [{ name: '', address: 'io@example.com' }],
+  date: new Date(Date.now() - uid * 60_000).toISOString(),
+  snippet: '',
+  seen: true,
+  flagged: false,
+  answered: false,
+  draft: false,
+  hasAttachments: false,
+  size: 1,
+  arrived: Date.now() - uid * 60_000,
+  category: 'person',
+  ...more,
 });
-const page = (messages: MessageSummary[], more: Partial<ListResponse> = {}): ListResponse => ({ messages, related: [], cursor: null, errors: [], reset: false, ...more });
+const page = (messages: MessageSummary[], more: Partial<ListResponse> = {}): ListResponse => ({
+  messages,
+  related: [],
+  cursor: null,
+  errors: [],
+  reset: false,
+  ...more,
+});
 const gone = () => Promise.reject(new TypeError('Failed to fetch'));
 const INBOX = { accountId: null, folder: 'INBOX' };
 
@@ -31,7 +64,11 @@ function memory(): Store {
 const TIMES_BEFORE = { ...TIMES };
 beforeEach(() => {
   const l = new Map<string, string>();
-  vi.stubGlobal('localStorage', { getItem: (k: string) => l.get(k) ?? null, setItem: (k: string, v: string) => void l.set(k, v), removeItem: (k: string) => void l.delete(k) });
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => l.get(k) ?? null,
+    setItem: (k: string, v: string) => void l.set(k, v),
+    removeItem: (k: string) => void l.delete(k),
+  });
   vi.stubGlobal('indexedDB', {});
   vi.stubGlobal('window', { isSecureContext: true });
   Object.assign(TIMES, { away: 30, again: 1, second: 10 });
@@ -63,13 +100,17 @@ describe('posta senza server', () => {
     expect(await answer('/api/x', gone)).toBe('prima');
     expect(isAway()).toBe(true);
     arrived();
-    expect(await answer('/api/x', () => Promise.reject(Object.assign(new Error(), { status: 502, absent: true })))).toBe('prima');
+    expect(
+      await answer('/api/x', () => Promise.reject(Object.assign(new Error(), { status: 502, absent: true }))),
+    ).toBe('prima');
     // The mailbox's own service is down, not the server: the copy is there, and nobody says the server is away.
     arrived();
     expect(await answer('/api/x', () => Promise.reject(Object.assign(new Error(), { status: 502 })))).toBe('prima');
     expect(isAway()).toBe(false);
     // An error the server says stays an error.
-    await expect(answer('/api/x', () => Promise.reject(Object.assign(new Error('no'), { status: 500 })))).rejects.toThrow('no');
+    await expect(
+      answer('/api/x', () => Promise.reject(Object.assign(new Error('no'), { status: 500 }))),
+    ).rejects.toThrow('no');
     await expect(answer('/api/mai', gone)).rejects.toThrow('Failed to fetch');
   });
   it('al risveglio la prima richiesta fallita si ripete, senza dirlo', async () => {
@@ -103,7 +144,9 @@ describe('posta senza server', () => {
     expect(isAway()).toBe(true);
   });
   it('l’elenco riparte dalla copia, e una pagina a metà non lo raddoppia', async () => {
-    expect(await list(INBOX, null, '', false, async () => page([row(2), row(1)], { cursor: 'c' }))).toMatchObject({ cursor: 'c' });
+    expect(await list(INBOX, null, '', false, async () => page([row(2), row(1)], { cursor: 'c' }))).toMatchObject({
+      cursor: 'c',
+    });
     expect((await list(INBOX, 'c', '', false, gone)).messages).toEqual([]);
     const l = await list(INBOX, null, '', false, gone);
     expect(l.messages.map((m) => m.uid)).toEqual([1, 2]);
@@ -158,23 +201,41 @@ describe('posta senza server', () => {
     expect([data.rows.size, data.answers.size]).toEqual([0, 0]);
   });
   it('cartelle, stelle, categorie e filtri come sul server', async () => {
-    const folders = [{ accountId: 'a', folders: [{ path: 'INBOX', specialUse: 'inbox' }, { path: 'Inviati', specialUse: 'sent' }, { path: 'Cestino', specialUse: 'trash' }] }] as unknown as AccountFolders[];
+    const folders = [
+      {
+        accountId: 'a',
+        folders: [
+          { path: 'INBOX', specialUse: 'inbox' },
+          { path: 'Inviati', specialUse: 'sent' },
+          { path: 'Cestino', specialUse: 'trash' },
+        ],
+      },
+    ] as unknown as AccountFolders[];
     const rows = [
-      row(1, { subject: 'Fattura di dicembre', hasAttachments: true }), row(2, { flagged: true, seen: false, topic: 't1', from: [{ name: 'Studio', address: 'studio@example.com' }] }),
-      row(3, { folder: 'Inviati' }), row(4, { folder: 'Cestino' }), row(5, { accountId: 'b', snippet: 'Perché no' }),
+      row(1, { subject: 'Fattura di dicembre', hasAttachments: true }),
+      row(2, { flagged: true, seen: false, topic: 't1', from: [{ name: 'Studio', address: 'studio@example.com' }] }),
+      row(3, { folder: 'Inviati' }),
+      row(4, { folder: 'Cestino' }),
+      row(5, { accountId: 'b', snippet: 'Perché no' }),
     ];
-    const accounts = [{ id: 'a', name: 'Lavoro', email: 'io@example.com' }, { id: 'b', name: 'Casa', email: 'casa@example.com' }];
+    const accounts = [
+      { id: 'a', name: 'Lavoro', email: 'io@example.com' },
+      { id: 'b', name: 'Casa', email: 'casa@example.com' },
+    ];
     const text = async (m: MessageSummary) => (m.uid === 5 ? 'ci vediamo in città' : '');
-    const uids = async (sel: { accountId: string | null; folder: string }, q = '', unread = false) => (await pick(rows, { folders, accounts }, sel, q, unread, text)).here.map((m) => m.uid);
+    const uids = async (sel: { accountId: string | null; folder: string }, q = '', unread = false) =>
+      (await pick(rows, { folders, accounts }, sel, q, unread, text)).here.map((m) => m.uid);
     expect(await uids(INBOX)).toEqual([1, 2, 5]);
     expect(await uids(INBOX, '', true)).toEqual([2]);
     expect(await uids({ accountId: 'a', folder: 'INBOX' })).toEqual([1, 2]);
     expect(await uids({ accountId: null, folder: '\\Sent' })).toEqual([3]);
     expect(await uids({ accountId: null, folder: '\\Flagged' })).toEqual([2]);
     expect(await uids({ accountId: null, folder: '\\Topic:t1' })).toEqual([2]);
-    for (const q of ['da:studio@example.com', 'is:starred', 'è:nonletto', 'Studio']) expect(await uids(INBOX, q), q).toEqual([2]);
+    for (const q of ['da:studio@example.com', 'is:starred', 'è:nonletto', 'Studio'])
+      expect(await uids(INBOX, q), q).toEqual([2]);
     expect(await uids(INBOX, 'casella:casa@example.com')).toEqual([5]);
-    for (const q of ['ha:allegato', 'oggetto:"fattura di"', 'FATTURA dicembre']) expect(await uids(INBOX, q), q).toEqual([1]);
+    for (const q of ['ha:allegato', 'oggetto:"fattura di"', 'FATTURA dicembre'])
+      expect(await uids(INBOX, q), q).toEqual([1]);
     for (const q of ['perche', 'perché città', 'citta']) expect(await uids(INBOX, q), q).toEqual([5]);
     expect(await uids(INBOX, 'dopo:1/1/2099')).toEqual([]);
     // The bin doesn't come back in conversations.
@@ -193,7 +254,16 @@ describe('posta senza server', () => {
     expect(offlineRoom()).toBe(1024 * 1024 * 1024);
   });
   it('quando lo spazio finisce se ne va il più vecchio, e solo quanto basta', async () => {
-    expect(tooMuch([{ size: 40, at: 2 }, { size: 40, at: 1 }, { size: 40, at: 3 }], 100)).toEqual([{ size: 40, at: 1 }]);
+    expect(
+      tooMuch(
+        [
+          { size: 40, at: 2 },
+          { size: 40, at: 1 },
+          { size: 40, at: 3 },
+        ],
+        100,
+      ),
+    ).toEqual([{ size: 40, at: 1 }]);
     expect(tooMuch([{ size: 40, at: 2 }], 100)).toEqual([]);
     const big = (uid: number) => ({ ...row(uid), text: 'x'.repeat(20 << 20), html: null }) as unknown as MessageDetail;
     setRoom(50);
@@ -209,6 +279,8 @@ describe('posta senza server', () => {
     const inside = { subject: 'Contratto', text: 'vero' } as AttachedMessage;
     await rememberBody(row(1), { ...d, original: inside });
     await rememberBody(row(1), d);
-    expect(await certified(row(1), d, () => Promise.reject(Object.assign(new Error(), { status: 502, absent: true })))).toEqual(inside);
+    expect(
+      await certified(row(1), d, () => Promise.reject(Object.assign(new Error(), { status: 502, absent: true }))),
+    ).toEqual(inside);
   });
 });

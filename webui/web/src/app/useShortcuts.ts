@@ -4,7 +4,7 @@ import type { MessageAction, MessageDetail, MessageRef, MessageSummary } from '.
 import { rowOf, type ConversationRow } from '../../../shared/threads';
 import { quotableDetail, replyTarget, type ReplyKind } from '../reading/components/Reader';
 import { useFolders, useToasts } from '../core/hooks';
-import { azioneSpam } from '../sorting/spam';
+import { spamAction } from '../sorting/spam';
 import { refKey, toRef } from '../core/util';
 import type { useMailView } from './useMailView';
 import type { Dispatch, SetStateAction } from 'react';
@@ -28,7 +28,23 @@ interface Ctx {
 }
 
 /** Keyboard shortcuts (ignored while typing). */
-export function useShortcuts({ off, open, rows, folders, rowIndex, neighbour, setOpenRef, openMessage, compose, setSnoozeSignal, act, actAsked, reply, setChecked, push }: Ctx) {
+export function useShortcuts({
+  off,
+  open,
+  rows,
+  folders,
+  rowIndex,
+  neighbour,
+  setOpenRef,
+  openMessage,
+  compose,
+  setSnoozeSignal,
+  act,
+  actAsked,
+  reply,
+  setChecked,
+  push,
+}: Ctx) {
   const qc = useQueryClient();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -64,7 +80,12 @@ export function useShortcuts({ off, open, rows, folders, rowIndex, neighbour, se
           if (open) void actAsked([open], { type: 'delete' });
           break;
         case '!': {
-          const spam = open && azioneSpam(folders.data?.find((f) => f.accountId === open.accountId), open.folder);
+          const spam =
+            open &&
+            spamAction(
+              folders.data?.find((f) => f.accountId === open.accountId),
+              open.folder,
+            );
           if (open && spam) void act([open], spam.action);
           break;
         }
@@ -80,7 +101,11 @@ export function useShortcuts({ off, open, rows, folders, rowIndex, neighbour, se
           if (!open) break;
           const d = qc.getQueryData<MessageDetail>(['message', refKey(replyTarget(cur, open)), 'auto']);
           const kind = e.key === 'r' ? 'reply' : e.key === 'a' ? 'replyAll' : 'forward';
-          if (d) void quotableDetail(qc, d).then((quoted) => reply(kind, quoted), (err: Error) => push(err.message, true));
+          if (d)
+            void quotableDetail(qc, d).then(
+              (quoted) => reply(kind, quoted),
+              (err: Error) => push(err.message, true),
+            );
           break;
         }
         case 'Escape':

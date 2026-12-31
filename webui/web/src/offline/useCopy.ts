@@ -47,14 +47,14 @@ export function useCopy(enabled: boolean): void {
     }
     if (!away) return;
     const knock = () => void api.knock().catch(() => {});
-    const seen = () => document.visibilityState === 'visible' && knock();
+    const onVisible = () => document.visibilityState === 'visible' && knock();
     const every = window.setInterval(knock, 30_000);
     window.addEventListener('online', knock);
-    document.addEventListener('visibilitychange', seen);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearInterval(every);
       window.removeEventListener('online', knock);
-      document.removeEventListener('visibilitychange', seen);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [away, qc]);
 }

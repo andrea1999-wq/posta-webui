@@ -7,7 +7,10 @@ export interface Location {
 }
 
 function current(): Location {
-  return { route: parseLocation(window.location.pathname, window.location.search), state: readHistoryState(window.history.state) };
+  return {
+    route: parseLocation(window.location.pathname, window.location.search),
+    state: readHistoryState(window.history.state),
+  };
 }
 
 export interface NavigateOptions {

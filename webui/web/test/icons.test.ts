@@ -62,7 +62,13 @@ describe('app icons', () => {
   it('the maskable icon is opaque edge to edge, so launcher masks never show a hole', () => {
     const icon = manifest.icons.find((i) => i.purpose === 'maskable')!;
     const { width, height, alpha } = decodePng(read(icon.src));
-    for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]) expect(alpha(x!, y!)).toBe(255);
+    for (const [x, y] of [
+      [0, 0],
+      [width - 1, 0],
+      [0, height - 1],
+      [width - 1, height - 1],
+    ])
+      expect(alpha(x!, y!)).toBe(255);
   });
 
   it('the iOS home screen icon is 180px and fully opaque (iOS fills transparency with black)', () => {
@@ -88,11 +94,11 @@ describe('app icons', () => {
   it('le icone usano il blu dei pulsanti, uguale nei due temi, finché non se ne sceglie un altro', () => {
     const fill = css.match(/--accent-fill: #[^;]*;/g)!;
     expect(fill).toHaveLength(1);
-    const blu = fill[0]!.match(/#[0-9a-f]{6}/)![0];
+    const blue = fill[0]!.match(/#[0-9a-f]{6}/)![0];
     for (const file of ['favicon.svg', '../icons-src/icon.svg', '../icons-src/full-bleed.svg']) {
       const svg = read(file).toString('utf8');
       expect(svg).toContain('<title>Posta</title>');
-      expect(svg).toContain(`fill="${blu}"`);
+      expect(svg).toContain(`fill="${blue}"`);
     }
   });
 });

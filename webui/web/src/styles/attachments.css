@@ -1,0 +1,248 @@
+/* Can be read here: name on the left, download on the right. */
+.attachment-coppia {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+}
+.attachment-coppia .attachment {
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  border: 0;
+  cursor: pointer;
+}
+.attachment-coppia .attachment.solo-scarica {
+  border-radius: 6px 12px 12px 6px;
+  flex: none;
+}
+.dialog.lettore {
+  width: min(860px, 100%);
+  height: calc(100dvh - 32px);
+}
+.dialog.lettore.fattura {
+  width: min(720px, 100%);
+  height: auto;
+  max-height: calc(100dvh - 32px);
+}
+.fattura {
+  display: grid;
+  gap: 14px;
+}
+.fattura + .fattura {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  margin-top: 18px;
+}
+.fattura header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.fattura header .grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fattura h3 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+.fattura h4 {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.fattura .totale {
+  font-size: 20px;
+  white-space: nowrap;
+  line-height: 34px;
+}
+.fattura .firma {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.fattura section {
+  background: var(--fill);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.fattura dl {
+  margin: 0;
+  display: grid;
+  gap: 7px;
+}
+.fattura dl > div {
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+}
+.fattura dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fattura section:not(.voci) dt {
+  color: var(--muted);
+  flex: none;
+  max-width: 45%;
+}
+.fattura dt small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fattura dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.fattura .voci dd {
+  white-space: nowrap;
+}
+.dialog.lettore h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.dialog.lettore .dialog-body {
+  flex: 1;
+}
+.dialog.lettore .msg-frame-wrap {
+  margin: 0;
+  flex: 1 0 360px;
+}
+/* A certified message, in place of its envelope. */
+.pec-original {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lettore-testa {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lettore-testa .grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lettore-testa h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.attachment .fname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment .fsize {
+  color: var(--muted);
+  font-size: 12px;
+}
+.attachments .attachment {
+  position: relative;
+  overflow: hidden;
+}
+.attachment > svg,
+.attachment > span:not(.attachment-progress) {
+  position: relative;
+}
+.attachment.downloading {
+  cursor: progress;
+}
+.attachment.failed {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+.attachment .attachment-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  opacity: 0.15;
+  transition: width 0.15s linear;
+}
+.attachment .spin {
+  animation: spin 0.8s linear infinite;
+  color: var(--accent);
+}
+.attachment .ok {
+  color: var(--success);
+}
+.attachment .err {
+  color: var(--danger);
+}
+.attachment .remove {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+  display: grid;
+}
+.empty-reader {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
+  text-align: center;
+  gap: 8px;
+}
+.empty-reader svg {
+  opacity: 0.4;
+}
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+.segmented button {
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  padding: 4px 13px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text-2);
+  transition: background 0.2s;
+}
+.segmented button.on {
+  background: var(--thumb);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+.segmented.wide {
+  display: flex;
+}
+.segmented.wide button {
+  flex: 1;
+  padding: 8px 8px;
+  font-size: 13.5px;
+}
+.ricerca {
+  margin-top: 8px;
+}
+.ricerca .link-btn svg {
+  vertical-align: -2px;
+}
+.trovati {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  font-size: 13.5px;
+  padding: 12px 14px;
+  background: var(--fill);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+.trovati b {
+  font-weight: 600;
+}

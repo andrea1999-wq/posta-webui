@@ -7,7 +7,12 @@ import { css } from './css';
 const read = (file: string) => fs.readFileSync(path.resolve(import.meta.dirname, file), 'utf8');
 
 function fakeDoc(count: number) {
-  const metas = Array.from({ length: count }, () => ({ content: '', setAttribute(_: string, v: string) { this.content = v; } }));
+  const metas = Array.from({ length: count }, () => ({
+    content: '',
+    setAttribute(_: string, v: string) {
+      this.content = v;
+    },
+  }));
   return { metas, querySelectorAll: (sel: string) => (sel === 'meta[name="theme-color"]' ? metas : []) };
 }
 
@@ -27,8 +32,12 @@ describe('Android system bar colours', () => {
 
   it('index.html starts with a dark bar colour for phones in dark mode and a light one otherwise', () => {
     const html = read('../index.html');
-    expect(html).toContain(`<meta name="theme-color" content="${THEME_COLORS.dark}" media="(prefers-color-scheme: dark)" />`);
-    expect(html).toContain(`<meta name="theme-color" content="${THEME_COLORS.light}" media="(prefers-color-scheme: light)" />`);
+    expect(html).toContain(
+      `<meta name="theme-color" content="${THEME_COLORS.dark}" media="(prefers-color-scheme: dark)" />`,
+    );
+    expect(html).toContain(
+      `<meta name="theme-color" content="${THEME_COLORS.light}" media="(prefers-color-scheme: light)" />`,
+    );
   });
 
   it('choosing dark in the app turns every bar colour dark, even when the phone is in light mode', () => {

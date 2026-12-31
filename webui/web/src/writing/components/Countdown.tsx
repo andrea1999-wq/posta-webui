@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
-import { partenza } from '../sendDelay';
+import { departure } from '../sendDelay';
 
 /** "Leaves in 12 seconds", updated every second. */
-export function Conto({ parte }: { parte: number }) {
-  const [ora, setOra] = useState(Date.now);
+export function Countdown({ leavesAt }: { leavesAt: number }) {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const t = window.setInterval(() => setOra(Date.now()), 250);
+    const t = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(t);
   }, []);
   // `off`: a screen reader must not repeat it every second.
-  return <span role="timer" aria-live="off" style={{ fontVariantNumeric: 'tabular-nums' }}>{partenza(parte - ora)}</span>;
+  return (
+    <span role="timer" aria-live="off" style={{ fontVariantNumeric: 'tabular-nums' }}>
+      {departure(leavesAt - now)}
+    </span>
+  );
 }

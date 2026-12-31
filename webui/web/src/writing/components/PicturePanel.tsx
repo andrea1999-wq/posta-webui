@@ -28,36 +28,80 @@ export function PicturePanel({ width, widths, place, alt, onWidth, onPlace, onAl
   return (
     <>
       <span className="picture-places" role="group" aria-label={tr`Posizione dell’immagine`}>
-        {places.map(([p, title, icon]) => <Tool key={p} title={title} on={p === place} onRun={() => onPlace(p)}>{icon}</Tool>)}
+        {places.map(([p, title, icon]) => (
+          <Tool key={p} title={title} on={p === place} onRun={() => onPlace(p)}>
+            {icon}
+          </Tool>
+        ))}
       </span>
-      <Width now={width} widths={widths} onPick={onWidth} />
-      <Alt key={alt} now={alt} onPick={onAlt} />
-      <Tool title={tr`Link`} onRun={onLink}><Link size={15} /></Tool>
-      <Tool title={tr`Togli immagine`} onRun={onRemove}><Trash2 size={15} /></Tool>
+      <Width current={width} widths={widths} onPick={onWidth} />
+      <Alt key={alt} current={alt} onPick={onAlt} />
+      <Tool title={tr`Link`} onRun={onLink}>
+        <Link size={15} />
+      </Tool>
+      <Tool title={tr`Togli immagine`} onRun={onRemove}>
+        <Trash2 size={15} />
+      </Tool>
       <span className="muted">{tr`Tira gli angoli per ridimensionarla, trascinala per spostarla.`}</span>
     </>
   );
 }
 
-export function Width({ now, widths, onPick }: { now: number; widths: number[]; onPick: (n: number | null) => void }) {
+export function Width({
+  current,
+  widths,
+  onPick,
+}: {
+  current: number;
+  widths: number[];
+  onPick: (n: number | null) => void;
+}) {
   const [typed, setTyped] = useState<string | null>(null);
-  const done = () => {
+  const commit = () => {
     const n = Math.round(Number(typed));
-    if (typed && n >= 10 && n <= 2000 && n !== now) onPick(n);
+    if (typed && n >= 10 && n <= 2000 && n !== current) onPick(n);
     setTyped(null);
   };
   return (
     <>
       {widths.map((n) => (
-        <button key={n} className={`btn ${n === now ? 'primary' : ''}`} type="button" onClick={() => onPick(n)}>{n}</button>
+        <button key={n} className={`btn ${n === current ? 'primary' : ''}`} type="button" onClick={() => onPick(n)}>
+          {n}
+        </button>
       ))}
-      <input className="input" inputMode="numeric" title={tr`Larghezza dell’immagine`} aria-label={tr`Larghezza dell’immagine`} value={typed ?? now} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); done(); } }} />
+      <input
+        className="input"
+        inputMode="numeric"
+        title={tr`Larghezza dell’immagine`}
+        aria-label={tr`Larghezza dell’immagine`}
+        value={typed ?? current}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setTyped(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+            commit();
+          }
+        }}
+      />
       <button className="btn" type="button" onClick={() => onPick(null)}>{tr`Originale`}</button>
     </>
   );
 }
 /** Read where pictures are off, and aloud to those who can't see them. */
-function Alt({ now, onPick }: { now: string; onPick: (t: string) => void }) {
-  const [typed, setTyped] = useState(now);
-  return <input className="input picture-alt" title={tr`Descrizione, per chi non vede l’immagine`} aria-label={tr`Descrizione, per chi non vede l’immagine`} placeholder={tr`Descrizione`} maxLength={200} value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={() => typed !== now && onPick(typed.trim())} />;
+function Alt({ current, onPick }: { current: string; onPick: (t: string) => void }) {
+  const [typed, setTyped] = useState(current);
+  return (
+    <input
+      className="input picture-alt"
+      title={tr`Descrizione, per chi non vede l’immagine`}
+      aria-label={tr`Descrizione, per chi non vede l’immagine`}
+      placeholder={tr`Descrizione`}
+      maxLength={200}
+      value={typed}
+      onChange={(e) => setTyped(e.target.value)}
+      onBlur={() => typed !== current && onPick(typed.trim())}
+    />
+  );
 }

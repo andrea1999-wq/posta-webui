@@ -22,10 +22,14 @@ const select = (q, from = 0, to) => {
 };
 const caret = (q, at = 0) => (getSelection().collapse(root.querySelector(q), at), f.remember());
 const type = (t) => (document.execCommand('insertText', false, t), f.settle());
-const holder = (word) => [...root.querySelectorAll('*')].reverse().find((e) => e.textContent.includes(word) && ![...e.children].some((c) => c.textContent.includes(word)));
+const holder = (word) =>
+  [...root.querySelectorAll('*')]
+    .reverse()
+    .find((e) => e.textContent.includes(word) && ![...e.children].some((c) => c.textContent.includes(word)));
 const style = (word) => getComputedStyle(holder(word));
 const same = (a, b, what) => {
-  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what ?? ''} ${JSON.stringify(a)} invece di ${JSON.stringify(b)} in ${root.innerHTML}`);
+  if (JSON.stringify(a) !== JSON.stringify(b))
+    throw new Error(`${what ?? ''} ${JSON.stringify(a)} invece di ${JSON.stringify(b)} in ${root.innerHTML}`);
 };
 const cases = {
   'font, e ritorno a quello di partenza'() {
@@ -95,9 +99,9 @@ const cases = {
       same(f.look().align, x);
     }
     f.indent(true);
-    const dentro = holder('ciao').getBoundingClientRect().left;
+    const inside = holder('ciao').getBoundingClientRect().left;
     f.indent(false);
-    same(dentro - holder('ciao').getBoundingClientRect().left, 40);
+    same(inside - holder('ciao').getBoundingClientRect().left, 40);
     f.block('h1');
     same(f.look().block, 'h1');
     f.block('h2');
@@ -158,7 +162,14 @@ const cases = {
     f.choose(i);
     same(f.look().image, 600);
     f.resize(250);
-    same([f.look().image, i.getAttribute('width'), Math.round(i.getBoundingClientRect().width / i.getBoundingClientRect().height)], [250, '250', 5]);
+    same(
+      [
+        f.look().image,
+        i.getAttribute('width'),
+        Math.round(i.getBoundingClientRect().width / i.getBoundingClientRect().height),
+      ],
+      [250, '250', 5],
+    );
     f.resize(null);
     same([f.look().image, i.hasAttribute('width')], [1500, false]);
   },

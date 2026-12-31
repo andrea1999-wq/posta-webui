@@ -8,7 +8,13 @@ export function TransferStatus({ t, account, onChange }: { t: Transfer; account?
   const running = t.state === 'running';
   return (
     <div role="status" className="transfer">
-      {running && <progress max={100} value={t.percent || undefined} aria-label={t.kind === 'export' ? tr`Esportazione` : tr`Importazione`} />}
+      {running && (
+        <progress
+          max={100}
+          value={t.percent || undefined}
+          aria-label={t.kind === 'export' ? tr`Esportazione` : tr`Importazione`}
+        />
+      )}
       <span className={t.state === 'failed' ? 'error-text' : ''}>
         {running && `${t.percent}% · `}
         {transferText(t)}

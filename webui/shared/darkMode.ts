@@ -6,7 +6,7 @@
  * writes is always a colour, so it can't add elements or addresses.
  */
 
-const NOMI = new Map(
+const NAMES = new Map(
   (
     'aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aquamarine 7fffd4 azure f0ffff beige f5f5dc bisque ffe4c4 black 000000 blanchedalmond ffebcd ' +
     'blue 0000ff blueviolet 8a2be2 brown a52a2a burlywood deb887 cadetblue 5f9ea0 chartreuse 7fff00 chocolate d2691e coral ff7f50 cornflowerblue 6495ed ' +
@@ -32,14 +32,14 @@ const NOMI = new Map(
 );
 
 type Rgba = [number, number, number, number];
-type Uso = 'fondo' | 'testo' | 'bordo';
+type ColorUse = 'fondo' | 'testo' | 'bordo';
 
-const stringi = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n));
+const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n));
 
 /** A CSS colour as red, green, blue and opacity between 0 and 1; null if it isn't one or depends on context. */
-export function leggiColore(s: string): Rgba | null {
+export function readColor(s: string): Rgba | null {
   const t = s.trim().toLowerCase();
-  const h = t.startsWith('#') ? t.slice(1) : NOMI.get(t);
+  const h = t.startsWith('#') ? t.slice(1) : NAMES.get(t);
   if (h !== undefined) {
     if (!/^(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(h)) return null;
     const c = h.length < 6 ? [...h].map((x) => x + x) : h.match(/../g)!;
@@ -51,12 +51,12 @@ export function leggiColore(s: string): Rgba | null {
   const v = f[2]!.split(/[\s,/]+/).filter(Boolean);
   const n = v.map((x) => parseFloat(x));
   if (n.length < 3 || n.length > 4 || n.some((x) => !Number.isFinite(x))) return null;
-  const a = v[3] === undefined ? 1 : stringi(v[3].endsWith('%') ? n[3]! / 100 : n[3]!);
+  const a = v[3] === undefined ? 1 : clamp(v[3].endsWith('%') ? n[3]! / 100 : n[3]!);
   if (f[1] === 'rgb') {
-    const [r, g, b] = n.slice(0, 3).map((x, i) => stringi(v[i]!.endsWith('%') ? x / 100 : x / 255));
+    const [r, g, b] = n.slice(0, 3).map((x, i) => clamp(v[i]!.endsWith('%') ? x / 100 : x / 255));
     return [r!, g!, b!, a];
   }
-  const [q, sat, l] = [n[0]!, stringi(n[1]! / 100), stringi(n[2]! / 100)];
+  const [q, sat, l] = [n[0]!, clamp(n[1]! / 100), clamp(n[2]! / 100)];
   const k = (i: number) => {
     const m = (((i + q / 30) % 12) + 12) % 12;
     return l - sat * Math.min(l, 1 - l) * Math.max(-1, Math.min(m - 3, 9 - m, 1));
@@ -65,10 +65,10 @@ export function leggiColore(s: string): Rgba | null {
 }
 
 // OKLab: here "light" means light to the eye, so yellow counts as light and blue as dark.
-const lineare = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const curva = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const curve = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 function inLab([r0, g0, b0]: Rgba): [number, number, number] {
-  const [r, g, b] = [lineare(r0), lineare(g0), lineare(b0)];
+  const [r, g, b] = [linear(r0), linear(g0), linear(b0)];
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -86,103 +86,109 @@ function daLab(L: number, A: number, B: number, a: number): string {
     4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ].map((c) => Math.round(stringi(curva(Math.max(0, c))) * 255));
-  return a >= 1 ? `#${[r!, g!, b!].map((x) => x.toString(16).padStart(2, '0')).join('')}` : `rgba(${r}, ${g}, ${b}, ${+a.toFixed(3)})`;
+  ].map((c) => Math.round(clamp(curve(Math.max(0, c))) * 255));
+  return a >= 1
+    ? `#${[r!, g!, b!].map((x) => x.toString(16).padStart(2, '0')).join('')}`
+    : `rgba(${r}, ${g}, ${b}, ${+a.toFixed(3)})`;
 }
 
-export interface Tinte {
+export interface Tints {
   /** Background and text of the dark theme: the message's white and black become these. */
-  fondo: string;
-  testo: string;
+  background: string;
+  text: string;
 }
 
-export function scurisci(colore: string, uso: Uso, t: Tinte): string {
-  const c = leggiColore(colore);
-  if (!c || c[3] === 0) return colore;
+export function darken(color: string, usage: ColorUse, t: Tints): string {
+  const c = readColor(color);
+  if (!c || c[3] === 0) return color;
   const [L, A, B] = inLab(c);
-  const tra = (da: number, a: number, x: number, y: number) => x + ((L - da) / (a - da)) * (y - x);
-  if (uso === 'testo') {
-    if (L >= 0.75) return colore;
-    const [T, TA, TB] = inLab(leggiColore(t.testo) ?? [0.91, 0.93, 0.96, 1]);
+  const interpolate = (from: number, a: number, x: number, y: number) => x + ((L - from) / (a - from)) * (y - x);
+  if (usage === 'testo') {
+    if (L >= 0.75) return color;
+    const [T, TA, TB] = inLab(readColor(t.text) ?? [0.91, 0.93, 0.96, 1]);
     // Black and greys take the theme's hue; colours stay themselves, only lighter.
-    const grigio = Math.hypot(A, B) < 0.03;
-    return daLab(tra(0, 0.75, T, 0.75), grigio ? TA : A * 0.8, grigio ? TB : B * 0.8, c[3]);
+    const grey = Math.hypot(A, B) < 0.03;
+    return daLab(interpolate(0, 0.75, T, 0.75), grey ? TA : A * 0.8, grey ? TB : B * 0.8, c[3]);
   }
-  const [F, FA, FB] = inLab(leggiColore(t.fondo) ?? [0.106, 0.125, 0.165, 1]);
-  const grigio = Math.hypot(A, B) < 0.02;
-  if (uso === 'bordo') return L <= 0.5 && !grigio ? colore : daLab(L <= 0.5 ? 0.5 : tra(0.5, 1, 0.5, F + 0.12), grigio ? FA : A * 0.6, grigio ? FB : B * 0.6, c[3]);
-  if (L <= 0.55) return colore;
-  const quanto = L > 0.9 ? 0.5 : 0.8;
-  return daLab(tra(0.55, 1, 0.5, F), grigio ? FA : A * quanto, grigio ? FB : B * quanto, c[3]);
+  const [F, FA, FB] = inLab(readColor(t.background) ?? [0.106, 0.125, 0.165, 1]);
+  const grey = Math.hypot(A, B) < 0.02;
+  if (usage === 'bordo')
+    return L <= 0.5 && !grey
+      ? color
+      : daLab(L <= 0.5 ? 0.5 : interpolate(0.5, 1, 0.5, F + 0.12), grey ? FA : A * 0.6, grey ? FB : B * 0.6, c[3]);
+  if (L <= 0.55) return color;
+  const howMuch = L > 0.9 ? 0.5 : 0.8;
+  return daLab(interpolate(0.55, 1, 0.5, F), grey ? FA : A * howMuch, grey ? FB : B * howMuch, c[3]);
 }
 
-const PROPRIETA =
+const PROPERTY =
   /(^|[;{\s])(color|-webkit-text-fill-color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?|text-decoration(?:-color)?)(\s*:)([^;{}]+)/gi;
-const PEZZI = /#[0-9a-f]{3,8}(?![\w-])|(?<![\w-])(?:rgb|hsl)a?\([^()]*\)|(?<![\w#.-])[a-z]+(?![\w(-])/gi;
+const PIECES = /#[0-9a-f]{3,8}(?![\w-])|(?<![\w-])(?:rgb|hsl)a?\([^()]*\)|(?<![\w#.-])[a-z]+(?![\w(-])/gi;
 
 /**
  * Sets the url(…) aside: there are no colours inside an image, and it can weigh tens of MB. Scanned by
  * hand, always forwards: a regular expression on a message made on purpose might never end.
  */
-function senzaIndirizzi(css: string): { css: string; via: string[] } {
-  const via: string[] = [];
+function withoutAddresses(css: string): { css: string; remove: string[] } {
+  const remove: string[] = [];
   let out = '';
-  let da = 0;
-  const inizio = /url\(\s*/gi;
-  for (let m; (m = inizio.exec(css)); ) {
-    let i = inizio.lastIndex;
+  let from = 0;
+  const start = /url\(\s*/gi;
+  for (let m; (m = start.exec(css));) {
+    let i = start.lastIndex;
     const q = css[i];
     if (q === '"' || q === "'") {
       i = css.indexOf(q, i + 1);
       if (i < 0) break;
     }
-    const fine = css.indexOf(')', i);
-    if (fine < 0) break;
-    out += css.slice(da, m.index) + `\u0000${via.length}\u0000`;
-    via.push(css.slice(m.index, fine + 1));
-    inizio.lastIndex = da = fine + 1;
+    const end = css.indexOf(')', i);
+    if (end < 0) break;
+    out += css.slice(from, m.index) + `\u0000${remove.length}\u0000`;
+    remove.push(css.slice(m.index, end + 1));
+    start.lastIndex = from = end + 1;
   }
-  return { css: out + css.slice(da), via };
+  return { css: out + css.slice(from), remove };
 }
 
 /** CSS declarations: a style attribute or a whole sheet. */
-export function scurisciCss(css: string, t: Tinte): string {
-  const s = senzaIndirizzi(css.replaceAll('\u0000', ''));
+export function darkenCss(css: string, t: Tints): string {
+  const s = withoutAddresses(css.replaceAll('\u0000', ''));
   return s.css
-    .replace(PROPRIETA, (_, prima: string, nome: string, punti: string, valore: string) => {
-      const p = nome.toLowerCase();
-      const uso: Uso = p.startsWith('background') ? 'fondo' : /^(?:border|outline)/.test(p) ? 'bordo' : 'testo';
+    .replace(PROPERTY, (_, before: string, name: string, points: string, value: string) => {
+      const p = name.toLowerCase();
+      const usage: ColorUse = p.startsWith('background') ? 'fondo' : /^(?:border|outline)/.test(p) ? 'bordo' : 'testo';
       // A background image darkens with the background under it, or the lightened text would vanish.
-      const sfondo = uso === 'fondo' && valore.includes('\u0000') ? ';background-blend-mode:multiply' : '';
-      return prima + nome + punti + valore.replace(PEZZI, (x) => scurisci(x, uso, t)) + sfondo;
+      const backdrop = usage === 'fondo' && value.includes('\u0000') ? ';background-blend-mode:multiply' : '';
+      return before + name + points + value.replace(PIECES, (x) => darken(x, usage, t)) + backdrop;
     })
-    .replace(/\u0000(\d+)\u0000/g, (_, n: string) => s.via[Number(n)]!);
+    .replace(/\u0000(\d+)\u0000/g, (_, n: string) => s.remove[Number(n)]!);
 }
 
 /** Colours written in elements: style, bgcolor and font's color. Here too scanning only goes forwards. */
-export function scurisciHtml(html: string, t: Tinte): string {
+export function darkenHtml(html: string, t: Tints): string {
   let out = '';
-  let da = 0;
-  const elemento = /<[a-z]/gi;
-  const attributo = /\s([^\s<>"=]+)="|>/g;
-  while (elemento.exec(html)) {
-    attributo.lastIndex = elemento.lastIndex;
-    for (let a; (a = attributo.exec(html)); ) {
+  let from = 0;
+  const element = /<[a-z]/gi;
+  const attribute = /\s([^\s<>"=]+)="|>/g;
+  while (element.exec(html)) {
+    attribute.lastIndex = element.lastIndex;
+    for (let a; (a = attribute.exec(html));) {
       if (a[1] === undefined) break;
-      const inizio = attributo.lastIndex;
-      const fine = html.indexOf('"', inizio);
-      if (fine < 0) return out + html.slice(da);
-      attributo.lastIndex = fine + 1;
+      const start = attribute.lastIndex;
+      const end = html.indexOf('"', start);
+      if (end < 0) return out + html.slice(from);
+      attribute.lastIndex = end + 1;
       const n = a[1].toLowerCase();
       if (n !== 'style' && n !== 'bgcolor' && n !== 'color') continue;
-      const v = html.slice(inizio, fine);
+      const v = html.slice(start, end);
       // In old HTML the hash sign is often missing.
       const c = /^[0-9a-f]{6}$/i.test(v.trim()) ? `#${v.trim()}` : v;
-      out += html.slice(da, inizio) + (n === 'style' ? scurisciCss(v, t) : scurisci(c, n === 'color' ? 'testo' : 'fondo', t));
-      da = fine;
+      out +=
+        html.slice(from, start) + (n === 'style' ? darkenCss(v, t) : darken(c, n === 'color' ? 'testo' : 'fondo', t));
+      from = end;
     }
-    if (attributo.lastIndex === 0) break;
-    elemento.lastIndex = attributo.lastIndex;
+    if (attribute.lastIndex === 0) break;
+    element.lastIndex = attribute.lastIndex;
   }
-  return out + html.slice(da);
+  return out + html.slice(from);
 }

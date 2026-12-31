@@ -41,7 +41,18 @@ export const SIZES = [10, 12, 13, 15, 18, 24, 32, 48];
 export const SMALLEST = 6;
 export const LARGEST = 120;
 /** Readable on white and on black: whoever receives the message may have either. */
-export const TINTS = ['#d32f2f', '#e8590c', '#b7791f', '#2f9e44', '#0c8599', '#1c7ed6', '#7048e8', '#d6336c', '#868e96', '#000000'];
+export const TINTS = [
+  '#d32f2f',
+  '#e8590c',
+  '#b7791f',
+  '#2f9e44',
+  '#0c8599',
+  '#1c7ed6',
+  '#7048e8',
+  '#d6336c',
+  '#868e96',
+  '#000000',
+];
 export const MARKERS = ['#fff176', '#ffcc80', '#b2f2bb', '#a5d8ff', '#fcc2d7', '#d0bfff', '#dee2e6'];
 export const WIDTHS = [200, 400, 600];
 
@@ -168,7 +179,9 @@ export class Formatting {
         this.waiting = null;
       }
     }
-    for (const e of this.root.querySelectorAll<HTMLElement>(`[style*="${NO_FONT}"], [style*="${NO_COLOR}"], [style*="background-color"]`)) {
+    for (const e of this.root.querySelectorAll<HTMLElement>(
+      `[style*="${NO_FONT}"], [style*="${NO_COLOR}"], [style*="background-color"]`,
+    )) {
       const s = e.style;
       if (s.fontFamily.includes(NO_FONT)) s.removeProperty('font-family');
       if (s.color === NO_COLOR) s.removeProperty('color');
@@ -195,8 +208,8 @@ export class Formatting {
   }
   /** Asked twice, a title goes back to being text. */
   block(to: Block) {
-    const now = this.look()?.block ?? 'text';
-    this.run('formatBlock', to === 'text' || to === now ? 'div' : to);
+    const current = this.look()?.block ?? 'text';
+    this.run('formatBlock', to === 'text' || to === current ? 'div' : to);
   }
   line() {
     this.run('insertHorizontalRule');
@@ -288,7 +301,13 @@ export class Formatting {
   image(): HTMLImageElement | null {
     const s = this.doc.getSelection();
     const r = s?.rangeCount ? s.getRangeAt(0) : null;
-    if (!r || r.startContainer !== r.endContainer || r.endOffset !== r.startOffset + 1 || !this.root.contains(r.startContainer)) return null;
+    if (
+      !r ||
+      r.startContainer !== r.endContainer ||
+      r.endOffset !== r.startOffset + 1 ||
+      !this.root.contains(r.startContainer)
+    )
+      return null;
     const n = r.startContainer.childNodes[r.startOffset];
     return n?.nodeName === 'IMG' ? (n as HTMLImageElement) : null;
   }

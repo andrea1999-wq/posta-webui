@@ -3,9 +3,22 @@ import type { MessageSummary } from '../../shared/types';
 import { updateSticky, withSticky } from '../src/list/sticky';
 
 const msg = (uid: number, seen = false): MessageSummary => ({
-  accountId: 'a', folder: 'INBOX', uid, uidValidity: '1', messageId: null, subject: `m${uid}`, from: [], to: [],
-  date: new Date(2026, 0, uid).toISOString(), snippet: '', seen, flagged: false, answered: false, draft: false,
-  hasAttachments: false, size: 0,
+  accountId: 'a',
+  folder: 'INBOX',
+  uid,
+  uidValidity: '1',
+  messageId: null,
+  subject: `m${uid}`,
+  from: [],
+  to: [],
+  date: new Date(2026, 0, uid).toISOString(),
+  snippet: '',
+  seen,
+  flagged: false,
+  answered: false,
+  draft: false,
+  hasAttachments: false,
+  size: 0,
 });
 const key = (m: MessageSummary) => `${m.accountId}|${m.uid}`;
 const uids = (list: MessageSummary[]) => list.map((m) => m.uid);

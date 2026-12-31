@@ -1,30 +1,39 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Motore } from './engine.js';
+import { Engine } from './engine.js';
 
 /** Google and Microsoft apps set from the settings by the server's manager, without touching its configuration. */
 const G = '123-abc.apps.googleusercontent.com';
 const M = 'AAAAAAAA-2222-3333-4444-555555555555';
-let ctx: Motore;
-let primo = '';
-let altro = '';
-const api = async (method: string, url: string, body?: unknown, c = primo) => {
-  const r = await ctx.inject({ method, url, headers: { cookie: c, 'x-posta': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, payload: body === undefined ? undefined : JSON.stringify(body) });
+let ctx: Engine;
+let first = '';
+let other = '';
+const api = async (method: string, url: string, body?: unknown, c = first) => {
+  const r = await ctx.inject({
+    method,
+    url,
+    headers: { cookie: c, 'x-posta': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    payload: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: r.statusCode, body: r.body, json: JSON.parse(r.body) };
 };
 beforeAll(async () => {
-  ctx = new Motore({});
-  await ctx.avvia();
-  primo = await ctx.entra('primo');
-  altro = await ctx.entra('altro');
+  ctx = new Engine({});
+  await ctx.startUp();
+  first = await ctx.enter('primo');
+  other = await ctx.enter('altro');
 });
 afterAll(() => ctx.close());
 
 describe('accessi di Google e Microsoft dalle impostazioni', () => {
   it('li vede e li cambia solo il primo utente', async () => {
     expect((await api('GET', '/api/me')).json).toMatchObject({ manager: true, oauth: [] });
-    expect((await api('GET', '/api/me', undefined, altro)).json.manager).toBe(false);
-    for (const [m, u, b] of [['GET', '/api/server/oauth', undefined], ['PUT', '/api/server/oauth/microsoft', { clientId: M }], ['DELETE', '/api/server/oauth/microsoft', undefined]] as const) {
-      expect((await api(m, u, b, altro)).status, m).toBe(403);
+    expect((await api('GET', '/api/me', undefined, other)).json.manager).toBe(false);
+    for (const [m, u, b] of [
+      ['GET', '/api/server/oauth', undefined],
+      ['PUT', '/api/server/oauth/microsoft', { clientId: M }],
+      ['DELETE', '/api/server/oauth/microsoft', undefined],
+    ] as const) {
+      expect((await api(m, u, b, other)).status, m).toBe(403);
       expect((await api(m, u, b, '')).status, m).toBe(401);
     }
   });
@@ -36,11 +45,16 @@ describe('accessi di Google e Microsoft dalle impostazioni', () => {
     const r = await api('PUT', '/api/server/oauth/microsoft', { clientId: ` ${M} ` });
     expect(r.json).toEqual([
       { provider: 'google', clientId: G, fixed: false, redirect: expect.stringMatching(/\/auth\/google\/ritorno$/) },
-      { provider: 'microsoft', clientId: M.toLowerCase(), fixed: false, redirect: expect.stringMatching(/\/auth\/microsoft\/ritorno$/) },
+      {
+        provider: 'microsoft',
+        clientId: M.toLowerCase(),
+        fixed: false,
+        redirect: expect.stringMatching(/\/auth\/microsoft\/ritorno$/),
+      },
     ]);
     expect(r.body).not.toContain('GOCSPX');
-    expect((await api('GET', '/api/me', undefined, altro)).json.oauth).toEqual(['google', 'microsoft']);
-    const { url } = (await api('POST', '/api/oauth/microsoft/start', { color: '#112233' }, altro)).json;
+    expect((await api('GET', '/api/me', undefined, other)).json.oauth).toEqual(['google', 'microsoft']);
+    const { url } = (await api('POST', '/api/oauth/microsoft/start', { color: '#112233' }, other)).json;
     expect(new URL(url).searchParams.get('client_id')).toBe(M.toLowerCase());
   });
   it('si spengono', async () => {

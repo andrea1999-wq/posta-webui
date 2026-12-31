@@ -14,7 +14,8 @@ export const MINUTES = 60;
 export const WAIT = 5;
 
 const read = (k: string) => (typeof localStorage === 'undefined' ? null : localStorage.getItem(k));
-export const canKeep = (): boolean => typeof indexedDB !== 'undefined' && typeof window !== 'undefined' && window.isSecureContext;
+export const canKeep = (): boolean =>
+  typeof indexedDB !== 'undefined' && typeof window !== 'undefined' && window.isSecureContext;
 export const offlineRoom = (): number => {
   const n = Number(read(KEY.room));
   return (n >= ROOM_MB.min && n <= ROOM_MB.max ? Math.round(n) : ROOM_MB.usual) * 1024 * 1024;
@@ -24,7 +25,7 @@ export const cutoff = (): number => Date.now() - DAYS * 86_400_000;
 
 /** When the server last answered with the inbox. */
 export const updatedAt = (): number => Number(read(KEY.at)) || 0;
-export const updatedNow = (): void => localStorage.setItem(KEY.at, String(Date.now()));
+export const markUpdated = (): void => localStorage.setItem(KEY.at, String(Date.now()));
 /** Whose mail it is. */
 export const owner = (): string | null => read(KEY.who);
 export const setOwner = (id: string): void => localStorage.setItem(KEY.who, id);
@@ -41,4 +42,9 @@ export const setRoom = (mb: number): void => {
   localStorage.setItem(KEY.room, String(mb));
   say();
 };
-export const useOfflineRoom = (): number => useSyncExternalStore(listen, () => offlineRoom() / 1024 / 1024, () => ROOM_MB.usual);
+export const useOfflineRoom = (): number =>
+  useSyncExternalStore(
+    listen,
+    () => offlineRoom() / 1024 / 1024,
+    () => ROOM_MB.usual,
+  );

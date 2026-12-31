@@ -53,7 +53,10 @@ describe('downloading an attachment', () => {
   });
 
   it('shows the server’s error instead of saving an error page as the file', async () => {
-    const res = new Response(JSON.stringify({ error: 'Attachment not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
+    const res = new Response(JSON.stringify({ error: 'Attachment not found' }), {
+      status: 404,
+      headers: { 'content-type': 'application/json' },
+    });
     const { states, saved } = await run(res);
     expect(saved).toHaveLength(0);
     expect(states.at(-1)).toEqual({ status: 'error', message: 'Attachment not found' });
@@ -73,8 +76,18 @@ describe('downloading an attachment', () => {
 });
 
 describe('the attachment chip', () => {
-  const att: AttachmentView = { index: 0, filename: 'report.pdf', mimeType: 'application/pdf', size: 2048, inline: false, contentId: null };
-  const chip = (state?: DownloadState) => renderToStaticMarkup(createElement(AttachmentChip, { url: '/api/attachment?i=0', attachment: att, initialState: state }));
+  const att: AttachmentView = {
+    index: 0,
+    filename: 'report.pdf',
+    mimeType: 'application/pdf',
+    size: 2048,
+    inline: false,
+    contentId: null,
+  };
+  const chip = (state?: DownloadState) =>
+    renderToStaticMarkup(
+      createElement(AttachmentChip, { url: '/api/attachment?i=0', attachment: att, initialState: state }),
+    );
 
   it('shows the file size when nothing is happening', () => {
     const html = chip();

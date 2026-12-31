@@ -1,41 +1,67 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../core/api';
-import { dimenticaInvito } from '../invitation';
+import { forgetInvite } from '../invitation';
 import { tr } from '../../core/language';
 import { disablePush } from '../../core/push';
 import { MIN_PASSWORD } from './Login';
 
 /** Whoever opens the manager's link: a new user, or a new password for one who lost theirs. */
-export function Invito({ codice, dentro, chiudi }: { codice: string; /** Who is already signed in on this device. */ dentro?: string; chiudi: () => void }) {
-  const invito = useQuery({ queryKey: ['invitation', codice], queryFn: () => api.invitation(codice), retry: false, staleTime: Infinity, gcTime: 0 });
+export function Invite({
+  code,
+  inside,
+  close,
+}: {
+  code: string;
+  /** Who is already signed in on this device. */ inside?: string;
+  close: () => void;
+}) {
+  const invite = useQuery({
+    queryKey: ['invitation', code],
+    queryFn: () => api.invitation(code),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const rientra = invito.data?.username ?? null;
-  const lascia = () => {
-    dimenticaInvito();
-    chiudi();
+  const returningUser = invite.data?.username ?? null;
+  const leave = () => {
+    forgetInvite();
+    close();
   };
   const submit = async () => {
     if (password !== confirm) return setError(tr`Le due password non coincidono`);
     setBusy(true);
     setError(null);
     try {
-      await api.acceptInvitation(codice, username, password);
-      dimenticaInvito();
+      await api.acceptInvitation(code, username, password);
+      forgetInvite();
       // Whoever was signed in here before must leave neither mail in memory nor notifications.
-      if (dentro) await disablePush().catch(() => {});
+      if (inside) await disablePush().catch(() => {});
       window.location.replace('/');
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
     }
   };
-  const segreto = (value: string, cambia: (v: string) => void, testo: string, name: string) => (
-    <input className="input" type="password" name={name} autoComplete="new-password" placeholder={testo} aria-label={testo} required minLength={MIN_PASSWORD} maxLength={256} value={value} onChange={(e) => cambia(e.target.value)} />
+  const secret = (value: string, change: (v: string) => void, text: string, name: string) => (
+    <input
+      className="input"
+      type="password"
+      name={name}
+      autoComplete="new-password"
+      placeholder={text}
+      aria-label={text}
+      required
+      minLength={MIN_PASSWORD}
+      maxLength={256}
+      value={value}
+      onChange={(e) => change(e.target.value)}
+    />
   );
 
   return (
@@ -43,12 +69,22 @@ export function Invito({ codice, dentro, chiudi }: { codice: string; /** Who is 
       <div className="login-card">
         <img className="brand-mark" src="/favicon.svg" alt="" />
         <h1>Posta</h1>
-        {invito.isLoading && <div className="muted">{tr`Carico…`}</div>}
-        {invito.error && <div className="error-text" role="alert">{(invito.error as Error).message}</div>}
-        {invito.data && (
+        {invite.isLoading && <div className="muted">{tr`Carico…`}</div>}
+        {invite.error && (
+          <div className="error-text" role="alert">
+            {(invite.error as Error).message}
+          </div>
+        )}
+        {invite.data && (
           <>
-            <div className="muted">{rientra ? tr`Ciao ${rientra}, scegli una password nuova.` : tr`Sei stato invitato: scegli come entrare.`}</div>
-            {dentro && dentro !== rientra && <div className="hint">{tr`Qui sei già dentro come ${dentro}: andando avanti, su questo dispositivo entrerà l'altro utente.`}</div>}
+            <div className="muted">
+              {returningUser
+                ? tr`Ciao ${returningUser}, scegli una password nuova.`
+                : tr`Sei stato invitato: scegli come entrare.`}
+            </div>
+            {inside && inside !== returningUser && (
+              <div className="hint">{tr`Qui sei già dentro come ${inside}: andando avanti, su questo dispositivo entrerà l'altro utente.`}</div>
+            )}
             <form
               className="login-form"
               onSubmit={(e) => {
@@ -65,22 +101,34 @@ export function Invito({ codice, dentro, chiudi }: { codice: string; /** Who is 
                 placeholder={tr`Nome utente`}
                 aria-label={tr`Nome utente`}
                 required
-                readOnly={!!rientra}
+                readOnly={!!returningUser}
                 maxLength={64}
-                value={rientra ?? username}
+                value={returningUser ?? username}
                 onChange={(e) => setUsername(e.target.value)}
               />
-              {segreto(password, setPassword, tr`Password`, 'password')}
-              {segreto(confirm, setConfirm, tr`Ripeti la password`, 'confirm')}
+              {secret(password, setPassword, tr`Password`, 'password')}
+              {secret(confirm, setConfirm, tr`Ripeti la password`, 'confirm')}
               <div className="hint">
-                {tr`Almeno ${MIN_PASSWORD} caratteri.`} {rientra && tr`Gli altri dispositivi, gli assistenti, le passkey e la verifica in due passaggi saranno scollegati.`}
+                {tr`Almeno ${MIN_PASSWORD} caratteri.`}{' '}
+                {returningUser &&
+                  tr`Gli altri dispositivi, gli assistenti, le passkey e la verifica in due passaggi saranno scollegati.`}
               </div>
-              {error && <div className="error-text" role="alert">{error}</div>}
-              <button className="btn primary" type="submit" disabled={busy}>{rientra ? tr`Entra` : tr`Crea utente`}</button>
+              {error && (
+                <div className="error-text" role="alert">
+                  {error}
+                </div>
+              )}
+              <button className="btn primary" type="submit" disabled={busy}>
+                {returningUser ? tr`Entra` : tr`Crea utente`}
+              </button>
             </form>
           </>
         )}
-        {!invito.isLoading && <button type="button" className="btn ghost" onClick={lascia}>{invito.data ? tr`Annulla` : tr`Vai a Posta`}</button>}
+        {!invite.isLoading && (
+          <button type="button" className="btn ghost" onClick={leave}>
+            {invite.data ? tr`Annulla` : tr`Vai a Posta`}
+          </button>
+        )}
       </div>
     </div>
   );

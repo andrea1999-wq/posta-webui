@@ -109,7 +109,9 @@ function alignLine(line: HTMLElement, to: 'left' | 'center' | 'right') {
 
 /** The place in the text under a point of the screen. */
 export function caretAt(doc: Document, x: number, y: number): Range | null {
-  const d = doc as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+  const d = doc as Document & {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
   const p = d.caretPositionFromPoint?.(x, y);
   if (!p) return doc.caretRangeFromPoint?.(x, y) ?? null;
   const r = doc.createRange();

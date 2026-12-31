@@ -1,37 +1,40 @@
 import type { Address } from '../../../shared/types';
 
 /** Splits a recipients field at commas and semicolons, but not inside "quotes" or <angle brackets>. */
-export function dividi(testo: string): string[] {
+export function split(text: string): string[] {
   const l: string[] = [];
-  let ora = '';
-  let virgolette = false;
-  let angolo = false;
-  for (let i = 0; i < testo.length; i++) {
-    const c = testo[i]!;
-    if (virgolette && c === '\\') {
-      ora += c + (testo[++i] ?? '');
+  let current = '';
+  let inQuotes = false;
+  let corner = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (inQuotes && c === '\\') {
+      current += c + (text[++i] ?? '');
       continue;
     }
-    if (c === '"' && !angolo) virgolette = !virgolette;
-    else if (!virgolette && c === '<') angolo = true;
-    else if (!virgolette && c === '>') angolo = false;
-    if ((c === ',' || c === ';' || c === '\n') && !virgolette && !angolo) {
-      l.push(ora);
-      ora = '';
-    } else ora += c;
+    if (c === '"' && !corner) inQuotes = !inQuotes;
+    else if (!inQuotes && c === '<') corner = true;
+    else if (!inQuotes && c === '>') corner = false;
+    if ((c === ',' || c === ';' || c === '\n') && !inQuotes && !corner) {
+      l.push(current);
+      current = '';
+    } else current += c;
   }
-  l.push(ora);
+  l.push(current);
   return l;
 }
-export const indirizzi = (testo: string): string[] => dividi(testo).map((x) => x.trim()).filter(Boolean);
+export const addresses = (text: string): string[] =>
+  split(text)
+    .map((x) => x.trim())
+    .filter(Boolean);
 
 /** `Anna <anna@example.com>` or just the address. */
-export function leggiIndirizzo(s: string): Address {
+export function readAddress(s: string): Address {
   const m = /^\s*(.*?)\s*<([^<>]*)>\s*$/s.exec(s);
   if (!m) return { name: '', address: s.trim() };
-  const nome = m[1]!;
-  return { name: /^".*"$/s.test(nome) ? nome.slice(1, -1).replace(/\\(.)/gs, '$1') : nome, address: m[2]!.trim() };
+  const name = m[1]!;
+  return { name: /^".*"$/s.test(name) ? name.slice(1, -1).replace(/\\(.)/gs, '$1') : name, address: m[2]!.trim() };
 }
 /** A space after a whole address closes it, as a comma does; inside a name it stays a space. */
-export const chiusoDaSpazio = (testo: string) => /\s$/.test(testo) && sembraValido(leggiIndirizzo(testo).address);
-export const sembraValido = (indirizzo: string) => /^[^\s@<>,;"]+@[^\s@<>,;"]+$/.test(indirizzo);
+export const closedBySpace = (text: string) => /\s$/.test(text) && looksValid(readAddress(text).address);
+export const looksValid = (address: string) => /^[^\s@<>,;"]+@[^\s@<>,;"]+$/.test(address);

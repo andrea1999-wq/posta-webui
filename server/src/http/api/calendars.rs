@@ -3,79 +3,184 @@ use super::{invitations::*, *};
 
 pub(super) fn routes() -> Router<App> {
     Router::new()
-        .route("/api/calendars", get(calendari)).route("/api/calendars/{id}", put(cambia_calendario))
-        .route("/api/calendar-sources", post(collega_calendario)).route("/api/calendar-sources/{id}", delete(scollega_calendario)).route("/api/calendar-sources/{id}/refresh", post(rileggi_calendario))
-        .route("/api/events", get(eventi).post(crea_evento).put(cambia_evento)).route("/api/events/delete", post(elimina_evento)).route("/api/events/search", get(search_events))
+        .route("/api/calendars", get(calendars))
+        .route("/api/calendars/{id}", put(change_calendar))
+        .route("/api/calendar-sources", post(connect_calendar))
+        .route("/api/calendar-sources/{id}", delete(disconnect_calendar))
+        .route("/api/calendar-sources/{id}/refresh", post(reread_calendar))
+        .route("/api/events", get(events).post(create_event).put(change_event))
+        .route("/api/events/delete", post(delete_event))
+        .route("/api/events/search", get(search_events))
         .route("/api/places", get(search_places))
-        .route("/api/invite", get(read_invite).post(keep_invite)).route("/api/invite/answer", post(answer_invite)).route("/api/message/event", get(propose_event))
+        .route("/api/invite", get(read_invite).post(keep_invite))
+        .route("/api/invite/answer", post(answer_invite))
+        .route("/api/message/event", get(propose_event))
 }
 
-pub(super) async fn calendari(State(a): State<App>, io: Io) -> Risposta { elenco_calendari(&a, &io.u.id) }
-pub(super) fn elenco_calendari(a: &App, u: &str) -> Risposta {
-    let l = a.c.db.calendari(u)?;
-    Ok(Json(a.c.db.fonti(u)?.iter().map(|f| {
-        // The iCal address is a secret: we only tell which server it comes from.
-        let host = url::Url::parse(&f.url).ok().and_then(|u| u.host_str().map(String::from));
-        json!({"id": f.id, "kind": f.tipo, "name": f.nome, "host": host, "user": f.utente, "calendars": l.iter().filter(|c| c.0.fonte == f.id).map(|(c, _)| json!({"id": c.id, "name": c.nome, "color": c.colore, "visible": c.visibile, "writable": c.scrive})).collect::<Vec<_>>()})
-    }).collect()))
+pub(super) async fn calendars(State(a): State<App>, me: Me) -> ApiResult {
+    list_calendars(&a, &me.u.id)
+}
+pub(super) fn list_calendars(a: &App, u: &str) -> ApiResult {
+    let l = a.c.db.calendars(u)?;
+    Ok(Json(
+        a.c.db
+            .sources(u)?
+            .iter()
+            .map(|f| {
+                // The iCal address is a secret: we only tell which server it comes from.
+                let host = url::Url::parse(&f.url).ok().and_then(|u| u.host_str().map(String::from));
+                json!({
+                    "id": f.id,
+                    "kind": f.kind,
+                    "name": f.name,
+                    "host": host,
+                    "user": f.user,
+                    "calendars": l.iter().filter(|c| c.0.source == f.id).map(|(c, _)| json!({
+                        "id": c.id,
+                        "name": c.name,
+                        "color": c.color,
+                        "visible": c.visible,
+                        "writable": c.writes,
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect(),
+    ))
 }
 #[derive(Deserialize)]
-pub(super) struct NuovaFonte { kind: String, #[serde(default)] name: String, url: String, #[serde(default)] user: String, #[serde(default)] password: String }
-pub(super) async fn collega_calendario(State(a): State<App>, io: Io, Corpo(d): Corpo<NuovaFonte>) -> Risposta {
-    a.limiti.prova(&[(&format!("calendario:{}", io.u.id), 40)]).map_err(|_| Errore::Codice(429, tr!("Troppi tentativi. Riprova fra qualche minuto.")))?;
-    a.c.calendari.collega(&io.u.id, &d.kind, &d.name, &d.url, &d.user, &d.password).await?;
-    elenco_calendari(&a, &io.u.id)
+pub(super) struct NewCalendarSource {
+    kind: String,
+    #[serde(default)]
+    name: String,
+    url: String,
+    #[serde(default)]
+    user: String,
+    #[serde(default)]
+    password: String,
 }
-pub(super) async fn scollega_calendario(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta {
-    let f = a.c.db.fonte(&io.u.id, &id)?;
-    a.c.db.elimina_fonte(&io.u.id, &id)?;
+pub(super) async fn connect_calendar(
+    State(a): State<App>,
+    me: Me,
+    JsonBody(d): JsonBody<NewCalendarSource>,
+) -> ApiResult {
+    a.limits
+        .attempt(&[(&format!("calendario:{}", me.u.id), 40)])
+        .map_err(|_| AppError::Code(429, tr!("Troppi tentativi. Riprova fra qualche minuto.")))?;
+    a.c.calendars.connect(&me.u.id, &d.kind, &d.name, &d.url, &d.user, &d.password).await?;
+    list_calendars(&a, &me.u.id)
+}
+pub(super) async fn disconnect_calendar(State(a): State<App>, me: Me, Path(id): Path<String>) -> ApiResult {
+    let f = a.c.db.source(&me.u.id, &id)?;
+    a.c.db.delete_source(&me.u.id, &id)?;
     // As with mailboxes: the permission doesn't survive, unless something else still needs it.
-    if f.tipo == Chi::Google.sigla() && let Ok(c) = a.c.db.cliente(Chi::Google).map(|c| c.per(Scopo::Calendario)) {
-        oauth::dimentica(&c, &f.utente);
-        if !a.c.db.stesso_accesso(&id, c.chi, &f.utente)? && let Err(e) = oauth::revoca(&c, &f.password).await { tracing::warn!(errore = %e, "accesso ai calendari di Google non revocato") }
+    if f.kind == Provider::Google.short_code()
+        && let Ok(c) = a.c.db.client(Provider::Google).map(|c| c.for_purpose(Purpose::Calendar))
+    {
+        oauth::forget(&c, &f.user);
+        if !a.c.db.same_sign_in(&id, c.who, &f.user)?
+            && let Err(e) = oauth::revoke(&c, &f.password).await
+        {
+            tracing::warn!(error = %e, "accesso ai calendari di Google non revocato")
+        }
     }
-    elenco_calendari(&a, &io.u.id)
+    list_calendars(&a, &me.u.id)
 }
-pub(super) async fn rileggi_calendario(State(a): State<App>, io: Io, Path(id): Path<String>) -> Risposta { a.c.calendari.aggiorna(&io.u.id, &id).await?; elenco_calendari(&a, &io.u.id) }
+pub(super) async fn reread_calendar(State(a): State<App>, me: Me, Path(id): Path<String>) -> ApiResult {
+    a.c.calendars.update(&me.u.id, &id).await?;
+    list_calendars(&a, &me.u.id)
+}
 #[derive(Deserialize)]
-pub(super) struct Aspetto { name: String, color: String, visible: bool }
-pub(super) async fn cambia_calendario(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(d): Corpo<Aspetto>) -> Risposta {
+pub(super) struct Look {
+    name: String,
+    color: String,
+    visible: bool,
+}
+pub(super) async fn change_calendar(
+    State(a): State<App>,
+    me: Me,
+    Path(id): Path<String>,
+    JsonBody(d): JsonBody<Look>,
+) -> ApiResult {
     let n = d.name.trim();
-    if n.is_empty() || n.chars().count() > 100 || n.chars().any(char::is_control) { return Err(Errore::Dati(tr!("Dai un nome al calendario"))) }
-    if d.color.len() != 7 || !d.color.starts_with('#') || !d.color[1..].bytes().all(|b| b.is_ascii_hexdigit()) { return Err(Errore::Dati(tr!("Colore non valido"))) }
-    if !a.c.db.cambia_calendario(&io.u.id, &id, n, &d.color, d.visible)? { return Err(Errore::Assente(tr!("Calendario non trovato"))) }
-    elenco_calendari(&a, &io.u.id)
+    if n.is_empty() || n.chars().count() > 100 || n.chars().any(char::is_control) {
+        return Err(AppError::Data(tr!("Dai un nome al calendario")));
+    }
+    if d.color.len() != 7 || !d.color.starts_with('#') || !d.color[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(AppError::Data(tr!("Colore non valido")));
+    }
+    if !a.c.db.change_calendar(&me.u.id, &id, n, &d.color, d.visible)? {
+        return Err(AppError::Missing(tr!("Calendario non trovato")));
+    }
+    list_calendars(&a, &me.u.id)
 }
 #[derive(Deserialize)]
-pub(super) struct Periodo { from: String, to: String, tz: String, /** Nothing on screen yet: what is already known, right away, with `stale`. */ fast: Option<String> }
-pub(super) async fn eventi(State(a): State<App>, io: Io, Domanda(q): Domanda<Periodo>) -> Risposta {
-    let t = |s: &str| da_iso(s).map(|t| t / 1000).ok_or_else(|| Errore::Dati(tr!("Periodo non valido")));
-    let (da, al) = (t(&q.from)?, t(&q.to)?);
-    a.c.db.segna_fuso(&io.u.id, &q.tz)?;
-    if q.fast.as_deref() == Some("1") && let Some(v) = a.c.calendari.eventi_pronti(&io.u.id, da, al, &q.tz)? { return Ok(Json(v)) }
-    Ok(Json(a.c.calendari.eventi_tenuti(&io.u.id, da, al, &q.tz).await?))
+pub(super) struct Period {
+    from: String,
+    to: String,
+    tz: String,
+    /** Nothing on screen yet: what is already known, right away, with `stale`. */
+    fast: Option<String>,
+}
+pub(super) async fn events(State(a): State<App>, me: Me, QueryParams(q): QueryParams<Period>) -> ApiResult {
+    let t = |s: &str| from_iso(s).map(|t| t / 1000).ok_or_else(|| AppError::Data(tr!("Periodo non valido")));
+    let (from, al) = (t(&q.from)?, t(&q.to)?);
+    a.c.db.mark_zone(&me.u.id, &q.tz)?;
+    if q.fast.as_deref() == Some("1")
+        && let Some(v) = a.c.calendars.ready_events(&me.u.id, from, al, &q.tz)?
+    {
+        return Ok(Json(v));
+    }
+    Ok(Json(a.c.calendars.kept_events(&me.u.id, from, al, &q.tz).await?))
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct CreaEvento { calendar_id: String, event: crate::calendar::Nuovo }
-pub(super) async fn crea_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<CreaEvento>) -> Risposta { Ok(Json(json!({"uid": a.c.crea_evento(&io.u.id, &d.calendar_id, d.event).await?}))) }
-#[derive(Deserialize)]
-pub(super) struct CambiaEvento { target: crate::caldav::Quale, event: crate::calendar::Nuovo }
-pub(super) async fn cambia_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<CambiaEvento>) -> Risposta { a.c.cambia_evento(&io.u.id, &d.target, d.event).await?; Ok(Json(json!({"ok": true}))) }
-#[derive(Deserialize)]
-pub(super) struct EliminaEvento { target: crate::caldav::Quale, #[serde(default)] single: bool, tz: String }
-pub(super) async fn elimina_evento(State(a): State<App>, io: Io, Corpo(d): Corpo<EliminaEvento>) -> Risposta { a.c.togli_evento(&io.u.id, &d.target, d.single, &d.tz).await?; Ok(Json(json!({"ok": true}))) }
-#[derive(Deserialize)]
-pub(super) struct Words { q: String, tz: String }
-pub(super) async fn search_events(State(a): State<App>, io: Io, Domanda(d): Domanda<Words>) -> Risposta {
-    if d.q.chars().count() > 200 { return Err(Errore::Dati(tr!("Richiesta non valida"))) }
-    Ok(Json(a.c.calendari.cerca(&io.u.id, &d.q, &d.tz).await?))
+pub(super) struct NewEvent {
+    calendar_id: String,
+    event: crate::calendar::New,
+}
+pub(super) async fn create_event(State(a): State<App>, me: Me, JsonBody(d): JsonBody<NewEvent>) -> ApiResult {
+    Ok(Json(json!({"uid": a.c.create_event(&me.u.id, &d.calendar_id, d.event).await?})))
 }
 #[derive(Deserialize)]
-pub(super) struct Where { q: String }
+pub(super) struct EventChange {
+    target: crate::caldav::EventRef,
+    event: crate::calendar::New,
+}
+pub(super) async fn change_event(State(a): State<App>, me: Me, JsonBody(d): JsonBody<EventChange>) -> ApiResult {
+    a.c.change_event(&me.u.id, &d.target, d.event).await?;
+    Ok(Json(json!({"ok": true})))
+}
+#[derive(Deserialize)]
+pub(super) struct EventRemoval {
+    target: crate::caldav::EventRef,
+    #[serde(default)]
+    single: bool,
+    tz: String,
+}
+pub(super) async fn delete_event(State(a): State<App>, me: Me, JsonBody(d): JsonBody<EventRemoval>) -> ApiResult {
+    a.c.remove_event(&me.u.id, &d.target, d.single, &d.tz).await?;
+    Ok(Json(json!({"ok": true})))
+}
+#[derive(Deserialize)]
+pub(super) struct Words {
+    q: String,
+    tz: String,
+}
+pub(super) async fn search_events(State(a): State<App>, me: Me, QueryParams(d): QueryParams<Words>) -> ApiResult {
+    if d.q.chars().count() > 200 {
+        return Err(AppError::Data(tr!("Richiesta non valida")));
+    }
+    Ok(Json(a.c.calendars.search(&me.u.id, &d.q, &d.tz).await?))
+}
+#[derive(Deserialize)]
+pub(super) struct Where {
+    q: String,
+}
 /// Places and addresses with these words. `available`: false if the server's manager turned the search off.
-pub(super) async fn search_places(State(a): State<App>, io: Io, Domanda(d): Domanda<Where>) -> Risposta {
-    a.limiti.prova(&[(&format!("luoghi:{}", io.u.id), 300)]).map_err(|_| Errore::Codice(429, tr!("Troppe richieste. Riprova fra qualche minuto.")))?;
-    let places = a.c.places.search(&d.q, crate::language::adesso().sigla()).await?;
+pub(super) async fn search_places(State(a): State<App>, me: Me, QueryParams(d): QueryParams<Where>) -> ApiResult {
+    a.limits
+        .attempt(&[(&format!("luoghi:{}", me.u.id), 300)])
+        .map_err(|_| AppError::Code(429, tr!("Troppe richieste. Riprova fra qualche minuto.")))?;
+    let places = a.c.places.search(&d.q, crate::language::current().short_code()).await?;
     Ok(Json(json!({"available": a.c.places.available(), "places": places})))
 }

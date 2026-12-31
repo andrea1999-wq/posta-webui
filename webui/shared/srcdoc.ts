@@ -9,7 +9,7 @@
  * fetched by the server and inlined), so it also works behind cookie-based auth proxies.
  */
 
-import { scurisciCss, scurisciHtml } from './darkMode';
+import { darkenCss, darkenHtml } from './darkMode';
 
 export type RenderMode = 'light' | 'dark' | 'paper';
 
@@ -29,9 +29,9 @@ export interface SrcdocInput {
   designed?: boolean;
   palette: RenderPalette;
   /** Text size chosen by the reader: multiplies the whole message, pictures included. */
-  scala?: number;
+  scale?: number;
   /** Pixels left empty after the message: for the buttons that float over it. */
-  coda?: number;
+  queue?: number;
 }
 
 export function contentSecurityPolicy(): string {
@@ -97,28 +97,36 @@ img[src^="data:image/png"], img[src^="data:image/gif"], img[src^="data:image/web
 }
 
 /** On a light sheet the message must not notice that the device is dark: it would write in white on white. */
-export function senzaBuio(css: string): string {
-  return css.replace(/(?<![\w-])color-scheme\s*:[^;}]*;?/gi, '').replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, c: string) => (c.toLowerCase() === 'dark' ? '(max-width: 0px)' : '(min-width: 0px)'));
+export function withoutDark(css: string): string {
+  return css
+    .replace(/(?<![\w-])color-scheme\s*:[^;}]*;?/gi, '')
+    .replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, c: string) =>
+      c.toLowerCase() === 'dark' ? '(max-width: 0px)' : '(min-width: 0px)',
+    );
 }
 
 export function buildSrcdoc(input: SrcdocInput): string {
   const { mode, palette } = input;
-  const adatta = mode === 'dark' && !!input.designed;
-  const tinte = { fondo: palette.background, testo: palette.text };
-  const html = adatta ? scurisciHtml(input.html, tinte) : input.html;
-  const css = adatta ? scurisciCss(input.css, tinte) : mode === 'dark' ? input.css : senzaBuio(input.css);
+  const fit = mode === 'dark' && !!input.designed;
+  const tints = { background: palette.background, text: palette.text };
+  const html = fit ? darkenHtml(input.html, tints) : input.html;
+  const css = fit ? darkenCss(input.css, tints) : mode === 'dark' ? input.css : withoutDark(input.css);
   // In the dark the viewer's colours come last and win. On a light sheet they come first: a message with its own
   // background keeps it, or its white text would vanish.
-  const nostri = mode === 'dark' ? '' : modeCss(mode, palette);
+  const ours = mode === 'dark' ? '' : modeCss(mode, palette);
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${escapeAttr(contentSecurityPolicy())}">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="${mode === 'dark' ? 'dark' : 'light'}">
-<style>${baseCss(palette)}${nostri}${adatta ? designedDarkCss(palette) : ''}</style>
+<style>${baseCss(palette)}${ours}${fit ? designedDarkCss(palette) : ''}</style>
 <style>${css}</style>
-<style>${adatta ? `html, body { background: ${color(palette.background)}; color: ${color(palette.text)}; color-scheme: dark; }` : mode === 'dark' ? modeCss(mode, palette) : ''}${input.scala && input.scala !== 1 ? `body { zoom: ${Number(input.scala)}; }` : ''}</style>
-${input.coda ? `<style>html::after { content: ''; display: block; height: ${Number(input.coda)}px; }</style>
-` : ''}</head><body>${html}</body></html>`;
+<style>${fit ? `html, body { background: ${color(palette.background)}; color: ${color(palette.text)}; color-scheme: dark; }` : mode === 'dark' ? modeCss(mode, palette) : ''}${input.scale && input.scale !== 1 ? `body { zoom: ${Number(input.scale)}; }` : ''}</style>
+${
+  input.queue
+    ? `<style>html::after { content: ''; display: block; height: ${Number(input.queue)}px; }</style>
+`
+    : ''
+}</head><body>${html}</body></html>`;
 }
 
 /** Plain-text bodies are rendered as escaped text; links are made clickable safely. */

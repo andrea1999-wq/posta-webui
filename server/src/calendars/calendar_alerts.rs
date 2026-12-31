@@ -32,12 +32,21 @@ pub struct CalendarAlerts {
 }
 impl Default for CalendarAlerts {
     fn default() -> Self {
-        CalendarAlerts { enabled: true, content: Content::Full, timed: vec![30], all_day: vec![900], for_all: false, muted: vec![], late_minutes: 15, refresh_minutes: 10 }
+        CalendarAlerts {
+            enabled: true,
+            content: Content::Full,
+            timed: vec![30],
+            all_day: vec![900],
+            for_all: false,
+            muted: vec![],
+            late_minutes: 15,
+            refresh_minutes: 10,
+        }
     }
 }
 impl CalendarAlerts {
     pub fn valid(&self) -> bool {
-        [&self.timed, &self.all_day].iter().all(|l| calendar::promemoria_validi(l))
+        [&self.timed, &self.all_day].iter().all(|l| calendar::valid_reminders(l))
             && self.muted.len() <= 200
             && self.muted.iter().all(|c| c.len() <= 64)
             && (0..=1440).contains(&self.late_minutes)
@@ -45,9 +54,13 @@ impl CalendarAlerts {
     }
     /// Minutes before the start at which to give notice of an event, as the calendars return it.
     pub fn minutes(&self, event: &Value) -> Vec<i64> {
-        if !self.enabled || self.muted.iter().any(|c| event["calendarId"] == c.as_str()) { return vec![] }
+        if !self.enabled || self.muted.iter().any(|c| event["calendarId"] == c.as_str()) {
+            return vec![];
+        }
         let own: Vec<i64> = event["reminders"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
-        if !own.is_empty() || !self.for_all { return own }
+        if !own.is_empty() || !self.for_all {
+            return own;
+        }
         if event["allDay"] == true { self.all_day.clone() } else { self.timed.clone() }
     }
 }
@@ -75,7 +88,14 @@ mod tests {
     fn limits() {
         let d = CalendarAlerts::default;
         assert!(d().valid());
-        for x in [CalendarAlerts { timed: vec![50_000], ..d() }, CalendarAlerts { all_day: vec![1, 2, 3, 4, 5, 6], ..d() }, CalendarAlerts { late_minutes: -1, ..d() }, CalendarAlerts { refresh_minutes: 1, ..d() }] { assert!(!x.valid(), "{x:?}") }
+        for x in [
+            CalendarAlerts { timed: vec![50_000], ..d() },
+            CalendarAlerts { all_day: vec![1, 2, 3, 4, 5, 6], ..d() },
+            CalendarAlerts { late_minutes: -1, ..d() },
+            CalendarAlerts { refresh_minutes: 1, ..d() },
+        ] {
+            assert!(!x.valid(), "{x:?}")
+        }
         assert_eq!(serde_json::from_str::<CalendarAlerts>("{}").unwrap(), d());
     }
 }

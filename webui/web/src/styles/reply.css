@@ -1,0 +1,121 @@
+/* At the bottom right, over the message and not in a row of their own: replying is what is done most. */
+/* A message in a frame goes down to the edge and keeps the room for the buttons inside itself; anything else ends above them. */
+.reader-body:not(:has(> :last-child .msg-frame-wrap)) {
+  padding-bottom: calc(84px + var(--sotto));
+}
+.reply-bar {
+  position: absolute;
+  z-index: 7;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 34px calc(34px + var(--sotto));
+  pointer-events: none;
+}
+.reply-bar .rapido {
+  pointer-events: auto;
+}
+.reply-bar .rapido:not(.primo) {
+  border: 1px solid var(--border-strong);
+}
+.rapido {
+  position: relative;
+  height: 42px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.rapido:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+.rapido.primo {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+}
+.rapido.primo:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.rapido:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rapido-nome {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.menu.message-menu {
+  min-width: 236px;
+}
+.menu hr {
+  height: 1px;
+  margin: 5px 13px;
+  border: 0;
+  background: var(--border);
+}
+.menu .segno {
+  display: inline-grid;
+  width: 17px;
+}
+.menu button.rosso {
+  color: var(--danger);
+}
+.menu .versioni {
+  gap: 10px;
+  margin: 8px 12px 10px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.menu .versioni button {
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--fill);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.menu .versioni button.on,
+.menu .versioni button.on:hover {
+  background: var(--accent-fill);
+  color: #fff;
+  box-shadow: none;
+}
+
+.mobile-only {
+  display: none !important;
+}
+
+/* Firefox on Android counts the phone's buttons even when, in a tab, the page already ends above them: the room would be left twice. */
+@supports (-moz-appearance: none) {
+  @media (display-mode: browser) {
+    :root {
+      --sotto: 0px;
+    }
+  }
+}

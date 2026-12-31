@@ -1,23 +1,23 @@
 import { useSyncExternalStore } from 'react';
 
 /** Widths of the menu and of the list, chosen on each device by dragging their edge. The message takes the rest. */
-export const LIMITI = { menu: { min: 180, max: 420 }, lista: { min: 280, max: 800 } } as const;
-export type Riquadro = keyof typeof LIMITI;
-export type Larghezze = Partial<Record<Riquadro, number>>;
+export const LIMITS = { menu: { min: 180, max: 420 }, lista: { min: 280, max: 800 } } as const;
+export type Pane = keyof typeof LIMITS;
+export type Widths = Partial<Record<Pane, number>>;
 
-const CHIAVE = 'posta-larghezze';
-const NESSUNA: Larghezze = {};
-const ascolta = new Set<() => void>();
+const KEY = 'posta-larghezze';
+const NONE: Widths = {};
+const listen = new Set<() => void>();
 
-export const entro = (r: Riquadro, px: number): number => Math.round(Math.min(LIMITI[r].max, Math.max(LIMITI[r].min, px)));
+export const within = (r: Pane, px: number): number => Math.round(Math.min(LIMITS[r].max, Math.max(LIMITS[r].min, px)));
 
-export function leggiLarghezze(v: string | null): Larghezze {
+export function readWidths(v: string | null): Widths {
   try {
     const x = JSON.parse(v ?? '{}') as Record<string, unknown> | null;
-    const l: Larghezze = {};
-    for (const r of Object.keys(LIMITI) as Riquadro[]) {
+    const l: Widths = {};
+    for (const r of Object.keys(LIMITS) as Pane[]) {
       const px = x?.[r];
-      if (typeof px === 'number' && Number.isFinite(px)) l[r] = entro(r, px);
+      if (typeof px === 'number' && Number.isFinite(px)) l[r] = within(r, px);
     }
     return l;
   } catch {
@@ -25,27 +25,33 @@ export function leggiLarghezze(v: string | null): Larghezze {
   }
 }
 
-let scelte: Larghezze = NESSUNA;
-const mostra = (r: Riquadro, px: number | undefined) =>
-  px === undefined ? document.documentElement.style.removeProperty(`--larghezza-${r}`) : document.documentElement.style.setProperty(`--larghezza-${r}`, `${px}px`);
+let choices: Widths = NONE;
+const show = (r: Pane, px: number | undefined) =>
+  px === undefined
+    ? document.documentElement.style.removeProperty(`--larghezza-${r}`)
+    : document.documentElement.style.setProperty(`--larghezza-${r}`, `${px}px`);
 
-export function applicaLarghezze(): void {
-  scelte = leggiLarghezze(localStorage.getItem(CHIAVE));
-  for (const r of Object.keys(LIMITI) as Riquadro[]) mostra(r, scelte[r]);
+export function applyWidths(): void {
+  choices = readWidths(localStorage.getItem(KEY));
+  for (const r of Object.keys(LIMITS) as Pane[]) show(r, choices[r]);
 }
 /** While dragging: on screen, not yet remembered. */
-export const provaLarghezza = (r: Riquadro, px: number): void => void mostra(r, entro(r, px));
+export const tryWidth = (r: Pane, px: number): void => void show(r, within(r, px));
 /** null: back to the usual width. */
-export function scegliLarghezza(r: Riquadro, px: number | null): void {
-  const { [r]: _, ...altre } = scelte;
-  scelte = px === null ? altre : { ...altre, [r]: entro(r, px) };
-  if (Object.keys(scelte).length) localStorage.setItem(CHIAVE, JSON.stringify(scelte));
-  else localStorage.removeItem(CHIAVE);
-  mostra(r, scelte[r]);
-  for (const f of ascolta) f();
+export function chooseWidth(r: Pane, px: number | null): void {
+  const { [r]: _, ...rest } = choices;
+  choices = px === null ? rest : { ...rest, [r]: within(r, px) };
+  if (Object.keys(choices).length) localStorage.setItem(KEY, JSON.stringify(choices));
+  else localStorage.removeItem(KEY);
+  show(r, choices[r]);
+  for (const f of listen) f();
 }
-export const useLarghezze = (): Larghezze =>
-  useSyncExternalStore((f) => {
-    ascolta.add(f);
-    return () => void ascolta.delete(f);
-  }, () => scelte, () => NESSUNA);
+export const useWidths = (): Widths =>
+  useSyncExternalStore(
+    (f) => {
+      listen.add(f);
+      return () => void listen.delete(f);
+    },
+    () => choices,
+    () => NONE,
+  );

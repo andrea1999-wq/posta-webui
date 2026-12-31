@@ -19,7 +19,8 @@ export function mergePages(pages: ListResponse[]): MessageSummary[] {
   const out: MessageSummary[] = [];
   while (out.length < all.length) {
     let best: (typeof next)[number] | null = null;
-    for (const q of next) if (q.i < q.list.length && (!best || q.list[q.i]!.arrived > best.list[best.i]!.arrived)) best = q;
+    for (const q of next)
+      if (q.i < q.list.length && (!best || q.list[q.i]!.arrived > best.list[best.i]!.arrived)) best = q;
     out.push(best!.list[best!.i++]!);
   }
   return out;

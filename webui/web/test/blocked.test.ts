@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const conferma = vi.fn(async (..._: unknown[]) => false);
-vi.mock('../src/core/dialogs', async (vero) => ({ ...(await vero<object>()), conferma }));
-const { chiediSeBloccato } = await import('../src/reading/components/MessageCheck');
+const confirm = vi.fn(async (..._: unknown[]) => false);
+vi.mock('../src/core/dialogs', async (real) => ({ ...(await real<object>()), confirm }));
+const { askIfBlocked } = await import('../src/reading/components/MessageCheck');
 
 describe('allegati con un virus', () => {
-  beforeEach(() => conferma.mockClear());
+  beforeEach(() => confirm.mockClear());
   it('quelli puliti, o non ancora controllati, si aprono senza chiedere', async () => {
-    expect(await chiediSeBloccato(undefined, ['a.pdf'])).toBe(true);
-    expect(await chiediSeBloccato({}, ['a.pdf'])).toBe(true);
-    expect(await chiediSeBloccato({ blocked: ['b.doc'] }, ['a.pdf'])).toBe(true);
-    expect(conferma).not.toHaveBeenCalled();
+    expect(await askIfBlocked(undefined, ['a.pdf'])).toBe(true);
+    expect(await askIfBlocked({}, ['a.pdf'])).toBe(true);
+    expect(await askIfBlocked({ blocked: ['b.doc'] }, ['a.pdf'])).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
   });
   it('per gli altri serve un sì, anche scaricando tutto insieme', async () => {
-    expect(await chiediSeBloccato({ blocked: ['b.doc'] }, ['a.pdf', 'b.doc'])).toBe(false);
-    expect(JSON.stringify(conferma.mock.calls[0])).toContain('b.doc');
-    conferma.mockResolvedValueOnce(true);
-    expect(await chiediSeBloccato({ blocked: ['b.doc'] }, ['b.doc'])).toBe(true);
+    expect(await askIfBlocked({ blocked: ['b.doc'] }, ['a.pdf', 'b.doc'])).toBe(false);
+    expect(JSON.stringify(confirm.mock.calls[0])).toContain('b.doc');
+    confirm.mockResolvedValueOnce(true);
+    expect(await askIfBlocked({ blocked: ['b.doc'] }, ['b.doc'])).toBe(true);
   });
 });

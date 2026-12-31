@@ -20,7 +20,18 @@ interface Props {
 }
 
 /** Choosing a moment: quick suggestions plus date and time. */
-export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = tr`Posticipa (b)`, heading = tr`Posticipa a`, confirmLabel = tr`Posticipa`, icon, buttonClass = 'icon-btn', up }: Props) {
+export function SnoozeMenu({
+  disabled,
+  iconSize,
+  openSignal,
+  onSnooze,
+  title = tr`Posticipa (b)`,
+  heading = tr`Posticipa a`,
+  confirmLabel = tr`Posticipa`,
+  icon,
+  buttonClass = 'icon-btn',
+  up,
+}: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const first = useRef(openSignal);
@@ -56,7 +67,14 @@ export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = t
 
   return (
     <div className="menu-wrap" ref={ref}>
-      <button type="button" className={buttonClass} title={title} aria-label={title} disabled={disabled} onClick={() => (open ? setOpen(false) : show())}>
+      <button
+        type="button"
+        className={buttonClass}
+        title={title}
+        aria-label={title}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : show())}
+      >
         {icon ?? <AlarmClock size={iconSize} />}
       </button>
       {open && (
@@ -69,7 +87,15 @@ export function SnoozeMenu({ disabled, iconSize, openSignal, onSnooze, title = t
 }
 
 /** The moments to choose from, for any menu. */
-export function SnoozeChoices({ heading, confirmLabel, onPick }: { heading: string; confirmLabel: string; onPick: (d: Date) => void }) {
+export function SnoozeChoices({
+  heading,
+  confirmLabel,
+  onPick,
+}: {
+  heading: string;
+  confirmLabel: string;
+  onPick: (d: Date) => void;
+}) {
   const [now] = useState(() => new Date());
   const [custom, setCustom] = useState(() => toLocalInput(defaultCustomTime(now)));
   const customDate = fromLocalInput(custom);
@@ -91,7 +117,14 @@ export function SnoozeChoices({ heading, confirmLabel, onPick }: { heading: stri
         }}
       >
         <div className="menu-label">{tr`Scegli data e ora`}</div>
-        <input className="input" type="datetime-local" value={custom} min={toLocalInput(now)} onChange={(e) => setCustom(e.target.value)} aria-label={tr`Data e ora`} />
+        <input
+          className="input"
+          type="datetime-local"
+          value={custom}
+          min={toLocalInput(now)}
+          onChange={(e) => setCustom(e.target.value)}
+          aria-label={tr`Data e ora`}
+        />
         <button type="submit" className="btn primary" disabled={!customOk}>
           {confirmLabel}
         </button>

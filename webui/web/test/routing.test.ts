@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { BOZZE, buildUrl, CALENDAR, CESTINO, daAprire, HOME, INVIATI, listRoute, openMessageFolder, parseLocation, readHistoryState, sameRoute, SPAM, STELLE, viewKey, type Route } from '../src/core/routing';
+import {
+  DRAFTS,
+  buildUrl,
+  CALENDAR,
+  TRASH,
+  toOpen,
+  HOME,
+  SENT,
+  listRoute,
+  openMessageFolder,
+  parseLocation,
+  readHistoryState,
+  sameRoute,
+  SPAM,
+  STARS,
+  viewKey,
+  type Route,
+} from '../src/core/routing';
 
 const ACC = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const parse = (url: string) => {
@@ -18,21 +35,27 @@ describe('routing', () => {
   it.each<Route>([
     HOME,
     CALENDAR,
-    { ...HOME, folder: INVIATI },
+    { ...HOME, folder: SENT },
     { ...HOME, folder: SPAM },
-    { ...HOME, folder: CESTINO },
-    { ...HOME, folder: BOZZE },
-    { ...HOME, folder: STELLE },
-    { ...HOME, folder: STELLE, open: { accountId: ACC, uidValidity: '7', uid: 3, folder: 'Lavoro/Clienti & co' } },
+    { ...HOME, folder: TRASH },
+    { ...HOME, folder: DRAFTS },
+    { ...HOME, folder: STARS },
+    { ...HOME, folder: STARS, open: { accountId: ACC, uidValidity: '7', uid: 3, folder: 'Lavoro/Clienti & co' } },
     { ...HOME, folder: SPAM, unread: true, open: { accountId: ACC, uidValidity: '7', uid: 3 } },
-    { ...HOME, folder: INVIATI, q: 'x', open: { accountId: ACC, uidValidity: '7', uid: 3 } },
+    { ...HOME, folder: SENT, q: 'x', open: { accountId: ACC, uidValidity: '7', uid: 3 } },
     { accountId: ACC, folder: 'INBOX', q: '', unread: false, open: null },
     { accountId: ACC, folder: 'INBOX', q: 'invoice', unread: true, open: null },
     { accountId: null, folder: 'INBOX', q: '', unread: true, open: { accountId: ACC, uidValidity: '7', uid: 3 } },
     { accountId: ACC, folder: 'INBOX.Sent', q: '', unread: false, open: null },
     { accountId: ACC, folder: 'Archive/2026/Receipts', q: '', unread: false, open: null },
     { accountId: ACC, folder: 'Entwürfe & Notizen #1?', q: 'a b&c=d', unread: false, open: null },
-    { accountId: ACC, folder: 'INBOX', q: '', unread: false, open: { accountId: ACC, uidValidity: '1792243501', uid: 42 } },
+    {
+      accountId: ACC,
+      folder: 'INBOX',
+      q: '',
+      unread: false,
+      open: { accountId: ACC, uidValidity: '1792243501', uid: 42 },
+    },
     { accountId: null, folder: 'INBOX', q: 'x', unread: false, open: { accountId: ACC, uidValidity: '7', uid: 1 } },
   ])('round-trips %j', (route) => {
     expect(parse(buildUrl(route))).toEqual(route);
@@ -79,12 +102,17 @@ describe('routing', () => {
     expect(openMessageFolder(sent, (id) => (id === ACC ? 'INBOX.Sent' : undefined))).toBe('INBOX.Sent');
     expect(openMessageFolder(sent)).toBeNull();
     // Starred messages come from any folder: the address says which one.
-    const stella = { ...HOME, folder: STELLE };
+    const star = { ...HOME, folder: STARS };
     const m = { accountId: ACC, folder: 'Archivio', uidValidity: '5', uid: 9 };
-    expect(openMessageFolder({ ...stella, open: daAprire(stella, m) })).toBe('Archivio');
-    expect(daAprire(HOME, m)).not.toHaveProperty('folder');
+    expect(openMessageFolder({ ...star, open: toOpen(star, m) })).toBe('Archivio');
+    expect(toOpen(HOME, m)).not.toHaveProperty('folder');
     expect(parse(`/starred?open=${ACC}.5.9`).open).toBeNull();
-    expect(openMessageFolder(parse(`/spam?open=${ACC}.5.9`), (_, uso) => ({ sent: 'Sent', junk: 'Posta indesiderata' })[uso])).toBe('Posta indesiderata');
+    expect(
+      openMessageFolder(
+        parse(`/spam?open=${ACC}.5.9`),
+        (_, usage) => ({ sent: 'Sent', junk: 'Posta indesiderata' })[usage],
+      ),
+    ).toBe('Posta indesiderata');
     expect(listRoute(r)).toEqual({ ...r, open: null });
     expect(sameRoute(listRoute(r), parse(`/mail/${ACC}/Archive?q=x`))).toBe(true);
   });

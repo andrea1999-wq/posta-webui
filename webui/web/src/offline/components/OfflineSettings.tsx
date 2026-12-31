@@ -37,14 +37,25 @@ export function OfflineSettings() {
       <label className="label" htmlFor="offline-room">{tr`Leggi la posta anche senza server`}</label>
       {canKeep() ? (
         <>
-          <select id="offline-room" className="select" aria-describedby="offline-hint" value={room} onChange={(e) => void choose(Number(e.target.value))}>
-            {[...new Set([...ROOMS, room])].sort((a, b) => a - b).map((mb) => (
-              <option key={mb} value={mb}>{tr`Al massimo ${formatSize(mb * 1024 * 1024)}`}</option>
-            ))}
+          <select
+            id="offline-room"
+            className="select"
+            aria-describedby="offline-hint"
+            value={room}
+            onChange={(e) => void choose(Number(e.target.value))}
+          >
+            {[...new Set([...ROOMS, room])]
+              .sort((a, b) => a - b)
+              .map((mb) => (
+                <option key={mb} value={mb}>{tr`Al massimo ${formatSize(mb * 1024 * 1024)}`}</option>
+              ))}
           </select>
           <div role="status" className="hint">
-            {used && tr`Occupa ${formatSize(used.messages + used.files)} su ${formatSize(room * 1024 * 1024)}: ${formatSize(used.messages)} di messaggi e ${formatSize(used.files)} di allegati.`}{' '}
-            {working && !away ? tr`Scarico i messaggi…` : at > 0 && tr`Aggiornata: ${formatListDate(new Date(at).toISOString())}.`}
+            {used &&
+              tr`Occupa ${formatSize(used.messages + used.files)} su ${formatSize(room * 1024 * 1024)}: ${formatSize(used.messages)} di messaggi e ${formatSize(used.files)} di allegati.`}{' '}
+            {working && !away
+              ? tr`Scarico i messaggi…`
+              : at > 0 && tr`Aggiornata: ${formatListDate(new Date(at).toISOString())}.`}
           </div>
           <div id="offline-hint" className="hint">
             {tr`Tiene in questo browser gli ultimi 90 giorni di posta in arrivo e inviati, e ciò che apri nelle altre cartelle con i suoi allegati. Si aggiorna ogni ora. Non è cifrata: la protegge il blocco del dispositivo. Si cancella quando esci.`}{' '}

@@ -1,72 +1,116 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { CalendarSource, ClientEvent, MessageAction, MessageDetail, MessageRef, MessageSummary, Preferences, ServerEvent } from '../../../shared/types';
-import { api, SCADUTA, type MailboxSel } from './api';
-import { actionsPending, fetchMessageList, runMessageAction, updateMessageLists, type ActionOutcome } from '../list/messageActions';
-import { FUSO, giorniVista, giornoDi, periodo, vistaDiPrima } from '../calendar/calendar';
+import type {
+  CalendarSource,
+  ClientEvent,
+  MessageAction,
+  MessageDetail,
+  MessageRef,
+  MessageSummary,
+  Preferences,
+  ServerEvent,
+} from '../../../shared/types';
+import { api, EXPIRED, type MailboxSel } from './api';
+import {
+  actionsPending,
+  fetchMessageList,
+  runMessageAction,
+  updateMessageLists,
+  type ActionOutcome,
+} from '../list/messageActions';
+import { ZONE, viewDays, dayOf, period, previousView } from '../calendar/calendar';
 import { closeNotifications } from './push';
-import { TEMI } from '../appearance/themes';
-import { categoriaDi, usoUnica } from './routing';
+import { THEMES } from '../appearance/themes';
+import { categoryOf, uniqueUse } from './routing';
 import { applyThemeColor } from '../appearance/themeColor';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity });
-export const useAccounts = (enabled: boolean) => useQuery({ queryKey: ['accounts'], queryFn: api.accounts, enabled, staleTime: 60_000 });
+export const useAccounts = (enabled: boolean) =>
+  useQuery({ queryKey: ['accounts'], queryFn: api.accounts, enabled, staleTime: 60_000 });
 export const useFolders = (enabled: boolean) =>
   useQuery({ queryKey: ['folders'], queryFn: api.folders, enabled, staleTime: 30_000, refetchInterval: 120_000 });
 
 /** Starred messages still unread. Under `folders`, so whatever refreshes the counts refreshes this one too. */
 export const useStarredUnread = (enabled: boolean) =>
-  useQuery({ queryKey: ['folders', 'starred'], queryFn: api.starredUnread, enabled, staleTime: 30_000, refetchInterval: 120_000 }).data?.unread ?? 0;
+  useQuery({
+    queryKey: ['folders', 'starred'],
+    queryFn: api.starredUnread,
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 120_000,
+  }).data?.unread ?? 0;
 
 /** Categories and how many messages each has; asked again sooner while the server is still reading. */
 export const useTopics = (enabled: boolean) =>
-  useQuery({ queryKey: ['folders', 'topics'], queryFn: api.topics, enabled, staleTime: 30_000, refetchInterval: (q) => (q.state.data?.preparing ? 5_000 : 120_000) }).data;
+  useQuery({
+    queryKey: ['folders', 'topics'],
+    queryFn: api.topics,
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: (q) => (q.state.data?.preparing ? 5_000 : 120_000),
+  }).data;
 
-export const useCalendars = (enabled: boolean) => useQuery({ queryKey: ['calendars'], queryFn: api.calendars, enabled, staleTime: 5 * 60_000 });
+export const useCalendars = (enabled: boolean) =>
+  useQuery({ queryKey: ['calendars'], queryFn: api.calendars, enabled, staleTime: 5 * 60_000 });
 /** Nothing on screen yet: take what the server has ready, the current events follow right after. */
-const leggiEventi = (qc: QueryClient, from: string, to: string) => api.events(from, to, FUSO, qc.getQueryData(['events', from, to]) === undefined);
+const readEvents = (qc: QueryClient, from: string, to: string) =>
+  api.events(from, to, ZONE, qc.getQueryData(['events', from, to]) === undefined);
 export function useEvents(from: string, to: string, enabled: boolean) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['events', from, to], queryFn: () => leggiEventi(qc, from, to), enabled, staleTime: 60_000, refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
+  const q = useQuery({
+    queryKey: ['events', from, to],
+    queryFn: () => readEvents(qc, from, to),
+    enabled,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
   const { refetch } = q;
-  const vecchi = !!q.data?.stale && !q.isPlaceholderData;
+  const old = !!q.data?.stale && !q.isPlaceholderData;
   useEffect(() => {
-    if (vecchi) void refetch();
-  }, [vecchi, from, to, refetch]);
+    if (old) void refetch();
+  }, [old, from, to, refetch]);
   return q;
 }
 
 /** What the menu opens, read before the click and again now and then: calendar, newsletters, tracked messages. */
-export function usePronti(enabled: boolean) {
+export function usePrepared(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!enabled) return;
-    const tieni = { staleTime: 5 * 60_000, gcTime: 30 * 60_000 };
-    const leggi = async () => {
+    const keep = { staleTime: 5 * 60_000, gcTime: 30 * 60_000 };
+    const read = async () => {
       if (document.hidden) return;
-      void qc.prefetchQuery({ queryKey: ['subscriptions'], queryFn: api.subscriptions, ...tieni });
-      void qc.prefetchQuery({ queryKey: ['tracked'], queryFn: api.tracked, ...tieni });
-      await qc.prefetchQuery({ queryKey: ['calendars'], queryFn: api.calendars, ...tieni });
+      void qc.prefetchQuery({ queryKey: ['subscriptions'], queryFn: api.subscriptions, ...keep });
+      void qc.prefetchQuery({ queryKey: ['tracked'], queryFn: api.tracked, ...keep });
+      await qc.prefetchQuery({ queryKey: ['calendars'], queryFn: api.calendars, ...keep });
       if (!qc.getQueryData<CalendarSource[]>(['calendars'])?.some((f) => f.calendars.some((c) => c.visible))) return;
-      const [da, a] = periodo(giorniVista(vistaDiPrima(), giornoDi(new Date())));
-      void qc.prefetchQuery({ queryKey: ['events', da, a], queryFn: () => leggiEventi(qc, da, a), ...tieni });
+      const [from, a] = period(viewDays(previousView(), dayOf(new Date())));
+      void qc.prefetchQuery({ queryKey: ['events', from, a], queryFn: () => readEvents(qc, from, a), ...keep });
     };
     // After the mail, which matters more.
-    const primo = window.setTimeout(leggi, 4000);
-    const giro = window.setInterval(leggi, 10 * 60_000);
+    const first = window.setTimeout(read, 4000);
+    const refresher = window.setInterval(read, 10 * 60_000);
     return () => {
-      window.clearTimeout(primo);
-      window.clearInterval(giro);
+      window.clearTimeout(first);
+      window.clearInterval(refresher);
     };
   }, [enabled, qc]);
 }
 
 /** Outbox: sends scheduled, cancellable or failed. */
-export const useOutbox = (enabled: boolean) => useQuery({ queryKey: ['outbox'], queryFn: api.outbox, enabled, staleTime: 30_000, refetchInterval: 60_000 });
+export const useOutbox = (enabled: boolean) =>
+  useQuery({ queryKey: ['outbox'], queryFn: api.outbox, enabled, staleTime: 30_000, refetchInterval: 60_000 });
 
 export function useMessages(sel: MailboxSel, q: string, unread: boolean, enabled: boolean) {
   const qc = useQueryClient();
-  const queryKey = ['messages', sel.accountId, sel.accountId || usoUnica(sel.folder) || categoriaDi(sel.folder) ? sel.folder : '', q, unread];
+  const queryKey = [
+    'messages',
+    sel.accountId,
+    sel.accountId || uniqueUse(sel.folder) || categoryOf(sel.folder) ? sel.folder : '',
+    q,
+    unread,
+  ];
   const list = useInfiniteQuery({
     queryKey,
     // Nothing on screen yet: take what the server remembers, the real list follows right after.
@@ -130,7 +174,14 @@ export type ReadAllEvent = Extract<ServerEvent, { type: 'readAll' }>;
 export type ReminderEvent = Extract<ServerEvent, { type: 'reminder' }>;
 
 /** One WebSocket per browser session; reconnects with backoff. Reports presence to the server. */
-export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEndedEvent) => void, onOutbox?: (ev: OutboxEvent) => void, onReadAll?: (ev: ReadAllEvent) => void, onReminder?: (ev: ReminderEvent) => void, onUnanswered?: () => void) {
+export function useLiveUpdates(
+  enabled: boolean,
+  onSnoozeEnded?: (ev: SnoozeEndedEvent) => void,
+  onOutbox?: (ev: OutboxEvent) => void,
+  onReadAll?: (ev: ReadAllEvent) => void,
+  onReminder?: (ev: ReminderEvent) => void,
+  onUnanswered?: () => void,
+) {
   const qc = useQueryClient();
   const timer = useRef<number | null>(null);
   const snoozeEnded = useRef(onSnoozeEnded);
@@ -168,7 +219,8 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
       }, 400);
     };
     const sendPresence = () => {
-      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'presence', active: isActive() } satisfies ClientEvent));
+      if (ws?.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'presence', active: isActive() } satisfies ClientEvent));
     };
     const presenceEvents = ['visibilitychange', 'focus', 'blur'] as const;
     for (const ev of presenceEvents) window.addEventListener(ev, sendPresence);
@@ -185,20 +237,20 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
         else if (ev.type === 'readAll') {
           refresh(true);
           readAll.current?.(ev);
-        }
-        else if (ev.type === 'reminder') reminder.current?.(ev);
+        } else if (ev.type === 'reminder') reminder.current?.(ev);
         else if (ev.type === 'threads') refresh();
         else if (ev.type === 'reads') {
-          const suo = (m: { accountId: string; messageId: string | null }) => m.accountId === ev.accountId && m.messageId === ev.messageId;
-          updateMessageLists(qc, (m) => (suo(m) ? { ...m, reads: ev.reads } : m));
-          qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) => (d && suo(d) ? { ...d, reads: ev.reads } : d));
+          const isThatMail = (m: { accountId: string; messageId: string | null }) =>
+            m.accountId === ev.accountId && m.messageId === ev.messageId;
+          updateMessageLists(qc, (m) => (isThatMail(m) ? { ...m, reads: ev.reads } : m));
+          qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) =>
+            d && isThatMail(d) ? { ...d, reads: ev.reads } : d,
+          );
           void qc.invalidateQueries({ queryKey: ['tracked'] });
-        }
-        else if (ev.type === 'awaited') {
+        } else if (ev.type === 'awaited') {
           void qc.invalidateQueries({ queryKey: ['awaited'] });
           if (ev.late) unanswered.current?.();
-        }
-        else if (ev.type === 'settings') void qc.invalidateQueries();
+        } else if (ev.type === 'settings') void qc.invalidateQueries();
         else if (ev.type === 'snoozeEnded') snoozeEnded.current?.(ev);
         else if (ev.type === 'outbox') {
           void qc.invalidateQueries({ queryKey: ['outbox'] });
@@ -210,7 +262,7 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
       ws.onclose = (e) => {
         if (stopped) return;
         // Session closed: no more attempts, back to sign-in.
-        if (e.code === 4401) return void window.dispatchEvent(new Event(SCADUTA));
+        if (e.code === 4401) return void window.dispatchEvent(new Event(EXPIRED));
         retry = window.setTimeout(connect, backoff);
         backoff = Math.min(backoff * 2, 60_000);
       };
@@ -227,7 +279,10 @@ export function useLiveUpdates(enabled: boolean, onSnoozeEnded?: (ev: SnoozeEnde
 
 export type ResolvedTheme = 'light' | 'dark';
 
-export function useTheme(pref: Preferences['theme'] | undefined, accent: Preferences['accent'] = 'blue'): ResolvedTheme {
+export function useTheme(
+  pref: Preferences['theme'] | undefined,
+  accent: Preferences['accent'] = 'blue',
+): ResolvedTheme {
   const [system, setSystem] = useState<ResolvedTheme>(() =>
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
   );
@@ -237,22 +292,25 @@ export function useTheme(pref: Preferences['theme'] | undefined, accent: Prefere
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  const tema = !pref || pref === 'system' ? system : pref;
-  const theme = TEMI[tema]?.base ?? system;
+  const chosenTheme = !pref || pref === 'system' ? system : pref;
+  const theme = THEMES[chosenTheme]?.base ?? system;
   // Applied during render (idempotent) so children that read CSS variables, such as the message
   // iframe palette, already see the new theme in the same render.
   if (document.documentElement.dataset.theme !== theme) document.documentElement.dataset.theme = theme;
   const root = document.documentElement;
-  if (root.dataset.tema !== tema) root.dataset.tema = tema;
+  if (root.dataset.tema !== chosenTheme) root.dataset.tema = chosenTheme;
   if (accent === 'blue') delete root.dataset.accent;
   else if (root.dataset.accent !== accent) root.dataset.accent = accent;
-  const stretto = useStretto();
+  const narrow = useNarrow();
   useEffect(() => {
     applyThemeColor(document, theme);
     // The phone's bars continue the colour next to them: the list on a phone, the background on a computer.
-    const colore = getComputedStyle(document.documentElement).getPropertyValue(stretto ? '--surface' : '--bg').trim();
-    if (colore) for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', colore);
-  }, [theme, tema, stretto]);
+    const color = getComputedStyle(document.documentElement)
+      .getPropertyValue(narrow ? '--surface' : '--bg')
+      .trim();
+    if (color)
+      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', color);
+  }, [theme, chosenTheme, narrow]);
   return theme;
 }
 
@@ -264,16 +322,19 @@ export interface Toast {
   /** A second button, before `action`. */
   also?: Toast['action'];
   /** Time (in ms) the message leaves: the notice shows the countdown, then `text`. */
-  parte?: number;
+  leavesAt?: number;
 }
 
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const push = useCallback(
-    (text: string, error = false, action?: Toast['action'], ms?: number, parte?: number, also?: Toast['action']) => {
+    (text: string, error = false, action?: Toast['action'], ms?: number, leavesAt?: number, also?: Toast['action']) => {
       const id = Date.now() + Math.random();
-      setToasts((t) => [...t.filter((x, i) => x.parte || i >= t.length - 3), { id, text, error, action, parte, also }]);
+      setToasts((t) => [
+        ...t.filter((x, i) => x.leavesAt || i >= t.length - 3),
+        { id, text, error, action, leavesAt, also },
+      ]);
       window.setTimeout(() => dismiss(id), ms ?? (action ? 7000 : error ? 6000 : 3500));
       return id;
     },
@@ -282,15 +343,15 @@ export function useToasts() {
   return { toasts, push, dismiss };
 }
 
-const STRETTO = '(max-width: 860px)';
+const NARROW_SCREEN = '(max-width: 860px)';
 /** True when the page is as narrow as a phone: the same size as the style sheet. */
-export const useStretto = () =>
+export const useNarrow = () =>
   useSyncExternalStore(
-    (cambia) => {
-      const mq = window.matchMedia(STRETTO);
-      mq.addEventListener('change', cambia);
-      return () => mq.removeEventListener('change', cambia);
+    (change) => {
+      const mq = window.matchMedia(NARROW_SCREEN);
+      mq.addEventListener('change', change);
+      return () => mq.removeEventListener('change', change);
     },
-    () => window.matchMedia(STRETTO).matches,
+    () => window.matchMedia(NARROW_SCREEN).matches,
     () => false,
   );

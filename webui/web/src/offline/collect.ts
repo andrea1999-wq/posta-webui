@@ -1,6 +1,6 @@
 import type { AccountFolders, MessageRef, MessageSummary } from '../../../shared/types';
 import { api, ApiError } from '../core/api';
-import { INVIATI } from '../core/routing';
+import { SENT } from '../core/routing';
 import { pecOriginal } from '../reading/pec';
 import { isAbsent, isAway } from './connection';
 import { dropFiles, keptFiles, openFiles } from './files';
@@ -9,7 +9,7 @@ import { rememberBody } from './messages';
 import { keepPage } from './page';
 import { roomLeft, trim } from './room';
 import { canKeep, cutoff, MINUTES, offlineRoom } from './settings';
-import { dropBodies, dropMessages, everything, kept, keyOf, now } from './store';
+import { dropBodies, dropMessages, readAll, copyStore, keyOf, currentAge } from './store';
 
 /** A little less than between two rounds, or every other one would read only the first page. */
 const WHOLE = (MINUTES - 5) * 60_000;
@@ -27,45 +27,65 @@ export function collect(all = false): Promise<void> {
   if (!canKeep() || isAway()) return Promise.resolve();
   if (all) whole = 0;
   else if (running) return running;
-  const mine: Promise<void> = (running ?? Promise.resolve())
+  const thisRun: Promise<void> = (running ?? Promise.resolve())
     // One window at a time.
-    .then(() => (navigator.locks ? navigator.locks.request('posta-offline', { ifAvailable: true }, (l) => (l ? round() : undefined)) : round()))
+    .then(() =>
+      navigator.locks
+        ? navigator.locks.request('posta-offline', { ifAvailable: true }, (l) => (l ? round() : undefined))
+        : round(),
+    )
     .catch(quiet)
-    .then(() => { if (running === mine) running = null; });
-  return (running = mine);
+    .then(() => {
+      if (running === thisRun) running = null;
+    });
+  return (running = thisRun);
 }
 
 async function round(): Promise<void> {
-  const age = now();
-  const go = () => { if (age !== now() || !canKeep() || isAway()) throw new Error('stopped'); };
+  const age = currentAge();
+  const go = () => {
+    if (age !== currentAge() || !canKeep() || isAway()) throw new Error('stopped');
+  };
   await openFiles();
   await keepPage().catch(quiet);
   go();
   await api.me();
   const folders = await api.folders();
-  await Promise.all([api.accounts(), api.topics().catch(quiet), api.starredUnread().catch(quiet), api.calendars().catch(quiet)]);
+  await Promise.all([
+    api.accounts(),
+    api.topics().catch(quiet),
+    api.starredUnread().catch(quiet),
+    api.calendars().catch(quiet),
+  ]);
   go();
   const day = cutoff();
   if (Date.now() - whole > WHOLE) {
-    const well = [await readAll('INBOX', folders, day, go), await readAll(INVIATI, folders, day, go)].every(Boolean);
+    const well = [await collectFolder('INBOX', folders, day, go), await collectFolder(SENT, folders, day, go)].every(
+      Boolean,
+    );
     whole = well ? Date.now() : 0;
   } else await rememberRows(await api.messagesToKeep('INBOX', null), age, true);
   go();
-  const rows = await everything<MessageSummary>('rows');
+  const rows = await readAll<MessageSummary>('rows');
   await dropMessages(rows.filter((m) => tooOld(m, day)).map(keyOf));
   const alive = rows.filter((m) => !tooOld(m, day)).sort((a, b) => b.arrived - a.arrived);
   const known = new Set(alive.map(keyOf));
-  const have = await kept().keys('bodies');
-  await dropBodies(have.filter((k) => !known.has(k)));
+  const have = new Set(await copyStore().keys('bodies'));
+  await dropBodies([...have].filter((k) => !known.has(k)));
   await dropFiles((await keptFiles()).filter((f) => !known.has(f.message)).map((f) => f.url));
   await trim();
-  if (!savesData()) await bodies(alive.filter((m) => !have.includes(keyOf(m))), age, go);
+  if (!savesData())
+    await bodies(
+      alive.filter((m) => !have.has(keyOf(m))),
+      age,
+      go,
+    );
 }
 
 /** All the pages, back to the day; what the server no longer has there goes from here too. */
-async function readAll(folder: string, folders: AccountFolders[], day: number, go: () => void): Promise<boolean> {
-  const age = now();
-  const start = await kept().keys('rows');
+async function collectFolder(folder: string, folders: AccountFolders[], day: number, go: () => void): Promise<boolean> {
+  const age = currentAge();
+  const start = await copyStore().keys('rows');
   const seen = new Set<string>();
   const failed = new Set<string>();
   let cursor: string | null = null;
@@ -78,7 +98,13 @@ async function readAll(folder: string, folders: AccountFolders[], day: number, g
     r.messages.forEach((m) => seen.add(keyOf(m)));
     cursor = r.messages.length && r.messages.every((m) => tooOld(m, day)) ? null : r.cursor;
   } while (cursor);
-  const here = folders.filter((a) => !failed.has(a.accountId)).flatMap((a) => a.folders.filter((f) => (folder === 'INBOX' ? f.path === 'INBOX' : f.specialUse === 'sent')).map((f) => `${a.accountId}|${f.path}|`));
+  const here = folders
+    .filter((a) => !failed.has(a.accountId))
+    .flatMap((a) =>
+      a.folders
+        .filter((f) => (folder === 'INBOX' ? f.path === 'INBOX' : f.specialUse === 'sent'))
+        .map((f) => `${a.accountId}|${f.path}|`),
+    );
   // Only among those already here when it began: one arrived meanwhile isn't missing, it is new.
   await dropMessages(start.filter((k) => !seen.has(k) && here.some((p) => k.startsWith(p))));
   return !failed.size;

@@ -12,11 +12,20 @@ export function Summary({ thread }: { thread: MessageRef[] }) {
   const assistant = useAssistant();
   const [copied, setCopied] = useState(false);
   const { asked, help, busy, error, again } = assistant;
-  const ask = () => assistant.ask({ accountId: thread[0]!.accountId, task: 'summary', written: '', wish: '', about: null, thread });
+  const ask = () =>
+    assistant.ask({ accountId: thread[0]!.accountId, task: 'summary', written: '', wish: '', about: null, thread });
   if (!asked && !error)
     return (
       <div className="summary-ask">
-        <button type="button" className="btn ghost" disabled={busy} title={tr`Lo fa il tuo assistente, che legge questi messaggi`} onClick={() => void ask()}><Sparkles size={15} /> {tr`Riassumi la conversazione`}</button>
+        <button
+          type="button"
+          className="btn ghost"
+          disabled={busy}
+          title={tr`Lo fa il tuo assistente, che legge questi messaggi`}
+          onClick={() => void ask()}
+        >
+          <Sparkles size={15} /> {tr`Riassumi la conversazione`}
+        </button>
       </div>
     );
   return (
@@ -24,17 +33,44 @@ export function Summary({ thread }: { thread: MessageRef[] }) {
       <div className="assistant-head">
         <Sparkles size={15} />
         <b className="grow">{help?.state === 'done' ? tr`Riassunto di ${help.by}` : tr`Riassunto`}</b>
-        <button type="button" className="icon-btn" title={tr`Chiudi`} onClick={() => { again(); assistant.setError(''); }}><X size={15} /></button>
+        <button
+          type="button"
+          className="icon-btn"
+          title={tr`Chiudi`}
+          onClick={() => {
+            again();
+            assistant.setError('');
+          }}
+        >
+          <X size={15} />
+        </button>
       </div>
       {help?.state === 'done' ? (
         <>
           <div className="assistant-text">{help.text}</div>
           <div className="assistant-row">
-            <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(help.text).then(() => setCopied(true), () => {})}><Copy size={15} /> {copied ? tr`Copiato` : tr`Copia`}</button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                void navigator.clipboard.writeText(help.text).then(
+                  () => setCopied(true),
+                  () => {},
+                )
+              }
+            >
+              <Copy size={15} /> {copied ? tr`Copiato` : tr`Copia`}
+            </button>
           </div>
         </>
-      ) : <AssistantWait {...assistant} />}
-      {error && <div role="alert" className="error-text">{error}</div>}
+      ) : (
+        <AssistantWait {...assistant} />
+      )}
+      {error && (
+        <div role="alert" className="error-text">
+          {error}
+        </div>
+      )}
     </div>
   );
 }

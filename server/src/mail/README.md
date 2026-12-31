@@ -18,6 +18,7 @@ Reading, searching, writing and sending. Received mail stays in the mailbox: her
 | `mailbox/actions.rs` | read, star, move, delete, append |
 | `mailbox/answers.rs` | whether somebody has answered a message |
 | `mailbox/kept.rs` | what is remembered to answer at once |
+| `mailbox/rows.rs` | the list rows in memory, shared by every list |
 | `mailbox/background.rs` | filling the categories while nobody is using the mail |
 | `imap/mod.rs` | the IMAP client: connection, sign-in, reading and writing |
 | `imap/commands.rs` | what is asked of the server: folders, messages, flags, waiting for news |
@@ -63,6 +64,7 @@ Leggere, cercare, scrivere e inviare. La posta ricevuta resta nella casella: qui
 | `mailbox/actions.rs` | letto, stella, spostamento, eliminazione, aggiunta |
 | `mailbox/answers.rs` | se qualcuno ha risposto a un messaggio |
 | `mailbox/kept.rs` | ciò che si ricorda per rispondere subito |
+| `mailbox/rows.rs` | le righe degli elenchi in memoria, le stesse per ogni elenco |
 | `mailbox/background.rs` | riempimento delle categorie quando nessuno usa la posta |
 | `imap/mod.rs` | il client IMAP: collegamento, accesso, lettura e scrittura |
 | `imap/commands.rs` | ciò che si chiede al server: cartelle, messaggi, segni, attesa di novità |

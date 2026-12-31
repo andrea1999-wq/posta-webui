@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttachmentView, MessageDetail } from '../../shared/types';
 import { api } from '../src/core/api';
 import {
-  conLeFoto,
+  withPhotos,
   FAILED_IMAGE,
   fillInlineImages,
   inlineTargets,
@@ -26,7 +26,8 @@ const att = (part: string, over: Partial<AttachmentView> = {}): AttachmentView =
   contentId: `${part}@x`,
   ...over,
 });
-const HTML = '<p>Hi</p><img width="400" data-posta-part="1.2" /><img data-posta-part="1.3" /><img data-posta-part="1.2" />';
+const HTML =
+  '<p>Hi</p><img width="400" data-posta-part="1.2" /><img data-posta-part="1.3" /><img data-posta-part="1.2" />';
 
 describe('inline images of large messages', () => {
   it('finds each image placeholder once, in order', () => {
@@ -41,7 +42,9 @@ describe('inline images of large messages', () => {
   });
 
   it('puts each loaded image in place and keeps spinners for the rest', () => {
-    const states = new Map<string, InlineImageState>([['1.2', { status: 'loaded', src: 'data:image/jpeg;base64,AAAA' }]]);
+    const states = new Map<string, InlineImageState>([
+      ['1.2', { status: 'loaded', src: 'data:image/jpeg;base64,AAAA' }],
+    ]);
     const out = fillInlineImages(HTML, states);
     expect(out).toContain('<img width="400" src="data:image/jpeg;base64,AAAA" data-posta-part="1.2" />');
     expect(out).toContain(`<img src="${LOADING_IMAGE}" data-posta-part="1.3" data-posta-state="loading" />`);
@@ -53,7 +56,9 @@ describe('inline images of large messages', () => {
   });
 
   it('never inserts anything but an image data: URI', () => {
-    const states = new Map<string, InlineImageState>([['1.2', { status: 'loaded', src: 'https://evil.example/" onerror="x' }]]);
+    const states = new Map<string, InlineImageState>([
+      ['1.2', { status: 'loaded', src: 'https://evil.example/" onerror="x' }],
+    ]);
     const out = fillInlineImages(HTML, states);
     expect(out).not.toContain('evil.example');
     expect(out).not.toContain('onerror');
@@ -63,7 +68,12 @@ describe('inline images of large messages', () => {
     const d = {
       partial: true,
       html: HTML + '<img data-posta-part="1.4" /><img data-posta-part="1.5" />',
-      attachments: [att('1.2'), att('1.3', { size: MAX_INLINE_IMAGE_BYTES + 1 }), att('1.4', { mimeType: 'image/svg+xml' }), att('2', { inline: false })],
+      attachments: [
+        att('1.2'),
+        att('1.3', { size: MAX_INLINE_IMAGE_BYTES + 1 }),
+        att('1.4', { mimeType: 'image/svg+xml' }),
+        att('2', { inline: false }),
+      ],
     };
     const { load, skip } = inlineTargets(d);
     expect(load.map((a) => a.part)).toEqual(['1.2']);
@@ -87,39 +97,67 @@ describe('inline images of large messages', () => {
   });
 
   it("reports the server's error message when an image can't be fetched", async () => {
-    const fetch = (async () => new Response(JSON.stringify({ error: 'Attachment not found' }), { status: 404 })) as unknown as typeof globalThis.fetch;
+    const fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Attachment not found' }), {
+        status: 404,
+      })) as unknown as typeof globalThis.fetch;
     await expect(loadInlineImage('/x', 'image/png', { fetch })).rejects.toThrow('Attachment not found');
   });
 
   it('gives up on an image that takes too long', async () => {
     const fetch = ((_url: string, init: RequestInit) =>
-      new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))) as unknown as typeof globalThis.fetch;
-    await expect(loadInlineImage('/x', 'image/png', { fetch, timeoutMs: 20 })).rejects.toThrow('L’immagine ci ha messo troppo a caricarsi');
+      new Promise((_, reject) =>
+        init.signal!.addEventListener('abort', () => reject(init.signal!.reason)),
+      )) as unknown as typeof globalThis.fetch;
+    await expect(loadInlineImage('/x', 'image/png', { fetch, timeoutMs: 20 })).rejects.toThrow(
+      'L’immagine ci ha messo troppo a caricarsi',
+    );
   });
 
   it('refuses to load non-raster types such as SVG', async () => {
-    await expect(loadInlineImage('/x', 'image/svg+xml', { fetch: (() => {}) as unknown as typeof fetch })).rejects.toThrow('Non è un’immagine');
+    await expect(
+      loadInlineImage('/x', 'image/svg+xml', { fetch: (() => {}) as unknown as typeof fetch }),
+    ).rejects.toThrow('Non è un’immagine');
   });
 });
 
 describe('attachment links', () => {
   it('fetch attachments of large messages by part and others by index', () => {
-    expect(api.attachmentUrl(ref, { index: 3 })).toBe('/api/attachment?accountId=a1&folder=INBOX&uid=7&uidValidity=1&index=3');
-    expect(api.attachmentUrl(ref, { index: 3, part: '2.1' })).toBe('/api/attachment?accountId=a1&folder=INBOX&uid=7&uidValidity=1&part=2.1');
+    expect(api.attachmentUrl(ref, { index: 3 })).toBe(
+      '/api/attachment?accountId=a1&folder=INBOX&uid=7&uidValidity=1&index=3',
+    );
+    expect(api.attachmentUrl(ref, { index: 3, part: '2.1' })).toBe(
+      '/api/attachment?accountId=a1&folder=INBOX&uid=7&uidValidity=1&part=2.1',
+    );
   });
 });
 
 describe('quoting a large message', () => {
   it('keeps the pictures that load and drops the others', async () => {
     const qc = new QueryClient();
-    const a = (part: string) => ({ index: 0, part, filename: `${part}.png`, mimeType: 'image/png', size: 10, inline: true });
-    const d = { accountId: 'a', folder: 'INBOX', uid: 1, uidValidity: '1', partial: true, html: '<p>Ciao</p><img data-posta-part="1.2"><img data-posta-part="1.3">', attachments: [a('1.2'), { ...a('1.3'), mimeType: 'text/plain' }] } as unknown as MessageDetail;
+    const a = (part: string) => ({
+      index: 0,
+      part,
+      filename: `${part}.png`,
+      mimeType: 'image/png',
+      size: 10,
+      inline: true,
+    });
+    const d = {
+      accountId: 'a',
+      folder: 'INBOX',
+      uid: 1,
+      uidValidity: '1',
+      partial: true,
+      html: '<p>Ciao</p><img data-posta-part="1.2"><img data-posta-part="1.3">',
+      attachments: [a('1.2'), { ...a('1.3'), mimeType: 'text/plain' }],
+    } as unknown as MessageDetail;
     qc.setQueryData(['inline-image', refKey(toRef(d)), '1.2'], 'data:image/png;base64,AQID');
-    const { html } = await conLeFoto(qc, d);
+    const { html } = await withPhotos(qc, d);
     expect(html).toContain('src="data:image/png;base64,AQID"');
     expect(html!.match(/<img/g)).toHaveLength(1);
     // A normal message already has everything.
-    const intero = { ...d, partial: undefined } as MessageDetail;
-    expect(await conLeFoto(qc, intero)).toBe(intero);
+    const entire = { ...d, partial: undefined } as MessageDetail;
+    expect(await withPhotos(qc, entire)).toBe(entire);
   });
 });

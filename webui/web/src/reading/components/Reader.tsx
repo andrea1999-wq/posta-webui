@@ -2,20 +2,30 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { ArrowLeft, Mail, PenSquare, Reply, ReplyAll } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationRow } from '../../../../shared/threads';
-import type { AccountFolders, AccountView, Category, DomainName, MessageAction, MessageDetail, MessageRef, Topic, MessageSummary } from '../../../../shared/types';
+import type {
+  AccountFolders,
+  AccountView,
+  Category,
+  DomainName,
+  MessageAction,
+  MessageDetail,
+  MessageRef,
+  Topic,
+  MessageSummary,
+} from '../../../../shared/types';
 import { api, ApiError } from '../../core/api';
 import type { ResolvedTheme } from '../../core/hooks';
 import { refKey, toRef } from '../../core/util';
-import { MessageMenu, type Comandi } from './MessageMenu';
+import { MessageMenu, type Commands } from './MessageMenu';
 import { QuickButton } from './QuickButton';
-import { useColonne } from '../../appearance/columns';
-import { TastoColonne } from '../../appearance/components/ColumnsButton';
-import { azioneSpam } from '../../sorting/spam';
-import { aTutti } from '../../writing/replies';
-import { conLeFoto } from '../../writing/inlineImages';
+import { useColumns } from '../../appearance/columns';
+import { ColumnsButton } from '../../appearance/components/ColumnsButton';
+import { spamAction } from '../../sorting/spam';
+import { toEveryone } from '../../writing/replies';
+import { withPhotos } from '../../writing/inlineImages';
 import { tr } from '../../core/language';
 import { forgetOldMessages } from '../keep';
-import { MIE, MessageCard } from './MessageCard';
+import { OWN, MessageCard } from './MessageCard';
 import { ENOUGH, Summary } from './Summary';
 
 /** After this long, a message that is still loading says so (it gives up at MESSAGE_TIMEOUT_MS). */
@@ -40,8 +50,10 @@ export type ReplyKind = 'reply' | 'replyAll' | 'forward' | 'editDraft';
  * its pictures are inside it, and what was blocked has no address left. Only those of a large message may still be missing.
  */
 export async function quotableDetail(qc: QueryClient, d: MessageDetail): Promise<MessageDetail> {
-  const shown = (['pixel', 'load'] as const).map((how) => qc.getQueryData<MessageDetail>(['message', refKey(d), how])).find(Boolean);
-  return conLeFoto(qc, shown ?? d);
+  const shown = (['pixel', 'load'] as const)
+    .map((how) => qc.getQueryData<MessageDetail>(['message', refKey(d), how]))
+    .find(Boolean);
+  return withPhotos(qc, shown ?? d);
 }
 
 /** The message a reply goes to, like Gmail: the newest one of the conversation. */
@@ -58,7 +70,7 @@ interface Props {
   /** The user has more than one account, so which one received the message is worth showing. */
   multipleAccounts: boolean;
   /** The addresses of all our mailboxes: they don't count as someone to reply to. */
-  miei: string[];
+  mine: string[];
   folders: AccountFolders | undefined;
   isDrafts: boolean;
   theme: ResolvedTheme;
@@ -73,9 +85,9 @@ interface Props {
   onCategory?: (address: string, category: Category | null) => void;
   /** Categories, when they are on, and how to correct one. */
   topics?: Topic[];
-  onTopic?: (m: MessageRef, id: string | null, mittente: boolean) => void;
+  onTopic?: (m: MessageRef, id: string | null, sender: boolean) => void;
   /** Makes an event out of a message; absent without a calendar to write in. */
-  onEvento?: (m: MessageRef) => void;
+  onEvent?: (m: MessageRef) => void;
   /** A mailto: link in a plain-text body was clicked. */
   onMailto: (mailto: string) => void;
   onBack: () => void;
@@ -85,12 +97,33 @@ interface Props {
 
 export const retry = (n: number, err: Error) => !(err instanceof ApiError && err.status < 500) && n < 1;
 
-export function Reader({ openRef, conversation, account, multipleAccounts, miei, folders, isDrafts, theme, markReadOnOpen, contactPhotos, onAction, snoozeSignal, onReply, topics, onTopic, onCategory, onMailto, onEvento, onBack, onGone }: Props) {
+export function Reader({
+  openRef,
+  conversation,
+  account,
+  multipleAccounts,
+  mine,
+  folders,
+  isDrafts,
+  theme,
+  markReadOnOpen,
+  contactPhotos,
+  onAction,
+  snoozeSignal,
+  onReply,
+  topics,
+  onTopic,
+  onCategory,
+  onMailto,
+  onEvent,
+  onBack,
+  onGone,
+}: Props) {
   const key = openRef ? refKey(openRef) : '';
-  const due = useColonne() === 'due';
+  const two = useColumns() === 'due';
   const [busy, setBusy] = useState(false);
   /** On phones the subject is next to "Back", on two lines at most until it is touched. */
-  const [intero, setIntero] = useState('');
+  const [entire, setEntire] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   /** Messages the user expanded or collapsed by hand. */
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map());
@@ -102,7 +135,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
   // The conversation, oldest first. The open message is in it; without a list row it's alone.
   const items: { ref: MessageRef; summary?: MessageSummary }[] = useMemo(() => {
     if (!openRef) return [];
-    if (conversation?.thread.some((m) => refKey(m) === key)) return conversation.thread.map((m) => ({ ref: toRef(m), summary: m }));
+    if (conversation?.thread.some((m) => refKey(m) === key))
+      return conversation.thread.map((m) => ({ ref: toRef(m), summary: m }));
     return [{ ref: openRef }];
   }, [openRef, conversation, key]);
   const primary = openRef ? replyTarget(items.length > 1 ? conversation : undefined, openRef) : null;
@@ -113,7 +147,8 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
   const unreadAtOpen = useRef({ key: '', keys: new Set<string>() });
   if (unreadAtOpen.current.key !== key) unreadAtOpen.current = { key, keys: new Set() };
   for (const it of items) if (it.summary && !it.summary.seen) unreadAtOpen.current.keys.add(refKey(it.ref));
-  const isExpanded = (k: string) => toggled.get(k) ?? (items.length === 1 || k === primaryKey || unreadAtOpen.current.keys.has(k));
+  const isExpanded = (k: string) =>
+    toggled.get(k) ?? (items.length === 1 || k === primaryKey || unreadAtOpen.current.keys.has(k));
   const toggle = (k: string) => setToggled((t) => new Map(t).set(k, !isExpanded(k)));
 
   const qc = useQueryClient();
@@ -161,11 +196,11 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
       (quoted) => onReply(kind, quoted),
       (err: Error) => setLocalError(err.message),
     );
-  const cambiaPixel = async (chi: string, si: boolean) => {
+  const changePixel = async (who: string, yes: boolean) => {
     setBusy(true);
     setLocalError(null);
     try {
-      qc.setQueryData(['pixelAllowed'], await (si ? api.allowPixel(chi) : api.blockPixel(chi)));
+      qc.setQueryData(['pixelAllowed'], await (yes ? api.allowPixel(who) : api.blockPixel(who)));
       await qc.invalidateQueries({ queryKey: ['message'] });
     } catch (err) {
       setLocalError((err as Error).message);
@@ -192,9 +227,9 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
   // The sender whose group to correct: never yourself.
   const sender = (conversation?.from[0] ?? d?.from[0]) || undefined;
   const subject = threaded ? items[0]!.summary!.subject : d?.subject;
-  const spam = azioneSpam(folders, ref.folder);
+  const spam = spamAction(folders, ref.folder);
   // Stays where it is: the server learns and removes the warning.
-  const nonSpam = async (r: MessageRef) => {
+  const notSpam = async (r: MessageRef) => {
     setLocalError(null);
     try {
       await api.notSpam([r]);
@@ -205,43 +240,48 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
   };
 
   // Said by the user: it holds for the sender's next mail too.
-  const nonLista = async (address: string) => {
+  const notList = async (address: string) => {
     setLocalError(null);
     try {
       await api.setCategory(address, 'notification');
-      await Promise.all([['message'], ['messages'], ['subscriptions']].map((queryKey) => qc.invalidateQueries({ queryKey })));
+      await Promise.all(
+        [['message'], ['messages'], ['subscriptions']].map((queryKey) => qc.invalidateQueries({ queryKey })),
+      );
     } catch (err) {
       setLocalError((err as Error).message);
     }
   };
 
-  const comandi: Comandi = {
+  const commands: Commands = {
     seen,
     flagged,
-    fai: (a) => onAction([ref], a),
-    onInoltra: isDrafts || !d ? undefined : () => replyWith('forward', d),
-    onEvento: onEvento && !isDrafts ? () => onEvento(ref) : undefined,
+    perform: (a) => onAction([ref], a),
+    onForward: isDrafts || !d ? undefined : () => replyWith('forward', d),
+    onEvent: onEvent && !isDrafts ? () => onEvent(ref) : undefined,
     account: folders,
-    cartella: ref.folder,
+    folder: ref.folder,
     spam,
     sender: onCategory && sender,
     category: conversation?.category,
     onCategory: onCategory && sender && ((c) => onCategory(sender.address, c)),
     topics: isDrafts ? undefined : topics,
     topic: conversation?.topic,
-    onTopic: onTopic && ((id, mittente) => onTopic(ref, id, mittente)),
+    onTopic: onTopic && ((id, sender) => onTopic(ref, id, sender)),
   };
-  const nelMessaggio = !!d && isExpanded(primaryKey);
+  const inMessage = !!d && isExpanded(primaryKey);
 
   return (
     <section className="pane reader">
       {/* Back on phones, the draft button, and the commands until the message they hang from is there. */}
-      <div className={`reader-toolbar ${isDrafts || !nelMessaggio ? '' : 'vuota'}`}>
+      <div className={`reader-toolbar ${isDrafts || !inMessage ? '' : 'vuota'}`}>
         <button className="icon-btn mobile-only" onClick={onBack} title={tr`Indietro`}>
           <ArrowLeft size={20} />
         </button>
         {subject !== undefined && (
-          <h2 className={`reader-oggetto ${intero === primaryKey ? 'intero' : ''}`} onClick={() => setIntero(intero === primaryKey ? '' : primaryKey)}>
+          <h2
+            className={`reader-oggetto ${entire === primaryKey ? 'intero' : ''}`}
+            onClick={() => setEntire(entire === primaryKey ? '' : primaryKey)}
+          >
             {subject || tr`(senza oggetto)`}
             {threaded && <span className="msg-count">{items.length}</span>}
           </h2>
@@ -252,14 +292,19 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
           </button>
         )}
         <span className="spacer" />
-        {!nelMessaggio && <MessageMenu comandi={comandi} posticipa={snoozeSignal} />}
+        {!inMessage && <MessageMenu commands={commands} snooze={snoozeSignal} />}
       </div>
 
       <div className="reader-body">
         {localError && <div className="banner error">{localError}</div>}
         <div className="msg-titolo">
-          {due && (
-            <button className="icon-btn solo-largo" onClick={onBack} title={tr`Chiudi il messaggio`} aria-label={tr`Chiudi il messaggio`}>
+          {two && (
+            <button
+              className="icon-btn solo-largo"
+              onClick={onBack}
+              title={tr`Chiudi il messaggio`}
+              aria-label={tr`Chiudi il messaggio`}
+            >
               <ArrowLeft size={19} />
             </button>
           )}
@@ -269,7 +314,7 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
               {threaded && <span className="msg-count">{items.length}</span>}
             </h2>
           )}
-          <TastoColonne nelMessaggio />
+          <ColumnsButton inMessage />
         </div>
         {items.length >= ENOUGH && <Summary key={key} thread={items.map((x) => x.ref)} />}
         {items.map((it) => {
@@ -278,9 +323,9 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
             <MessageCard
               key={k}
               msgRef={it.ref}
-              comandi={comandi}
+              commands={commands}
               thread={items.length > 1 ? items.map((x) => x.ref) : undefined}
-              posticipa={k === primaryKey ? snoozeSignal : undefined}
+              snooze={k === primaryKey ? snoozeSignal : undefined}
               summary={it.summary}
               expanded={isExpanded(k)}
               onToggle={threaded ? () => toggle(k) : undefined}
@@ -289,14 +334,17 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
               theme={theme}
               contactPhotos={contactPhotos}
               busy={busy}
-              controlla={!isDrafts && !MIE.includes(folders?.folders.find((f) => f.path === it.ref.folder)?.specialUse ?? 'inbox')}
+              check={
+                !isDrafts &&
+                !OWN.includes(folders?.folders.find((f) => f.path === it.ref.folder)?.specialUse ?? 'inbox')
+              }
               onAllowDomain={(domain) => void changeAllowlist(() => api.addImageDomain(domain))}
-              onPixel={(chi, si) => void cambiaPixel(chi, si)}
+              onPixel={(who, yes) => void changePixel(who, yes)}
               onAction={onAction}
               onMailto={onMailto}
               onSpam={spam?.spam ? () => onAction([it.ref], spam.action) : undefined}
-              onNotSpam={() => nonSpam(it.ref)}
-              onNonLista={(a) => void nonLista(a)}
+              onNotSpam={() => notSpam(it.ref)}
+              onNotList={(a) => void notList(a)}
               onGone={k === key ? onGone : undefined}
             />
           );
@@ -304,8 +352,22 @@ export function Reader({ openRef, conversation, account, multipleAccounts, miei,
       </div>
       {!isDrafts && (
         <div className="reply-bar">
-          {d && aTutti(d, miei) && <QuickButton nome={tr`Rispondi a tutti (a)`} testo={tr`Rispondi a tutti`} icona={<ReplyAll size={18} />} onClick={() => replyWith('replyAll', d)} />}
-          <QuickButton nome={tr`Rispondi (r)`} testo={tr`Rispondi`} icona={<Reply size={18} />} primo disabled={!d} onClick={() => d && replyWith('reply', d)} />
+          {d && toEveryone(d, mine) && (
+            <QuickButton
+              name={tr`Rispondi a tutti (a)`}
+              text={tr`Rispondi a tutti`}
+              icon={<ReplyAll size={18} />}
+              onClick={() => replyWith('replyAll', d)}
+            />
+          )}
+          <QuickButton
+            name={tr`Rispondi (r)`}
+            text={tr`Rispondi`}
+            icon={<Reply size={18} />}
+            first
+            disabled={!d}
+            onClick={() => d && replyWith('reply', d)}
+          />
         </div>
       )}
     </section>

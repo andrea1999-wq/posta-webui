@@ -2,14 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../../core/api';
-import { nomeDispositivo } from '../../core/devices';
-import { creaPasskey, passkeyPossibili, spiegaPasskey } from '../../sign-in/passkey';
-import { LINGUA } from '../../core/util';
+import { deviceName } from '../../core/devices';
+import { createPasskey, passkeysPossible, explainPasskey } from '../../sign-in/passkey';
+import { LANGUAGE } from '../../core/util';
 import { MIN_PASSWORD } from '../../sign-in/components/Login';
-import { ORA, tr } from '../../core/language';
+import { NOW, tr } from '../../core/language';
 
 /** A form talking to the server: keeps waiting and error together. */
-function useInvio() {
+function useSending() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (fn: () => Promise<void>) => {
@@ -31,16 +31,26 @@ const submit = (fn: () => void) => (e: FormEvent) => {
   fn();
 };
 
-function PasswordInput({ value, onChange, label, nuova }: { value: string; onChange: (v: string) => void; label: string; nuova?: boolean }) {
+function PasswordInput({
+  value,
+  onChange,
+  label,
+  latest,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+  latest?: boolean;
+}) {
   return (
     <input
       className="input"
       type="password"
-      autoComplete={nuova ? 'new-password' : 'current-password'}
+      autoComplete={latest ? 'new-password' : 'current-password'}
       placeholder={label}
       aria-label={label}
       required
-      minLength={nuova ? MIN_PASSWORD : undefined}
+      minLength={latest ? MIN_PASSWORD : undefined}
       maxLength={256}
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -54,7 +64,7 @@ export function SecuritySettings() {
       <TwoFactor />
       <Passkeys />
       <Devices />
-      <Attivita />
+      <Activity />
       <ChangePassword />
     </>
   );
@@ -62,13 +72,13 @@ export function SecuritySettings() {
 
 function TwoFactor() {
   const qc = useQueryClient();
-  const stato = useQuery({ queryKey: ['2fa'], queryFn: api.twoFactor });
+  const state = useQuery({ queryKey: ['2fa'], queryFn: api.twoFactor });
   const [step, setStep] = useState<'idle' | 'password' | 'scan' | 'codes' | 'off'>('idle');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [setup, setSetup] = useState<{ secret: string; qr: string } | null>(null);
   const [codes, setCodes] = useState<string[]>([]);
-  const { busy, error, setError, run } = useInvio();
+  const { busy, error, setError, run } = useSending();
 
   const go = (s: typeof step) => {
     setStep(s);
@@ -84,7 +94,18 @@ function TwoFactor() {
     await qc.invalidateQueries({ queryKey: ['sessions'] });
   };
   const codeInput = (label: string) => (
-    <input className="input code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} placeholder={label} aria-label={label} required maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} />
+    <input
+      className="input code"
+      autoComplete="one-time-code"
+      autoCapitalize="none"
+      spellCheck={false}
+      placeholder={label}
+      aria-label={label}
+      required
+      maxLength={40}
+      value={code}
+      onChange={(e) => setCode(e.target.value)}
+    />
   );
 
   let body: ReactNode = null;
@@ -92,29 +113,31 @@ function TwoFactor() {
     body = (
       <form
         className="password-form"
-        onSubmit={submit(() =>
-          void run(async () => {
-            const s = await api.twoFactorSetup(password);
-            go('scan');
-            setSetup(s);
-          }),
+        onSubmit={submit(
+          () =>
+            void run(async () => {
+              const s = await api.twoFactorSetup(password);
+              go('scan');
+              setSetup(s);
+            }),
         )}
       >
         <PasswordInput value={password} onChange={setPassword} label={tr`La tua password`} />
-        <Azioni busy={busy} onCancel={() => go('idle')} ok={tr`Continua`} />
+        <Actions busy={busy} onCancel={() => go('idle')} ok={tr`Continua`} />
       </form>
     );
   } else if (step === 'scan' && setup) {
     body = (
       <form
         className="password-form"
-        onSubmit={submit(() =>
-          void run(async () => {
-            const r = await api.twoFactorEnable(code);
-            go('codes');
-            setCodes(r.recoveryCodes);
-            await refresh();
-          }),
+        onSubmit={submit(
+          () =>
+            void run(async () => {
+              const r = await api.twoFactorEnable(code);
+              go('codes');
+              setCodes(r.recoveryCodes);
+              await refresh();
+            }),
         )}
       >
         <div className="hint">{tr`Inquadra il codice con la tua app di verifica (per esempio Aegis), poi scrivi le sei cifre.`}</div>
@@ -123,14 +146,15 @@ function TwoFactor() {
           {tr`Se non puoi inquadrarlo:`} <code className="secret">{setup.secret.match(/.{1,4}/g)?.join(' ')}</code>
         </div>
         {codeInput(tr`Codice a sei cifre`)}
-        <Azioni busy={busy} onCancel={() => go('idle')} ok={tr`Attiva`} />
+        <Actions busy={busy} onCancel={() => go('idle')} ok={tr`Attiva`} />
       </form>
     );
   } else if (step === 'codes') {
     body = (
       <div className="password-form">
         <div className="hint">
-          <b>{tr`Verifica attiva.`}</b> {tr`Salva questi codici di recupero fuori da qui: ognuno vale una volta sola, se perdi il telefono. Non li rivedrai più.`}
+          <b>{tr`Verifica attiva.`}</b>{' '}
+          {tr`Salva questi codici di recupero fuori da qui: ognuno vale una volta sola, se perdi il telefono. Non li rivedrai più.`}
         </div>
         <div className="recovery">
           {codes.map((c) => (
@@ -138,7 +162,11 @@ function TwoFactor() {
           ))}
         </div>
         <div className="form-actions">
-          <button type="button" className="btn" onClick={() => void run(() => navigator.clipboard.writeText(codes.join('\n')))}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void run(() => navigator.clipboard.writeText(codes.join('\n')))}
+          >
             {tr`Copia`}
           </button>
           <button type="button" className="btn primary" onClick={() => go('idle')}>
@@ -151,32 +179,37 @@ function TwoFactor() {
     body = (
       <form
         className="password-form"
-        onSubmit={submit(() =>
-          void run(async () => {
-            await api.twoFactorDisable(password, code);
-            go('idle');
-            await refresh();
-          }),
+        onSubmit={submit(
+          () =>
+            void run(async () => {
+              await api.twoFactorDisable(password, code);
+              go('idle');
+              await refresh();
+            }),
         )}
       >
         <PasswordInput value={password} onChange={setPassword} label={tr`La tua password`} />
         {codeInput(tr`Codice di verifica o di recupero`)}
-        <Azioni busy={busy} onCancel={() => go('idle')} ok={tr`Disattiva`} danger />
+        <Actions busy={busy} onCancel={() => go('idle')} ok={tr`Disattiva`} danger />
       </form>
     );
   }
 
-  const on = !!stato.data?.enabled;
-  const left = stato.data?.recoveryCodes ?? 0;
+  const on = !!state.data?.enabled;
+  const left = state.data?.recoveryCodes ?? 0;
   return (
     <div>
       <label className="label">{tr`Verifica in due passaggi`}</label>
-      {stato.data && step !== 'codes' && (
+      {state.data && step !== 'codes' && (
         <div className={`security-state ${on ? 'on' : ''}`}>
           {on ? <ShieldCheck size={20} /> : <ShieldAlert size={20} />}
           <span className="grow">
-            {on ? tr`Attiva. Codici di recupero rimasti: ${left}.` : tr`Non attiva: chi scopre la password entra nella tua posta.`}
-            {on && left <= 2 && <span className="error-text"> {tr`Per averne di nuovi disattivala e riattivala.`}</span>}
+            {on
+              ? tr`Attiva. Codici di recupero rimasti: ${left}.`
+              : tr`Non attiva: chi scopre la password entra nella tua posta.`}
+            {on && left <= 2 && (
+              <span className="error-text"> {tr`Per averne di nuovi disattivala e riattivala.`}</span>
+            )}
           </span>
           {step === 'idle' && (
             <button className={`btn ${on ? '' : 'primary'}`} onClick={() => go(on ? 'off' : 'password')}>
@@ -186,12 +219,22 @@ function TwoFactor() {
         </div>
       )}
       {body}
-      {(error || stato.error) && <div className="error-text">{error ?? (stato.error as Error).message}</div>}
+      {(error || state.error) && <div className="error-text">{error ?? (state.error as Error).message}</div>}
     </div>
   );
 }
 
-function Azioni({ busy, onCancel, ok, danger }: { busy: boolean; onCancel: () => void; ok: string; danger?: boolean }) {
+function Actions({
+  busy,
+  onCancel,
+  ok,
+  danger,
+}: {
+  busy: boolean;
+  onCancel: () => void;
+  ok: string;
+  danger?: boolean;
+}) {
   return (
     <div className="form-actions">
       <button type="button" className="btn ghost" onClick={onCancel}>
@@ -210,8 +253,8 @@ function Passkeys() {
   const [adding, setAdding] = useState(false);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const dueFattori = useQuery({ queryKey: ['2fa'], queryFn: api.twoFactor }).data?.enabled;
-  const { busy, error, setError, run } = useInvio();
+  const twoFactor = useQuery({ queryKey: ['2fa'], queryFn: api.twoFactor }).data?.enabled;
+  const { busy, error, setError, run } = useSending();
   if (!list.data?.available) return null;
   const change = (fn: () => Promise<unknown>) =>
     void run(async () => {
@@ -227,14 +270,15 @@ function Passkeys() {
   };
   const add = async () => {
     try {
-      await creaPasskey(password, code, nomeDispositivo(navigator.userAgent));
+      await createPasskey(password, code, deviceName(navigator.userAgent));
       close();
     } catch (err) {
-      const m = spiegaPasskey(err);
+      const m = explainPasskey(err);
       if (m) throw new Error(m);
     }
   };
-  const giorno = (s: string) => new Date(s).toLocaleDateString(LINGUA, { day: 'numeric', month: 'short', year: 'numeric' });
+  const day = (s: string) =>
+    new Date(s).toLocaleDateString(LANGUAGE, { day: 'numeric', month: 'short', year: 'numeric' });
   return (
     <div>
       <label className="label">{tr`Impronta, volto o PIN (passkey)`}</label>
@@ -249,7 +293,7 @@ function Passkeys() {
               <span className="grow">
                 <b>{p.name}</b>
                 <span className="sub">
-                  {tr`creata il ${giorno(p.createdAt)}`} · {p.lastUsed ? tr`usata il ${giorno(p.lastUsed)}` : tr`mai usata`}
+                  {tr`creata il ${day(p.createdAt)}`} · {p.lastUsed ? tr`usata il ${day(p.lastUsed)}` : tr`mai usata`}
                 </span>
               </span>
               <button className="btn" disabled={busy} onClick={() => change(() => api.deletePasskey(p.id))}>
@@ -262,12 +306,23 @@ function Passkeys() {
       {adding ? (
         <form className="password-form" onSubmit={submit(() => change(add))}>
           <PasswordInput value={password} onChange={setPassword} label={tr`La tua password`} />
-          {dueFattori && (
-            <input className="input code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} placeholder={tr`Codice di verifica o di recupero`} aria-label={tr`Codice di verifica o di recupero`} required maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} />
+          {twoFactor && (
+            <input
+              className="input code"
+              autoComplete="one-time-code"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder={tr`Codice di verifica o di recupero`}
+              aria-label={tr`Codice di verifica o di recupero`}
+              required
+              maxLength={40}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
           )}
-          <Azioni busy={busy} onCancel={close} ok={tr`Continua`} />
+          <Actions busy={busy} onCancel={close} ok={tr`Continua`} />
         </form>
-      ) : passkeyPossibili() ? (
+      ) : passkeysPossible() ? (
         <button className="btn" onClick={() => setAdding(true)}>
           <Fingerprint size={16} /> {tr`Aggiungi questo dispositivo`}
         </button>
@@ -282,13 +337,13 @@ function Passkeys() {
 function Devices() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
-  const { busy, error, run } = useInvio();
+  const { busy, error, run } = useSending();
   const change = (fn: () => Promise<unknown>) =>
     void run(async () => {
       await fn();
       await qc.invalidateQueries({ queryKey: ['sessions'] });
     });
-  const altri = list.data?.filter((s) => !s.current).length ?? 0;
+  const others = list.data?.filter((s) => !s.current).length ?? 0;
   return (
     <div>
       <label className="label">{tr`Dispositivi collegati`}</label>
@@ -296,10 +351,11 @@ function Devices() {
         {list.data?.map((s) => (
           <li key={s.id}>
             <span className="grow">
-              <b>{nomeDispositivo(s.userAgent)}</b>
+              <b>{deviceName(s.userAgent)}</b>
               {s.current && <span className="badge-here">{tr`questo`}</span>}
               <span className="sub">
-                {s.ip} · {tr`usato ${new Date(s.lastUsed).toLocaleString(LINGUA, { day: 'numeric', month: 'short', ...ORA })}`}
+                {s.ip} ·{' '}
+                {tr`usato ${new Date(s.lastUsed).toLocaleString(LANGUAGE, { day: 'numeric', month: 'short', ...NOW })}`}
               </span>
             </span>
             {!s.current && (
@@ -310,7 +366,7 @@ function Devices() {
           </li>
         ))}
       </ul>
-      {altri > 1 && (
+      {others > 1 && (
         <button className="btn danger" disabled={busy} onClick={() => change(api.closeOtherSessions)}>
           {tr`Scollega tutti gli altri`}
         </button>
@@ -320,7 +376,7 @@ function Devices() {
   );
 }
 
-const EVENTI: Record<string, string> = {
+const EVENTS: Record<string, string> = {
   login: tr`Accesso con la password`,
   'passkey-login': tr`Accesso con passkey`,
   'app-login': tr`Accesso dell'app dal browser`,
@@ -351,26 +407,29 @@ const EVENTI: Record<string, string> = {
   'assistant-removed': tr`Assistente scollegato`,
   reset: tr`Accesso reimpostato dal server`,
 };
-const POCHI = 6;
+const FEW = 6;
 
-function Attivita() {
+function Activity() {
   const list = useQuery({ queryKey: ['securityEvents'], queryFn: api.securityEvents, staleTime: 0 });
-  const [tutti, setTutti] = useState(false);
-  const eventi = list.data ?? [];
+  const [all, setAll] = useState(false);
+  const events = list.data ?? [];
   return (
     <div>
       <label className="label">{tr`Attività recente`}</label>
-      <div className="hint" style={{ marginBottom: 8 }}>{tr`Accessi e modifiche alla sicurezza. Se una riga non ti torna, cambia la password: scollega tutti gli altri.`}</div>
-      {eventi.length > 0 && (
+      <div
+        className="hint"
+        style={{ marginBottom: 8 }}
+      >{tr`Accessi e modifiche alla sicurezza. Se una riga non ti torna, cambia la password: scollega tutti gli altri.`}</div>
+      {events.length > 0 && (
         <ul className="device-list">
-          {eventi.slice(0, tutti ? undefined : POCHI).map((e) => (
+          {events.slice(0, all ? undefined : FEW).map((e) => (
             <li key={e.id}>
               <span className="grow">
-                <b className={e.failed ? 'error-text' : undefined}>{EVENTI[e.kind] ?? e.kind}</b>
+                <b className={e.failed ? 'error-text' : undefined}>{EVENTS[e.kind] ?? e.kind}</b>
                 {e.detail && ` · ${e.detail}`}
                 <span className="sub">
-                  {new Date(e.at).toLocaleString(LINGUA, { day: 'numeric', month: 'short', ...ORA })}
-                  {e.userAgent && ` · ${nomeDispositivo(e.userAgent)}`}
+                  {new Date(e.at).toLocaleString(LANGUAGE, { day: 'numeric', month: 'short', ...NOW })}
+                  {e.userAgent && ` · ${deviceName(e.userAgent)}`}
                   {e.ip && ` · ${e.ip}`}
                 </span>
               </span>
@@ -378,9 +437,9 @@ function Attivita() {
           ))}
         </ul>
       )}
-      {list.isSuccess && eventi.length === 0 && <div className="hint">{tr`Ancora niente.`}</div>}
-      {!tutti && eventi.length > POCHI && (
-        <button className="btn" onClick={() => setTutti(true)}>
+      {list.isSuccess && events.length === 0 && <div className="hint">{tr`Ancora niente.`}</div>}
+      {!all && events.length > FEW && (
+        <button className="btn" onClick={() => setAll(true)}>
           {tr`Mostra tutto`}
         </button>
       )}
@@ -394,7 +453,7 @@ function ChangePassword() {
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const [done, setDone] = useState(false);
-  const { busy, error, setError, run } = useInvio();
+  const { busy, error, setError, run } = useSending();
   const qc = useQueryClient();
 
   const change = () => {
@@ -416,14 +475,21 @@ function ChangePassword() {
       <label className="label">{tr`Cambia password`}</label>
       <input type="text" name="username" autoComplete="username" hidden readOnly />
       <PasswordInput value={current} onChange={setCurrent} label={tr`Password attuale`} />
-      <PasswordInput value={next} onChange={setNext} label={tr`Password nuova (almeno ${MIN_PASSWORD} caratteri)`} nuova />
-      <PasswordInput value={confirm} onChange={setConfirm} label={tr`Ripeti la password nuova`} nuova />
+      <PasswordInput
+        value={next}
+        onChange={setNext}
+        label={tr`Password nuova (almeno ${MIN_PASSWORD} caratteri)`}
+        latest
+      />
+      <PasswordInput value={confirm} onChange={setConfirm} label={tr`Ripeti la password nuova`} latest />
       <div>
         <button className="btn" type="submit" disabled={busy}>
           {tr`Cambia password`}
         </button>
       </div>
-      {done && <div className="hint">{tr`Password cambiata. Gli altri dispositivi, gli assistenti e le passkey sono stati scollegati.`}</div>}
+      {done && (
+        <div className="hint">{tr`Password cambiata. Gli altri dispositivi, gli assistenti e le passkey sono stati scollegati.`}</div>
+      )}
       {error && <div className="error-text">{error}</div>}
     </form>
   );

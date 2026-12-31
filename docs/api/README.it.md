@@ -193,7 +193,7 @@ Senza accesso.
 
 ### Ritorno da Google o Microsoft
 
-`GET /auth/{chi}/ritorno`
+`GET /auth/{provider}/ritorno`
 
 Ci arriva il browser dopo l’accesso sul loro sito: non si chiama a mano.
 
@@ -203,7 +203,7 @@ Senza accesso.
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `chi` | `google`, `microsoft` | Il servizio. |
+| `provider` | `google`, `microsoft` | Il servizio. |
 | `state` (facoltativo) | string |  |
 | `code` (facoltativo) | string |  |
 | `error` (facoltativo) | string |  |
@@ -215,7 +215,7 @@ Senza accesso.
 
 ### Conferma di chi è la casella
 
-`POST /auth/{chi}/ritorno`
+`POST /auth/{provider}/ritorno`
 
 Lo manda la domanda "Di chi è questa Posta?".
 
@@ -225,7 +225,7 @@ Senza accesso.
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `chi` | `google`, `microsoft` | Il servizio. |
+| `provider` | `google`, `microsoft` | Il servizio. |
 
 **Manda**
 
@@ -557,13 +557,13 @@ Da Posta, non dal servizio: i messaggi restano dove sono. 409 se ha ancora messa
 
 ### Collega da Google o Microsoft
 
-`POST /api/oauth/{chi}/start`
+`POST /api/oauth/{provider}/start`
 
 **Parametri**
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `chi` | `google`, `microsoft` | Il servizio. |
+| `provider` | `google`, `microsoft` | Il servizio. |
 
 **Manda**
 
@@ -581,13 +581,13 @@ Da Posta, non dal servizio: i messaggi restano dove sono. 409 se ha ancora messa
 
 ### A che punto è il collegamento
 
-`GET /api/oauth/{chi}/start/{id}`
+`GET /api/oauth/{provider}/start/{id}`
 
 **Parametri**
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `chi` | `google`, `microsoft` | Il servizio. |
+| `provider` | `google`, `microsoft` | Il servizio. |
 | `id` | string | Quello dato da start. |
 
 **Riceve**: { state: `wait`, `done`, `error`; accountId?: string; warning?: string oppure null; error?: string }
@@ -1324,7 +1324,7 @@ Stesso formato di /api/send.
 
 ### L’immagine del pixel di lettura
 
-`GET /i/{nome}`
+`GET /i/{name}`
 
 La chiede il programma di chi riceve: chiederla conta come un’apertura. Risponde sempre allo stesso modo, anche se il segno non esiste.
 
@@ -1334,7 +1334,7 @@ Senza accesso.
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `nome` | string | Segno del messaggio, con `.gif` (o `.htm` per l’esca dei programmi). |
+| `name` | string | Segno del messaggio, con `.gif` (o `.htm` per l’esca dei programmi). |
 
 **Riceve**: `image/gif`
 
@@ -2079,13 +2079,13 @@ Di chi si mostrano le immagini e chi può sapere quando si apre un messaggio.
 
 ### Togli il permesso
 
-`DELETE /api/pixel-allowed/{chi}`
+`DELETE /api/pixel-allowed/{address}`
 
 **Parametri**
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `chi` | string | Indirizzo o dominio. |
+| `address` | string | Indirizzo o dominio. |
 
 **Riceve**: elenco di string
 
@@ -2732,7 +2732,7 @@ Solo proprietario e gestori.
 
 ### Accendine uno
 
-`PUT /api/server/oauth/{chi}`
+`PUT /api/server/oauth/{provider}`
 
 Solo proprietario e gestori.
 
@@ -2742,7 +2742,7 @@ Il segreto non torna mai indietro.
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `chi` | `google`, `microsoft` | Il servizio. |
+| `provider` | `google`, `microsoft` | Il servizio. |
 
 **Manda**
 
@@ -2757,7 +2757,7 @@ Il segreto non torna mai indietro.
 
 ### Spegnilo
 
-`DELETE /api/server/oauth/{chi}`
+`DELETE /api/server/oauth/{provider}`
 
 Solo proprietario e gestori.
 
@@ -2765,7 +2765,7 @@ Solo proprietario e gestori.
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
-| `chi` | `google`, `microsoft` | Il servizio. |
+| `provider` | `google`, `microsoft` | Il servizio. |
 
 **Riceve**: elenco di [ServerOauth](#serveroauth)
 

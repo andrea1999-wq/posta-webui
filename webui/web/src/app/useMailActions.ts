@@ -1,15 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import type { AccountView, Category, MessageAction, MessageRef, MessageSummary, SubscriptionSender, UndoInfo, Preferences } from '../../../shared/types';
+import type {
+  AccountView,
+  Category,
+  MessageAction,
+  MessageRef,
+  MessageSummary,
+  SubscriptionSender,
+  UndoInfo,
+  Preferences,
+} from '../../../shared/types';
 import { api, type MailboxSel } from '../core/api';
 import { FOLDER_LABEL } from '../list/components/Sidebar';
 import { useFolders, useMessageAction, useTopics, useToasts } from '../core/hooks';
 import { useRouter } from '../core/router';
-import { categoriaDi, listRoute, usoUnica, viewKey, type Route } from '../core/routing';
+import { categoryOf, listRoute, uniqueUse, viewKey, type Route } from '../core/routing';
 import { updateSticky } from '../list/sticky';
 import { removesFromList, swipeToAction, undoPlan, type Direction, type UndoStep } from '../list/swipe';
-import { conferma } from '../core/dialogs';
-import { esito } from '../core/outcome';
+import { confirm } from '../core/dialogs';
+import { outcome } from '../core/outcome';
 import { num, tr } from '../core/language';
 import { formatSnoozeTime } from '../list/snooze';
 import { refKey, toRef } from '../core/util';
@@ -34,7 +43,22 @@ interface Ctx {
 }
 
 /** What is done to messages, each with its notice and the way to undo it. */
-export function useMailActions({ route, open, accountMap, folders, topics, prefs, inSnoozed, expand, neighbour, setSticky, setChecked, setOpenRef, back, push }: Ctx) {
+export function useMailActions({
+  route,
+  open,
+  accountMap,
+  folders,
+  topics,
+  prefs,
+  inSnoozed,
+  expand,
+  neighbour,
+  setSticky,
+  setChecked,
+  setOpenRef,
+  back,
+  push,
+}: Ctx) {
   const qc = useQueryClient();
   const runAction = useMessageAction(useCallback((m: string) => push(m, true), [push]));
 
@@ -59,21 +83,30 @@ export function useMailActions({ route, open, accountMap, folders, topics, prefs
       if (removes) setChecked(new Set());
       if (route.unread) {
         const view = viewKey(route);
-        setSticky((s) => ({ view, keys: updateSticky(s.view === view ? s.keys : new Set(), refs.map(refKey), action) }));
+        setSticky((s) => ({
+          view,
+          keys: updateSticky(s.view === view ? s.keys : new Set(), refs.map(refKey), action),
+        }));
       }
       const res = await runAction(refs, action);
       if (!res.ok) return;
       const n = picked.length;
       const conversations = refs.length > picked.length;
       const label =
-        action.type === 'archive' || action.type === 'unsnooze' ? esito(action.type, n, conversations)
-          : action.type === 'delete' ? esito(res.result?.permanent ? 'forever' : 'delete', n, conversations)
-          : action.type === 'move' ? esito('move', n, conversations, action.destination)
-          : action.type === 'snooze' ? esito('snooze', n, conversations, formatSnoozeTime(action.until)) : null;
+        action.type === 'archive' || action.type === 'unsnooze'
+          ? outcome(action.type, n, conversations)
+          : action.type === 'delete'
+            ? outcome(res.result?.permanent ? 'forever' : 'delete', n, conversations)
+            : action.type === 'move'
+              ? outcome('move', n, conversations, action.destination)
+              : action.type === 'snooze'
+                ? outcome('snooze', n, conversations, formatSnoozeTime(action.until))
+                : null;
       for (const f of res.result?.createdFolders ?? []) push(tr`Ho creato la cartella "${f}".`);
       const undo = res.undo;
       if (label) push(label, false, undo ? { label: tr`Annulla§disfa`, run: () => void runUndo(undo) } : undefined);
-      else if (undo && picked.length > 1) push(esito('update', n, conversations), false, { label: tr`Annulla§disfa`, run: () => void runUndo(undo) });
+      else if (undo && picked.length > 1)
+        push(outcome('update', n, conversations), false, { label: tr`Annulla§disfa`, run: () => void runUndo(undo) });
       return undo;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,20 +116,39 @@ export function useMailActions({ route, open, accountMap, folders, topics, prefs
   /** Marks as read everything unread in a folder (or in every inbox), even if it isn't in the list. */
   const readAll = async (where: MailboxSel) => {
     // Asked twice, wherever it was touched: it can change tens of thousands of messages.
-    const uso = where.accountId ? undefined : usoUnica(where.folder);
-    const id = where.accountId ? undefined : categoriaDi(where.folder);
-    const dove = where.accountId ? accountMap.get(where.accountId)?.name : uso ? FOLDER_LABEL[uso] : id ? topics?.topics.find((t) => t.id === id)?.name : tr`Tutte le caselle`;
-    if (!(await conferma(tr`Segnare tutto come letto?`, tr`Segna letti`, { testo: dove }))) return;
-    if (!(await conferma(tr`Confermi di nuovo?`, tr`Sì, segna tutto`, { testo: tr`Vale anche per le mail che non vedi nell'elenco. Se sono migliaia può volerci qualche minuto, e allora non si può annullare.`, pericolo: true }))) return;
+    const usage = where.accountId ? undefined : uniqueUse(where.folder);
+    const id = where.accountId ? undefined : categoryOf(where.folder);
+    const whereText = where.accountId
+      ? accountMap.get(where.accountId)?.name
+      : usage
+        ? FOLDER_LABEL[usage]
+        : id
+          ? topics?.topics.find((t) => t.id === id)?.name
+          : tr`Tutte le caselle`;
+    if (!(await confirm(tr`Segnare tutto come letto?`, tr`Segna letti`, { text: whereText }))) return;
+    if (
+      !(await confirm(tr`Confermi di nuovo?`, tr`Sì, segna tutto`, {
+        text: tr`Vale anche per le mail che non vedi nell'elenco. Se sono migliaia può volerci qualche minuto, e allora non si può annullare.`,
+        danger: true,
+      }))
+    )
+      return;
     push(tr`Segno tutto come letto: ti avviso quando ho finito`);
     try {
       const r = await api.readAll({ accountId: where.accountId, folder: where.folder });
       if (r.pending) return;
       const refs = r.marked.flatMap(({ uids, ...m }) => uids.map((uid) => ({ ...m, uid })));
       const steps: UndoStep[] = [];
-      for (let i = 0; i < refs.length; i += 1000) steps.push({ refs: refs.slice(i, i + 1000), action: { type: 'seen', value: false } });
+      for (let i = 0; i < refs.length; i += 1000)
+        steps.push({ refs: refs.slice(i, i + 1000), action: { type: 'seen', value: false } });
       for (const e of r.errors) push(`${accountMap.get(e.accountId)?.name ?? ''}: ${e.error}`, true);
-      if (refs.length) push(refs.length === 1 ? tr`Un messaggio segnato letto` : tr`${refs.length} messaggi segnati letti`, false, { label: tr`Annulla§disfa`, run: () => void runUndo(steps) }, 12_000);
+      if (refs.length)
+        push(
+          refs.length === 1 ? tr`Un messaggio segnato letto` : tr`${refs.length} messaggi segnati letti`,
+          false,
+          { label: tr`Annulla§disfa`, run: () => void runUndo(steps) },
+          12_000,
+        );
       else if (!r.errors.length) push(tr`Non c'era niente da leggere`);
     } catch (err) {
       push((err as Error).message, true);
@@ -108,7 +160,10 @@ export function useMailActions({ route, open, accountMap, folders, topics, prefs
   const trashSender = async (s: SubscriptionSender) => {
     const undo: UndoInfo[] = [];
     let moved = 0;
-    const rileggi = () => [['messages'], ['message'], ['folders'], ['subscriptions']].forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+    const reread = () =>
+      [['messages'], ['message'], ['folders'], ['subscriptions']].forEach(
+        (queryKey) => void qc.invalidateQueries({ queryKey }),
+      );
     try {
       for (;;) {
         const r = await api.trashSubscription(s.accountId, s.address);
@@ -120,34 +175,56 @@ export function useMailActions({ route, open, accountMap, folders, topics, prefs
       push((err as Error).message, true);
     }
     const steps = undoPlan({ type: 'delete' }, [], { undo, permanent: false, createdFolders: [] }, () => undefined);
-    if (moved) push(moved === 1 ? tr`Una mail nel cestino` : tr`${num(moved)} mail nel cestino`, false, steps ? { label: tr`Annulla§disfa`, run: () => void runUndo(steps).then(rileggi) } : undefined, 15_000);
-    rileggi();
+    if (moved)
+      push(
+        moved === 1 ? tr`Una mail nel cestino` : tr`${num(moved)} mail nel cestino`,
+        false,
+        steps ? { label: tr`Annulla§disfa`, run: () => void runUndo(steps).then(reread) } : undefined,
+        15_000,
+      );
+    reread();
   };
 
   /** Swipe actions: same as toolbar actions, with an undo toast for read/flag toggles too. */
   const swipeFor = (dir: Direction) => (dir === 'left' ? prefs?.swipeLeft : prefs?.swipeRight) ?? 'none';
   const isTrash = (m: MessageRef) =>
-    folders.data?.find((f) => f.accountId === m.accountId)?.folders.find((f) => f.path === m.folder)?.specialUse === 'trash';
+    folders.data?.find((f) => f.accountId === m.accountId)?.folders.find((f) => f.path === m.folder)?.specialUse ===
+    'trash';
   /** From the trash deletion is forever: ask first. */
-  const askDelete = async (refs: MessageRef[]) => !refs.some(isTrash) || conferma(refs.length === 1 ? tr`Eliminare per sempre?` : tr`Eliminare per sempre ${refs.length} messaggi?`, tr`Elimina`, { pericolo: true });
-  const actAsked = async (refs: MessageRef[], action: MessageAction) => (action.type !== 'delete' || (await askDelete(refs)) ? act(refs, action) : undefined);
+  const askDelete = async (refs: MessageRef[]) =>
+    !refs.some(isTrash) ||
+    confirm(
+      refs.length === 1 ? tr`Eliminare per sempre?` : tr`Eliminare per sempre ${refs.length} messaggi?`,
+      tr`Elimina`,
+      { danger: true },
+    );
+  const actAsked = async (refs: MessageRef[], action: MessageAction) =>
+    action.type !== 'delete' || (await askDelete(refs)) ? act(refs, action) : undefined;
   const onSwipe = async (m: MessageSummary, dir: Direction) => {
     const action = swipeToAction(swipeFor(dir), m);
     if (!action) return;
     const undo = await act([toRef(m)], action);
     if (!removesFromList(action) && undo) {
       const text =
-        action.type === 'seen' ? (action.value ? tr`Segnato letto` : tr`Segnato da leggere`) : action.type === 'flagged' ? (action.value ? tr`Contrassegnato` : tr`Contrassegno tolto`) : tr`Fatto`;
+        action.type === 'seen'
+          ? action.value
+            ? tr`Segnato letto`
+            : tr`Segnato da leggere`
+          : action.type === 'flagged'
+            ? action.value
+              ? tr`Contrassegnato`
+              : tr`Contrassegno tolto`
+            : tr`Fatto`;
       push(text, false, { label: tr`Annulla§disfa`, run: () => void runUndo(undo) });
     }
   };
 
-  const setTopic = async (m: MessageRef, id: string | null, mittente: boolean) => {
+  const setTopic = async (m: MessageRef, id: string | null, sender: boolean) => {
     try {
-      const t = await api.setTopic([m], id, mittente);
+      const t = await api.setTopic([m], id, sender);
       qc.setQueryData(['folders', 'topics'], t);
-      const nome = t.topics.find((x) => x.id === id)?.name;
-      push(nome ? tr`Spostata nella categoria “${nome}”.` : tr`Tolta dalle categorie.`);
+      const name = t.topics.find((x) => x.id === id)?.name;
+      push(name ? tr`Spostata nella categoria “${name}”.` : tr`Tolta dalle categorie.`);
       await qc.invalidateQueries({ queryKey: ['messages'] });
     } catch (err) {
       push((err as Error).message, true);

@@ -1,26 +1,48 @@
-import { AlignLeft, Archive, ArrowLeft, ChevronRight, AlarmClock, CalendarPlus, FileDown, FolderInput, Forward, Mail, MailOpen, PanelsTopLeft, MoreVertical, Printer, ShieldAlert, ShieldCheck, Star, Shapes, Tags, Trash2, type LucideIcon } from 'lucide-react';
+import {
+  AlignLeft,
+  Archive,
+  ArrowLeft,
+  ChevronRight,
+  AlarmClock,
+  CalendarPlus,
+  FileDown,
+  FolderInput,
+  Forward,
+  Mail,
+  MailOpen,
+  PanelsTopLeft,
+  MoreVertical,
+  Printer,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Shapes,
+  Tags,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountFolders, Address, Category, MessageAction, Topic } from '../../../../shared/types';
 import { tr } from '../../core/language';
-import type { azioneSpam } from '../../sorting/spam';
+import type { spamAction } from '../../sorting/spam';
 import { CategoryChoices } from '../../list/components/CategoryMenu';
 import { MoveChoices } from '../../list/components/MoveMenu';
 import { SnoozeChoices } from '../../list/components/SnoozeMenu';
-import { ScelteCategoria } from '../../sorting/components/Topics';
+import { TopicChoices } from '../../sorting/components/Topics';
 
 /** What can be done with the open conversation. */
-export interface Comandi {
+export interface Commands {
   seen: boolean;
   flagged: boolean;
   /** Acts on the whole conversation. */
-  fai: (a: MessageAction) => void;
+  perform: (a: MessageAction) => void;
   /** Absent for drafts. */
-  onInoltra?: () => void;
+  onForward?: () => void;
   /** Makes an event out of the message; absent without a calendar to write in. */
-  onEvento?: () => void;
+  onEvent?: () => void;
   account: AccountFolders | undefined;
-  cartella: string;
-  spam: ReturnType<typeof azioneSpam>;
+  folder: string;
+  spam: ReturnType<typeof spamAction>;
   /** Whose group to correct, if there is one. */
   sender?: Address;
   category?: Category;
@@ -28,45 +50,45 @@ export interface Comandi {
   /** The categories, the message's own and how to correct it; absent when they are off. */
   topics?: Topic[];
   topic?: string;
-  onTopic?: (id: string | null, mittente: boolean) => void;
+  onTopic?: (id: string | null, sender: boolean) => void;
 }
-type Pannello = 'posticipa' | 'sposta' | 'gruppo' | 'categoria';
+type Panel = 'posticipa' | 'sposta' | 'gruppo' | 'categoria';
 
 /**
  * "More", next to the message: on top the version to show, then all the commands with their icons and printing.
  * Snooze, move and group open in place of the list, with an arrow to go back.
  */
 export function MessageMenu({
-  comandi: c,
-  posticipa,
-  testo,
-  onTesto,
-  onStampa,
+  commands: c,
+  snooze,
+  text,
+  onText,
+  onPrint,
   onPdf,
-  aperto = false,
+  isOpen = false,
 }: {
-  comandi?: Comandi;
+  commands?: Commands;
   /** Opens on the snooze choices whenever this number changes (keyboard shortcut). */
-  posticipa?: number;
-  testo?: boolean;
+  snooze?: number;
+  text?: boolean;
   /** Absent if there is only one version. */
-  onTesto?: (si: boolean) => void;
-  onStampa?: () => void;
+  onText?: (yes: boolean) => void;
+  onPrint?: () => void;
   onPdf?: () => void;
-  aperto?: boolean;
+  isOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(aperto);
-  const [pannello, setPannello] = useState<Pannello | null>(null);
+  const [open, setOpen] = useState(isOpen);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const primo = useRef(posticipa);
-  const apri = (p: Pannello | null) => {
-    setPannello(p);
+  const first = useRef(snooze);
+  const openPanel = (p: Panel | null) => {
+    setPanel(p);
     setOpen(true);
   };
   useEffect(() => {
-    if (posticipa !== undefined && primo.current !== undefined && posticipa !== primo.current) apri('posticipa');
-    primo.current = posticipa;
-  }, [posticipa]);
+    if (snooze !== undefined && first.current !== undefined && snooze !== first.current) openPanel('posticipa');
+    first.current = snooze;
+  }, [snooze]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
@@ -84,71 +106,135 @@ export function MessageMenu({
       document.removeEventListener('keydown', esc, true);
     };
   }, [open]);
-  const poi = (f: () => void) => () => {
+  const afterwards = (f: () => void) => () => {
     setOpen(false);
     f();
   };
-  const voce = (nome: string, Icona: LucideIcon, f: () => void, extra: { pieno?: boolean; apre?: boolean; rosso?: boolean } = {}) => (
-    <button key={nome} role="menuitem" className={extra.rosso ? 'rosso' : undefined} onClick={extra.apre ? f : poi(f)}>
-      <Icona size={17} fill={extra.pieno ? 'currentColor' : 'none'} />
-      <span className="grow">{nome}</span>
-      {extra.apre && <ChevronRight size={15} className="muted" />}
+  const item = (
+    name: string,
+    Icon: LucideIcon,
+    f: () => void,
+    extra: { filled?: boolean; opens?: boolean; red?: boolean } = {},
+  ) => (
+    <button
+      key={name}
+      role="menuitem"
+      className={extra.red ? 'rosso' : undefined}
+      onClick={extra.opens ? f : afterwards(f)}
+    >
+      <Icon size={17} fill={extra.filled ? 'currentColor' : 'none'} />
+      <span className="grow">{name}</span>
+      {extra.opens && <ChevronRight size={15} className="muted" />}
     </button>
   );
-  const scelte: Record<Pannello, () => ReactNode> = {
-    posticipa: () => <SnoozeChoices heading={tr`Posticipa a`} confirmLabel={tr`Posticipa`} onPick={(d) => poi(() => c!.fai({ type: 'snooze', until: d.toISOString() }))()} />,
-    sposta: () => <MoveChoices account={c!.account} exclude={c!.cartella} onPick={(destination) => poi(() => c!.fai({ type: 'move', destination }))()} />,
-    gruppo: () => <CategoryChoices sender={c!.sender!} current={c!.category} onPick={(g) => poi(() => c!.onCategory!(g))()} />,
-    categoria: () => <ScelteCategoria topics={c!.topics!} attuale={c!.topic} onPick={(t, m) => poi(() => c!.onTopic!(t, m))()} />,
+  const choices: Record<Panel, () => ReactNode> = {
+    posticipa: () => (
+      <SnoozeChoices
+        heading={tr`Posticipa a`}
+        confirmLabel={tr`Posticipa`}
+        onPick={(d) => afterwards(() => c!.perform({ type: 'snooze', until: d.toISOString() }))()}
+      />
+    ),
+    sposta: () => (
+      <MoveChoices
+        account={c!.account}
+        exclude={c!.folder}
+        onPick={(destination) => afterwards(() => c!.perform({ type: 'move', destination }))()}
+      />
+    ),
+    gruppo: () => (
+      <CategoryChoices
+        sender={c!.sender!}
+        current={c!.category}
+        onPick={(g) => afterwards(() => c!.onCategory!(g))()}
+      />
+    ),
+    categoria: () => (
+      <TopicChoices topics={c!.topics!} current={c!.topic} onPick={(t, m) => afterwards(() => c!.onTopic!(t, m))()} />
+    ),
   };
   return (
     <div className="menu-wrap" ref={ref} onClick={(e) => e.stopPropagation()}>
-      <button className="icon-btn check-btn" title={tr`Altro`} aria-label={tr`Altro`} aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? setOpen(false) : apri(null))}>
+      <button
+        className="icon-btn check-btn"
+        title={tr`Altro`}
+        aria-label={tr`Altro`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => (open ? setOpen(false) : openPanel(null))}
+      >
         <MoreVertical size={17} />
       </button>
       {open && (
-        <div className={`menu message-menu ${pannello === 'posticipa' ? 'snooze-menu' : ''}`} role="menu">
-          {pannello && c ? (
+        <div className={`menu message-menu ${panel === 'posticipa' ? 'snooze-menu' : ''}`} role="menu">
+          {panel && c ? (
             <>
-              <button onClick={() => setPannello(null)}>
+              <button onClick={() => setPanel(null)}>
                 <ArrowLeft size={17} />
                 <span className="grow">{tr`Indietro`}</span>
               </button>
-              {scelte[pannello]()}
+              {choices[panel]()}
             </>
           ) : (
             <>
-              {onTesto && (
+              {onText && (
                 <>
                   <div className="segmented wide versioni" role="group" aria-label={tr`Versione del messaggio`}>
-                    {([[false, 'HTML', tr`Versione HTML`, PanelsTopLeft], [true, tr`Testo`, tr`Solo testo`, AlignLeft]] as const).map(([v, nome, intero, Icona]) => (
-                      <button key={nome} role="menuitemradio" aria-checked={testo === v} aria-label={intero} title={intero} className={testo === v ? 'on' : undefined} onClick={poi(() => onTesto(v))}>
-                        <Icona size={16} />
-                        <span>{nome}</span>
+                    {(
+                      [
+                        [false, 'HTML', tr`Versione HTML`, PanelsTopLeft],
+                        [true, tr`Testo`, tr`Solo testo`, AlignLeft],
+                      ] as const
+                    ).map(([v, name, entire, Icon]) => (
+                      <button
+                        key={name}
+                        role="menuitemradio"
+                        aria-checked={text === v}
+                        aria-label={entire}
+                        title={entire}
+                        className={text === v ? 'on' : undefined}
+                        onClick={afterwards(() => onText(v))}
+                      >
+                        <Icon size={16} />
+                        <span>{name}</span>
                       </button>
                     ))}
                   </div>
-                  {(c || onStampa || onPdf) && <hr />}
+                  {(c || onPrint || onPdf) && <hr />}
                 </>
               )}
               {c && (
                 <>
-                  {c.onInoltra && voce(tr`Inoltra`, Forward, c.onInoltra)}
-                  {voce(c.seen ? tr`Segna da leggere` : tr`Segna letto`, c.seen ? Mail : MailOpen, () => c.fai({ type: 'seen', value: !c.seen }))}
-                  {voce(c.flagged ? tr`Togli il contrassegno` : tr`Contrassegna`, Star, () => c.fai({ type: 'flagged', value: !c.flagged }), { pieno: c.flagged })}
-                  {voce(tr`Archivia`, Archive, () => c.fai({ type: 'archive' }))}
-                  {voce(tr`Posticipa`, AlarmClock, () => setPannello('posticipa'), { apre: true })}
-                  {c.onEvento && voce(tr`Crea un evento`, CalendarPlus, c.onEvento)}
-                  {voce(tr`Sposta in…`, FolderInput, () => setPannello('sposta'), { apre: true })}
-                  {!!c.topics?.length && c.onTopic && voce(tr`Categoria`, Shapes, () => setPannello('categoria'), { apre: true })}
-                  {c.sender && c.onCategory && voce(tr`Gruppo del mittente`, Tags, () => setPannello('gruppo'), { apre: true })}
-                  {c.spam && voce(c.spam.spam ? tr`È spam` : tr`Non è spam`, c.spam.spam ? ShieldAlert : ShieldCheck, () => c.fai(c.spam!.action))}
-                  {voce(tr`Elimina`, Trash2, () => c.fai({ type: 'delete' }), { rosso: true })}
+                  {c.onForward && item(tr`Inoltra`, Forward, c.onForward)}
+                  {item(c.seen ? tr`Segna da leggere` : tr`Segna letto`, c.seen ? Mail : MailOpen, () =>
+                    c.perform({ type: 'seen', value: !c.seen }),
+                  )}
+                  {item(
+                    c.flagged ? tr`Togli il contrassegno` : tr`Contrassegna`,
+                    Star,
+                    () => c.perform({ type: 'flagged', value: !c.flagged }),
+                    { filled: c.flagged },
+                  )}
+                  {item(tr`Archivia`, Archive, () => c.perform({ type: 'archive' }))}
+                  {item(tr`Posticipa`, AlarmClock, () => setPanel('posticipa'), { opens: true })}
+                  {c.onEvent && item(tr`Crea un evento`, CalendarPlus, c.onEvent)}
+                  {item(tr`Sposta in…`, FolderInput, () => setPanel('sposta'), { opens: true })}
+                  {!!c.topics?.length &&
+                    c.onTopic &&
+                    item(tr`Categoria`, Shapes, () => setPanel('categoria'), { opens: true })}
+                  {c.sender &&
+                    c.onCategory &&
+                    item(tr`Gruppo del mittente`, Tags, () => setPanel('gruppo'), { opens: true })}
+                  {c.spam &&
+                    item(c.spam.spam ? tr`È spam` : tr`Non è spam`, c.spam.spam ? ShieldAlert : ShieldCheck, () =>
+                      c.perform(c.spam!.action),
+                    )}
+                  {item(tr`Elimina`, Trash2, () => c.perform({ type: 'delete' }), { red: true })}
                 </>
               )}
-              {c && onStampa && <hr />}
-              {onStampa && voce(tr`Stampa`, Printer, onStampa)}
-              {onPdf && voce(tr`Esporta in PDF`, FileDown, onPdf)}
+              {c && onPrint && <hr />}
+              {onPrint && item(tr`Stampa`, Printer, onPrint)}
+              {onPdf && item(tr`Esporta in PDF`, FileDown, onPdf)}
             </>
           )}
         </div>

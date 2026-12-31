@@ -1,61 +1,72 @@
 //! Errors shown to the user: each variant matches an HTTP code.
-use axum::{Json, http::StatusCode, response::{IntoResponse, Response}};
+use axum::{
+    Json,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
 use serde_json::json;
 
 #[derive(Debug, Clone)]
-pub enum Errore {
+pub enum AppError {
     /// 400: invalid request.
-    Dati(String),
+    Data(String),
     /// 404: doesn't exist, or belongs to another user.
-    Assente(String),
+    Missing(String),
     /// 409: the folder changed on the server (UIDVALIDITY).
-    Scaduto,
+    Expired,
     /// 502: problem with the mail server; the message can be shown as is.
     Server(String),
     /// 502, but temporary (network): can be retried later.
-    Rete(String),
+    Network(String),
     /// 504
-    Tempo(String),
+    Time(String),
     /// Another explicit code.
-    Codice(u16, String),
+    Code(u16, String),
     /// 500: the detail only goes to the log.
-    Interno(String),
+    Internal(String),
 }
-pub type Esito<T> = Result<T, Errore>;
+pub type Outcome<T> = Result<T, AppError>;
 
-impl std::fmt::Display for Errore {
+impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Errore::Scaduto => f.write_str(&tr!("La cartella è cambiata sul server. Ricarica l'elenco.")),
-            Errore::Dati(m) | Errore::Assente(m) | Errore::Server(m) | Errore::Rete(m) | Errore::Tempo(m) | Errore::Codice(_, m) | Errore::Interno(m) => f.write_str(m),
+            AppError::Expired => f.write_str(&tr!("La cartella è cambiata sul server. Ricarica l'elenco.")),
+            AppError::Data(m)
+            | AppError::Missing(m)
+            | AppError::Server(m)
+            | AppError::Network(m)
+            | AppError::Time(m)
+            | AppError::Code(_, m)
+            | AppError::Internal(m) => f.write_str(m),
         }
     }
 }
-impl std::error::Error for Errore {}
+impl std::error::Error for AppError {}
 
-impl IntoResponse for Errore {
+impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let codice = match &self {
-            Errore::Dati(_) => 400,
-            Errore::Assente(_) => 404,
-            Errore::Scaduto => 409,
-            Errore::Server(_) | Errore::Rete(_) => 502,
-            Errore::Tempo(_) => 504,
-            Errore::Codice(c, _) => *c,
-            Errore::Interno(m) => {
-                tracing::error!(errore = %m, "richiesta fallita");
-                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": tr!("Errore interno")}))).into_response();
+        let code = match &self {
+            AppError::Data(_) => 400,
+            AppError::Missing(_) => 404,
+            AppError::Expired => 409,
+            AppError::Server(_) | AppError::Network(_) => 502,
+            AppError::Time(_) => 504,
+            AppError::Code(c, _) => *c,
+            AppError::Internal(m) => {
+                tracing::error!(error = %m, "richiesta fallita");
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": tr!("Errore interno")})))
+                    .into_response();
             }
         };
-        let mut corpo = json!({"error": self.to_string()});
-        if matches!(self, Errore::Scaduto) {
-            corpo["stale"] = true.into();
+        let mut body = json!({"error": self.to_string()});
+        if matches!(self, AppError::Expired) {
+            body["stale"] = true.into();
         }
-        (StatusCode::from_u16(codice).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), Json(corpo)).into_response()
+        (StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), Json(body)).into_response()
     }
 }
-impl From<rusqlite::Error> for Errore {
+impl From<rusqlite::Error> for AppError {
     fn from(e: rusqlite::Error) -> Self {
-        Errore::Interno(format!("database: {e}"))
+        AppError::Internal(format!("database: {e}"))
     }
 }

@@ -43,7 +43,7 @@ export interface CalendarEvent {
   /** How often; `custom` if it's a rule that can't be chosen here. */
   repeat: EventRepeat | 'custom' | null;
   repeatUntil: string | null;
-  /** Ripetizione cambiata a mano: quale era in origine. */
+  /** A repetition changed by hand: which one it was originally. */
   recurrenceId: string | null;
   organizer: string | null;
   attendees: string[];
@@ -105,7 +105,20 @@ export interface Guest {
 export interface Invite {
   /** Whether every calendar said if it already has them. */
   checked: boolean;
-  events: (Pick<CalendarEvent, 'uid' | 'title' | 'start' | 'end' | 'allDay' | 'location' | 'description' | 'recurring' | 'organizer' | 'guests' | 'join'> & {
+  events: (Pick<
+    CalendarEvent,
+    | 'uid'
+    | 'title'
+    | 'start'
+    | 'end'
+    | 'allDay'
+    | 'location'
+    | 'description'
+    | 'recurring'
+    | 'organizer'
+    | 'guests'
+    | 'join'
+  > & {
     /** Whoever sent the invitation takes it back. */
     cancelled: boolean;
     /** Whoever sent it expects an answer. */

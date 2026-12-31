@@ -27,9 +27,7 @@ const RASTER = /^image\/(png|jpe?g|gif|webp|avif|bmp)$/i;
 const SAFE_SRC = /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 
 export type InlineImageState =
-  | { status: 'loading' }
-  | { status: 'loaded'; src: string }
-  | { status: 'failed'; reason: string };
+  { status: 'loading' } | { status: 'loaded'; src: string } | { status: 'failed'; reason: string };
 
 function svg(body: string): string {
   const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#8a8f98" stroke-width="2.5" stroke-linecap="round">${body}</svg>`;
@@ -41,7 +39,9 @@ export const LOADING_IMAGE = svg(
   '<path d="M16 4a12 12 0 0 1 12 12"><animateTransform attributeName="transform" type="rotate" from="0 16 16" to="360 16 16" dur="0.9s" repeatCount="indefinite"/></path><circle cx="16" cy="16" r="12" stroke-opacity="0.2"/>',
 );
 /** A crossed-out picture. */
-export const FAILED_IMAGE = svg('<rect x="5" y="7" width="22" height="18" rx="2"/><path d="M5 21l6-6 5 5 3-3 8 8"/><path d="M4 4l24 24"/>');
+export const FAILED_IMAGE = svg(
+  '<rect x="5" y="7" width="22" height="18" rx="2"/><path d="M5 21l6-6 5 5 3-3 8 8"/><path d="M4 4l24 24"/>',
+);
 
 /** The parts of the message that placeholders in its HTML are waiting for, in order. */
 export function pendingParts(html: string): string[] {
@@ -50,14 +50,18 @@ export function pendingParts(html: string): string[] {
 }
 
 /** Which attachments to fetch for the placeholders, and which can't be shown inline at all. */
-export function inlineTargets(d: Pick<MessageDetail, 'html' | 'attachments' | 'partial'>): { load: AttachmentView[]; skip: Map<string, string> } {
+export function inlineTargets(d: Pick<MessageDetail, 'html' | 'attachments' | 'partial'>): {
+  load: AttachmentView[];
+  skip: Map<string, string>;
+} {
   const load: AttachmentView[] = [];
   const skip = new Map<string, string>();
   if (!d.partial || !d.html) return { load, skip };
   for (const part of pendingParts(d.html)) {
     const a = d.attachments.find((x) => x.part === part);
     if (!a || !RASTER.test(a.mimeType)) skip.set(part, tr`Non è un’immagine`);
-    else if (a.size > MAX_INLINE_IMAGE_BYTES) skip.set(part, tr`Troppo grande da mostrare qui: scaricala dagli allegati`);
+    else if (a.size > MAX_INLINE_IMAGE_BYTES)
+      skip.set(part, tr`Troppo grande da mostrare qui: scaricala dagli allegati`);
     else load.push(a);
   }
   return { load, skip };
@@ -113,25 +117,35 @@ export async function loadInlineImage(
 }
 
 /** The message's HTML with all its images, for printing: those already on screen aren't fetched again. */
-export async function htmlIntero(qc: QueryClient, msgRef: MessageRef, d: MessageDetail): Promise<{ html: string | null; stati: ReadonlyMap<string, InlineImageState> }> {
+export async function fullHtml(
+  qc: QueryClient,
+  msgRef: MessageRef,
+  d: MessageDetail,
+): Promise<{ html: string | null; states: ReadonlyMap<string, InlineImageState> }> {
   const { load, skip } = inlineTargets(d);
-  const stati = new Map<string, InlineImageState>();
-  for (const [part, reason] of skip) stati.set(part, { status: 'failed', reason });
+  const states = new Map<string, InlineImageState>();
+  for (const [part, reason] of skip) states.set(part, { status: 'failed', reason });
   for (const a of load) {
     try {
-      const src = await qc.fetchQuery({ queryKey: ['inline-image', refKey(msgRef), a.part], queryFn: () => loadInlineImage(api.attachmentUrl(msgRef, a), a.mimeType), staleTime: Infinity, gcTime: 10 * 60_000, retry: false });
-      stati.set(a.part!, { status: 'loaded', src });
+      const src = await qc.fetchQuery({
+        queryKey: ['inline-image', refKey(msgRef), a.part],
+        queryFn: () => loadInlineImage(api.attachmentUrl(msgRef, a), a.mimeType),
+        staleTime: Infinity,
+        gcTime: 10 * 60_000,
+        retry: false,
+      });
+      states.set(a.part!, { status: 'loaded', src });
     } catch (err) {
-      stati.set(a.part!, { status: 'failed', reason: (err as Error).message });
+      states.set(a.part!, { status: 'failed', reason: (err as Error).message });
     }
   }
-  return { html: d.html && d.partial ? fillInlineImages(d.html, stati) : (d.html ?? null), stati };
+  return { html: d.html && d.partial ? fillInlineImages(d.html, states) : (d.html ?? null), states };
 }
 
 /** A message to write on top of (quoted, or a draft): the pictures of a large one are fetched, those that can't be go away. */
-export async function conLeFoto(qc: QueryClient, d: MessageDetail): Promise<MessageDetail> {
+export async function withPhotos(qc: QueryClient, d: MessageDetail): Promise<MessageDetail> {
   if (!d.partial || !d.html) return d;
-  const { html } = await htmlIntero(qc, toRef(d), d);
+  const { html } = await fullHtml(qc, toRef(d), d);
   return { ...d, html: html!.replace(/<img\b[^>]*data-posta-state="[^>]*>/g, '') };
 }
 
@@ -140,7 +154,10 @@ export async function conLeFoto(qc: QueryClient, d: MessageDetail): Promise<Mess
  * them over a single mail server connection anyway, so each gets its full time budget), and
  * report how each one is doing. Loaded images are kept in the query cache.
  */
-export function useInlineImages(msgRef: MessageRef, d: MessageDetail | undefined): ReadonlyMap<string, InlineImageState> {
+export function useInlineImages(
+  msgRef: MessageRef,
+  d: MessageDetail | undefined,
+): ReadonlyMap<string, InlineImageState> {
   const qc = useQueryClient();
   const [states, setStates] = useState<ReadonlyMap<string, InlineImageState>>(new Map());
   const key = refKey(msgRef);

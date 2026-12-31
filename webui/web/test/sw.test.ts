@@ -31,7 +31,15 @@ function serviceWorker(/** Pages open now: whether each one can play a sound. */
     addEventListener: (type: string, fn: (event: unknown) => void) => listeners.set(type, fn),
     registration: {
       showNotification: async (title: string, opts: Pick<FakeNotification, 'tag' | 'data' | 'actions' | 'silent'>) => {
-        const n: FakeNotification = { title, tag: opts.tag, data: opts.data, actions: opts.actions, silent: opts.silent, closed: false, close: () => (n.closed = true) };
+        const n: FakeNotification = {
+          title,
+          tag: opts.tag,
+          data: opts.data,
+          actions: opts.actions,
+          silent: opts.silent,
+          closed: false,
+          close: () => (n.closed = true),
+        };
         notifications.push(n);
       },
       getNotifications: async () => notifications.filter((n) => !n.closed),
@@ -43,7 +51,13 @@ function serviceWorker(/** Pages open now: whether each one can play a sound. */
     },
     clients: {
       claim: async () => {},
-      matchAll: async () => pages.map((yes) => ({ postMessage: (m: { type: string; sound: string }, [port]: { postMessage: (x: boolean) => void }[]) => (asked.push(m.sound), port!.postMessage(yes)) })),
+      matchAll: async () =>
+        pages.map((yes) => ({
+          postMessage: (m: { type: string; sound: string }, [port]: { postMessage: (x: boolean) => void }[]) => (
+            asked.push(m.sound),
+            port!.postMessage(yes)
+          ),
+        })),
     },
   };
   vm.runInNewContext(source, { self, URL, MessageChannel, setTimeout });

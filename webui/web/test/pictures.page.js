@@ -2,10 +2,30 @@
 const PICTURE = (id, more = '') => `<img id="${id}" src="${SQUARE}" ${more}>`;
 const SQUARE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="red"/></svg>')}`;
 const img = (id) => document.getElementById(id);
-const tidy = () => root.innerHTML.replace(/<img[^>]*id="(\w+)"[^>]*>/g, '[$1]').replace(/ style="[^"]*"| align="[^"]*"/g, '');
-const at = (node, n) => { const r = document.createRange(); r.setStart(node, n); return r; };
-const press = (e, type, x, y, more = {}) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, pointerType: 'mouse', button: 0, ...more }));
-const middle = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const tidy = () =>
+  root.innerHTML.replace(/<img[^>]*id="(\w+)"[^>]*>/g, '[$1]').replace(/ style="[^"]*"| align="[^"]*"/g, '');
+const at = (node, n) => {
+  const r = document.createRange();
+  r.setStart(node, n);
+  return r;
+};
+const press = (e, type, x, y, more = {}) =>
+  e.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      pointerId: 7,
+      pointerType: 'mouse',
+      button: 0,
+      ...more,
+    }),
+  );
+const middle = (e) => {
+  const r = e.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+};
 
 Object.assign(cases, {
   'foto al centro di un paragrafo: lo divide, e prende una riga sua'() {
@@ -22,7 +42,10 @@ Object.assign(cases, {
     start(`<div>${PICTURE('a')}</div><div>testo</div>`);
     place(root, img('a'), 'wrapRight');
     same(tidy(), '<div>[a]testo</div>');
-    same([img('a').style.float, img('a').getAttribute('align'), placeOf(root, img('a'))], ['right', 'right', 'wrapRight']);
+    same(
+      [img('a').style.float, img('a').getAttribute('align'), placeOf(root, img('a'))],
+      ['right', 'right', 'wrapRight'],
+    );
     place(root, img('a'), 'center');
     same([img('a').style.float, placeOf(root, img('a'))], ['', 'center']);
   },

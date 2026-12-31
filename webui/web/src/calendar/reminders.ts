@@ -1,22 +1,23 @@
 import type { CalendarAlerts } from '../../../shared/types';
-import { due } from './calendar';
+import { twoDigits } from './calendar';
 import { tr } from '../core/language';
 
 /** Reminders are minutes before the start; of an all-day event, before its midnight (negative: during the day). */
-export type Soliti = Pick<CalendarAlerts, 'timed' | 'allDay'>;
+export type UsualAlerts = Pick<CalendarAlerts, 'timed' | 'allDay'>;
 /** Until the user's own are known. */
-export const SOLITI: Soliti = { timed: [30], allDay: [900] };
+export const USUAL_ALERTS: UsualAlerts = { timed: [30], allDay: [900] };
 
 /** As many as the server keeps (format/mod.rs). */
-export const MAX_PROMEMORIA = 5;
+export const MAX_REMINDERS = 5;
 /** Those that can be chosen. For whole days they're at nine in the morning. */
-export const promemoriaOfferti = (allDay: boolean): number[] => (allDay ? [-540, 900, 2340, 9540] : [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10_080]);
-export function nomePromemoria(n: number, allDay: boolean): string {
+export const offeredReminders = (allDay: boolean): number[] =>
+  allDay ? [-540, 900, 2340, 9540] : [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10_080];
+export function reminderName(n: number, allDay: boolean): string {
   if (allDay) {
-    const mezzanotte = Math.ceil(n / 1440);
-    const alle = `${due(Math.floor((mezzanotte * 1440 - n) / 60))}:${due((mezzanotte * 1440 - n) % 60)}`;
-    if (mezzanotte <= 0) return tr`Il giorno stesso alle ${alle}`;
-    return mezzanotte === 1 ? tr`Il giorno prima alle ${alle}` : tr`${mezzanotte} giorni prima alle ${alle}`;
+    const midnight = Math.ceil(n / 1440);
+    const time = `${twoDigits(Math.floor((midnight * 1440 - n) / 60))}:${twoDigits((midnight * 1440 - n) % 60)}`;
+    if (midnight <= 0) return tr`Il giorno stesso alle ${time}`;
+    return midnight === 1 ? tr`Il giorno prima alle ${time}` : tr`${midnight} giorni prima alle ${time}`;
   }
   if (n <= 0) return n === 0 ? tr`All'inizio` : tr`${-n} minuti dopo l'inizio`;
   if (n % 1440 === 0) return n === 1440 ? tr`Un giorno prima` : tr`${n / 1440} giorni prima`;

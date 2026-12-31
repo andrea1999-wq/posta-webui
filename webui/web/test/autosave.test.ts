@@ -1,83 +1,83 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Autosalva, type StatoSalvataggio } from '../src/writing/autosave';
+import { Autosalva, type SaveState } from '../src/writing/autosave';
 
 describe('salvataggio automatico', () => {
-  let testo = '';
-  let salvati: string[] = [];
-  let attesa = 0;
-  let guasto = false;
-  let stati: StatoSalvataggio['tipo'][] = [];
-  const nuovo = () =>
+  let text = '';
+  let saved: string[] = [];
+  let wait = 0;
+  let broken = false;
+  let states: SaveState['kind'][] = [];
+  const created = () =>
     new Autosalva(
       async () => {
-        const t = testo;
-        if (attesa) await new Promise((r) => setTimeout(r, attesa));
-        if (guasto) throw new Error('rete');
-        salvati.push(t);
+        const t = text;
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        if (broken) throw new Error('rete');
+        saved.push(t);
       },
-      (s) => stati.push(s.tipo),
+      (s) => states.push(s.kind),
     );
-  const scrivi = (a: Autosalva, t: string) => ((testo = t), a.cambiato());
-  beforeEach(() => void (vi.useFakeTimers(), (salvati = []), (stati = []), (attesa = 0), (guasto = false)));
+  const write = (a: Autosalva, t: string) => ((text = t), a.changed());
+  beforeEach(() => void (vi.useFakeTimers(), (saved = []), (states = []), (wait = 0), (broken = false)));
   afterEach(() => void vi.useRealTimers());
 
   it('aspetta una pausa e salva una volta sola', async () => {
-    const a = nuovo();
-    scrivi(a, 'c');
+    const a = created();
+    write(a, 'c');
     await vi.advanceTimersByTimeAsync(1000);
-    scrivi(a, 'ciao');
+    write(a, 'ciao');
     await vi.advanceTimersByTimeAsync(1900);
-    expect(salvati).toEqual([]);
+    expect(saved).toEqual([]);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(salvati).toEqual(['ciao']);
-    expect(stati).toEqual(['salvato']);
+    expect(saved).toEqual(['ciao']);
+    expect(states).toEqual(['salvato']);
   });
   it('chi non si ferma mai viene salvato lo stesso', async () => {
-    const a = nuovo();
+    const a = created();
     for (let i = 0; i < 40; i++) {
-      scrivi(a, `n${i}`);
+      write(a, `n${i}`);
       await vi.advanceTimersByTimeAsync(500);
     }
-    expect(salvati.length).toBeGreaterThanOrEqual(1);
+    expect(saved.length).toBeGreaterThanOrEqual(1);
   });
-  it('una richiesta alla volta, e l\'ultima parola è l\'ultima scritta', async () => {
-    attesa = 5000;
-    const a = nuovo();
-    scrivi(a, 'prima');
+  it("una richiesta alla volta, e l'ultima parola è l'ultima scritta", async () => {
+    wait = 5000;
+    const a = created();
+    write(a, 'prima');
     await vi.advanceTimersByTimeAsync(2500);
-    scrivi(a, 'seconda');
+    write(a, 'seconda');
     await vi.advanceTimersByTimeAsync(5000);
-    expect(salvati).toEqual(['prima']);
+    expect(saved).toEqual(['prima']);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(salvati).toEqual(['prima', 'seconda']);
+    expect(saved).toEqual(['prima', 'seconda']);
   });
   it('se non riesce lo dice e riprova', async () => {
-    guasto = true;
-    const a = nuovo();
-    scrivi(a, 'x');
+    broken = true;
+    const a = created();
+    write(a, 'x');
     await vi.advanceTimersByTimeAsync(2100);
-    expect(stati).toEqual(['errore']);
-    guasto = false;
+    expect(states).toEqual(['errore']);
+    broken = false;
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(salvati).toEqual(['x']);
-    expect(stati).toEqual(['errore', 'salvato']);
+    expect(saved).toEqual(['x']);
+    expect(states).toEqual(['errore', 'salvato']);
   });
   it('fermato: aspetta ciò che è in viaggio e poi non salva più niente', async () => {
-    attesa = 1000;
-    const a = nuovo();
-    scrivi(a, 'x');
+    wait = 1000;
+    const a = created();
+    write(a, 'x');
     await vi.advanceTimersByTimeAsync(2100);
-    let fermo = false;
-    void a.ferma().then(() => (fermo = true));
+    let stopped = false;
+    void a.stop().then(() => (stopped = true));
     await vi.advanceTimersByTimeAsync(500);
-    expect(fermo).toBe(false);
+    expect(stopped).toBe(false);
     await vi.advanceTimersByTimeAsync(600);
-    expect(fermo).toBe(true);
-    scrivi(a, 'dopo');
+    expect(stopped).toBe(true);
+    write(a, 'dopo');
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(salvati).toEqual(['x']);
-    a.riprendi(true);
+    expect(saved).toEqual(['x']);
+    a.resume(true);
     await vi.advanceTimersByTimeAsync(3100);
-    expect(salvati).toEqual(['x', 'dopo']);
+    expect(saved).toEqual(['x', 'dopo']);
   });
 });

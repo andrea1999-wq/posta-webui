@@ -1,441 +1,772 @@
 //! More than one user on the same server. The owner is one and can hand the server over; the managers, chosen by the owner, invite
 //! people, give access back, set limits and remove those who aren't managers. Whoever manages sees who is there, never their mail.
 //! Links are secrets valid once: the database only keeps their fingerprint.
-use crate::{api::{App, Corpo, Ip}, auth::{self, Io, Nostra, rete_di}, crypto, db::Archivio, error::{Errore, Esito}, language, oauth::{self, Chi, Scopo}, types::{adesso, iso}};
-use axum::{Json, Router, extract::{Path, State}, http::HeaderMap, response::Response, routing::{delete, get, post, put}};
+use crate::{
+    api::{App, Ip, JsonBody},
+    auth::{self, Me, OurPage, network_of},
+    crypto,
+    db::{Database, Prepared},
+    error::{AppError, Outcome},
+    language,
+    oauth::{self, Provider, Purpose},
+    types::{iso, right_now},
+};
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::HeaderMap,
+    response::Response,
+    routing::{delete, get, post, put},
+};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-const GIORNO: i64 = 86_400_000;
+const DAY: i64 = 86_400_000;
 /// An invitation has to wait for the other person; a link into an existing user must not lie around.
-const VALE_INVITO: i64 = 7 * GIORNO;
-const VALE_RIENTRO: i64 = GIORNO;
-const MAX_INVITI: usize = 50;
+const INVITE_VALID_FOR: i64 = 7 * DAY;
+const RETURN_VALID_FOR: i64 = DAY;
+const MAX_INVITES: usize = 50;
 /// Whatever the limits say: every mailbox keeps connections open.
-const MAX_CASELLE: i64 = 50;
+const MAX_MAILBOXES: i64 = 50;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Ruolo { User, Manager, Owner }
+pub enum Role {
+    User,
+    Manager,
+    Owner,
+}
 
 /// How much a user may take of what everyone shares; 0: as much as they like. In a single user `None` means the same as the others.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
-pub struct Tetti {
+pub struct Quotas {
     /// Mailboxes connected.
-    #[serde(default)] pub accounts: Option<u32>,
+    #[serde(default)]
+    pub accounts: Option<u32>,
     /// Messages sent in a day: one for each recipient, or a single one to a thousand people would count as one.
-    #[serde(default)] pub sends: Option<u32>,
+    #[serde(default)]
+    pub sends: Option<u32>,
     /// MB of mail kept ready on the server's disk (`cache.rs`).
-    #[serde(default)] pub cache: Option<u32>,
+    #[serde(default)]
+    pub cache: Option<u32>,
 }
-impl Tetti {
+impl Quotas {
     /// Until the owner chooses, for whoever isn't the owner.
-    const DI_SERIE: Tetti = Tetti { accounts: Some(5), sends: Some(200), cache: Some(50) };
-    fn valide(&self) -> bool { self.accounts.is_none_or(|n| n as i64 <= MAX_CASELLE) && [self.sends, self.cache].iter().all(|n| n.is_none_or(|n| n <= 100_000)) }
-    fn sopra(self, altri: Tetti) -> Tetti { Tetti { accounts: self.accounts.or(altri.accounts), sends: self.sends.or(altri.sends), cache: self.cache.or(altri.cache) } }
+    const BUILT_IN: Quotas = Quotas { accounts: Some(5), sends: Some(200), cache: Some(50) };
+    fn valid(&self) -> bool {
+        self.accounts.is_none_or(|n| n as i64 <= MAX_MAILBOXES)
+            && [self.sends, self.cache].iter().all(|n| n.is_none_or(|n| n <= 100_000))
+    }
+    fn or(self, others: Quotas) -> Quotas {
+        Quotas {
+            accounts: self.accounts.or(others.accounts),
+            sends: self.sends.or(others.sends),
+            cache: self.cache.or(others.cache),
+        }
+    }
 }
-/// A link still valid. `utente` (id and name): it gives access back to someone who is already there.
-pub struct Invitato { pub id: String, pub utente: Option<(String, String)>, pub scade: i64, da: Option<String> }
+/// A link still valid. `user` (id and name): it gives access back to someone who is already there.
+pub struct Invitation {
+    pub id: String,
+    pub user: Option<(String, String)>,
+    pub expires: i64,
+    from: Option<String>,
+}
 
 // ---- what is kept ------------------------------------------------------------------------------------
 
-impl Archivio {
+impl Database {
     /// The server's owner. There always is one: with nobody marked, whoever signed up first.
-    pub fn proprietario(&self) -> Esito<Option<String>> {
-        Ok(self.db().query_row("SELECT id FROM users ORDER BY role = 'owner' DESC, created_at, rowid LIMIT 1", [], |r| r.get(0)).optional()?)
+    pub fn server_owner(&self) -> Outcome<Option<String>> {
+        Ok(self
+            .db()
+            .one("SELECT id FROM users ORDER BY role = 'owner' DESC, created_at, rowid LIMIT 1", [], |r| r.get(0))
+            .optional()?)
     }
-    pub fn ruolo(&self, id: &str) -> Esito<Ruolo> {
-        if self.proprietario()?.as_deref() == Some(id) { return Ok(Ruolo::Owner) }
-        let r: Option<String> = self.db().query_row("SELECT role FROM users WHERE id = ?", [id], |r| r.get(0)).optional()?;
-        Ok(if r.as_deref() == Some("manager") { Ruolo::Manager } else { Ruolo::User })
+    pub fn role(&self, id: &str) -> Outcome<Role> {
+        if self.server_owner()?.as_deref() == Some(id) {
+            return Ok(Role::Owner);
+        }
+        let r: Option<String> = self.db().one("SELECT role FROM users WHERE id = ?", [id], |r| r.get(0)).optional()?;
+        Ok(if r.as_deref() == Some("manager") { Role::Manager } else { Role::User })
     }
     /// Links made by whoever stops managing, or into whoever starts, are no longer good. False: it already was so, or it's the owner.
-    pub fn nomina(&self, id: &str, gestore: bool) -> Esito<bool> {
-        let (da, a) = if gestore { ("user", "manager") } else { ("manager", "user") };
+    pub fn set_manager(&self, id: &str, provider: bool) -> Outcome<bool> {
+        let (from, a) = if provider { ("user", "manager") } else { ("manager", "user") };
         let mut db = self.db();
         let t = db.transaction()?;
-        if t.execute("UPDATE users SET role = ?3 WHERE id = ?1 AND role = ?2", [id, da, a])? == 0 { return Ok(false) }
-        t.execute(if gestore { "DELETE FROM invites WHERE user_id = ?" } else { "DELETE FROM invites WHERE created_by = ?" }, [id])?;
+        if t.run("UPDATE users SET role = ?3 WHERE id = ?1 AND role = ?2", [id, from, a])? == 0 {
+            return Ok(false);
+        }
+        t.run(
+            if provider { "DELETE FROM invites WHERE user_id = ?" } else { "DELETE FROM invites WHERE created_by = ?" },
+            [id],
+        )?;
         t.commit()?;
         Ok(true)
     }
     /// The old owner stays as a manager.
-    pub fn cedi(&self, da: &str, a: &str) -> Esito<bool> {
-        if self.proprietario()?.as_deref() != Some(da) || da == a { return Ok(false) }
+    pub fn hand_over(&self, from: &str, to: &str) -> Outcome<bool> {
+        if self.server_owner()?.as_deref() != Some(from) || from == to {
+            return Ok(false);
+        }
         let mut db = self.db();
         let t = db.transaction()?;
-        t.execute("UPDATE users SET role = 'manager' WHERE id = ?", [da])?;
-        if t.execute("UPDATE users SET role = 'owner', limits = NULL WHERE id = ?", [a])? == 0 { return Ok(false) }
-        t.execute("DELETE FROM invites WHERE user_id = ?1 OR (created_by = ?2 AND user_id IS NOT NULL)", [a, da])?;
+        t.run("UPDATE users SET role = 'manager' WHERE id = ?", [from])?;
+        if t.run("UPDATE users SET role = 'owner', limits = NULL WHERE id = ?", [to])? == 0 {
+            return Ok(false);
+        }
+        t.run("DELETE FROM invites WHERE user_id = ?1 OR (created_by = ?2 AND user_id IS NOT NULL)", [to, from])?;
         t.commit()?;
         Ok(true)
     }
     /// What applies to those without limits of their own.
-    pub fn tetti_di_serie(&self) -> Esito<Tetti> {
-        let s: Option<String> = self.db().query_row("SELECT value FROM server_settings WHERE name = 'limits'", [], |r| r.get(0)).optional()?;
-        Ok(s.and_then(|s| serde_json::from_str::<Tetti>(&s).ok()).unwrap_or_default().sopra(Tetti::DI_SERIE))
+    pub fn default_quotas(&self) -> Outcome<Quotas> {
+        let s: Option<String> =
+            self.db().one("SELECT value FROM server_settings WHERE name = 'limits'", [], |r| r.get(0)).optional()?;
+        Ok(s.and_then(|s| serde_json::from_str::<Quotas>(&s).ok()).unwrap_or_default().or(Quotas::BUILT_IN))
     }
-    fn salva_tetti_di_serie(&self, t: &Tetti) -> Esito<()> {
-        self.esegui("INSERT INTO server_settings VALUES ('limits', ?1) ON CONFLICT(name) DO UPDATE SET value = ?1", [serde_json::to_string(t).unwrap_or_default()]).map(drop)
+    fn save_default_quotas(&self, t: &Quotas) -> Outcome<()> {
+        self.execute(
+            "INSERT INTO server_settings VALUES ('limits', ?1) ON CONFLICT(name) DO UPDATE SET value = ?1",
+            [serde_json::to_string(t).unwrap_or_default()],
+        )
+        .map(drop)
     }
-    fn tetti_suoi(&self, id: &str) -> Esito<Tetti> {
-        let s: Option<Option<String>> = self.db().query_row("SELECT limits FROM users WHERE id = ?", [id], |r| r.get(0)).optional()?;
+    fn own_quotas(&self, id: &str) -> Outcome<Quotas> {
+        let s: Option<Option<String>> =
+            self.db().one("SELECT limits FROM users WHERE id = ?", [id], |r| r.get(0)).optional()?;
         Ok(s.flatten().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
     }
     /// What applies to this user. The owner has none.
-    pub fn tetti(&self, id: &str) -> Esito<Tetti> {
-        if self.ruolo(id)? == Ruolo::Owner { return Ok(Tetti { accounts: Some(0), sends: Some(0), cache: Some(0) }) }
-        Ok(self.tetti_suoi(id)?.sopra(self.tetti_di_serie()?))
+    pub fn quotas(&self, id: &str) -> Outcome<Quotas> {
+        if self.role(id)? == Role::Owner {
+            return Ok(Quotas { accounts: Some(0), sends: Some(0), cache: Some(0) });
+        }
+        Ok(self.own_quotas(id)?.or(self.default_quotas()?))
     }
-    fn salva_tetti(&self, id: &str, t: &Tetti) -> Esito<()> {
-        let s = (*t != Tetti::default()).then(|| serde_json::to_string(t).unwrap_or_default());
-        self.esegui("UPDATE users SET limits = ? WHERE id = ?", params![s, id]).map(drop)
+    fn save_quotas(&self, id: &str, t: &Quotas) -> Outcome<()> {
+        let s = (*t != Quotas::default()).then(|| serde_json::to_string(t).unwrap_or_default());
+        self.execute("UPDATE users SET limits = ? WHERE id = ?", params![s, id]).map(drop)
     }
     /// Is there room for one more mailbox? Asked before trying it, and again when it's saved.
-    pub fn posto_per_casella(&self, utente: &str) -> Esito<()> {
-        let max = match self.tetti(utente)?.accounts { Some(n) if n > 0 => n as i64, _ => MAX_CASELLE };
-        let n: i64 = self.db().query_row("SELECT COUNT(*) FROM accounts WHERE user_id = ?", [utente], |r| r.get(0))?;
-        if n < max { Ok(()) } else if max == MAX_CASELLE { Err(Errore::Dati(tr!("Al massimo 50 caselle"))) }
-        else { Err(Errore::Codice(403, tr!("Su questo server puoi collegare al massimo {0} caselle. Per averne di più chiedi a chi lo gestisce.", max))) }
+    pub fn slot_per_mailbox(&self, user: &str) -> Outcome<()> {
+        let max = match self.quotas(user)?.accounts {
+            Some(n) if n > 0 => n as i64,
+            _ => MAX_MAILBOXES,
+        };
+        let n: i64 = self.db().one("SELECT COUNT(*) FROM accounts WHERE user_id = ?", [user], |r| r.get(0))?;
+        if n < max {
+            Ok(())
+        } else if max == MAX_MAILBOXES {
+            Err(AppError::Data(tr!("Al massimo 50 caselle")))
+        } else {
+            Err(AppError::Code(
+                403,
+                tr!(
+                    "Su questo server puoi collegare al massimo {0} caselle. Per averne di più chiedi a chi lo gestisce.",
+                    max
+                ),
+            ))
+        }
     }
     /// Whose mailbox it is and how much they may send in a day (0: as much as they like).
-    pub fn tetto_invii(&self, casella: &str) -> Esito<Option<(String, u32)>> {
-        let u = self.db().query_row("SELECT user_id FROM accounts WHERE id = ?", [casella], |r| r.get::<_, String>(0)).optional()?;
-        u.map(|u| { let max = self.tetti(&u)?.sends.unwrap_or(0); Ok((u, max)) }).transpose()
+    pub fn send_quota(&self, mailbox: &str) -> Outcome<Option<(String, u32)>> {
+        let u = self
+            .db()
+            .one("SELECT user_id FROM accounts WHERE id = ?", [mailbox], |r| r.get::<_, String>(0))
+            .optional()?;
+        u.map(|u| {
+            let max = self.quotas(&u)?.sends.unwrap_or(0);
+            Ok((u, max))
+        })
+        .transpose()
     }
     /// It never left: it doesn't count, and it goes from the queue.
-    pub fn ritira_uscita(&self, id: &str) -> Esito<()> {
-        self.esegui("UPDATE sends SET n = MAX(0, n - (SELECT recipients FROM outbox WHERE id = ?1)) WHERE (user_id, day) = (SELECT a.user_id, o.created_at / ?2 FROM outbox o JOIN accounts a ON a.id = o.account_id WHERE o.id = ?1)", params![id, GIORNO])?;
-        self.togli_uscita(id)
+    pub fn withdraw_outgoing(&self, id: &str) -> Outcome<()> {
+        self.execute("UPDATE sends SET n = MAX(0, n - (SELECT recipients FROM outbox WHERE id = ?1)) WHERE (user_id, day) = (SELECT a.user_id, o.created_at / ?2 FROM outbox o JOIN accounts a ON a.id = o.account_id WHERE o.id = ?1)", params![id, DAY])?;
+        self.remove_outgoing(id)
     }
 
     /// What whoever manages the server sees: who is there, not what they read.
-    fn utenti(&self) -> Esito<Vec<Value>> {
-        self.elenco("SELECT id, username, created_at, totp_attivo, (SELECT MAX(last_used) FROM sessions WHERE user_id = users.id), (SELECT COUNT(*) FROM accounts WHERE user_id = users.id),
-            (SELECT n FROM sends WHERE user_id = users.id AND day = ?1) FROM users ORDER BY created_at, rowid", [adesso() / GIORNO], |r| {
-            Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "createdAt": iso(r.get(2)?), "twoFactor": r.get::<_, bool>(3)?, "lastSeen": r.get::<_, Option<i64>>(4)?.map(iso), "accounts": r.get::<_, i64>(5)?, "sends": r.get::<_, Option<i64>>(6)?.unwrap_or(0)}))
+    fn users(&self) -> Outcome<Vec<Value>> {
+        self.listing("SELECT id, username, created_at, totp_attivo, (SELECT MAX(last_used) FROM sessions WHERE user_id = users.id), (SELECT COUNT(*) FROM accounts WHERE user_id = users.id),
+            (SELECT n FROM sends WHERE user_id = users.id AND day = ?1) FROM users ORDER BY created_at, rowid", [right_now() / DAY], |r| {
+            Ok(json!({
+                "id": r.get::<_,
+                String>(0)?,
+                "name": r.get::<_,
+                String>(1)?,
+                "createdAt": iso(r.get(2)?),
+                "twoFactor": r.get::<_,
+                bool>(3)?,
+                "lastSeen": r.get::<_,
+                Option<i64>>(4)?.map(iso),
+                "accounts": r.get::<_,
+                i64>(5)?,
+                "sends": r.get::<_,
+                Option<i64>>(6)?.unwrap_or(0),
+            }))
         })
     }
     /// Those waiting for someone new.
-    fn inviti(&self) -> Esito<Vec<Value>> {
-        self.esegui("DELETE FROM invites WHERE expires_at <= ?", [adesso()])?;
-        self.elenco("SELECT id, note, created_at, expires_at FROM invites WHERE user_id IS NULL ORDER BY created_at, rowid", [], |r| Ok(json!({"id": r.get::<_, String>(0)?, "note": r.get::<_, String>(1)?, "createdAt": iso(r.get(2)?), "expiresAt": iso(r.get(3)?)})))
+    fn invites(&self) -> Outcome<Vec<Value>> {
+        self.execute("DELETE FROM invites WHERE expires_at <= ?", [right_now()])?;
+        self.listing(
+            "SELECT id, note, created_at, expires_at FROM invites WHERE user_id IS NULL ORDER BY created_at, rowid",
+            [],
+            |r| {
+                Ok(json!({
+                    "id": r.get::<_,
+                    String>(0)?,
+                    "note": r.get::<_,
+                    String>(1)?,
+                    "createdAt": iso(r.get(2)?),
+                    "expiresAt": iso(r.get(3)?),
+                }))
+            },
+        )
     }
     /// Returns when it expires. For someone who is already there only the last link works.
-    fn crea_invito(&self, impronta: &[u8], da: &str, utente: Option<&str>, nota: &str, durata: i64) -> Esito<i64> {
-        let ora = adesso();
-        if let Some(u) = utente { self.esegui("DELETE FROM invites WHERE user_id = ?", [u])?; }
-        self.esegui("INSERT INTO invites (id, hash, user_id, created_by, note, created_at, expires_at) VALUES (?,?,?,?,?,?,?)", params![crypto::nuovo_id(), impronta, utente, da, nota, ora, ora + durata])?;
-        Ok(ora + durata)
+    fn create_invite(
+        &self,
+        fingerprint: &[u8],
+        from: &str,
+        user: Option<&str>,
+        note: &str,
+        duration: i64,
+    ) -> Outcome<i64> {
+        let now = right_now();
+        if let Some(u) = user {
+            self.execute("DELETE FROM invites WHERE user_id = ?", [u])?;
+        }
+        self.execute(
+            "INSERT INTO invites (id, hash, user_id, created_by, note, created_at, expires_at) VALUES (?,?,?,?,?,?,?)",
+            params![crypto::new_id(), fingerprint, user, from, note, now, now + duration],
+        )?;
+        Ok(now + duration)
     }
-    fn togli_invito(&self, id: &str) -> Esito<()> { self.esegui("DELETE FROM invites WHERE id = ? AND user_id IS NULL", [id]).map(drop) }
-    fn invito(&self, impronta: &[u8]) -> Esito<Option<Invitato>> {
-        Ok(self.db().query_row("SELECT i.id, u.id, u.username, i.expires_at, i.created_by FROM invites i LEFT JOIN users u ON u.id = i.user_id WHERE i.hash = ? AND i.expires_at > ?", params![impronta, adesso()],
-            |r| Ok(Invitato { id: r.get(0)?, utente: r.get::<_, Option<String>>(1)?.zip(r.get(2)?), scade: r.get(3)?, da: r.get(4)? })).optional()?)
+    fn remove_invite(&self, id: &str) -> Outcome<()> {
+        self.execute("DELETE FROM invites WHERE id = ? AND user_id IS NULL", [id]).map(drop)
+    }
+    fn invite(&self, fingerprint: &[u8]) -> Outcome<Option<Invitation>> {
+        Ok(self
+            .db()
+            .one("SELECT i.id, u.id, u.username, i.expires_at, i.created_by FROM invites i LEFT JOIN users u ON u.id = i.user_id WHERE i.hash = ? AND i.expires_at > ?", params![fingerprint, right_now()], |r| {
+                Ok(Invitation {
+                    id: r.get(0)?,
+                    user: r.get::<_, Option<String>>(1)?.zip(r.get(2)?),
+                    expires: r.get(3)?,
+                    from: r.get(4)?,
+                })
+            })
+            .optional()?)
     }
     /// The new user, or `None` if the link was used meanwhile. With a name already taken it stays valid.
-    fn usa_invito(&self, invito: &str, username: &str, hash: &str) -> Esito<Option<String>> {
-        let id = crypto::nuovo_id();
+    fn use_invite(&self, invite: &str, username: &str, hash: &str) -> Outcome<Option<String>> {
+        let id = crypto::new_id();
         let mut db = self.db();
         let t = db.transaction()?;
-        if t.execute("DELETE FROM invites WHERE id = ? AND user_id IS NULL AND expires_at > ?", params![invito, adesso()])? == 0 { return Ok(None) }
-        if t.execute("INSERT INTO users (id, username, password_hash, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", params![id, username, hash, adesso()])? == 0 { return Err(Errore::Codice(409, tr!("Questo nome utente è già preso"))) }
+        if t.run(
+            "DELETE FROM invites WHERE id = ? AND user_id IS NULL AND expires_at > ?",
+            params![invite, right_now()],
+        )? == 0
+        {
+            return Ok(None);
+        }
+        if t.run(
+            "INSERT INTO users (id, username, password_hash, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+            params![id, username, hash, right_now()],
+        )? == 0
+        {
+            return Err(AppError::Code(409, tr!("Questo nome utente è già preso")));
+        }
         t.commit()?;
         Ok(Some(id))
     }
     /// A new password; two steps, passkeys, devices and assistants from before go away. False if the link was used meanwhile.
-    fn usa_rientro(&self, invito: &str, utente: &str, hash: &str) -> Esito<bool> {
+    fn use_re_entry(&self, invite: &str, user: &str, hash: &str) -> Outcome<bool> {
         let mut db = self.db();
         let t = db.transaction()?;
-        if t.execute("DELETE FROM invites WHERE id = ? AND user_id = ? AND expires_at > ?", params![invito, utente, adesso()])? == 0 { return Ok(false) }
-        t.execute("UPDATE users SET password_hash = ?, totp = NULL, totp_attivo = 0, totp_ultimo = 0 WHERE id = ?", [hash, utente])?;
-        for tabella in ["recovery_codes", "passkeys", "sessions", "mcp_tokens"] { t.execute(&format!("DELETE FROM {tabella} WHERE user_id = ?"), [utente])?; }
+        if t.run(
+            "DELETE FROM invites WHERE id = ? AND user_id = ? AND expires_at > ?",
+            params![invite, user, right_now()],
+        )? == 0
+        {
+            return Ok(false);
+        }
+        t.run(
+            "UPDATE users SET password_hash = ?, totp = NULL, totp_attivo = 0, totp_ultimo = 0 WHERE id = ?",
+            [hash, user],
+        )?;
+        for table in ["recovery_codes", "passkeys", "sessions", "mcp_tokens"] {
+            t.run(&format!("DELETE FROM {table} WHERE user_id = ?"), [user])?;
+        }
         t.commit()?;
         Ok(true)
     }
     /// Everything that belongs to them goes too (ON DELETE CASCADE). Never the owner.
-    fn elimina_utente(&self, id: &str) -> Esito<bool> {
-        if self.proprietario()?.as_deref() == Some(id) { return Ok(false) }
-        Ok(self.esegui("DELETE FROM users WHERE id = ? AND role <> 'owner'", [id])? > 0)
+    fn delete_user(&self, id: &str) -> Outcome<bool> {
+        if self.server_owner()?.as_deref() == Some(id) {
+            return Ok(false);
+        }
+        Ok(self.execute("DELETE FROM users WHERE id = ? AND role <> 'owner'", [id])? > 0)
     }
 }
 
 /// What leaves today. In the same transaction that puts the message in the queue: two sends together can't go over, and what isn't queued doesn't count.
-pub fn conta_invio(t: &rusqlite::Transaction, utente: &str, max: u32, quanti: i64) -> Esito<()> {
-    let oggi = adesso() / GIORNO;
-    let fatti: i64 = t.query_row("SELECT n FROM sends WHERE user_id = ? AND day = ?", params![utente, oggi], |r| r.get(0)).optional()?.unwrap_or(0);
-    if max > 0 && fatti + quanti > max as i64 { return Err(Errore::Codice(429, tr!("Puoi spedire al massimo {0} messaggi al giorno, contando ogni destinatario. Riprova domani, o chiedi a chi gestisce il server.", max))) }
-    t.execute("INSERT INTO sends VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET n = ?3, day = ?2", params![utente, oggi, fatti + quanti])?;
+pub fn count_send(t: &rusqlite::Transaction, user: &str, max: u32, how_many: i64) -> Outcome<()> {
+    let today = right_now() / DAY;
+    let completed: i64 = t
+        .one("SELECT n FROM sends WHERE user_id = ? AND day = ?", params![user, today], |r| r.get(0))
+        .optional()?
+        .unwrap_or(0);
+    if max > 0 && completed + how_many > max as i64 {
+        return Err(AppError::Code(
+            429,
+            tr!(
+                "Puoi spedire al massimo {0} messaggi al giorno, contando ogni destinatario. Riprova domani, o chiedi a chi gestisce il server.",
+                max
+            ),
+        ));
+    }
+    t.run(
+        "INSERT INTO sends VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET n = ?3, day = ?2",
+        params![user, today, completed + how_many],
+    )?;
     Ok(())
 }
 
 // ---- for whoever manages the server --------------------------------------------------------------------
 
-pub fn rotte() -> Router<App> {
+pub fn routes() -> Router<App> {
     Router::new()
-        .route("/api/users", get(elenco)).route("/api/users/invites", post(invita)).route("/api/users/invites/{id}", delete(ritira))
-        .route("/api/users/limits", put(limiti_di_serie)).route("/api/users/{id}/limits", put(limiti))
-        .route("/api/users/{id}/reset", post(rientro)).route("/api/users/{id}/delete", post(elimina))
-        .route("/api/users/{id}/role", post(cambia_ruolo)).route("/api/users/{id}/owner", post(cedi))
-        .route("/auth/invite", post(guarda)).route("/auth/invite/accept", post(accetta))
+        .route("/api/users", get(listing))
+        .route("/api/users/invites", post(invite_guest))
+        .route("/api/users/invites/{id}", delete(revoke_invite))
+        .route("/api/users/limits", put(default_limits))
+        .route("/api/users/{id}/limits", put(limits))
+        .route("/api/users/{id}/reset", post(re_entry))
+        .route("/api/users/{id}/delete", post(delete_account))
+        .route("/api/users/{id}/role", post(change_role))
+        .route("/api/users/{id}/owner", post(hand_over))
+        .route("/auth/invite", post(look_at_invite))
+        .route("/auth/invite/accept", post(accept))
 }
 
 /// The owner and the managers.
-pub fn solo_gestore(a: &App, io: &Io) -> Esito<Ruolo> {
-    let r = a.c.db.ruolo(&io.u.id)?;
-    if r >= Ruolo::Manager { Ok(r) } else { Err(Errore::Codice(403, tr!("Può farlo solo chi gestisce il server"))) }
+pub fn managers_only(a: &App, me: &Me) -> Outcome<Role> {
+    let r = a.c.db.role(&me.u.id)?;
+    if r >= Role::Manager { Ok(r) } else { Err(AppError::Code(403, tr!("Può farlo solo chi gestisce il server"))) }
 }
-fn solo_proprietario(a: &App, io: &Io) -> Esito<()> {
-    if a.c.db.ruolo(&io.u.id)? == Ruolo::Owner { Ok(()) } else { Err(Errore::Codice(403, tr!("Può farlo solo il proprietario del server"))) }
+fn proprietor_only(a: &App, me: &Me) -> Outcome<()> {
+    if a.c.db.role(&me.u.id)? == Role::Owner {
+        Ok(())
+    } else {
+        Err(AppError::Code(403, tr!("Può farlo solo il proprietario del server")))
+    }
 }
 /// Another user, and one below: the managers don't touch each other, nor the owner.
-fn sotto(a: &App, io: &Io, id: &str) -> Esito<crate::db::Utente> {
-    let mio = solo_gestore(a, io)?;
-    if id == io.u.id { return Err(Errore::Dati(tr!("Questo sei tu: non puoi farlo su te stesso"))) }
-    let u = a.c.db.utente(id)?.ok_or_else(|| Errore::Assente(tr!("Utente non trovato")))?;
-    if a.c.db.ruolo(id)? >= mio { return Err(Errore::Codice(403, tr!("Può farlo solo il proprietario del server"))) }
+fn managed_user(a: &App, me: &Me, id: &str) -> Outcome<crate::db::User> {
+    let own = managers_only(a, me)?;
+    if id == me.u.id {
+        return Err(AppError::Data(tr!("Questo sei tu: non puoi farlo su te stesso")));
+    }
+    let u = a.c.db.user(id)?.ok_or_else(|| AppError::Missing(tr!("Utente non trovato")))?;
+    if a.c.db.role(id)? >= own {
+        return Err(AppError::Code(403, tr!("Può farlo solo il proprietario del server")));
+    }
     Ok(u)
 }
 /// After the `#`: browsers don't send that part, so the secret ends up in no log.
-fn collegamento(a: &App, segreto: &str) -> String { format!("{}#invito={segreto}", a.c.cfg.base.join("/").expect("indirizzo")) }
-fn tutti(a: &App, io: &Io) -> Esito<Value> {
-    let pesi = a.c.posta.pesi_in_cache();
-    let di_chi: std::collections::HashMap<String, i64> = a.c.db.tutte_le_caselle()?.into_iter().fold(pesi.clone(), |mut m, (u, c)| { *m.entry(u).or_default() += pesi.get(&c).copied().unwrap_or(0); m });
-    let utenti = a.c.db.utenti()?.into_iter().map(|mut u| {
-        let id = u["id"].as_str().unwrap_or_default().to_string();
-        u["role"] = json!(a.c.db.ruolo(&id)?);
-        u["me"] = (id == io.u.id).into();
-        u["cache"] = di_chi.get(&id).copied().unwrap_or(0).into();
-        u["ownLimits"] = json!(a.c.db.tetti_suoi(&id)?);
-        u["limits"] = json!(a.c.db.tetti(&id)?);
-        Ok(u)
-    }).collect::<Esito<Vec<Value>>>()?;
-    Ok(json!({"users": utenti, "invites": a.c.db.inviti()?, "limits": a.c.db.tetti_di_serie()?}))
+fn hyperlink(a: &App, secret: &str) -> String {
+    format!("{}#invito={secret}", a.c.cfg.base.join("/").expect("indirizzo"))
 }
-async fn elenco(State(a): State<App>, io: Io) -> Esito<Json<Value>> { solo_gestore(&a, &io)?; Ok(Json(tutti(&a, &io)?)) }
+fn all_users(a: &App, me: &Me) -> Outcome<Value> {
+    let weights = a.c.mail.cached_weights();
+    let whose: std::collections::HashMap<String, i64> =
+        a.c.db.all_mailboxes()?.into_iter().fold(weights.clone(), |mut m, (u, c)| {
+            *m.entry(u).or_default() += weights.get(&c).copied().unwrap_or(0);
+            m
+        });
+    let users =
+        a.c.db
+            .users()?
+            .into_iter()
+            .map(|mut u| {
+                let id = u["id"].as_str().unwrap_or_default().to_string();
+                u["role"] = json!(a.c.db.role(&id)?);
+                u["me"] = (id == me.u.id).into();
+                u["cache"] = whose.get(&id).copied().unwrap_or(0).into();
+                u["ownLimits"] = json!(a.c.db.own_quotas(&id)?);
+                u["limits"] = json!(a.c.db.quotas(&id)?);
+                Ok(u)
+            })
+            .collect::<Outcome<Vec<Value>>>()?;
+    Ok(json!({"users": users, "invites": a.c.db.invites()?, "limits": a.c.db.default_quotas()?}))
+}
+async fn listing(State(a): State<App>, me: Me) -> Outcome<Json<Value>> {
+    managers_only(&a, &me)?;
+    Ok(Json(all_users(&a, &me)?))
+}
 
 #[derive(Deserialize)]
-struct NuovoInvito { #[serde(default)] note: String }
-async fn invita(State(a): State<App>, io: Io, Corpo(d): Corpo<NuovoInvito>) -> Esito<Json<Value>> {
-    solo_gestore(&a, &io)?;
-    let nota = d.note.trim();
-    if nota.chars().count() > 60 { return Err(Errore::Dati(tr!("Il nome è troppo lungo"))) }
-    if a.c.db.inviti()?.len() >= MAX_INVITI { return Err(Errore::Dati(tr!("Ci sono già troppi inviti in attesa: prima togline qualcuno"))) }
-    let segreto = crypto::b64u(&crypto::casuali::<32>());
-    let scade = a.c.db.crea_invito(&crypto::sha256(segreto.as_bytes()), &io.u.id, None, nota, VALE_INVITO)?;
-    io.segna(&a, "user-invited", nota);
-    Ok(Json(json!({"url": collegamento(&a, &segreto), "expiresAt": iso(scade)})))
+struct NewInvite {
+    #[serde(default)]
+    note: String,
 }
-async fn ritira(State(a): State<App>, io: Io, Path(id): Path<String>) -> Esito<Json<Value>> {
-    solo_gestore(&a, &io)?;
-    a.c.db.togli_invito(&id)?;
-    Ok(Json(tutti(&a, &io)?))
+async fn invite_guest(State(a): State<App>, me: Me, JsonBody(d): JsonBody<NewInvite>) -> Outcome<Json<Value>> {
+    managers_only(&a, &me)?;
+    let note = d.note.trim();
+    if note.chars().count() > 60 {
+        return Err(AppError::Data(tr!("Il nome è troppo lungo")));
+    }
+    if a.c.db.invites()?.len() >= MAX_INVITES {
+        return Err(AppError::Data(tr!("Ci sono già troppi inviti in attesa: prima togline qualcuno")));
+    }
+    let secret = crypto::b64u(&crypto::random::<32>());
+    let expires = a.c.db.create_invite(&crypto::sha256(secret.as_bytes()), &me.u.id, None, note, INVITE_VALID_FOR)?;
+    me.mark(&a, "user-invited", note);
+    Ok(Json(json!({"url": hyperlink(&a, &secret), "expiresAt": iso(expires)})))
 }
-async fn limiti_di_serie(State(a): State<App>, io: Io, Corpo(t): Corpo<Tetti>) -> Esito<Json<Value>> {
-    solo_proprietario(&a, &io)?;
-    if !t.valide() { return Err(Errore::Dati(tr!("Limiti non validi"))) }
-    a.c.db.salva_tetti_di_serie(&t)?;
-    Ok(Json(tutti(&a, &io)?))
+async fn revoke_invite(State(a): State<App>, me: Me, Path(id): Path<String>) -> Outcome<Json<Value>> {
+    managers_only(&a, &me)?;
+    a.c.db.remove_invite(&id)?;
+    Ok(Json(all_users(&a, &me)?))
+}
+async fn default_limits(State(a): State<App>, me: Me, JsonBody(t): JsonBody<Quotas>) -> Outcome<Json<Value>> {
+    proprietor_only(&a, &me)?;
+    if !t.valid() {
+        return Err(AppError::Data(tr!("Limiti non validi")));
+    }
+    a.c.db.save_default_quotas(&t)?;
+    Ok(Json(all_users(&a, &me)?))
 }
 /// Nothing already there is taken away: with fewer mailboxes allowed than connected, only new ones are refused. The mail kept
-/// ready shrinks at the next round (`hub.rs`).
-async fn limiti(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(t): Corpo<Tetti>) -> Esito<Json<Value>> {
-    sotto(&a, &io, &id)?;
-    if !t.valide() { return Err(Errore::Dati(tr!("Limiti non validi"))) }
-    a.c.db.salva_tetti(&id, &t)?;
-    Ok(Json(tutti(&a, &io)?))
-}
-#[derive(Deserialize)]
-struct Conferma { #[serde(default)] password: String }
-/// A link to choose a new password. Until it's used nothing changes; the user is told right away, on their devices.
-async fn rientro(State(a): State<App>, io: Io, Ip(ip): Ip, h: HeaderMap, Path(id): Path<String>, Corpo(d): Corpo<Conferma>) -> Esito<Json<Value>> {
-    let u = sotto(&a, &io, &id)?;
-    auth::conferma(&a, &io, d.password).await?;
-    let segreto = crypto::b64u(&crypto::casuali::<32>());
-    let scade = a.c.db.crea_invito(&crypto::sha256(segreto.as_bytes()), &io.u.id, Some(&u.id), "", VALE_RIENTRO)?;
-    auth::segna(&a, &u.id, "access-link", &ip, &auth::agente(&h), &io.u.username);
-    io.segna(&a, "access-link-made", &u.username);
-    Ok(Json(json!({"url": collegamento(&a, &segreto), "expiresAt": iso(scade)})))
-}
-#[derive(Deserialize)]
-struct NuovoRuolo { manager: bool, #[serde(default)] password: String }
-async fn cambia_ruolo(State(a): State<App>, io: Io, Ip(ip): Ip, h: HeaderMap, Path(id): Path<String>, Corpo(d): Corpo<NuovoRuolo>) -> Esito<Json<Value>> {
-    solo_proprietario(&a, &io)?;
-    let u = sotto(&a, &io, &id)?;
-    auth::conferma(&a, &io, d.password).await?;
-    if a.c.db.nomina(&u.id, d.manager)? {
-        auth::segna(&a, &u.id, if d.manager { "manager-on" } else { "manager-off" }, &ip, &auth::agente(&h), &io.u.username);
-        io.segna(&a, if d.manager { "manager-made" } else { "manager-removed" }, &u.username);
+/// ready shrinks at the next round (`alerts/hub/`).
+async fn limits(
+    State(a): State<App>,
+    me: Me,
+    Path(id): Path<String>,
+    JsonBody(t): JsonBody<Quotas>,
+) -> Outcome<Json<Value>> {
+    managed_user(&a, &me, &id)?;
+    if !t.valid() {
+        return Err(AppError::Data(tr!("Limiti non validi")));
     }
-    Ok(Json(tutti(&a, &io)?))
+    a.c.db.save_quotas(&id, &t)?;
+    Ok(Json(all_users(&a, &me)?))
+}
+#[derive(Deserialize)]
+struct Confirmation {
+    #[serde(default)]
+    password: String,
+}
+/// A link to choose a new password. Until it's used nothing changes; the user is told right away, on their devices.
+async fn re_entry(
+    State(a): State<App>,
+    me: Me,
+    Ip(ip): Ip,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    JsonBody(d): JsonBody<Confirmation>,
+) -> Outcome<Json<Value>> {
+    let u = managed_user(&a, &me, &id)?;
+    auth::confirm(&a, &me, d.password).await?;
+    let secret = crypto::b64u(&crypto::random::<32>());
+    let expires =
+        a.c.db.create_invite(&crypto::sha256(secret.as_bytes()), &me.u.id, Some(&u.id), "", RETURN_VALID_FOR)?;
+    auth::mark(&a, &u.id, "access-link", &ip, &auth::user_agent(&h), &me.u.username);
+    me.mark(&a, "access-link-made", &u.username);
+    Ok(Json(json!({"url": hyperlink(&a, &secret), "expiresAt": iso(expires)})))
+}
+#[derive(Deserialize)]
+struct NewRole {
+    manager: bool,
+    #[serde(default)]
+    password: String,
+}
+async fn change_role(
+    State(a): State<App>,
+    me: Me,
+    Ip(ip): Ip,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    JsonBody(d): JsonBody<NewRole>,
+) -> Outcome<Json<Value>> {
+    proprietor_only(&a, &me)?;
+    let u = managed_user(&a, &me, &id)?;
+    auth::confirm(&a, &me, d.password).await?;
+    if a.c.db.set_manager(&u.id, d.manager)? {
+        auth::mark(
+            &a,
+            &u.id,
+            if d.manager { "manager-on" } else { "manager-off" },
+            &ip,
+            &auth::user_agent(&h),
+            &me.u.username,
+        );
+        me.mark(&a, if d.manager { "manager-made" } else { "manager-removed" }, &u.username);
+    }
+    Ok(Json(all_users(&a, &me)?))
 }
 /// The server goes to someone else. Only the new owner can give it back.
-async fn cedi(State(a): State<App>, io: Io, Ip(ip): Ip, h: HeaderMap, Path(id): Path<String>, Corpo(d): Corpo<Conferma>) -> Esito<Json<Value>> {
-    solo_proprietario(&a, &io)?;
-    let u = sotto(&a, &io, &id)?;
-    auth::conferma(&a, &io, d.password).await?;
-    if a.c.db.hash_utente(&u.id)?.is_none() { return Err(Errore::Dati(tr!("Questo utente non ha una password"))) }
-    if !a.c.db.cedi(&io.u.id, &u.id)? { return Err(Errore::Codice(409, tr!("Può farlo solo il proprietario del server"))) }
-    auth::segna(&a, &u.id, "owner-received", &ip, &auth::agente(&h), &io.u.username);
-    io.segna(&a, "owner-given", &u.username);
+async fn hand_over(
+    State(a): State<App>,
+    me: Me,
+    Ip(ip): Ip,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    JsonBody(d): JsonBody<Confirmation>,
+) -> Outcome<Json<Value>> {
+    proprietor_only(&a, &me)?;
+    let u = managed_user(&a, &me, &id)?;
+    auth::confirm(&a, &me, d.password).await?;
+    if a.c.db.user_hash(&u.id)?.is_none() {
+        return Err(AppError::Data(tr!("Questo utente non ha una password")));
+    }
+    if !a.c.db.hand_over(&me.u.id, &u.id)? {
+        return Err(AppError::Code(409, tr!("Può farlo solo il proprietario del server")));
+    }
+    auth::mark(&a, &u.id, "owner-received", &ip, &auth::user_agent(&h), &me.u.username);
+    me.mark(&a, "owner-given", &u.username);
     tracing::info!("il server ha un nuovo proprietario");
-    Ok(Json(tutti(&a, &io)?))
+    Ok(Json(all_users(&a, &me)?))
 }
-async fn elimina(State(a): State<App>, io: Io, Path(id): Path<String>, Corpo(d): Corpo<Conferma>) -> Esito<Json<Value>> {
-    let u = sotto(&a, &io, &id)?;
-    auth::conferma(&a, &io, d.password).await?;
-    let caselle = a.c.db.caselle(&u.id).unwrap_or_default();
-    let fonti = a.c.db.fonti(&u.id).unwrap_or_default();
-    a.trasferimenti.via(&u.id);
-    let depositi: Vec<_> = a.c.db.depositi(&u.id).unwrap_or_default().into_iter().filter_map(|(d, ..)| Some((a.c.db.deposito(&u.id, &d).ok()?, d))).collect();
-    if !a.c.db.elimina_utente(&u.id)? { return Err(Errore::Assente(tr!("Utente non trovato"))) }
-    a.c.stacca(&u.id, |_| true);
-    for c in &caselle { a.c.casella_cambiata(&u.id, &c.id); a.c.posta.svuota_casella(&c.id) }
+async fn delete_account(
+    State(a): State<App>,
+    me: Me,
+    Path(id): Path<String>,
+    JsonBody(d): JsonBody<Confirmation>,
+) -> Outcome<Json<Value>> {
+    let u = managed_user(&a, &me, &id)?;
+    auth::confirm(&a, &me, d.password).await?;
+    let mailboxes = a.c.db.mailboxes(&u.id).unwrap_or_default();
+    let sources = a.c.db.sources(&u.id).unwrap_or_default();
+    a.transfers.forget_user(&u.id);
+    let storages: Vec<_> =
+        a.c.db
+            .storages(&u.id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(d, ..)| Some((a.c.db.storage(&u.id, &d).ok()?, d)))
+            .collect();
+    if !a.c.db.delete_user(&u.id)? {
+        return Err(AppError::Missing(tr!("Utente non trovato")));
+    }
+    a.c.disconnect(&u.id, |_| true);
+    for c in &mailboxes {
+        a.c.mailbox_changed(&u.id, &c.id);
+        a.c.mail.empty_mailbox(&c.id)
+    }
     // Searches and pictures are kept under the user, not under a mailbox.
-    a.c.posta.svuota_casella(&u.id);
-    a.c.scorda_utente(&u.id);
-    io.segna(&a, "user-deleted", &u.username);
-    tracing::info!(caselle = caselle.len(), "utente eliminato da chi gestisce il server");
+    a.c.mail.empty_mailbox(&u.id);
+    a.c.forget_user(&u.id);
+    me.mark(&a, "user-deleted", &u.username);
+    tracing::info!(mailboxes = mailboxes.len(), "utente eliminato da chi gestisce il server");
     // The permissions of Google and Microsoft must not outlive the user, unless another one uses the same account. Without waiting: the user is already gone.
     let c = a.c.clone();
-    tokio::spawn(language::con(io.u.lingua, async move {
-        for v in &caselle {
+    tokio::spawn(language::scope(me.u.language, async move {
+        for v in &mailboxes {
             let Some(o) = v.imap.oauth.as_ref() else { continue };
-            oauth::scorda(&v.imap);
-            if !c.db.stesso_accesso(&v.id, o.chi, &v.email).unwrap_or(true) && let Err(e) = oauth::revoca(o, &v.imap.password).await { tracing::warn!(errore = %e, "accesso con {} non revocato", o.chi.nome()) }
+            oauth::forget_token(&v.imap);
+            if !c.db.same_sign_in(&v.id, o.who, &v.email).unwrap_or(true)
+                && let Err(e) = oauth::revoke(o, &v.imap.password).await
+            {
+                tracing::warn!(error = %e, "accesso con {} non revocato", o.who.name())
+            }
         }
-        for ((d, o), id) in &depositi {
-            oauth::dimentica(o, &d.email);
-            if !c.db.stesso_accesso(id, o.chi, &d.email).unwrap_or(true) && let Err(e) = oauth::revoca(o, &d.rinnovo).await { tracing::warn!(errore = %e, "accesso ai file non revocato") }
+        for ((d, o), id) in &storages {
+            oauth::forget(o, &d.email);
+            if !c.db.same_sign_in(id, o.who, &d.email).unwrap_or(true)
+                && let Err(e) = oauth::revoke(o, &d.renewal).await
+            {
+                tracing::warn!(error = %e, "accesso ai file non revocato")
+            }
         }
-        for f in fonti.iter().filter(|f| f.tipo == Chi::Google.sigla()) {
-            let Ok(o) = c.db.cliente(Chi::Google).map(|o| o.per(Scopo::Calendario)) else { continue };
-            oauth::dimentica(&o, &f.utente);
-            if !c.db.stesso_accesso(&f.id, o.chi, &f.utente).unwrap_or(true) && let Err(e) = oauth::revoca(&o, &f.password).await { tracing::warn!(errore = %e, "accesso ai calendari di Google non revocato") }
+        for f in sources.iter().filter(|f| f.kind == Provider::Google.short_code()) {
+            let Ok(o) = c.db.client(Provider::Google).map(|o| o.for_purpose(Purpose::Calendar)) else { continue };
+            oauth::forget(&o, &f.user);
+            if !c.db.same_sign_in(&f.id, o.who, &f.user).unwrap_or(true)
+                && let Err(e) = oauth::revoke(&o, &f.password).await
+            {
+                tracing::warn!(error = %e, "accesso ai calendari di Google non revocato")
+            }
         }
     }));
-    Ok(Json(tutti(&a, &io)?))
+    Ok(Json(all_users(&a, &me)?))
 }
 
 // ---- whoever receives the link -----------------------------------------------------------------------
 
-fn scaduto() -> Errore { Errore::Codice(404, tr!("Questo collegamento è scaduto o è già stato usato: chiedine un altro a chi gestisce il server")) }
+fn expired() -> AppError {
+    AppError::Code(
+        404,
+        tr!("Questo collegamento è scaduto o è già stato usato: chiedine un altro a chi gestisce il server"),
+    )
+}
 /// The limit counts wrong links only.
-fn trova(a: &App, ip: &str, codice: &str) -> Esito<Invitato> {
-    let k = format!("ip:{}", rete_di(ip));
-    a.limiti.prova(&[(&k, 30)])?;
-    let i = a.c.db.invito(&crypto::sha256(codice.trim().as_bytes()))?.ok_or_else(scaduto)?;
-    a.limiti.rendi(&[(&k, 30)]);
+fn find(a: &App, ip: &str, code: &str) -> Outcome<Invitation> {
+    let k = format!("ip:{}", network_of(ip));
+    a.limits.attempt(&[(&k, 30)])?;
+    let i = a.c.db.invite(&crypto::sha256(code.trim().as_bytes()))?.ok_or_else(expired)?;
+    a.limits.give_back(&[(&k, 30)]);
     Ok(i)
 }
 #[derive(Deserialize)]
-struct Codice { code: String }
-async fn guarda(State(a): State<App>, _: Nostra, Ip(ip): Ip, Corpo(d): Corpo<Codice>) -> Esito<Json<Value>> {
-    let i = trova(&a, &ip, &d.code)?;
-    Ok(Json(json!({"username": i.utente.as_ref().map(|u| &u.1), "expiresAt": iso(i.scade)})))
+struct Code {
+    code: String,
+}
+async fn look_at_invite(
+    State(a): State<App>,
+    _: OurPage,
+    Ip(ip): Ip,
+    JsonBody(d): JsonBody<Code>,
+) -> Outcome<Json<Value>> {
+    let i = find(&a, &ip, &d.code)?;
+    Ok(Json(json!({"username": i.user.as_ref().map(|u| &u.1), "expiresAt": iso(i.expires)})))
 }
 #[derive(Deserialize)]
-struct Accetta { code: String, #[serde(default)] username: String, password: String }
-async fn accetta(State(a): State<App>, _: Nostra, Ip(ip): Ip, h: HeaderMap, Corpo(d): Corpo<Accetta>) -> Esito<Response> {
-    let i = trova(&a, &ip, &d.code)?;
-    let nome = match &i.utente { Some(u) => u.1.clone(), None => auth::nome_nuovo(&d.username)? };
-    auth::password_nuova(&d.password, &nome)?;
-    let hash = auth::lento(move || crypto::hash_password(&d.password)).await?;
-    let id = match i.utente {
+struct Accept {
+    code: String,
+    #[serde(default)]
+    username: String,
+    password: String,
+}
+async fn accept(
+    State(a): State<App>,
+    _: OurPage,
+    Ip(ip): Ip,
+    h: HeaderMap,
+    JsonBody(d): JsonBody<Accept>,
+) -> Outcome<Response> {
+    let i = find(&a, &ip, &d.code)?;
+    let name = match &i.user {
+        Some(u) => u.1.clone(),
+        None => auth::new_name(&d.username)?,
+    };
+    auth::new_password(&d.password, &name)?;
+    let hash = auth::slow(move || crypto::hash_password(&d.password)).await?;
+    let id = match i.user {
         Some((id, _)) => {
             // Whoever comes back starts clean: what the old access left open, or whoever had stolen it, no longer gets in.
-            if !a.c.db.usa_rientro(&i.id, &id, &hash)? { return Err(scaduto()) }
-            a.c.stacca(&id, |_| true);
-            auth::segna(&a, &id, "password-changed", &ip, &auth::agente(&h), "");
+            if !a.c.db.use_re_entry(&i.id, &id, &hash)? {
+                return Err(expired());
+            }
+            a.c.disconnect(&id, |_| true);
+            auth::mark(&a, &id, "password-changed", &ip, &auth::user_agent(&h), "");
             id
         }
         None => {
-            let id = a.c.db.usa_invito(&i.id, &nome, &hash)?.ok_or_else(scaduto)?;
-            auth::segna(&a, &id, "registered", &ip, &auth::agente(&h), "");
-            if let Some(g) = i.da { auth::segna(&a, &g, "user-joined", &ip, &auth::agente(&h), &nome) }
+            let id = a.c.db.use_invite(&i.id, &name, &hash)?.ok_or_else(expired)?;
+            auth::mark(&a, &id, "registered", &ip, &auth::user_agent(&h), "");
+            if let Some(g) = i.from {
+                auth::mark(&a, &g, "user-joined", &ip, &auth::user_agent(&h), &name)
+            }
             id
         }
     };
-    auth::apri(&a, &id, &h, &ip, json!({"ok": true}))
+    auth::open(&a, &id, &h, &ip, json!({"ok": true}))
 }
 
 #[cfg(test)]
-mod prove {
+mod tests {
     use super::*;
-    use crate::crypto::Chiavi;
+    use crate::crypto::Keys;
     use std::sync::Arc;
-    fn nuovo() -> (Archivio, String, String, String) {
-        let a = Archivio::apri(std::path::Path::new(":memory:"), Arc::new(Chiavi::nuove("0123456789012345678901234567890123"))).unwrap();
-        let mut u = ["anna", "bruno", "carla"].map(|n| a.crea_utente(n, Some("x")).unwrap().unwrap()).into_iter();
+    fn new() -> (Database, String, String, String) {
+        let a =
+            Database::open(std::path::Path::new(":memory:"), Arc::new(Keys::new("0123456789012345678901234567890123")))
+                .unwrap();
+        let mut u = ["anna", "bruno", "carla"].map(|n| a.create_user(n, Some("x")).unwrap().unwrap()).into_iter();
         (a, u.next().unwrap(), u.next().unwrap(), u.next().unwrap())
     }
-    fn casella(a: &Archivio, id: &str, u: &str) {
-        a.esegui("INSERT INTO accounts (id, user_id, name, display_name, email, color, imap, imap_password, smtp, smtp_password, append_sent, position, created_at) VALUES (?1, ?2, '', '', 'a@x.it', '', '', x'', '', x'', 1, 0, 1)", [id, u]).unwrap();
+    fn mailbox(a: &Database, id: &str, u: &str) {
+        a.execute("INSERT INTO accounts (id, user_id, name, display_name, email, color, imap, imap_password, smtp, smtp_password, append_sent, position, created_at) VALUES (?1, ?2, '', '', 'a@x.it', '', '', x'', '', x'', 1, 0, 1)", [id, u]).unwrap();
     }
     #[test]
-    fn un_proprietario_e_piu_gestori() {
-        let (a, anna, bruno, carla) = nuovo();
-        let r = |id: &str| a.ruolo(id).unwrap();
-        assert_eq!((r(&anna), r(&bruno), r("nessuno")), (Ruolo::Owner, Ruolo::User, Ruolo::User));
-        assert!(a.nomina(&bruno, true).unwrap() && a.nomina(&carla, true).unwrap() && !a.nomina(&carla, true).unwrap());
-        assert!(!a.nomina(&anna, false).unwrap(), "il proprietario non si declassa: cede");
-        assert_eq!((r(&bruno), r(&carla)), (Ruolo::Manager, Ruolo::Manager));
-        assert!(!a.cedi(&bruno, &carla).unwrap() && !a.cedi(&anna, &anna).unwrap() && !a.cedi(&anna, "nessuno").unwrap());
-        assert_eq!(r(&anna), Ruolo::Owner, "un passaggio non riuscito non lascia il server senza proprietario");
-        assert!(a.cedi(&anna, &bruno).unwrap());
-        assert_eq!((r(&anna), r(&bruno)), (Ruolo::Manager, Ruolo::Owner));
-        assert!(!a.elimina_utente(&bruno).unwrap() && a.elimina_utente(&anna).unwrap());
-        assert!(a.nomina(&carla, false).unwrap());
-        assert_eq!(r(&carla), Ruolo::User);
+    fn one_owner_and_several_managers() {
+        let (a, anna, bruno, carla) = new();
+        let r = |id: &str| a.role(id).unwrap();
+        assert_eq!((r(&anna), r(&bruno), r("nessuno")), (Role::Owner, Role::User, Role::User));
+        assert!(
+            a.set_manager(&bruno, true).unwrap()
+                && a.set_manager(&carla, true).unwrap()
+                && !a.set_manager(&carla, true).unwrap()
+        );
+        assert!(!a.set_manager(&anna, false).unwrap(), "il proprietario non si declassa: cede");
+        assert_eq!((r(&bruno), r(&carla)), (Role::Manager, Role::Manager));
+        assert!(
+            !a.hand_over(&bruno, &carla).unwrap()
+                && !a.hand_over(&anna, &anna).unwrap()
+                && !a.hand_over(&anna, "nessuno").unwrap()
+        );
+        assert_eq!(r(&anna), Role::Owner, "un passaggio non riuscito non lascia il server senza proprietario");
+        assert!(a.hand_over(&anna, &bruno).unwrap());
+        assert_eq!((r(&anna), r(&bruno)), (Role::Manager, Role::Owner));
+        assert!(!a.delete_user(&bruno).unwrap() && a.delete_user(&anna).unwrap());
+        assert!(a.set_manager(&carla, false).unwrap());
+        assert_eq!(r(&carla), Role::User);
     }
     #[test]
-    fn i_collegamenti_seguono_i_ruoli() {
-        let (a, anna, bruno, carla) = nuovo();
-        a.nomina(&bruno, true).unwrap();
-        a.crea_invito(b"1", &bruno, Some(&carla), "", GIORNO).unwrap();
-        a.crea_invito(b"2", &bruno, None, "", GIORNO).unwrap();
-        a.crea_invito(b"3", &anna, None, "", GIORNO).unwrap();
+    fn links_follow_the_roles() {
+        let (a, anna, bruno, carla) = new();
+        a.set_manager(&bruno, true).unwrap();
+        a.create_invite(b"1", &bruno, Some(&carla), "", DAY).unwrap();
+        a.create_invite(b"2", &bruno, None, "", DAY).unwrap();
+        a.create_invite(b"3", &anna, None, "", DAY).unwrap();
         // A link into a user must not become one into a manager.
-        a.nomina(&carla, true).unwrap();
-        assert!(a.invito(b"1").unwrap().is_none() && a.invito(b"2").unwrap().is_some());
-        a.nomina(&bruno, false).unwrap();
-        assert!(a.invito(b"2").unwrap().is_none() && a.invito(b"3").unwrap().is_some());
+        a.set_manager(&carla, true).unwrap();
+        assert!(a.invite(b"1").unwrap().is_none() && a.invite(b"2").unwrap().is_some());
+        a.set_manager(&bruno, false).unwrap();
+        assert!(a.invite(b"2").unwrap().is_none() && a.invite(b"3").unwrap().is_some());
     }
     #[test]
-    fn limiti_per_utente() {
-        let (a, anna, bruno, carla) = nuovo();
-        assert_eq!(a.tetti(&anna).unwrap(), Tetti { accounts: Some(0), sends: Some(0), cache: Some(0) });
-        assert_eq!(a.tetti(&bruno).unwrap(), Tetti::DI_SERIE);
-        a.salva_tetti_di_serie(&Tetti { accounts: Some(1), sends: Some(2), cache: None }).unwrap();
-        a.salva_tetti(&carla, &Tetti { accounts: Some(2), ..Tetti::default() }).unwrap();
-        assert_eq!(a.tetti(&carla).unwrap(), Tetti { accounts: Some(2), sends: Some(2), cache: Tetti::DI_SERIE.cache });
-        for (c, u) in [("a", &anna), ("a2", &anna), ("b", &bruno), ("c", &carla)] { casella(&a, c, u) }
-        assert!(a.posto_per_casella(&anna).is_ok() && a.posto_per_casella(&bruno).is_err() && a.posto_per_casella(&carla).is_ok());
-        assert!(!Tetti { accounts: Some(51), ..Tetti::default() }.valide() && Tetti::default().valide());
+    fn limits_per_user() {
+        let (a, anna, bruno, carla) = new();
+        assert_eq!(a.quotas(&anna).unwrap(), Quotas { accounts: Some(0), sends: Some(0), cache: Some(0) });
+        assert_eq!(a.quotas(&bruno).unwrap(), Quotas::BUILT_IN);
+        a.save_default_quotas(&Quotas { accounts: Some(1), sends: Some(2), cache: None }).unwrap();
+        a.save_quotas(&carla, &Quotas { accounts: Some(2), ..Quotas::default() }).unwrap();
+        assert_eq!(
+            a.quotas(&carla).unwrap(),
+            Quotas { accounts: Some(2), sends: Some(2), cache: Quotas::BUILT_IN.cache }
+        );
+        for (c, u) in [("a", &anna), ("a2", &anna), ("b", &bruno), ("c", &carla)] {
+            mailbox(&a, c, u)
+        }
+        assert!(
+            a.slot_per_mailbox(&anna).is_ok()
+                && a.slot_per_mailbox(&bruno).is_err()
+                && a.slot_per_mailbox(&carla).is_ok()
+        );
+        assert!(!Quotas { accounts: Some(51), ..Quotas::default() }.valid() && Quotas::default().valid());
     }
     #[test]
-    fn invii_di_un_giorno() {
-        let (a, _, bruno, _) = nuovo();
-        casella(&a, "b", &bruno);
-        a.salva_tetti(&bruno, &Tetti { sends: Some(2), ..Tetti::default() }).unwrap();
-        let primo = a.accoda("b", adesso(), false, b"x", 1).unwrap().unwrap();
-        a.accoda("b", adesso(), false, b"x", 1).unwrap().unwrap();
-        assert!(matches!(a.accoda("b", adesso(), false, b"x", 1), Err(Errore::Codice(429, _))));
-        assert!(matches!(a.accoda_subito("b", b"x", 1), Err(Errore::Codice(429, _))));
+    fn sends_of_a_day() {
+        let (a, _, bruno, _) = new();
+        mailbox(&a, "b", &bruno);
+        a.save_quotas(&bruno, &Quotas { sends: Some(2), ..Quotas::default() }).unwrap();
+        let first = a.enqueue("b", right_now(), false, b"x", 1).unwrap().unwrap();
+        a.enqueue("b", right_now(), false, b"x", 1).unwrap().unwrap();
+        assert!(matches!(a.enqueue("b", right_now(), false, b"x", 1), Err(AppError::Code(429, _))));
+        assert!(matches!(a.enqueue_now("b", b"x", 1), Err(AppError::Code(429, _))));
         // Cancelled before leaving: that place is free again. Sent: it isn't.
-        a.ritira_uscita(&primo).unwrap();
-        let terzo = a.accoda("b", adesso(), false, b"x", 1).unwrap().unwrap();
-        a.togli_uscita(&terzo).unwrap();
-        assert!(a.accoda("b", adesso(), false, b"x", 1).is_err());
-        a.esegui("UPDATE sends SET day = day - 1", []).unwrap();
-        assert!(a.accoda("b", adesso(), false, b"x", 1).is_ok(), "un altro giorno");
-        a.salva_tetti(&bruno, &Tetti { sends: Some(0), ..Tetti::default() }).unwrap();
-        let m = a.accoda("b", adesso(), false, b"x", 7).unwrap().unwrap();
-        let quanti = || a.db().query_row("SELECT n FROM sends", [], |r| r.get::<_, i64>(0)).unwrap();
-        let prima = quanti();
-        a.ritira_uscita(&m).unwrap();
-        assert_eq!(prima - quanti(), 7, "conta ogni destinatario");
-        for _ in 0..5 { assert!(a.accoda("b", adesso(), false, b"x", 1).is_ok()) }
+        a.withdraw_outgoing(&first).unwrap();
+        let third = a.enqueue("b", right_now(), false, b"x", 1).unwrap().unwrap();
+        a.remove_outgoing(&third).unwrap();
+        assert!(a.enqueue("b", right_now(), false, b"x", 1).is_err());
+        a.execute("UPDATE sends SET day = day - 1", []).unwrap();
+        assert!(a.enqueue("b", right_now(), false, b"x", 1).is_ok(), "un altro giorno");
+        a.save_quotas(&bruno, &Quotas { sends: Some(0), ..Quotas::default() }).unwrap();
+        let m = a.enqueue("b", right_now(), false, b"x", 7).unwrap().unwrap();
+        let how_many = || a.db().query_row("SELECT n FROM sends", [], |r| r.get::<_, i64>(0)).unwrap();
+        let before = how_many();
+        a.withdraw_outgoing(&m).unwrap();
+        assert_eq!(before - how_many(), 7, "conta ogni destinatario");
+        for _ in 0..5 {
+            assert!(a.enqueue("b", right_now(), false, b"x", 1).is_ok())
+        }
     }
 }

@@ -4,7 +4,20 @@ import { ApiError } from '../src/core/api';
 import { transferText } from '../src/transfer/transferText';
 import { sendPieces, type SendPiece } from '../src/transfer/upload';
 
-const t = (x: Partial<Transfer>): Transfer => ({ id: 'a', kind: 'import', accountId: 'c', name: 'a.zip', state: 'done', error: null, done: 0, skipped: 0, failed: 0, folder: '', percent: 100, ...x });
+const t = (x: Partial<Transfer>): Transfer => ({
+  id: 'a',
+  kind: 'import',
+  accountId: 'c',
+  name: 'a.zip',
+  state: 'done',
+  error: null,
+  done: 0,
+  skipped: 0,
+  failed: 0,
+  folder: '',
+  percent: 100,
+  ...x,
+});
 
 describe('importa ed esporta', () => {
   it('dice com’è andata', () => {
@@ -16,26 +29,52 @@ describe('importa ed esporta', () => {
     expect(transferText(t({ state: 'cancelled', done: 1 }))).toBe('Importazione fermata. Importati: 1');
   });
   const file = new Blob(['0123456789']);
-  const mai = new AbortController().signal;
+  const never = new AbortController().signal;
   it('manda il file a pezzi e riprende da dove il server è arrivato', async () => {
-    const mandati: string[] = [];
-    let cade = true;
+    const sent: string[] = [];
+    let drops = true;
     const send: SendPiece = async (_, at, b) => {
-      mandati.push(`${at}:${await b.text()}`);
+      sent.push(`${at}:${await b.text()}`);
       // Arrived, but the answer got lost: sending it again, the server says how far it is.
-      if (at === 4 && cade) throw ((cade = false), new TypeError('rete'));
+      if (at === 4 && drops) throw ((drops = false), new TypeError('rete'));
       return at === 4 ? 8 : at + b.size;
     };
-    const passi: number[] = [];
-    await sendPieces('x', file, 4, mai, (n) => passi.push(n), send, 1);
-    expect(mandati).toEqual(['0:0123', '4:4567', '4:4567', '8:89']);
-    expect(passi).toEqual([4, 8, 10]);
+    const steps: number[] = [];
+    await sendPieces('x', file, 4, never, (n) => steps.push(n), send, 1);
+    expect(sent).toEqual(['0:0123', '4:4567', '4:4567', '8:89']);
+    expect(steps).toEqual([4, 8, 10]);
   });
   it('non insiste se il server rifiuta, e si può fermare', async () => {
     let n = 0;
-    await expect(sendPieces('x', file, 4, mai, () => undefined, async () => { n++; throw new ApiError('no', 404); }, 1)).rejects.toThrow('no');
+    await expect(
+      sendPieces(
+        'x',
+        file,
+        4,
+        never,
+        () => undefined,
+        async () => {
+          n++;
+          throw new ApiError('no', 404);
+        },
+        1,
+      ),
+    ).rejects.toThrow('no');
     expect(n).toBe(1);
     const s = new AbortController();
-    await expect(sendPieces('x', file, 4, s.signal, () => s.abort(), async (_, at) => { s.signal.throwIfAborted(); return at + 4; }, 1)).rejects.toThrow();
+    await expect(
+      sendPieces(
+        'x',
+        file,
+        4,
+        s.signal,
+        () => s.abort(),
+        async (_, at) => {
+          s.signal.throwIfAborted();
+          return at + 4;
+        },
+        1,
+      ),
+    ).rejects.toThrow();
   });
 });

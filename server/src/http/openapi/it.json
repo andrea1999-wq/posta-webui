@@ -958,17 +958,17 @@
     "x-posta-try": false
    }
   },
-  "/auth/{chi}/ritorno": {
+  "/auth/{provider}/ritorno": {
    "get": {
     "tags": [
      "Accesso"
     ],
-    "operationId": "getAuthChiRitorno",
+    "operationId": "getAuthProviderRitorno",
     "summary": "Ritorno da Google o Microsoft",
     "description": "Ci arriva il browser dopo l’accesso sul loro sito: non si chiama a mano.",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "Il servizio.",
@@ -1042,12 +1042,12 @@
     "tags": [
      "Accesso"
     ],
-    "operationId": "postAuthChiRitorno",
+    "operationId": "postAuthProviderRitorno",
     "summary": "Conferma di chi è la casella",
     "description": "Lo manda la domanda \"Di chi è questa Posta?\".",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "Il servizio.",
@@ -2894,16 +2894,16 @@
     "x-posta-try": false
    }
   },
-  "/api/oauth/{chi}/start": {
+  "/api/oauth/{provider}/start": {
    "post": {
     "tags": [
      "Caselle"
     ],
-    "operationId": "postApiOauthChiStart",
+    "operationId": "postApiOauthProviderStart",
     "summary": "Collega da Google o Microsoft",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "Il servizio.",
@@ -3022,16 +3022,16 @@
     "x-posta-try": false
    }
   },
-  "/api/oauth/{chi}/start/{id}": {
+  "/api/oauth/{provider}/start/{id}": {
    "get": {
     "tags": [
      "Caselle"
     ],
-    "operationId": "getApiOauthChiStartId",
+    "operationId": "getApiOauthProviderStartId",
     "summary": "A che punto è il collegamento",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "Il servizio.",
@@ -7687,17 +7687,17 @@
     "x-posta-try": false
    }
   },
-  "/i/{nome}": {
+  "/i/{name}": {
    "get": {
     "tags": [
      "Scrivere e inviare"
     ],
-    "operationId": "getINome",
+    "operationId": "getIName",
     "summary": "L’immagine del pixel di lettura",
     "description": "La chiede il programma di chi riceve: chiederla conta come un’apertura. Risponde sempre allo stesso modo, anche se il segno non esiste.",
     "parameters": [
      {
-      "name": "nome",
+      "name": "name",
       "in": "path",
       "required": true,
       "description": "Segno del messaggio, con `.gif` (o `.htm` per l’esca dei programmi).",
@@ -11660,16 +11660,16 @@
     "x-posta-try": false
    }
   },
-  "/api/pixel-allowed/{chi}": {
+  "/api/pixel-allowed/{address}": {
    "delete": {
     "tags": [
      "Immagini e pixel spia"
     ],
-    "operationId": "deleteApiPixelAllowedChi",
+    "operationId": "deleteApiPixelAllowedAddress",
     "summary": "Togli il permesso",
     "parameters": [
      {
-      "name": "chi",
+      "name": "address",
       "in": "path",
       "required": true,
       "description": "Indirizzo o dominio.",
@@ -15358,17 +15358,17 @@
     "x-posta-try": true
    }
   },
-  "/api/server/oauth/{chi}": {
+  "/api/server/oauth/{provider}": {
    "put": {
     "tags": [
      "Gestione del server"
     ],
-    "operationId": "putApiServerOauthChi",
+    "operationId": "putApiServerOauthProvider",
     "summary": "Accendine uno",
     "description": "Solo proprietario e gestori.\n\nIl segreto non torna mai indietro.",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "Il servizio.",
@@ -15472,12 +15472,12 @@
     "tags": [
      "Gestione del server"
     ],
-    "operationId": "deleteApiServerOauthChi",
+    "operationId": "deleteApiServerOauthProvider",
     "summary": "Spegnilo",
     "description": "Solo proprietario e gestori.",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "Il servizio.",

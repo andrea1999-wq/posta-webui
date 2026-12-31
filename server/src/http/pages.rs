@@ -1,30 +1,58 @@
 //! The pages Google asks of whoever registers an app: what Posta is, what it does with data, on what terms.
 //! Anyone can see them, without signing in: they don't say whose server it is or who uses it. If what leaves the server changes, they change too, in every language.
-use crate::{api::App, language::{self, Lingua}};
-use axum::{Router, http::header, response::{Html, IntoResponse}, routing::get};
+use crate::{
+    api::App,
+    language::{self, Language},
+};
+use axum::{
+    Router,
+    http::header,
+    response::{Html, IntoResponse},
+    routing::get,
+};
 
-pub fn rotte() -> Router<App> {
-    Router::new().route("/informazioni", get(|| async { pagina("Posta", INFORMAZIONI) })).route("/privacy", get(|| async { pagina(&tr!("Privacy"), PRIVACY) })).route("/condizioni", get(|| async { pagina(&tr!("Condizioni"), CONDIZIONI) }))
+pub fn routes() -> Router<App> {
+    Router::new()
+        .route("/informazioni", get(|| async { page("Posta", INFORMATION) }))
+        .route("/privacy", get(|| async { page(&tr!("Privacy"), PRIVACY) }))
+        .route("/condizioni", get(|| async { page(&tr!("Condizioni"), CONDITIONS) }))
 }
-/// `corpi`: Italian, English, German.
-fn pagina(titolo: &str, corpi: [&str; 3]) -> impl IntoResponse + use<> {
-    let l = language::adesso();
-    let corpo = match l { Lingua::It => corpi[0], Lingua::En => corpi[1], Lingua::De => corpi[2] };
-    ([(header::VARY, "accept-language, cookie")], Html(format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"robots\" content=\"noindex\"><title>{titolo}</title><body style=\"font:17px/1.55 system-ui;max-width:38em;margin:8vh auto;padding:0 1.5em\">{corpo}<p><a href=\"/informazioni\">Posta</a> · <a href=\"/privacy\">{}</a> · <a href=\"/condizioni\">{}</a></p></body></html>", l.sigla(), tr!("Privacy"), tr!("Condizioni"))))
+/// `bodies`: Italian, English, German.
+fn page(title: &str, bodies: [&str; 3]) -> impl IntoResponse + use<> {
+    let l = language::current();
+    let body = match l {
+        Language::It => bodies[0],
+        Language::En => bodies[1],
+        Language::De => bodies[2],
+    };
+    (
+        [(header::VARY, "accept-language, cookie")],
+        Html(format!(
+            "<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"robots\" content=\"noindex\"><title>{title}</title><body style=\"font:17px/1.55 system-ui;max-width:38em;margin:8vh auto;padding:0 1.5em\">{body}<p><a href=\"/informazioni\">Posta</a> · <a href=\"/privacy\">{}</a> · <a href=\"/condizioni\">{}</a></p></body></html>",
+            l.short_code(),
+            tr!("Privacy"),
+            tr!("Condizioni")
+        )),
+    )
 }
 
-const INFORMAZIONI: [&str; 3] = [r#"<h1>Posta</h1>
+const INFORMATION: [&str; 3] = [
+    r#"<h1>Posta</h1>
 <p>Posta è un programma di posta elettronica che gira su un server privato. Riunisce in un solo posto le caselle di chi la usa: leggere, scrivere, cercare e mettere in ordine i messaggi.</p>
 <p>Chi collega una casella Google o Microsoft entra dal loro sito. Posta non vede la password e riceve solo il permesso di leggere, inviare e spostare la posta di quella casella. Chi vuole può collegare anche i calendari di Google: è un permesso a parte, per vedere e cambiare gli eventi. Un altro ancora, sempre a scelta, serve a caricare sul proprio Google Drive o OneDrive i file troppo grandi per una mail.</p>
-<p>Questo server è per uso personale: non ci si può iscrivere.</p>"#, r#"<h1>Posta</h1>
+<p>Questo server è per uso personale: non ci si può iscrivere.</p>"#,
+    r#"<h1>Posta</h1>
 <p>Posta is an email client running on a private server. It brings its users' mailboxes together in one place: reading, writing, searching and organising messages.</p>
 <p>Google and Microsoft mailboxes are connected through their own sign-in pages. Posta never sees the password and only receives permission to read, send and move the mail of that mailbox. Google calendars can be connected too: that is a separate permission, to see and change events. Another optional one is for uploading files too big for a message to your own Google Drive or OneDrive.</p>
-<p>This server is for personal use and has no public sign-up.</p>"#, r#"<h1>Posta</h1>
+<p>This server is for personal use and has no public sign-up.</p>"#,
+    r#"<h1>Posta</h1>
 <p>Posta ist ein E-Mail-Programm, das auf einem privaten Server läuft. Es bringt die Postfächer seiner Nutzer an einem Ort zusammen: E-Mails lesen, schreiben, suchen und ordnen.</p>
 <p>Wer ein Postfach von Google oder Microsoft verbindet, meldet sich auf deren Seite an. Posta sieht das Passwort nicht und erhält nur die Erlaubnis, die E-Mails dieses Postfachs zu lesen, zu senden und zu verschieben. Auf Wunsch lassen sich auch Google-Kalender verbinden: Dafür gibt es eine eigene Erlaubnis, um Termine zu sehen und zu ändern.</p>
-<p>Dieser Server ist für den persönlichen Gebrauch: Eine Registrierung ist nicht möglich.</p>"#];
+<p>Dieser Server ist für den persönlichen Gebrauch: Eine Registrierung ist nicht möglich.</p>"#,
+];
 
-const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
+const PRIVACY: [&str; 3] = [
+    r#"<h1>Privacy</h1>
 <h2>Che cosa usa</h2>
 <p>I messaggi, le cartelle e l'indirizzo delle caselle che colleghi tu, solo per mostrarteli e per fare quello che chiedi: inviare, spostare, cancellare, cercare, avvisarti della posta nuova. Se colleghi un calendario, anche l'elenco dei tuoi calendari e i loro eventi, per mostrarli e per creare, cambiare o cancellare quelli che dici tu. Se colleghi Google Drive o OneDrive, Posta ci carica solo i file che scegli tu e crea un link di sola lettura per chi riceve la mail: il file passa dal server a pezzi e non ci resta. Con Google il permesso vale solo per i file creati da Posta; Microsoft non ne offre uno così stretto, ma gli altri file Posta non li legge.</p>
 <h2>Che cosa conserva</h2>
@@ -43,7 +71,8 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 </ul>
 <h2>Come si toglie</h2>
 <p>Quando togli una casella o un calendario da Posta il permesso salvato viene cancellato subito, e a Google si chiede di chiuderlo appena in Posta non lo usa più niente. Puoi farlo anche da te: <a href="https://myaccount.google.com/connections" rel="noreferrer">Google</a>, <a href="https://account.live.com/consent/Manage" rel="noreferrer">Microsoft</a>. Per il resto scrivi a chi ti ha dato l'accesso a questo server.</p>
-<div lang="en"><p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p></div>"#, r#"<h1>Privacy</h1>
+<div lang="en"><p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p></div>"#,
+    r#"<h1>Privacy</h1>
 <h2>What it uses</h2>
 <p>The messages, folders and address of the mailboxes you connect, only to show them to you and to do what you ask: send, move, delete, search and notify you of new mail. If you connect a calendar, also the list of your calendars and their events, to show them and to create, change or delete the ones you choose. If you connect Google Drive or OneDrive, Posta only uploads the files you choose and creates a read-only link for whoever receives the message: the file passes through the server in pieces and does not stay there. With Google the permission only covers files created by Posta; Microsoft offers nothing that narrow, but Posta does not read your other files.</p>
 <h2>What it stores</h2>
@@ -62,7 +91,8 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 </ul>
 <h2>How to remove it</h2>
 <p>When you remove a mailbox or a calendar from Posta, the stored token is deleted at once, and Google is asked to revoke access as soon as nothing in Posta uses it any more. You can also do it yourself: <a href="https://myaccount.google.com/connections" rel="noreferrer">Google</a>, <a href="https://account.live.com/consent/Manage" rel="noreferrer">Microsoft</a>. For anything else, write to the person who gave you access to this server.</p>
-<p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>"#, r#"<h1>Datenschutz</h1>
+<p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>"#,
+    r#"<h1>Datenschutz</h1>
 <h2>Was verwendet wird</h2>
 <p>Die Nachrichten, die Ordner und die Adresse der Postfächer, die du verbindest – nur um sie dir anzuzeigen und um zu tun, was du verlangst: senden, verschieben, löschen, suchen und dich über neue E-Mails benachrichtigen. Wenn du einen Kalender verbindest, auch die Liste deiner Kalender und ihre Termine, um sie anzuzeigen und um die Termine anzulegen, zu ändern oder zu löschen, die du auswählst.</p>
 <h2>Was gespeichert wird</h2>
@@ -81,12 +111,17 @@ const PRIVACY: [&str; 3] = [r#"<h1>Privacy</h1>
 </ul>
 <h2>Wie man es entfernt</h2>
 <p>Wenn du ein Postfach oder einen Kalender aus Posta entfernst, wird das gespeicherte Zugriffsrecht sofort gelöscht, und Google wird gebeten, den Zugriff zu widerrufen, sobald ihn in Posta nichts mehr braucht. Du kannst das auch selbst tun: <a href="https://myaccount.google.com/connections" rel="noreferrer">Google</a>, <a href="https://account.live.com/consent/Manage" rel="noreferrer">Microsoft</a>. Bei allem anderen wende dich an die Person, die dir den Zugang zu diesem Server gegeben hat.</p>
-<div lang="en"><p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p></div>"#];
+<div lang="en"><p>Posta's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p></div>"#,
+];
 
-const CONDIZIONI: [&str; 3] = [r#"<h1>Condizioni</h1>
+const CONDITIONS: [&str; 3] = [
+    r#"<h1>Condizioni</h1>
 <p>Questo server è per uso personale e lo usa solo chi ha ricevuto un accesso. Collega soltanto caselle tue. Il servizio è gratuito e senza garanzie: può fermarsi o cambiare, e i messaggi restano comunque nelle tue caselle.</p>
-<p>Posta è software libero, con licenza <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a>.</p>"#, r#"<h1>Terms</h1>
+<p>Posta è software libero, con licenza <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a>.</p>"#,
+    r#"<h1>Terms</h1>
 <p>This server is for personal use, by invitation only. Connect only your own mailboxes. The service is free and comes with no warranty: it may stop or change, and your messages stay in your mailboxes in any case.</p>
-<p>Posta is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a> licence.</p>"#, r#"<h1>Nutzungsbedingungen</h1>
+<p>Posta is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a> licence.</p>"#,
+    r#"<h1>Nutzungsbedingungen</h1>
 <p>Dieser Server ist für den persönlichen Gebrauch und nur für Personen, die einen Zugang erhalten haben. Verbinde nur deine eigenen Postfächer. Der Dienst ist kostenlos und ohne Gewähr: Er kann ausfallen oder sich ändern, deine Nachrichten bleiben in jedem Fall in deinen Postfächern.</p>
-<p>Posta ist freie Software unter der Lizenz <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a>.</p>"#];
+<p>Posta ist freie Software unter der Lizenz <a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noreferrer">AGPL-3.0</a>.</p>"#,
+];

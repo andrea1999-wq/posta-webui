@@ -20,13 +20,17 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname === '/api/attachment') event.respondWith(attachment(event, url));
   else if (/^\/(api|auth|mcp|i|api-docs|privacy|informazioni)(\/|$)/.test(url.pathname)) return;
   else if (request.mode === 'navigate') event.respondWith(page(request));
-  else if (/^\/(assets|icons)\/|^\/(favicon|manifest)/.test(url.pathname)) event.respondWith(part(request, url.pathname));
+  else if (/^\/(assets|icons)\/|^\/(favicon|manifest)/.test(url.pathname))
+    event.respondWith(part(request, url.pathname));
 });
 /** The server's page if it comes soon enough, else the one kept. */
 async function page(request) {
   const copy = await (await keptIn(SHELL))?.match('/');
   if (!copy) return fetch(request);
-  const answer = fetch(request).then((r) => (r.status >= 502 && r.status <= 504 ? copy : r), () => copy);
+  const answer = fetch(request).then(
+    (r) => (r.status >= 502 && r.status <= 504 ? copy : r),
+    () => copy,
+  );
   return Promise.race([answer, new Promise((ok) => setTimeout(() => ok(copy), 5000))]);
 }
 /** The names in /assets/ change with what is inside, so the copy is as good; the others may have changed. */
@@ -47,7 +51,16 @@ async function attachment(event, url) {
     return r;
   } catch (gone) {
     const copy = await (await keptIn(FILES))?.match(key);
-    if (copy) return inPage ? new Response(copy.body, { headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline', 'x-content-type-options': 'nosniff' } }) : copy;
+    if (copy)
+      return inPage
+        ? new Response(copy.body, {
+            headers: {
+              'content-type': 'application/pdf',
+              'content-disposition': 'inline',
+              'x-content-type-options': 'nosniff',
+            },
+          })
+        : copy;
     if (gone instanceof Response) return gone;
     throw gone;
   }
@@ -55,7 +68,8 @@ async function attachment(event, url) {
 async function keep(key, r) {
   const body = await r.blob();
   const headers = new Headers({ 'x-kept-size': body.size, 'x-kept-at': Date.now() });
-  for (const h of ['content-type', 'content-disposition', 'content-security-policy', 'x-content-type-options']) if (r.headers.has(h)) headers.set(h, r.headers.get(h));
+  for (const h of ['content-type', 'content-disposition', 'content-security-policy', 'x-content-type-options'])
+    if (r.headers.has(h)) headers.set(h, r.headers.get(h));
   // Signed out meanwhile: it isn't there any more.
   await (await keptIn(FILES))?.put(key, new Response(body, { headers }));
   for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage({ type: 'kept' });
@@ -109,7 +123,10 @@ self.addEventListener('push', (event) => {
     );
     return;
   }
-  const title = typeof data.title === 'string' && data.title ? data.title : { it: 'Nuova posta', de: 'Neue E-Mail' }[self.navigator.language.slice(0, 2)] || 'New mail';
+  const title =
+    typeof data.title === 'string' && data.title
+      ? data.title
+      : { it: 'Nuova posta', de: 'Neue E-Mail' }[self.navigator.language.slice(0, 2)] || 'New mail';
   event.waitUntil(
     (async () => {
       // The sound chosen for the mailbox can only come from an open page: heard there, the notification itself keeps quiet.
@@ -123,7 +140,14 @@ self.addEventListener('push', (event) => {
         badge: '/icons/badge-96.png',
         data: { url: sameOriginPath(data.url || '/'), join: meeting(data.join) },
         // An online meeting starting: straight into it.
-        ...(meeting(data.join) && { actions: [{ action: 'join', title: { it: 'Partecipa', de: 'Teilnehmen' }[self.navigator.language.slice(0, 2)] || 'Join' }] }),
+        ...(meeting(data.join) && {
+          actions: [
+            {
+              action: 'join',
+              title: { it: 'Partecipa', de: 'Teilnehmen' }[self.navigator.language.slice(0, 2)] || 'Join',
+            },
+          ],
+        }),
       });
       await setBadge();
     })(),
@@ -132,7 +156,8 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  if (event.action === 'join' && event.notification.data?.join) return event.waitUntil(self.clients.openWindow(event.notification.data.join));
+  if (event.action === 'join' && event.notification.data?.join)
+    return event.waitUntil(self.clients.openWindow(event.notification.data.join));
   const url = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
     (async () => {

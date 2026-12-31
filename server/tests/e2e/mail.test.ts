@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Motore, PIXEL } from './engine.js';
+import { Engine, PIXEL } from './engine.js';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type {
@@ -28,17 +28,33 @@ const gm = inject('greenmail');
 const ALICE = 'alice@example.com';
 const BOB = 'bob@example.com';
 
-let ctx: Motore;
+let ctx: Engine;
 let cookie = '';
 const accounts: Record<string, AccountView> = {};
 
 function imapClient(user: string) {
-  const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user, pass: 'x' }, logger: false });
+  const c = new ImapFlow({
+    host: gm.host,
+    port: gm.imapPort,
+    secure: false,
+    doSTARTTLS: false,
+    auth: { user, pass: 'x' },
+    logger: false,
+  });
   c.on('error', () => {});
   return c;
 }
 
-function rawMessage(opts: { from: string; to: string; subject: string; date: Date; html?: string; text?: string; id: string; headers?: string }) {
+function rawMessage(opts: {
+  from: string;
+  to: string;
+  subject: string;
+  date: Date;
+  html?: string;
+  text?: string;
+  id: string;
+  headers?: string;
+}) {
   const body = opts.html
     ? `Content-Type: text/html; charset=utf-8\r\n\r\n${opts.html}`
     : `Content-Type: text/plain; charset=utf-8\r\n\r\n${opts.text ?? 'hello'}`;
@@ -48,7 +64,11 @@ function rawMessage(opts: { from: string; to: string; subject: string; date: Dat
   );
 }
 
-async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<{ status: number; json: T }> {
+async function api<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  url: string,
+  body?: unknown,
+): Promise<{ status: number; json: T }> {
   const res = await ctx.inject({
     method,
     url,
@@ -58,7 +78,11 @@ async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, bo
   return { status: res.statusCode, json: res.body ? (JSON.parse(res.body) as T) : (undefined as T) };
 }
 
-async function multipart<T>(url: string, payload: ComposePayload, files: { name: string; type: string; data: string }[] = []) {
+async function multipart<T>(
+  url: string,
+  payload: ComposePayload,
+  files: { name: string; type: string; data: string }[] = [],
+) {
   const form = new FormData();
   form.append('payload', JSON.stringify(payload));
   for (const f of files) form.append('files', new Blob([f.data], { type: f.type }), f.name);
@@ -73,14 +97,38 @@ async function multipart<T>(url: string, payload: ComposePayload, files: { name:
 }
 
 function accountInput(email: string, name: string, color: string) {
-  const server = (port: number) => ({ host: gm.host, port, tls: 'none' as const, user: email, password: 'test-password' });
-  return { name, displayName: name, email, color, imap: server(gm.imapPort), smtp: server(gm.smtpPort), appendSent: true };
+  const server = (port: number) => ({
+    host: gm.host,
+    port,
+    tls: 'none' as const,
+    user: email,
+    password: 'test-password',
+  });
+  return {
+    name,
+    displayName: name,
+    email,
+    color,
+    imap: server(gm.imapPort),
+    smtp: server(gm.smtpPort),
+    appendSent: true,
+  };
 }
 
 function compose(accountId: string, over: Partial<ComposePayload>): ComposePayload {
   return {
-    accountId, to: '', cc: '', bcc: '', subject: '', html: '', inReplyTo: null, references: [],
-    forwardFrom: null, replaceDraft: null, answering: null, ...over,
+    accountId,
+    to: '',
+    cc: '',
+    bcc: '',
+    subject: '',
+    html: '',
+    inReplyTo: null,
+    references: [],
+    forwardFrom: null,
+    replaceDraft: null,
+    answering: null,
+    ...over,
   };
 }
 
@@ -88,7 +136,10 @@ async function listAll(query: string): Promise<MessageSummary[]> {
   const out: MessageSummary[] = [];
   let cursor: string | null = null;
   for (let i = 0; i < 20; i++) {
-    const res: { json: ListResponse } = await api<ListResponse>('GET', `/api/messages?${query}${cursor ? `&cursor=${cursor}` : ''}`);
+    const res: { json: ListResponse } = await api<ListResponse>(
+      'GET',
+      `/api/messages?${query}${cursor ? `&cursor=${cursor}` : ''}`,
+    );
     out.push(...res.json.messages);
     cursor = res.json.cursor;
     if (!cursor) break;
@@ -106,9 +157,9 @@ const until = async (fn: () => Promise<boolean>, ms = 15_000) => {
 };
 
 beforeAll(async () => {
-  ctx = new Motore();
-  await ctx.avvia();
-  cookie = await ctx.entra();
+  ctx = new Engine();
+  await ctx.startUp();
+  cookie = await ctx.enter();
   // External images are blocked by default: here we see what gets blocked and who may load them.
   const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
   expect(preferences.alwaysShowImages).toBe(false);
@@ -119,12 +170,33 @@ beforeAll(async () => {
   await a.connect();
   for (const f of ['Sent', 'Drafts', 'Trash', 'Archive']) await a.mailboxCreate(f).catch(() => undefined);
   const base = Date.UTC(2026, 0, 10, 12);
-  await a.append('INBOX', rawMessage({ from: BOB, to: ALICE, subject: 'A1 oldest', date: new Date(base), id: 'a1', text: 'first message' }), [], new Date(base));
-  await a.append('INBOX', rawMessage({ from: BOB, to: ALICE, subject: 'A2 middle', date: new Date(base + 2 * 3600e3), id: 'a2', text: 'needle in haystack' }), ['\\Seen'], new Date(base + 2 * 3600e3));
+  await a.append(
+    'INBOX',
+    rawMessage({ from: BOB, to: ALICE, subject: 'A1 oldest', date: new Date(base), id: 'a1', text: 'first message' }),
+    [],
+    new Date(base),
+  );
   await a.append(
     'INBOX',
     rawMessage({
-      from: BOB, to: ALICE, subject: 'A3 newest html', date: new Date(base + 4 * 3600e3), id: 'a3',
+      from: BOB,
+      to: ALICE,
+      subject: 'A2 middle',
+      date: new Date(base + 2 * 3600e3),
+      id: 'a2',
+      text: 'needle in haystack',
+    }),
+    ['\\Seen'],
+    new Date(base + 2 * 3600e3),
+  );
+  await a.append(
+    'INBOX',
+    rawMessage({
+      from: BOB,
+      to: ALICE,
+      subject: 'A3 newest html',
+      date: new Date(base + 4 * 3600e3),
+      id: 'a3',
       html: '<p onclick="steal()">Hello <b>Alice</b></p><img src="https://cdn.example.com/foto.png" width="600"><img src="https://img.example.com/9f3"><img src="https://tracker.example.com/pixel.gif"><div style="display:none"><img src="https://nascosta.example.com/9f3" width="600"></div><img src="https://x.awstrack.me/I0/1" width="1" height="1"><script>evil()</script>',
     }),
     [],
@@ -134,8 +206,18 @@ beforeAll(async () => {
   const b = imapClient(BOB);
   await b.connect();
   for (const f of ['Sent', 'Drafts', 'Trash']) await b.mailboxCreate(f).catch(() => undefined);
-  await b.append('INBOX', rawMessage({ from: ALICE, to: BOB, subject: 'B1', date: new Date(base + 1 * 3600e3), id: 'b1' }), [], new Date(base + 1 * 3600e3));
-  await b.append('INBOX', rawMessage({ from: ALICE, to: BOB, subject: 'B2', date: new Date(base + 3 * 3600e3), id: 'b2' }), [], new Date(base + 3 * 3600e3));
+  await b.append(
+    'INBOX',
+    rawMessage({ from: ALICE, to: BOB, subject: 'B1', date: new Date(base + 1 * 3600e3), id: 'b1' }),
+    [],
+    new Date(base + 1 * 3600e3),
+  );
+  await b.append(
+    'INBOX',
+    rawMessage({ from: ALICE, to: BOB, subject: 'B2', date: new Date(base + 3 * 3600e3), id: 'b2' }),
+    [],
+    new Date(base + 3 * 3600e3),
+  );
   await b.logout();
 });
 
@@ -146,7 +228,12 @@ afterAll(async () => {
 describe('accounts', () => {
   it('rejects unauthenticated and CSRF-less requests', async () => {
     expect((await ctx.inject({ method: 'GET', url: '/api/accounts' })).statusCode).toBe(401);
-    const res = await ctx.inject({ method: 'POST', url: '/api/accounts', headers: { cookie, 'content-type': 'application/json' }, payload: '{}' });
+    const res = await ctx.inject({
+      method: 'POST',
+      url: '/api/accounts',
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: '{}',
+    });
     expect(res.statusCode).toBe(403);
   });
 
@@ -221,15 +308,17 @@ describe('unified inbox', () => {
 
   it('"casella:" searches a single mailbox, alone or with the other filters', async () => {
     const { alice, bob } = accounts;
-    const cerca = async (q: string, altro = '') => (await listAll(`${altro}q=${encodeURIComponent(q)}`)).map((m) => m.accountId);
-    const tutte = new Set((await listAll('')).map((m) => m.accountId));
-    expect(tutte.size).toBeGreaterThan(1);
-    for (const q of [`casella:${bob!.email}`, `mailbox: ${bob!.email.toUpperCase()}`]) expect(new Set(await cerca(q)), q).toEqual(new Set([bob!.id]));
-    expect(await cerca(`B2 casella:${bob!.email}`)).toEqual([bob!.id]);
-    expect(await cerca(`oggetto:B2 postfach:${bob!.email}`, 'fast=1&')).toEqual([bob!.id]);
-    expect(await cerca(`B2 casella:${alice!.email}`)).toEqual([]);
-    expect(await cerca('casella:nessuna')).toEqual([]);
-    expect(await cerca(`casella:${bob!.email}`, `accountId=${alice!.id}&folder=INBOX&`)).toEqual([]);
+    const search = async (q: string, other = '') =>
+      (await listAll(`${other}q=${encodeURIComponent(q)}`)).map((m) => m.accountId);
+    const mailboxIds = new Set((await listAll('')).map((m) => m.accountId));
+    expect(mailboxIds.size).toBeGreaterThan(1);
+    for (const q of [`casella:${bob!.email}`, `mailbox: ${bob!.email.toUpperCase()}`])
+      expect(new Set(await search(q)), q).toEqual(new Set([bob!.id]));
+    expect(await search(`B2 casella:${bob!.email}`)).toEqual([bob!.id]);
+    expect(await search(`oggetto:B2 postfach:${bob!.email}`, 'fast=1&')).toEqual([bob!.id]);
+    expect(await search(`B2 casella:${alice!.email}`)).toEqual([]);
+    expect(await search('casella:nessuna')).toEqual([]);
+    expect(await search(`casella:${bob!.email}`, `accountId=${alice!.id}&folder=INBOX&`)).toEqual([]);
   });
 });
 
@@ -272,18 +361,28 @@ describe('reading', () => {
     const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
     expect(preferences.blockTrackers).toBe(true);
     // What says nothing about itself is only recognised after loading it, and then we say so.
-    for (const [x, passed] of [[d, []], [withImages, ['img.example.com']]] as const) expect(x.trackers).toEqual({ count: 3, names: ['Amazon', 'nascosta.example.com', 'tracker.example.com'], blocked: true, passed, allowedBy: null });
+    for (const [x, passed] of [
+      [d, []],
+      [withImages, ['img.example.com']],
+    ] as const)
+      expect(x.trackers).toEqual({
+        count: 3,
+        names: ['Amazon', 'nascosta.example.com', 'tracker.example.com'],
+        blocked: true,
+        passed,
+        allowedBy: null,
+      });
     await api('PUT', '/api/preferences', { ...preferences, blockTrackers: false });
-    const libero = (await api<MessageDetail>('GET', `/api/message?${q}&remote=1`)).json;
-    expect([libero.trackers!.blocked, libero.remoteContentBlocked]).toEqual([false, 4]);
+    const allowed = (await api<MessageDetail>('GET', `/api/message?${q}&remote=1`)).json;
+    expect([allowed.trackers!.blocked, allowed.remoteContentBlocked]).toEqual([false, 4]);
     await api('PUT', '/api/preferences', preferences);
 
     // Just once, or always: for an address or a domain.
     const pixel = async (x = '') => (await api<MessageDetail>('GET', `/api/message?${q}&remote=1${x}`)).json.trackers!;
     expect(await pixel('&pixel=1')).toMatchObject({ blocked: false, allowedBy: null });
     expect((await pixel()).blocked).toBe(true);
-    const da = d.from[0]!.address.toLowerCase();
-    for (const who of [da, da.split('@')[1]!]) {
+    const from = d.from[0]!.address.toLowerCase();
+    for (const who of [from, from.split('@')[1]!]) {
       expect((await api('POST', '/api/pixel-allowed', { who })).json).toEqual([who]);
       expect(await pixel()).toMatchObject({ blocked: false, allowedBy: who });
       expect((await api('DELETE', `/api/pixel-allowed/${encodeURIComponent(who)}`)).json).toEqual([]);
@@ -291,18 +390,23 @@ describe('reading', () => {
     }
 
     // The old image proxy endpoint is gone.
-    expect((await ctx.inject({ method: 'GET', url: '/api/proxy/image?u=x', headers: { cookie } })).statusCode).toBe(404);
+    expect((await ctx.inject({ method: 'GET', url: '/api/proxy/image?u=x', headers: { cookie } })).statusCode).toBe(
+      404,
+    );
   });
 
   it('reports a stale UIDVALIDITY as 409', async () => {
     const [msg] = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&q=newest`);
-    const res = await api<{ stale: boolean }>('GET', `/api/message?accountId=${msg!.accountId}&folder=INBOX&uid=${msg!.uid}&uidValidity=1`);
+    const res = await api<{ stale: boolean }>(
+      'GET',
+      `/api/message?accountId=${msg!.accountId}&folder=INBOX&uid=${msg!.uid}&uidValidity=1`,
+    );
     expect(res.status).toBe(409);
     expect(res.json.stale).toBe(true);
   });
 
-  it('does not let one user see or touch another user\'s accounts', async () => {
-    const malloryCookie = await ctx.entra('mallory');
+  it("does not let one user see or touch another user's accounts", async () => {
+    const malloryCookie = await ctx.enter('mallory');
     const as = (method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown) =>
       ctx.inject({
         method,
@@ -315,9 +419,21 @@ describe('reading', () => {
     expect(JSON.parse((await as('GET', '/api/accounts')).body)).toEqual([]);
     expect(JSON.parse((await as('GET', '/api/messages?limit=5')).body).messages).toEqual([]);
     expect((await as('GET', `/api/messages?accountId=${aliceId}&folder=INBOX`)).statusCode).toBe(404);
-    expect((await as('GET', `/api/message?accountId=${aliceId}&folder=INBOX&uid=${msg!.uid}&uidValidity=${msg!.uidValidity}`)).statusCode).toBe(404);
     expect(
-      (await as('POST', '/api/messages/actions', { messages: [{ accountId: aliceId, folder: 'INBOX', uid: msg!.uid, uidValidity: msg!.uidValidity }], action: { type: 'delete' } })).statusCode,
+      (
+        await as(
+          'GET',
+          `/api/message?accountId=${aliceId}&folder=INBOX&uid=${msg!.uid}&uidValidity=${msg!.uidValidity}`,
+        )
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await as('POST', '/api/messages/actions', {
+          messages: [{ accountId: aliceId, folder: 'INBOX', uid: msg!.uid, uidValidity: msg!.uidValidity }],
+          action: { type: 'delete' },
+        })
+      ).statusCode,
     ).toBe(404);
     expect((await as('DELETE', `/api/accounts/${aliceId}`)).statusCode).toBe(404);
     expect((await api<AccountView[]>('GET', '/api/accounts')).json).toHaveLength(2);
@@ -325,17 +441,27 @@ describe('reading', () => {
 });
 
 describe('actions', () => {
-  const ref = (m: MessageSummary) => ({ accountId: m.accountId, folder: m.folder, uid: m.uid, uidValidity: m.uidValidity });
+  const ref = (m: MessageSummary) => ({
+    accountId: m.accountId,
+    folder: m.folder,
+    uid: m.uid,
+    uidValidity: m.uidValidity,
+  });
 
   it('marks read/unread and flags multiple messages', async () => {
     const msgs = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX`);
-    expect((await api('POST', '/api/messages/actions', { messages: msgs.map(ref), action: { type: 'seen', value: true } })).status).toBe(200);
+    expect(
+      (await api('POST', '/api/messages/actions', { messages: msgs.map(ref), action: { type: 'seen', value: true } }))
+        .status,
+    ).toBe(200);
     await api('POST', '/api/messages/actions', { messages: [ref(msgs[0]!)], action: { type: 'flagged', value: true } });
     const after = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX`);
     expect(after.every((m) => m.seen)).toBe(true);
     expect(after[0]!.flagged).toBe(true);
     await api('POST', '/api/messages/actions', { messages: [ref(msgs[2]!)], action: { type: 'seen', value: false } });
-    const folders = (await api<AccountFolders[]>('GET', '/api/folders')).json.find((f) => f.accountId === accounts.alice!.id)!;
+    const folders = (await api<AccountFolders[]>('GET', '/api/folders')).json.find(
+      (f) => f.accountId === accounts.alice!.id,
+    )!;
     expect(folders.folders.find((f) => f.path === 'INBOX')!.unread).toBe(1);
   });
 
@@ -344,7 +470,9 @@ describe('actions', () => {
     const inbox = await listAll(`accountId=${id}&folder=INBOX`);
     const oldest = inbox.find((m) => m.subject === 'A1 oldest')!;
     const middle = inbox.find((m) => m.subject === 'A2 middle')!;
-    expect((await api('POST', '/api/messages/actions', { messages: [ref(oldest)], action: { type: 'archive' } })).status).toBe(200);
+    expect(
+      (await api('POST', '/api/messages/actions', { messages: [ref(oldest)], action: { type: 'archive' } })).status,
+    ).toBe(200);
     expect((await listAll(`accountId=${id}&folder=Archive`)).map((m) => m.subject)).toEqual(['A1 oldest']);
 
     await api('POST', '/api/messages/actions', { messages: [ref(middle)], action: { type: 'delete' } });
@@ -368,7 +496,11 @@ describe('compose', () => {
   it('sends with attachments, appends to Sent and delivers', async () => {
     const res = await multipart<SendResult>(
       '/api/send',
-      compose(accounts.alice!.id, { to: `Bob <${BOB}>`, subject: 'Report attached', html: '<p>Here is the <b>report</b>.</p>' }),
+      compose(accounts.alice!.id, {
+        to: `Bob <${BOB}>`,
+        subject: 'Report attached',
+        html: '<p>Here is the <b>report</b>.</p>',
+      }),
       [{ name: 'report.txt', type: 'text/plain', data: 'quarterly numbers' }],
     );
     expect(res.status).toBe(200);
@@ -411,18 +543,41 @@ describe('compose', () => {
   it('finds the one-time code of a message', async () => {
     const c = imapClient(BOB);
     await c.connect();
-    await c.append('INBOX', rawMessage({ from: ALICE, to: BOB, subject: 'Verify your device', date: new Date(), id: 'codice', html: '<p>Your verification code:</p><h1>048 213</h1>' }), ['\\Seen']);
+    await c.append(
+      'INBOX',
+      rawMessage({
+        from: ALICE,
+        to: BOB,
+        subject: 'Verify your device',
+        date: new Date(),
+        id: 'codice',
+        html: '<p>Your verification code:</p><h1>048 213</h1>',
+      }),
+      ['\\Seen'],
+    );
     await c.logout();
-    const l = (await api<ListResponse>('GET', `/api/messages?accountId=${accounts.bob!.id}&folder=INBOX&fresh=1`)).json.messages;
-    const leggi = async (oggetto: string) => { const m = l.find((x) => x.subject === oggetto)!; return (await api<MessageDetail>('GET', `/api/message?accountId=${m.accountId}&folder=INBOX&uid=${m.uid}&uidValidity=${m.uidValidity}`)).json.code; };
-    expect(await leggi('Verify your device')).toBe('048213');
-    expect(await leggi('B2')).toBeUndefined();
+    const l = (await api<ListResponse>('GET', `/api/messages?accountId=${accounts.bob!.id}&folder=INBOX&fresh=1`)).json
+      .messages;
+    const read = async (subject: string) => {
+      const m = l.find((x) => x.subject === subject)!;
+      return (
+        await api<MessageDetail>(
+          'GET',
+          `/api/message?accountId=${m.accountId}&folder=INBOX&uid=${m.uid}&uidValidity=${m.uidValidity}`,
+        )
+      ).json.code;
+    };
+    expect(await read('Verify your device')).toBe('048213');
+    expect(await read('B2')).toBeUndefined();
   });
 
   it('forwards original attachments and marks the replied message answered', async () => {
     const [orig] = await listAll(`accountId=${accounts.bob!.id}&folder=INBOX&q=Report`);
     const detail = (
-      await api<MessageDetail>('GET', `/api/message?accountId=${orig!.accountId}&folder=INBOX&uid=${orig!.uid}&uidValidity=${orig!.uidValidity}`)
+      await api<MessageDetail>(
+        'GET',
+        `/api/message?accountId=${orig!.accountId}&folder=INBOX&uid=${orig!.uid}&uidValidity=${orig!.uidValidity}`,
+      )
     ).json;
     const origRef = { accountId: orig!.accountId, folder: 'INBOX', uid: orig!.uid, uidValidity: orig!.uidValidity };
     const res = await multipart<SendResult>(
@@ -446,22 +601,34 @@ describe('compose', () => {
 
   it('saves and replaces drafts in the Drafts folder', async () => {
     const id = accounts.alice!.id;
-    const first = await multipart<DraftResult>('/api/drafts', compose(id, { to: BOB, bcc: 'hidden@example.com', subject: 'Draft v1', html: '<p>wip</p>' }));
+    const first = await multipart<DraftResult>(
+      '/api/drafts',
+      compose(id, { to: BOB, bcc: 'hidden@example.com', subject: 'Draft v1', html: '<p>wip</p>' }),
+    );
     expect(first.status).toBe(200);
     let drafts = await listAll(`accountId=${id}&folder=Drafts`);
     expect(drafts.map((m) => m.subject)).toEqual(['Draft v1']);
     expect(drafts[0]!.draft).toBe(true);
     const replaceDraft = first.json.draft ?? {
-      accountId: id, folder: 'Drafts', uid: drafts[0]!.uid, uidValidity: drafts[0]!.uidValidity,
+      accountId: id,
+      folder: 'Drafts',
+      uid: drafts[0]!.uid,
+      uidValidity: drafts[0]!.uidValidity,
     };
-    const second = await multipart<DraftResult>('/api/drafts', compose(id, { to: BOB, subject: 'Draft v2', html: '<p>more</p>', replaceDraft }));
+    const second = await multipart<DraftResult>(
+      '/api/drafts',
+      compose(id, { to: BOB, subject: 'Draft v2', html: '<p>more</p>', replaceDraft }),
+    );
     expect(second.status).toBe(200);
     drafts = await listAll(`accountId=${id}&folder=Drafts`);
     expect(drafts.map((m) => m.subject)).toEqual(['Draft v2']);
   });
 
   it('validates recipients', async () => {
-    const res = await multipart<{ error: string }>('/api/send', compose(accounts.alice!.id, { to: 'not an address', subject: 'x', html: 'x' }));
+    const res = await multipart<{ error: string }>(
+      '/api/send',
+      compose(accounts.alice!.id, { to: 'not an address', subject: 'x', html: 'x' }),
+    );
     expect(res.status).toBe(400);
   });
 });
@@ -473,7 +640,10 @@ describe('UIDVALIDITY changes', () => {
     await c.connect();
     await c.mailboxCreate('Recreated');
     for (let i = 0; i < 3; i++) {
-      await c.append('Recreated', rawMessage({ from: BOB, to: ALICE, subject: `R${i}`, date: new Date(), id: `r${i}` }));
+      await c.append(
+        'Recreated',
+        rawMessage({ from: BOB, to: ALICE, subject: `R${i}`, date: new Date(), id: `r${i}` }),
+      );
     }
     const page1 = (await api<ListResponse>('GET', `/api/messages?accountId=${id}&folder=Recreated&limit=1`)).json;
     expect(page1.cursor).not.toBeNull();
@@ -483,7 +653,9 @@ describe('UIDVALIDITY changes', () => {
     await c.mailboxCreate('Recreated');
     await c.append('Recreated', rawMessage({ from: BOB, to: ALICE, subject: 'new', date: new Date(), id: 'rn' }));
     await c.logout();
-    const page2 = (await api<ListResponse>('GET', `/api/messages?accountId=${id}&folder=Recreated&limit=1&cursor=${page1.cursor}`)).json;
+    const page2 = (
+      await api<ListResponse>('GET', `/api/messages?accountId=${id}&folder=Recreated&limit=1&cursor=${page1.cursor}`)
+    ).json;
     expect(page2.reset).toBe(true);
   });
 });
@@ -499,7 +671,10 @@ describe('live updates', () => {
     await c.connect();
     await c.append('INBOX', rawMessage({ from: BOB, to: ALICE, subject: 'Live', date: new Date(), id: 'live' }));
     await c.logout();
-    const got = await until(async () => events.some((e) => e.type === 'mailbox' && e.accountId === accounts.alice!.id), 20_000);
+    const got = await until(
+      async () => events.some((e) => e.type === 'mailbox' && e.accountId === accounts.alice!.id),
+      20_000,
+    );
     ws.terminate();
     expect(got).toBe(true);
   });
@@ -512,11 +687,19 @@ describe('live updates', () => {
 });
 
 describe('undo and the Archive fallback', () => {
-  const toRef = (m: MessageSummary) => ({ accountId: m.accountId, folder: m.folder, uid: m.uid, uidValidity: m.uidValidity });
+  const toRef = (m: MessageSummary) => ({
+    accountId: m.accountId,
+    folder: m.folder,
+    uid: m.uid,
+    uidValidity: m.uidValidity,
+  });
   const seed = async (user: string, subject: string) => {
     const c = imapClient(user);
     await c.connect();
-    await c.append('INBOX', rawMessage({ from: BOB, to: user, subject, date: new Date(), id: subject.replace(/\W/g, '') }));
+    await c.append(
+      'INBOX',
+      rawMessage({ from: BOB, to: user, subject, date: new Date(), id: subject.replace(/\W/g, '') }),
+    );
     await c.logout();
   };
   /** Run an action, then undo it exactly the way the web client does. */
@@ -526,7 +709,9 @@ describe('undo and the Archive fallback', () => {
     const plan = undoPlan(action, [toRef(m)], res.json, () => (action.type === 'seen' ? m.seen : m.flagged));
     expect(plan).not.toBeNull();
     for (const step of plan!) {
-      expect((await api('POST', '/api/messages/actions', { messages: step.refs, action: step.action })).status).toBe(200);
+      expect((await api('POST', '/api/messages/actions', { messages: step.refs, action: step.action })).status).toBe(
+        200,
+      );
     }
     return res.json;
   };
@@ -537,7 +722,9 @@ describe('undo and the Archive fallback', () => {
     const [m] = await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Undo archive')}`);
     const res = await actAndUndo(m!, { type: 'archive' });
     expect(res.undo[0]).toMatchObject({ accountId: id, folder: 'Archive', restoreTo: 'INBOX' });
-    expect((await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Undo archive')}`)).map((x) => x.subject)).toEqual(['Undo archive']);
+    expect(
+      (await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Undo archive')}`)).map((x) => x.subject),
+    ).toEqual(['Undo archive']);
     expect(await listAll(`accountId=${id}&folder=Archive&q=${encodeURIComponent('Undo archive')}`)).toEqual([]);
   });
 
@@ -548,7 +735,9 @@ describe('undo and the Archive fallback', () => {
     const res = await actAndUndo(m!, { type: 'delete' });
     expect(res.permanent).toBe(false);
     expect(res.undo[0]!.folder).toBe('Trash');
-    expect((await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Undo delete')}`)).map((x) => x.subject)).toEqual(['Undo delete']);
+    expect(
+      (await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Undo delete')}`)).map((x) => x.subject),
+    ).toEqual(['Undo delete']);
     expect(await listAll(`accountId=${id}&folder=Trash&q=${encodeURIComponent('Undo delete')}`)).toEqual([]);
   });
 
@@ -558,7 +747,9 @@ describe('undo and the Archive fallback', () => {
     const [m] = await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Undo flag')}`);
     expect(m!.flagged).toBe(false);
     await actAndUndo(m!, { type: 'flagged', value: true });
-    expect((await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Undo flag')}`))[0]!.flagged).toBe(false);
+    expect((await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Undo flag')}`))[0]!.flagged).toBe(
+      false,
+    );
   });
 
   it('reports permanent deletion from Trash as not undoable', async () => {
@@ -567,7 +758,10 @@ describe('undo and the Archive fallback', () => {
     const [m] = await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Gone for good')}`);
     await api('POST', '/api/messages/actions', { messages: [toRef(m!)], action: { type: 'delete' } });
     const [inTrash] = await listAll(`accountId=${id}&folder=Trash&q=${encodeURIComponent('Gone for good')}`);
-    const res = await api<ActionResult>('POST', '/api/messages/actions', { messages: [toRef(inTrash!)], action: { type: 'delete' } });
+    const res = await api<ActionResult>('POST', '/api/messages/actions', {
+      messages: [toRef(inTrash!)],
+      action: { type: 'delete' },
+    });
     expect(res.json.permanent).toBe(true);
     expect(undoPlan({ type: 'delete' }, [toRef(inTrash!)], res.json, () => undefined)).toBeNull();
   });
@@ -578,7 +772,10 @@ describe('undo and the Archive fallback', () => {
     expect(before.folders.some((f) => f.specialUse === 'archive')).toBe(false);
     await seed(BOB, 'Bob archive');
     const [m] = await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Bob archive')}`);
-    const res = await api<ActionResult>('POST', '/api/messages/actions', { messages: [toRef(m!)], action: { type: 'archive' } });
+    const res = await api<ActionResult>('POST', '/api/messages/actions', {
+      messages: [toRef(m!)],
+      action: { type: 'archive' },
+    });
     expect(res.status).toBe(200);
     expect(res.json.createdFolders).toEqual(['Archive']);
     const after = (await api<AccountFolders[]>('GET', '/api/folders')).json.find((f) => f.accountId === id)!;
@@ -587,17 +784,35 @@ describe('undo and the Archive fallback', () => {
     // A second archive reuses the folder instead of creating another.
     await seed(BOB, 'Bob archive 2');
     const [m2] = await listAll(`accountId=${id}&folder=INBOX&q=${encodeURIComponent('Bob archive 2')}`);
-    const res2 = await api<ActionResult>('POST', '/api/messages/actions', { messages: [toRef(m2!)], action: { type: 'archive' } });
+    const res2 = await api<ActionResult>('POST', '/api/messages/actions', {
+      messages: [toRef(m2!)],
+      action: { type: 'archive' },
+    });
     expect(res2.json.createdFolders).toEqual([]);
   });
 
   it('stores swipe preferences and rejects unknown actions', async () => {
     // What is missing from a PUT goes back to its default (images on, too): the previous choices are put back at the end.
     const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
-    const ok = await api('PUT', '/api/preferences', { theme: 'dark', pageSize: 50, markReadOnOpen: true, swipeLeft: 'toggleRead', swipeRight: 'none' });
+    const ok = await api('PUT', '/api/preferences', {
+      theme: 'dark',
+      pageSize: 50,
+      markReadOnOpen: true,
+      swipeLeft: 'toggleRead',
+      swipeRight: 'none',
+    });
     expect(ok.status).toBe(200);
-    expect((await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json.preferences).toMatchObject({ swipeLeft: 'toggleRead', swipeRight: 'none' });
-    const bad = await api('PUT', '/api/preferences', { theme: 'dark', pageSize: 50, markReadOnOpen: true, swipeLeft: 'explode', swipeRight: 'none' });
+    expect((await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json.preferences).toMatchObject({
+      swipeLeft: 'toggleRead',
+      swipeRight: 'none',
+    });
+    const bad = await api('PUT', '/api/preferences', {
+      theme: 'dark',
+      pageSize: 50,
+      markReadOnOpen: true,
+      swipeLeft: 'explode',
+      swipeRight: 'none',
+    });
     expect(bad.status).toBe(400);
     expect((await api('PUT', '/api/preferences', preferences)).status).toBe(200);
   });
@@ -607,7 +822,11 @@ describe('unread only', () => {
   const seed = async (user: string, subject: string, seen: boolean) => {
     const c = imapClient(user);
     await c.connect();
-    await c.append('INBOX', rawMessage({ from: BOB, to: user, subject, date: new Date(), id: subject.replace(/\W/g, '') }), seen ? ['\\Seen'] : []);
+    await c.append(
+      'INBOX',
+      rawMessage({ from: BOB, to: user, subject, date: new Date(), id: subject.replace(/\W/g, '') }),
+      seen ? ['\\Seen'] : [],
+    );
     await c.logout();
   };
 
@@ -632,8 +851,13 @@ describe('unread only', () => {
 
     // Unread + query, in a single folder and in the unified view.
     const q = encodeURIComponent('alpha');
-    expect((await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&unread=1&q=${q}`)).map((m) => m.subject)).toEqual(['Fresh alpha']);
-    expect((await listAll(`unread=1&q=${encodeURIComponent('Fresh')}`)).map((m) => m.subject).sort()).toEqual(['Fresh alpha', 'Fresh beta']);
+    expect(
+      (await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&unread=1&q=${q}`)).map((m) => m.subject),
+    ).toEqual(['Fresh alpha']);
+    expect((await listAll(`unread=1&q=${encodeURIComponent('Fresh')}`)).map((m) => m.subject).sort()).toEqual([
+      'Fresh alpha',
+      'Fresh beta',
+    ]);
 
     // Once read, the server no longer returns it (the client keeps it on screen until the view changes).
     const fresh = all.find((m) => m.subject === 'Fresh alpha')!;
@@ -646,18 +870,35 @@ describe('unread only', () => {
 });
 
 describe('sembra spam', () => {
-  const ref = (m: MessageSummary) => ({ accountId: m.accountId, folder: m.folder, uid: m.uid, uidValidity: m.uidValidity });
+  const ref = (m: MessageSummary) => ({
+    accountId: m.accountId,
+    folder: m.folder,
+    uid: m.uid,
+    uidValidity: m.uidValidity,
+  });
   const LISA = 'lisa@example.com';
   let id = '';
-  const metti = async (cartella: string, l: { from: string; subject: string; headers?: string; text?: string }[], flag: string[] = []) => {
+  const put = async (
+    folder: string,
+    l: { from: string; subject: string; headers?: string; text?: string }[],
+    flag: string[] = [],
+  ) => {
     const c = imapClient(LISA);
     await c.connect();
-    for (const m of l) await c.append(cartella, rawMessage({ to: LISA, date: new Date(), id: crypto.randomUUID(), ...m }), flag, new Date());
+    for (const m of l)
+      await c.append(
+        folder,
+        rawMessage({ to: LISA, date: new Date(), id: crypto.randomUUID(), ...m }),
+        flag,
+        new Date(),
+      );
     await c.logout();
   };
-  const arrivo = async (oggetto: string) => (await listAll(`accountId=${id}&folder=INBOX`)).find((m) => m.subject === oggetto);
-  const fai = (m: MessageSummary, action: MessageAction) => api<ActionResult>('POST', '/api/messages/actions', { messages: [ref(m)], action });
-  const imparati = async () => (await api<{ spam: number; ham: number }>('GET', '/api/spam')).json;
+  const arrival = async (subject: string) =>
+    (await listAll(`accountId=${id}&folder=INBOX`)).find((m) => m.subject === subject);
+  const perform = (m: MessageSummary, action: MessageAction) =>
+    api<ActionResult>('POST', '/api/messages/actions', { messages: [ref(m)], action });
+  const learned = async () => (await api<{ spam: number; ham: number }>('GET', '/api/spam')).json;
 
   beforeAll(async () => {
     const c = imapClient(LISA);
@@ -672,46 +913,80 @@ describe('sembra spam', () => {
     await api('DELETE', `/api/accounts/${id}`);
   });
 
-  it('avvisa di un mittente falso, nell\'elenco e nel messaggio, finché non si dice che va bene', async () => {
-    const falso = 'Authentication-Results: mx.example.net; dmarc=fail header.from=banca.example.com\r\n';
-    await metti('INBOX', [{ from: 'Banca <info@banca.example.com>', subject: 'falso', headers: falso }, { from: 'Zia <zia@altrove.example>', subject: 'vera' }]);
-    const m = (await arrivo('falso'))!;
+  it("avvisa di un mittente falso, nell'elenco e nel messaggio, finché non si dice che va bene", async () => {
+    const forged = 'Authentication-Results: mx.example.net; dmarc=fail header.from=banca.example.com\r\n';
+    await put('INBOX', [
+      { from: 'Banca <info@banca.example.com>', subject: 'falso', headers: forged },
+      { from: 'Zia <zia@altrove.example>', subject: 'vera' },
+    ]);
+    const m = (await arrival('falso'))!;
     expect(m.spam?.[0]).toContain('banca.example.com');
-    expect((await arrivo('vera'))!.spam).toBeUndefined();
-    const aperto = async () => (await api<MessageDetail>('GET', `/api/message?accountId=${id}&folder=INBOX&uid=${m.uid}&uidValidity=${m.uidValidity}`)).json;
-    expect((await aperto()).spam).toEqual(m.spam);
+    expect((await arrival('vera'))!.spam).toBeUndefined();
+    const opened = async () =>
+      (
+        await api<MessageDetail>(
+          'GET',
+          `/api/message?accountId=${id}&folder=INBOX&uid=${m.uid}&uidValidity=${m.uidValidity}`,
+        )
+      ).json;
+    expect((await opened()).spam).toEqual(m.spam);
     expect((await api('POST', '/api/not-spam', { messages: [ref(m)] })).status).toBe(200);
-    expect((await arrivo('falso'))!.spam).toBeUndefined();
-    expect((await aperto()).spam).toBeUndefined();
+    expect((await arrival('falso'))!.spam).toBeUndefined();
+    expect((await opened()).spam).toBeUndefined();
   });
 
   it('impara da ciò che entra ed esce da Spam', async () => {
-    const da = 'Offerte <promo@negozio.example>';
-    await metti('INBOX', [{ from: da, subject: 'uno' }, { from: da, subject: 'due' }]);
-    expect((await arrivo('due'))!.spam).toBeUndefined();
-    const prima = await imparati();
-    await fai((await arrivo('uno'))!, { type: 'move', destination: 'Spam' });
-    expect(await until(async () => !!(await arrivo('due'))!.spam)).toBe(true);
-    expect((await imparati()).spam).toBe(prima.spam + 1);
+    const from = 'Offerte <promo@negozio.example>';
+    await put('INBOX', [
+      { from: from, subject: 'uno' },
+      { from: from, subject: 'due' },
+    ]);
+    expect((await arrival('due'))!.spam).toBeUndefined();
+    const before = await learned();
+    await perform((await arrival('uno'))!, { type: 'move', destination: 'Spam' });
+    expect(await until(async () => !!(await arrival('due'))!.spam)).toBe(true);
+    expect((await learned()).spam).toBe(before.spam + 1);
     const [inSpam] = await listAll(`accountId=${id}&folder=Spam`);
     expect(inSpam!.spam).toBeUndefined();
-    await fai(inSpam!, { type: 'move', destination: 'INBOX' });
-    expect(await until(async () => !(await arrivo('due'))!.spam)).toBe(true);
-    expect(await imparati()).toEqual({ spam: prima.spam, ham: prima.ham + 1 });
+    await perform(inSpam!, { type: 'move', destination: 'INBOX' });
+    expect(await until(async () => !(await arrival('due'))!.spam)).toBe(true);
+    expect(await learned()).toEqual({ spam: before.spam, ham: before.ham + 1 });
   });
 
-  it('impara dalla posta che c\'è già e riconosce le parole', async () => {
+  it("impara dalla posta che c'è già e riconosce le parole", async () => {
     const n = [...Array(12).keys()];
-    await metti('Spam', n.map((i) => ({ from: `Casino <v${i}@premi${i}.example>`, subject: 'Hai vinto un bonus esclusivo', text: 'Ritira subito il tuo premio gratis al casino online' })));
-    await metti('INBOX', n.map((i) => ({ from: `Marta <m${i}@ditta${i}.example>`, subject: 'Riunione di progetto', text: 'Ti mando il verbale e le date della prossima settimana' })), ['\\Seen']);
-    await metti('INBOX', [{ from: 'Bonus <x@nuovo.example>', subject: 'Il tuo bonus esclusivo', text: 'Premio gratis: ritira subito al casino' }, { from: 'Luca <l@studio.example>', subject: 'Verbale della riunione', text: 'Le date della prossima settimana' }]);
-    expect((await arrivo('Il tuo bonus esclusivo'))!.spam).toBeUndefined();
+    await put(
+      'Spam',
+      n.map((i) => ({
+        from: `Casino <v${i}@premi${i}.example>`,
+        subject: 'Hai vinto un bonus esclusivo',
+        text: 'Ritira subito il tuo premio gratis al casino online',
+      })),
+    );
+    await put(
+      'INBOX',
+      n.map((i) => ({
+        from: `Marta <m${i}@ditta${i}.example>`,
+        subject: 'Riunione di progetto',
+        text: 'Ti mando il verbale e le date della prossima settimana',
+      })),
+      ['\\Seen'],
+    );
+    await put('INBOX', [
+      {
+        from: 'Bonus <x@nuovo.example>',
+        subject: 'Il tuo bonus esclusivo',
+        text: 'Premio gratis: ritira subito al casino',
+      },
+      { from: 'Luca <l@studio.example>', subject: 'Verbale della riunione', text: 'Le date della prossima settimana' },
+    ]);
+    expect((await arrival('Il tuo bonus esclusivo'))!.spam).toBeUndefined();
     const r = (await api<{ spam: number; ham: number; errors: unknown[] }>('POST', '/api/spam/learn')).json;
     expect(r.spam).toBeGreaterThanOrEqual(12);
     expect(r.ham).toBeGreaterThanOrEqual(12);
     expect(r.errors).toEqual([]);
-    expect((await arrivo('Il tuo bonus esclusivo'))!.spam).toHaveLength(1);
-    expect((await arrivo('Verbale della riunione'))!.spam).toBeUndefined();
+    expect((await arrival('Il tuo bonus esclusivo'))!.spam).toHaveLength(1);
+    expect((await arrival('Verbale della riunione'))!.spam).toBeUndefined();
     // A second time doesn't count double.
     expect((await api('POST', '/api/spam/learn')).json).toMatchObject({ spam: r.spam });
   });
@@ -720,7 +995,7 @@ describe('sembra spam', () => {
     const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
     expect(preferences.spamFilter).toBe(true);
     await api('PUT', '/api/preferences', { ...preferences, spamFilter: false });
-    expect((await arrivo('Il tuo bonus esclusivo'))!.spam).toBeUndefined();
+    expect((await arrival('Il tuo bonus esclusivo'))!.spam).toBeUndefined();
     await api('PUT', '/api/preferences', preferences);
   });
 });
@@ -731,7 +1006,7 @@ describe('sender-domain image allowlist', () => {
   const message = async (name: string, remote?: '0' | '1') =>
     (await api<MessageDetail>('GET', `/api/message?${refs[name]}${remote ? `&remote=${remote}` : ''}`)).json;
   const asMallory = async () => {
-    const malloryCookie = await ctx.entra('mallory');
+    const malloryCookie = await ctx.enter('mallory');
     return async (method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown) => {
       const res = await ctx.inject({
         method,
@@ -751,17 +1026,32 @@ describe('sender-domain image allowlist', () => {
     const date = new Date(Date.UTC(2026, 1, 1, 12));
     const seed: [string, string, string?][] = [
       ['plain', 'Shop <news@news.example.com>'],
-      ['spoofed', 'Shop <news@news.example.com>', 'Authentication-Results: mx.example.net; spf=fail; dmarc=fail (p=reject) header.from=news.example.com\r\n' +
-        'Authentication-Results: mx.example.net; dmarc=pass header.from=news.example.com\r\n'],
-      ['passed', 'Shop <news@news.example.com>', 'Authentication-Results: mx.example.net; dkim=pass; dmarc=pass header.from=news.example.com\r\n'],
+      [
+        'spoofed',
+        'Shop <news@news.example.com>',
+        'Authentication-Results: mx.example.net; spf=fail; dmarc=fail (p=reject) header.from=news.example.com\r\n' +
+          'Authentication-Results: mx.example.net; dmarc=pass header.from=news.example.com\r\n',
+      ],
+      [
+        'passed',
+        'Shop <news@news.example.com>',
+        'Authentication-Results: mx.example.net; dkim=pass; dmarc=pass header.from=news.example.com\r\n',
+      ],
       ['lookalike', 'Shop <news@badexample.com>'],
     ];
     for (const [name, from, headers] of seed) {
-      await a.append('Newsletters', rawMessage({ from, to: ALICE, subject: `allowlist ${name}`, date, id: `allow-${name}`, html, headers }), [], date);
+      await a.append(
+        'Newsletters',
+        rawMessage({ from, to: ALICE, subject: `allowlist ${name}`, date, id: `allow-${name}`, html, headers }),
+        [],
+        date,
+      );
     }
     await a.logout();
     const list = await listAll(`accountId=${accounts.alice!.id}&folder=Newsletters`);
-    for (const m of list) refs[m.subject.replace('allowlist ', '')] = `accountId=${m.accountId}&folder=Newsletters&uid=${m.uid}&uidValidity=${m.uidValidity}`;
+    for (const m of list)
+      refs[m.subject.replace('allowlist ', '')] =
+        `accountId=${m.accountId}&folder=Newsletters&uid=${m.uid}&uidValidity=${m.uidValidity}`;
     expect(Object.keys(refs).sort()).toEqual(['lookalike', 'passed', 'plain', 'spoofed']);
   });
 
@@ -777,35 +1067,76 @@ describe('sender-domain image allowlist', () => {
   it('shows images from everyone when asked to, except in spam, in the trash and from forged senders', async () => {
     const a = imapClient(ALICE);
     await a.connect();
-    const altrove: string[] = [];
+    const elsewhere: string[] = [];
     for (const f of ['Spam', 'Spam/Vecchi', 'Trash']) {
       await a.mailboxCreate(f.split('/')).catch(() => undefined);
-      await a.append(f.replace('/', a.namespace ? a.namespace.delimiter : '/'), rawMessage({ from: 'Shop <news@news.example.com>', to: ALICE, subject: `immagini ${f}`, date: new Date(), id: `sempre-${f.replace('/', '-')}`, html }), [], new Date());
+      await a.append(
+        f.replace('/', a.namespace ? a.namespace.delimiter : '/'),
+        rawMessage({
+          from: 'Shop <news@news.example.com>',
+          to: ALICE,
+          subject: `immagini ${f}`,
+          date: new Date(),
+          id: `sempre-${f.replace('/', '-')}`,
+          html,
+        }),
+        [],
+        new Date(),
+      );
     }
     await a.logout();
-    const cartelle = (await api<AccountFolders[]>('GET', '/api/folders')).json.find((f) => f.accountId === accounts.alice!.id)!.folders.map((f) => f.path);
-    for (const f of cartelle.filter((p) => /^(Spam|Trash)/.test(p))) {
-      const m = (await listAll(`accountId=${accounts.alice!.id}&folder=${encodeURIComponent(f)}`)).find((x) => x.subject.startsWith('immagini '))!;
-      altrove.push(`accountId=${m.accountId}&folder=${encodeURIComponent(f)}&uid=${m.uid}&uidValidity=${m.uidValidity}`);
+    const folders = (await api<AccountFolders[]>('GET', '/api/folders')).json
+      .find((f) => f.accountId === accounts.alice!.id)!
+      .folders.map((f) => f.path);
+    for (const f of folders.filter((p) => /^(Spam|Trash)/.test(p))) {
+      const m = (await listAll(`accountId=${accounts.alice!.id}&folder=${encodeURIComponent(f)}`)).find((x) =>
+        x.subject.startsWith('immagini '),
+      )!;
+      elsewhere.push(
+        `accountId=${m.accountId}&folder=${encodeURIComponent(f)}&uid=${m.uid}&uidValidity=${m.uidValidity}`,
+      );
     }
-    expect(altrove).toHaveLength(3);
+    expect(elsewhere).toHaveLength(3);
     const { preferences } = (await api<{ preferences: Record<string, unknown> }>('GET', '/api/me')).json;
     expect(preferences.alwaysShowImages).toBe(false);
     await api('PUT', '/api/preferences', { ...preferences, alwaysShowImages: true });
     try {
-      for (const name of ['plain', 'passed', 'lookalike']) expect(await message(name), name).toMatchObject({ remoteContentLoaded: true, remoteContentBlocked: 0, imagesAllowedBy: null });
-      expect(await message('spoofed')).toMatchObject({ remoteContentLoaded: false, remoteContentBlocked: 1, allowlistSkipped: 'dmarc-fail' });
+      for (const name of ['plain', 'passed', 'lookalike'])
+        expect(await message(name), name).toMatchObject({
+          remoteContentLoaded: true,
+          remoteContentBlocked: 0,
+          imagesAllowedBy: null,
+        });
+      expect(await message('spoofed')).toMatchObject({
+        remoteContentLoaded: false,
+        remoteContentBlocked: 1,
+        allowlistSkipped: 'dmarc-fail',
+      });
       expect((await message('plain', '0')).remoteContentLoaded).toBe(false);
-      for (const q of altrove) {
-        expect((await api<MessageDetail>('GET', `/api/message?${q}`)).json, q).toMatchObject({ remoteContentLoaded: false, remoteContentBlocked: 1 });
+      for (const q of elsewhere) {
+        expect((await api<MessageDetail>('GET', `/api/message?${q}`)).json, q).toMatchObject({
+          remoteContentLoaded: false,
+          remoteContentBlocked: 1,
+        });
         expect((await api<MessageDetail>('GET', `/api/message?${q}&remote=1`)).json.remoteContentLoaded, q).toBe(true);
       }
       // Without exceptions; an app that doesn't know the choice leaves it as it is.
       await api('PUT', '/api/preferences', { ...preferences, alwaysShowImages: true, imagesEverywhere: true });
       const { imagesEverywhere: _, ...older } = preferences;
-      expect((await api<{ imagesEverywhere: boolean }>('PUT', '/api/preferences', { ...older, alwaysShowImages: true })).json.imagesEverywhere).toBe(true);
-      expect(await message('spoofed')).toMatchObject({ remoteContentLoaded: true, remoteContentBlocked: 0, allowlistSkipped: null });
-      for (const q of altrove) expect((await api<MessageDetail>('GET', `/api/message?${q}`)).json, q).toMatchObject({ remoteContentLoaded: true, remoteContentBlocked: 0 });
+      expect(
+        (await api<{ imagesEverywhere: boolean }>('PUT', '/api/preferences', { ...older, alwaysShowImages: true })).json
+          .imagesEverywhere,
+      ).toBe(true);
+      expect(await message('spoofed')).toMatchObject({
+        remoteContentLoaded: true,
+        remoteContentBlocked: 0,
+        allowlistSkipped: null,
+      });
+      for (const q of elsewhere)
+        expect((await api<MessageDetail>('GET', `/api/message?${q}`)).json, q).toMatchObject({
+          remoteContentLoaded: true,
+          remoteContentBlocked: 0,
+        });
       // On its own it does nothing.
       await api('PUT', '/api/preferences', { ...preferences, imagesEverywhere: true });
       expect((await message('spoofed')).remoteContentLoaded).toBe(false);
@@ -821,7 +1152,10 @@ describe('sender-domain image allowlist', () => {
     }
     expect((await api('POST', '/api/image-domains', { nope: 1 })).status).toBe(400);
     const noCsrf = await ctx.inject({
-      method: 'POST', url: '/api/image-domains', headers: { cookie, 'content-type': 'application/json' }, payload: '{"domain":"example.com"}',
+      method: 'POST',
+      url: '/api/image-domains',
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: '{"domain":"example.com"}',
     });
     expect(noCsrf.statusCode).toBe(403);
     expect((await ctx.inject({ method: 'GET', url: '/api/image-domains' })).statusCode).toBe(401);
@@ -869,13 +1203,15 @@ describe('sender-domain image allowlist', () => {
     expect(loaded.html).toContain('data:image/png');
   });
 
-  it('keeps every user\'s list separate', async () => {
+  it("keeps every user's list separate", async () => {
     const as = await asMallory();
     expect((await as('GET', '/api/image-domains')).json).toEqual([]);
-    expect((await as('POST', '/api/image-domains', { domain: 'other.test' })).json).toEqual([{ domain: 'other.test', display: 'other.test' }]);
+    expect((await as('POST', '/api/image-domains', { domain: 'other.test' })).json).toEqual([
+      { domain: 'other.test', display: 'other.test' },
+    ]);
     // Mallory can't remove (or even see) another user's entries.
     expect((await as('DELETE', '/api/image-domains/example.com')).status).toBe(404);
-    expect(((await api<{ domain: string }[]>('GET', '/api/image-domains')).json).map((d) => d.domain)).toEqual([
+    expect((await api<{ domain: string }[]>('GET', '/api/image-domains')).json.map((d) => d.domain)).toEqual([
       'example.com',
       'xn--bcher-kva.example',
     ]);
@@ -941,7 +1277,12 @@ describe('large messages', () => {
     // The response carries no attachment bytes.
     expect(JSON.stringify(d).length).toBeLessThan(20_000);
     const byName = Object.fromEntries(d.attachments.map((a) => [a.filename, a]));
-    expect(byName['photo.jpg']).toMatchObject({ part: '1.2', mimeType: 'image/jpeg', inline: true, contentId: 'photo1@example.com' });
+    expect(byName['photo.jpg']).toMatchObject({
+      part: '1.2',
+      mimeType: 'image/jpeg',
+      inline: true,
+      contentId: 'photo1@example.com',
+    });
     expect(byName['all.zip']).toMatchObject({ part: '2', mimeType: 'application/zip', inline: false });
     // Sizes are estimates from the encoded size, within a few percent.
     expect(Math.abs(byName['all.zip']!.size - archive.length) / archive.length).toBeLessThan(0.03);
@@ -958,16 +1299,29 @@ describe('large messages', () => {
   });
 
   it('rejects malformed or missing attachment parts', async () => {
-    expect((await ctx.inject({ method: 'GET', url: `/api/attachment?${q}&part=1;x`, headers: { cookie } })).statusCode).toBe(400);
-    expect((await ctx.inject({ method: 'GET', url: `/api/attachment?${q}&part=1&index=0`, headers: { cookie } })).statusCode).toBe(400);
-    expect((await ctx.inject({ method: 'GET', url: `/api/attachment?${q}`, headers: { cookie } })).statusCode).toBe(400);
-    expect((await ctx.inject({ method: 'GET', url: `/api/attachment?${q}&part=9`, headers: { cookie } })).statusCode).toBe(404);
+    expect(
+      (await ctx.inject({ method: 'GET', url: `/api/attachment?${q}&part=1;x`, headers: { cookie } })).statusCode,
+    ).toBe(400);
+    expect(
+      (await ctx.inject({ method: 'GET', url: `/api/attachment?${q}&part=1&index=0`, headers: { cookie } })).statusCode,
+    ).toBe(400);
+    expect((await ctx.inject({ method: 'GET', url: `/api/attachment?${q}`, headers: { cookie } })).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await ctx.inject({ method: 'GET', url: `/api/attachment?${q}&part=9`, headers: { cookie } })).statusCode,
+    ).toBe(404);
   });
 
   it('forwards attachments of a large message by part', async () => {
     const res = await multipart<SendResult>(
       '/api/send',
-      compose(accounts.alice!.id, { to: BOB, subject: 'Fwd: Holiday photos', html: '<p>See attached</p>', forwardFrom: { ...ref, indices: [], parts: ['2'] } }),
+      compose(accounts.alice!.id, {
+        to: BOB,
+        subject: 'Fwd: Holiday photos',
+        html: '<p>See attached</p>',
+        forwardFrom: { ...ref, indices: [], parts: ['2'] },
+      }),
     );
     expect(res.status).toBe(200);
     const sent = await listAll(`accountId=${accounts.alice!.id}&folder=Sent&q=Holiday`);
@@ -977,82 +1331,132 @@ describe('large messages', () => {
 });
 
 describe('disiscrizione', () => {
-  const UN_CLIC = 'List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n';
-  const metti = async (id: string, headers: string) => {
+  const ONE_CLICK = 'List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n';
+  const put = async (id: string, headers: string) => {
     const c = imapClient(ALICE);
     await c.connect();
-    await c.append('INBOX', rawMessage({ from: 'News <news@negozio.example>', to: ALICE, subject: `Disdetta ${id}`, date: new Date(), id: `disdetta-${id}`, headers }));
+    await c.append(
+      'INBOX',
+      rawMessage({
+        from: 'News <news@negozio.example>',
+        to: ALICE,
+        subject: `Disdetta ${id}`,
+        date: new Date(),
+        id: `disdetta-${id}`,
+        headers,
+      }),
+    );
     await c.logout();
     const [m] = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&q=${encodeURIComponent(`Disdetta ${id}`)}`);
     const ref = { accountId: m!.accountId, folder: m!.folder, uid: m!.uid, uidValidity: m!.uidValidity };
-    const d = (await api<MessageDetail>('GET', `/api/message?${new URLSearchParams({ ...ref, uid: String(ref.uid) })}`)).json;
-    return { ref, come: d.unsubscribe };
+    const d = (await api<MessageDetail>('GET', `/api/message?${new URLSearchParams({ ...ref, uid: String(ref.uid) })}`))
+      .json;
+    return { ref, how: d.unsubscribe };
   };
-  it('con un clic: la chiede il server, solo all\'indirizzo scritto nel messaggio e senza cookie', async () => {
-    const { ref, come } = await metti('clic', `List-Unsubscribe: <mailto:via@negozio.example>, <https://negozio.example/via?id=1>\r\n${UN_CLIC}`);
-    expect(come).toEqual({ kind: 'clic', host: 'negozio.example' });
-    expect(ctx.disdette).toEqual([]);
-    expect((await api('POST', '/api/message/unsubscribe', { ...ref, url: 'https://altro.example/' })).json).toEqual({ ok: true, host: 'negozio.example' });
-    expect(ctx.disdette).toEqual([{ url: 'https://negozio.example/via?id=1', corpo: 'List-Unsubscribe=One-Click', cookie: undefined }]);
+  it("con un clic: la chiede il server, solo all'indirizzo scritto nel messaggio e senza cookie", async () => {
+    const { ref, how } = await put(
+      'clic',
+      `List-Unsubscribe: <mailto:via@negozio.example>, <https://negozio.example/via?id=1>\r\n${ONE_CLICK}`,
+    );
+    expect(how).toEqual({ kind: 'clic', host: 'negozio.example' });
+    expect(ctx.unsubscriptions).toEqual([]);
+    expect((await api('POST', '/api/message/unsubscribe', { ...ref, url: 'https://altro.example/' })).json).toEqual({
+      ok: true,
+      host: 'negozio.example',
+    });
+    expect(ctx.unsubscriptions).toEqual([
+      { url: 'https://negozio.example/via?id=1', body: 'List-Unsubscribe=One-Click', cookie: undefined },
+    ]);
     // From now on the open mail says it, here and in the others of the same sender.
-    const riletta = async (x: typeof ref) => (await api<MessageDetail>('GET', `/api/message?${new URLSearchParams({ ...x, uid: String(x.uid) })}`)).json;
-    expect(Date.now() - Date.parse((await riletta(ref)).unsubscribedAt!)).toBeLessThan(60_000);
-    const altra = await metti('altra', `List-Unsubscribe: <https://negozio.example/via?id=2>\r\n${UN_CLIC}`);
-    expect((await riletta(altra.ref)).unsubscribedAt).toBeDefined();
+    const reread = async (x: typeof ref) =>
+      (await api<MessageDetail>('GET', `/api/message?${new URLSearchParams({ ...x, uid: String(x.uid) })}`)).json;
+    expect(Date.now() - Date.parse((await reread(ref)).unsubscribedAt!)).toBeLessThan(60_000);
+    const anotherList = await put('altra', `List-Unsubscribe: <https://negozio.example/via?id=2>\r\n${ONE_CLICK}`);
+    expect((await reread(anotherList.ref)).unsubscribedAt).toBeDefined();
   });
   it('se il servizio rifiuta lo si dice', async () => {
-    const { ref } = await metti('rifiutata', `List-Unsubscribe: <https://negozio.example/rotta>\r\n${UN_CLIC}`);
+    const { ref } = await put('rifiutata', `List-Unsubscribe: <https://negozio.example/rotta>\r\n${ONE_CLICK}`);
     const r = await api<{ error: string }>('POST', '/api/message/unsubscribe', ref);
     expect(r.status).toBe(502);
     expect(r.json.error).toContain('500');
   });
   it('per messaggio o sul sito: il server non fa niente', async () => {
-    const prima = ctx.disdette.length;
-    const casi = [
-      ['mail', 'List-Unsubscribe: <mailto:via@negozio.example?subject=via>\r\n', { kind: 'mail', mailto: 'mailto:via@negozio.example?subject=via' }],
-      ['sito', 'List-Unsubscribe: <https://negozio.example/via>\r\n', { kind: 'pagina', url: 'https://negozio.example/via', host: 'negozio.example' }],
-      ['interno', `List-Unsubscribe: <https://192.168.1.1/via>\r\n${UN_CLIC}`, undefined],
+    const before = ctx.unsubscriptions.length;
+    const cases = [
+      [
+        'mail',
+        'List-Unsubscribe: <mailto:via@negozio.example?subject=via>\r\n',
+        { kind: 'mail', mailto: 'mailto:via@negozio.example?subject=via' },
+      ],
+      [
+        'sito',
+        'List-Unsubscribe: <https://negozio.example/via>\r\n',
+        { kind: 'pagina', url: 'https://negozio.example/via', host: 'negozio.example' },
+      ],
+      ['interno', `List-Unsubscribe: <https://192.168.1.1/via>\r\n${ONE_CLICK}`, undefined],
     ] as const;
-    for (const [id, h, atteso] of casi) {
-      const { ref, come } = await metti(id, h);
-      expect(come, id).toEqual(atteso);
+    for (const [id, h, expected] of cases) {
+      const { ref, how } = await put(id, h);
+      expect(how, id).toEqual(expected);
       expect((await api('POST', '/api/message/unsubscribe', ref)).status, id).toBe(400);
     }
-    expect(ctx.disdette).toHaveLength(prima);
+    expect(ctx.unsubscriptions).toHaveLength(before);
   });
   it('con un mittente forse falso lo dice, e chiede solo a chi lo sa', async () => {
-    const prima = ctx.disdette.length;
-    const { ref, come } = await metti('falso', `Authentication-Results: mx.example.com; dmarc=fail header.from=negozio.example\r\nList-Unsubscribe: <https://negozio.example/falso>\r\n${UN_CLIC}`);
-    expect(come).toEqual({ kind: 'clic', host: 'negozio.example' });
-    const q = new URLSearchParams({ accountId: ref.accountId, folder: ref.folder, uid: String(ref.uid), uidValidity: ref.uidValidity });
+    const before = ctx.unsubscriptions.length;
+    const { ref, how } = await put(
+      'falso',
+      `Authentication-Results: mx.example.com; dmarc=fail header.from=negozio.example\r\nList-Unsubscribe: <https://negozio.example/falso>\r\n${ONE_CLICK}`,
+    );
+    expect(how).toEqual({ kind: 'clic', host: 'negozio.example' });
+    const q = new URLSearchParams({
+      accountId: ref.accountId,
+      folder: ref.folder,
+      uid: String(ref.uid),
+      uidValidity: ref.uidValidity,
+    });
     expect((await api<{ unsubscribeForged?: boolean }>('GET', `/api/message?${q}`)).json.unsubscribeForged).toBe(true);
     expect((await api('POST', '/api/message/unsubscribe', ref)).status).toBe(400);
-    expect(ctx.disdette).toHaveLength(prima);
-    expect((await api('POST', '/api/message/unsubscribe', { ...ref, forged: true })).json).toEqual({ ok: true, host: 'negozio.example' });
-    expect(ctx.disdette.slice(prima).map((d) => d.url)).toEqual(['https://negozio.example/falso']);
+    expect(ctx.unsubscriptions).toHaveLength(before);
+    expect((await api('POST', '/api/message/unsubscribe', { ...ref, forged: true })).json).toEqual({
+      ok: true,
+      host: 'negozio.example',
+    });
+    expect(ctx.unsubscriptions.slice(before).map((d) => d.url)).toEqual(['https://negozio.example/falso']);
   });
 });
 
 describe('segna tutto come letto', () => {
   it('segna solo ciò che era da leggere, si annulla, e vale per una cartella o per tutte le caselle', async () => {
     const id = accounts.alice!.id;
-    const daLeggere = async () => (await api<ListResponse>('GET', `/api/messages?accountId=${id}&folder=INBOX&unread=1&limit=200`)).json.messages.map((m) => m.uid).sort();
-    const tutti = (await api<ListResponse>('GET', `/api/messages?accountId=${id}&folder=INBOX&limit=200`)).json.messages;
-    const refs = tutti.map(({ accountId, folder, uid, uidValidity }) => ({ accountId, folder, uid, uidValidity }));
+    const unread = async () =>
+      (await api<ListResponse>('GET', `/api/messages?accountId=${id}&folder=INBOX&unread=1&limit=200`)).json.messages
+        .map((m) => m.uid)
+        .sort();
+    const all = (await api<ListResponse>('GET', `/api/messages?accountId=${id}&folder=INBOX&limit=200`)).json.messages;
+    const refs = all.map(({ accountId, folder, uid, uidValidity }) => ({ accountId, folder, uid, uidValidity }));
     await api('POST', '/api/messages/actions', { messages: refs, action: { type: 'seen', value: true } });
     await api('POST', '/api/messages/actions', { messages: refs.slice(0, 1), action: { type: 'seen', value: false } });
-    const prima = await daLeggere();
-    expect(prima).toHaveLength(1);
+    const before = await unread();
+    expect(before).toHaveLength(1);
     const r = await api<ReadAllResult>('POST', '/api/folders/read', { accountId: id, folder: 'INBOX' });
-    expect(r.json).toEqual({ marked: [{ accountId: id, folder: 'INBOX', uidValidity: refs[0]!.uidValidity, uids: prima }], errors: [] });
-    expect(await daLeggere()).toEqual([]);
+    expect(r.json).toEqual({
+      marked: [{ accountId: id, folder: 'INBOX', uidValidity: refs[0]!.uidValidity, uids: before }],
+      errors: [],
+    });
+    expect(await unread()).toEqual([]);
     const m = r.json.marked[0]!;
-    await api('POST', '/api/messages/actions', { messages: m.uids.map((uid) => ({ accountId: id, folder: 'INBOX', uidValidity: m.uidValidity, uid })), action: { type: 'seen', value: false } });
-    expect(await daLeggere()).toEqual(prima);
+    await api('POST', '/api/messages/actions', {
+      messages: m.uids.map((uid) => ({ accountId: id, folder: 'INBOX', uidValidity: m.uidValidity, uid })),
+      action: { type: 'seen', value: false },
+    });
+    expect(await unread()).toEqual(before);
     await api('POST', '/api/folders/read', { accountId: null, folder: 'INBOX' });
     const f = (await api<AccountFolders[]>('GET', '/api/folders')).json;
     expect(f.map((a) => a.folders.find((x) => x.specialUse === 'inbox')!.unread)).toEqual(f.map(() => 0));
     expect((await api('POST', '/api/folders/read', { accountId: 'di-un-altro', folder: 'INBOX' })).status).toBe(404);
-    expect((await api('POST', '/api/folders/read', { accountId: id, folder: 'Non esiste' })).status).toBeGreaterThanOrEqual(400);
+    expect(
+      (await api('POST', '/api/folders/read', { accountId: id, folder: 'Non esiste' })).status,
+    ).toBeGreaterThanOrEqual(400);
   });
 });

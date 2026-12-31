@@ -1,5 +1,5 @@
-import { LINGUA } from '../core/util';
-import { ORA, tr } from '../core/language';
+import { LANGUAGE } from '../core/util';
+import { NOW, tr } from '../core/language';
 
 /** Snooze times: pure date logic in the user's local time zone, kept free of DOM access so it can be unit tested. */
 
@@ -35,14 +35,18 @@ function addDays(day: Date, n: number): Date {
 export function snoozePresets(now: Date): SnoozePreset[] {
   const out: SnoozePreset[] = [];
   const later = new Date(now.getTime() + 3 * 3600_000);
-  if (later.getMinutes() || later.getSeconds() || later.getMilliseconds()) later.setHours(later.getHours() + 1, 0, 0, 0);
-  if (later.toDateString() === now.toDateString() && later.getHours() < 21) out.push({ id: 'later', label: tr`Più tardi oggi`, until: later });
+  if (later.getMinutes() || later.getSeconds() || later.getMilliseconds())
+    later.setHours(later.getHours() + 1, 0, 0, 0);
+  if (later.toDateString() === now.toDateString() && later.getHours() < 21)
+    out.push({ id: 'later', label: tr`Più tardi oggi`, until: later });
   out.push({ id: 'tomorrow', label: tr`Domani mattina`, until: at(addDays(now, 1), MORNING_HOUR) });
   const dow = now.getDay(); // 0 = Sunday
-  if (dow >= 1 && dow <= 4) out.push({ id: 'weekend', label: tr`Questo fine settimana`, until: at(addDays(now, 6 - dow), MORNING_HOUR) });
-  const monday = at(addDays(now, ((8 - dow) % 7) || 7), MORNING_HOUR);
+  if (dow >= 1 && dow <= 4)
+    out.push({ id: 'weekend', label: tr`Questo fine settimana`, until: at(addDays(now, 6 - dow), MORNING_HOUR) });
+  const monday = at(addDays(now, (8 - dow) % 7 || 7), MORNING_HOUR);
   // On Sundays "Tomorrow" already is Monday morning.
-  if (!out.some((p) => p.until.getTime() === monday.getTime())) out.push({ id: 'nextWeek', label: tr`Lunedì prossimo`, until: monday });
+  if (!out.some((p) => p.until.getTime() === monday.getTime()))
+    out.push({ id: 'nextWeek', label: tr`Lunedì prossimo`, until: monday });
   return out;
 }
 
@@ -60,20 +64,27 @@ export function fromLocalInput(value: string): Date | null {
   const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
   const date = new Date(y, mo - 1, d, h, mi);
   // Reject impossible dates (Feb 30) that Date would silently roll over.
-  return date.getFullYear() === y && date.getMonth() === mo - 1 && date.getDate() === d && date.getHours() === h ? date : null;
+  return date.getFullYear() === y && date.getMonth() === mo - 1 && date.getDate() === d && date.getHours() === h
+    ? date
+    : null;
 }
 
 /** A default for the custom picker: tomorrow morning. */
 export const defaultCustomTime = (now: Date) => at(addDays(now, 1), MORNING_HOUR);
 
-const time = (d: Date) => d.toLocaleTimeString(LINGUA, ORA);
+const time = (d: Date) => d.toLocaleTimeString(LANGUAGE, NOW);
 
 /** Short wake-up time: "oggi 18:00", "domani 08:00", "sab 08:00" (this week), "25 ott, 08:00". */
 export function formatSnoozeTime(until: Date | string, now = new Date()): string {
   const d = typeof until === 'string' ? new Date(until) : until;
   if (d.toDateString() === now.toDateString()) return tr`oggi ${time(d)}`;
   if (d.toDateString() === addDays(now, 1).toDateString()) return tr`domani ${time(d)}`;
-  if (d > now && d.getTime() - now.getTime() < 6 * 86_400_000) return `${d.toLocaleDateString(LINGUA, { weekday: 'short' })} ${time(d)}`;
-  const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) };
-  return `${d.toLocaleDateString(LINGUA, opts)}, ${time(d)}`;
+  if (d > now && d.getTime() - now.getTime() < 6 * 86_400_000)
+    return `${d.toLocaleDateString(LANGUAGE, { weekday: 'short' })} ${time(d)}`;
+  const opts: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  };
+  return `${d.toLocaleDateString(LANGUAGE, opts)}, ${time(d)}`;
 }

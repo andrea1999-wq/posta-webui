@@ -109,7 +109,14 @@ export interface OfficeClicks {
   /** First of the recent days, and how many they are. */
   since: string;
   days: number;
-  signatures: { id: string; name: string; counting: boolean; sent: number; links: { url: string; total: number; recent: number }[]; days: { day: string; clicks: number }[] }[];
+  signatures: {
+    id: string;
+    name: string;
+    counting: boolean;
+    sent: number;
+    links: { url: string; total: number; recent: number }[];
+    days: { day: string; clicks: number }[];
+  }[];
 }
 /** For whoever writes from a mailbox: the names of those that will be added. */
 export interface OfficeMine {

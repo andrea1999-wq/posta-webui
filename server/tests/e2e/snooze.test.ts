@@ -1,8 +1,15 @@
 import crypto from 'node:crypto';
-import { Motore, type Spinta } from './engine.js';
+import { Engine, type PushMessage } from './engine.js';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import type { AccountFolders, AccountView, ActionResult, ListResponse, MessageDetail, MessageSummary } from '../../../webui/shared/types.js';
+import type {
+  AccountFolders,
+  AccountView,
+  ActionResult,
+  ListResponse,
+  MessageDetail,
+  MessageSummary,
+} from '../../../webui/shared/types.js';
 
 /**
  * Snoozing end to end against GreenMail: the Snoozed folder, the wake-up timer putting mail back
@@ -13,15 +20,22 @@ import type { AccountFolders, AccountView, ActionResult, ListResponse, MessageDe
 const gm = inject('greenmail');
 const DAVE = 'dave@example.com';
 
-let ctx: Motore;
+let ctx: Engine;
 let cookie = '';
 let account: AccountView;
-let sent: Spinta[] = [];
+let sent: PushMessage[] = [];
 // Shown notifications only, not the "clear" pushes that close them once their message is read or moved.
-const notifications = () => sent.map((r) => r.payload as Spinta['payload']).filter((p) => 'title' in p);
+const notifications = () => sent.map((r) => r.payload as PushMessage['payload']).filter((p) => 'title' in p);
 
 async function deliver(subject: string, opts: { date?: Date; flags?: string[] } = {}) {
-  const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user: DAVE, pass: 'x' }, logger: false });
+  const c = new ImapFlow({
+    host: gm.host,
+    port: gm.imapPort,
+    secure: false,
+    doSTARTTLS: false,
+    auth: { user: DAVE, pass: 'x' },
+    logger: false,
+  });
   c.on('error', () => {});
   await c.connect();
   const date = opts.date ?? new Date();
@@ -30,7 +44,11 @@ async function deliver(subject: string, opts: { date?: Date; flags?: string[] } 
   await c.logout();
 }
 
-async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<{ status: number; json: T }> {
+async function api<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  url: string,
+  body?: unknown,
+): Promise<{ status: number; json: T }> {
   const res = await ctx.inject({
     method,
     url,
@@ -42,10 +60,18 @@ async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, bo
 
 // fresh=1, as after Refresh: mail delivered by another client may not have been reported by IDLE yet.
 const list = async (folder: string) =>
-  (await api<ListResponse>('GET', `/api/messages?accountId=${account.id}&folder=${encodeURIComponent(folder)}&limit=200&fresh=1`)).json.messages;
+  (
+    await api<ListResponse>(
+      'GET',
+      `/api/messages?accountId=${account.id}&folder=${encodeURIComponent(folder)}&limit=200&fresh=1`,
+    )
+  ).json.messages;
 const find = async (folder: string, subject: string) => (await list(folder)).find((m) => m.subject === subject);
 const snooze = (msgs: MessageSummary[], until: Date | string) =>
-  api<ActionResult>('POST', '/api/messages/actions', { messages: msgs, action: { type: 'snooze', until: typeof until === 'string' ? until : until.toISOString() } });
+  api<ActionResult>('POST', '/api/messages/actions', {
+    messages: msgs,
+    action: { type: 'snooze', until: typeof until === 'string' ? until : until.toISOString() },
+  });
 
 const until = async (fn: () => Promise<boolean> | boolean, ms = 15_000) => {
   const end = Date.now() + ms;
@@ -57,17 +83,22 @@ const until = async (fn: () => Promise<boolean> | boolean, ms = 15_000) => {
 };
 
 beforeAll(async () => {
-  ctx = new Motore();
-  sent = ctx.spinte;
-  await ctx.avvia();
-  cookie = await ctx.entra();
+  ctx = new Engine();
+  sent = ctx.pushes;
+  await ctx.startUp();
+  cookie = await ctx.enter();
   // By default notifications don't show the content: here it's needed to recognise them.
   await api('PUT', '/api/preferences', { notificationContent: 'full' });
   const server = (port: number) => ({ host: gm.host, port, tls: 'none' as const, user: DAVE, password: 'pw' });
   account = (
     await api<AccountView>('POST', '/api/accounts', {
-      name: 'Dave', displayName: 'Dave', email: DAVE, color: '#654321',
-      imap: server(gm.imapPort), smtp: server(gm.smtpPort), appendSent: false,
+      name: 'Dave',
+      displayName: 'Dave',
+      email: DAVE,
+      color: '#654321',
+      imap: server(gm.imapPort),
+      smtp: server(gm.smtpPort),
+      appendSent: false,
     })
   ).json;
   // Notifications on, so the new-mail watcher runs too (and must not report snoozed mail as new).
@@ -77,7 +108,7 @@ beforeAll(async () => {
     endpoint: 'https://fcm.googleapis.com/fcm/send/daves-phone',
     keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') },
   });
-  await until(() => ctx.righe('SELECT * FROM inbox_state WHERE account_id = ?', account.id).length > 0);
+  await until(() => ctx.rows('SELECT * FROM inbox_state WHERE account_id = ?', account.id).length > 0);
 });
 
 afterAll(async () => {
@@ -98,7 +129,10 @@ describe('snoozing', () => {
     expect(await find('INBOX', 'Renew passport')).toBeUndefined();
     const snoozed = (await find('Snoozed', 'Renew passport'))!;
     expect(snoozed.snoozedUntil).toBe(wake.toISOString());
-    const detail = await api<MessageDetail>('GET', `/api/message?accountId=${account.id}&folder=Snoozed&uid=${snoozed.uid}&uidValidity=${snoozed.uidValidity}`);
+    const detail = await api<MessageDetail>(
+      'GET',
+      `/api/message?accountId=${account.id}&folder=Snoozed&uid=${snoozed.uid}&uidValidity=${snoozed.uidValidity}`,
+    );
     expect(detail.json.snoozedUntil).toBe(wake.toISOString());
   });
 
@@ -131,7 +165,11 @@ describe('snoozing', () => {
     expect(await until(() => aboutIt().length > 0)).toBe(true);
     await new Promise((r) => setTimeout(r, 1500)); // a duplicate "new message" notification would arrive by now
     expect(aboutIt()).toEqual([
-      expect.objectContaining({ title: 'Di nuovo in arrivo', body: 'Erin: Pay the invoice', url: `/?open=${account.id}.${inbox[0]!.uidValidity}.${inbox[0]!.uid}` }),
+      expect.objectContaining({
+        title: 'Di nuovo in arrivo',
+        body: 'Erin: Pay the invoice',
+        url: `/?open=${account.id}.${inbox[0]!.uidValidity}.${inbox[0]!.uid}`,
+      }),
     ]);
   });
 
@@ -149,7 +187,10 @@ describe('snoozing', () => {
     await deliver('Unsnooze me', { flags: ['\\Seen'] });
     await snooze([(await find('INBOX', 'Unsnooze me'))!], new Date(Date.now() + 86_400_000));
     sent.length = 0;
-    const res = await api<ActionResult>('POST', '/api/messages/actions', { messages: [(await find('Snoozed', 'Unsnooze me'))!], action: { type: 'unsnooze' } });
+    const res = await api<ActionResult>('POST', '/api/messages/actions', {
+      messages: [(await find('Snoozed', 'Unsnooze me'))!],
+      action: { type: 'unsnooze' },
+    });
     expect(res.status).toBe(200);
     const back = (await find('INBOX', 'Unsnooze me'))!;
     expect(back.seen).toBe(true);
@@ -161,7 +202,7 @@ describe('snoozing', () => {
   it('can be undone, and a message moved out of the Snoozed folder by hand no longer comes back', async () => {
     await deliver('Undo snooze');
     await deliver('Moved out by hand');
-    const before = new Map(ctx.righe('SELECT folder, uid FROM snoozes').map((s) => [`${s.folder}|${s.uid}`, s]));
+    const before = new Map(ctx.rows('SELECT folder, uid FROM snoozes').map((s) => [`${s.folder}|${s.uid}`, s]));
     const a = (await snooze([(await find('INBOX', 'Undo snooze'))!], new Date(Date.now() + 86_400_000))).json;
     const u = a.undo[0]!;
     await api('POST', '/api/messages/actions', {
@@ -171,18 +212,21 @@ describe('snoozing', () => {
     expect(await find('INBOX', 'Undo snooze')).toBeDefined();
 
     await snooze([(await find('INBOX', 'Moved out by hand'))!], new Date(Date.now() + 86_400_000));
-    await api('POST', '/api/messages/actions', { messages: [(await find('Snoozed', 'Moved out by hand'))!], action: { type: 'archive' } });
+    await api('POST', '/api/messages/actions', {
+      messages: [(await find('Snoozed', 'Moved out by hand'))!],
+      action: { type: 'archive' },
+    });
 
-    const after = ctx.righe('SELECT folder, uid FROM snoozes').filter((s) => !before.has(`${s.folder}|${s.uid}`));
+    const after = ctx.rows('SELECT folder, uid FROM snoozes').filter((s) => !before.has(`${s.folder}|${s.uid}`));
     expect(after).toEqual([]);
   });
 
   it('brings back messages whose time came while the server was down', async () => {
     await deliver('Wake after restart');
     await snooze([(await find('INBOX', 'Wake after restart'))!], new Date(Date.now() + 1000));
-    await ctx.ferma();
+    await ctx.stop();
     await new Promise((r) => setTimeout(r, 1500));
-    await ctx.avvia();
+    await ctx.startUp();
     expect(await until(async () => !!(await find('INBOX', 'Wake after restart')))).toBe(true);
     expect(await find('Snoozed', 'Wake after restart')).toBeUndefined();
   });

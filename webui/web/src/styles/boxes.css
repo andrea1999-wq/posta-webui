@@ -1,0 +1,303 @@
+/* Settings are boxes on a grey background, one per topic. */
+.dialog.settings {
+  background: var(--bg);
+}
+[data-theme='dark'] .dialog.settings {
+  background: #0c0c0e;
+}
+.settings .dialog-body {
+  gap: 12px;
+  padding: 4px 16px 20px;
+}
+.settings .dialog-body > :not(.hint, .error-text) {
+  flex: none;
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+}
+.settings .dialog-body > .hint {
+  padding: 0 18px;
+}
+.security-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+  font-size: 13.5px;
+}
+.security-state svg {
+  color: var(--danger);
+}
+.security-state.on {
+  background: color-mix(in srgb, var(--success) 11%, transparent);
+}
+.security-state.on svg {
+  color: var(--success);
+}
+.security-state .grow {
+  flex: 1;
+}
+.security-state + .password-form {
+  margin-top: 10px;
+}
+.qr {
+  width: 200px;
+  height: 200px;
+  align-self: center;
+  background: #fff;
+  border-radius: var(--radius-sm);
+}
+.secret {
+  word-break: break-all;
+  user-select: all;
+}
+.recovery {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  user-select: text;
+}
+.recovery code {
+  font-size: 13px;
+  text-align: center;
+}
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.device-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  background: var(--fill);
+  border-radius: 18px;
+}
+.device-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+}
+.device-list li + li {
+  border-top: 1px solid var(--border);
+}
+.device-list .grow {
+  flex: 1;
+  min-width: 0;
+}
+.device-list .sub {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.badge-here {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.outbox-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px 12px 18px;
+  background: var(--fill);
+  border-radius: 20px;
+}
+.outbox-item.failed {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+.outbox-item .grow {
+  flex: 1;
+  min-width: 0;
+}
+.outbox-item .sub {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outbox-subject {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outbox-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.dialog.iscrizioni {
+  height: min(760px, calc(100dvh - 32px));
+}
+.iscrizioni-filtri {
+  padding: 0 24px 4px;
+}
+.iscrizioni-filtri .search .input {
+  background: var(--fill);
+  box-shadow: none;
+}
+.iscrizioni-filtri .tabs {
+  padding: 10px 0 2px;
+}
+.iscrizioni-filtri .tabs button:not(.on) {
+  background: var(--fill);
+}
+.iscrizioni .dialog-body {
+  gap: 8px;
+}
+.iscrizioni .dialog-body > * {
+  flex: none;
+}
+.iscrizioni .hint {
+  font-size: 13px;
+}
+.iscrizione-chi:disabled {
+  cursor: default;
+}
+.apertura {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.apertura.si {
+  color: var(--success);
+}
+.apertura-esito {
+  flex: none;
+  max-width: 170px;
+  padding-right: 10px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.apertura-esito.si {
+  color: var(--success);
+}
+.iscrizione-chi .grow > .apertura-quando {
+  white-space: normal;
+}
+.iscrizioni-stato {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.iscrizione {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 6px;
+  background: var(--fill);
+  border-radius: 20px;
+}
+.iscrizione-chi {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.iscrizione-chi:hover {
+  background: var(--hover);
+}
+.iscrizione-chi .grow {
+  flex: 1;
+  min-width: 0;
+}
+.iscrizione-chi .grow > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.iscrizione-chi .sub {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.iscrizione-chi .sub.error-text {
+  color: var(--danger);
+}
+.iscrizione-chi .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.iscrizione-azioni {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.nav-item.alert,
+.nav-item.alert svg,
+.nav-item.alert .name,
+.nav-item.alert .count {
+  color: var(--danger);
+}
+.send-group {
+  display: flex;
+  gap: 1px;
+}
+.send-group > .btn {
+  border-radius: 999px 0 0 999px;
+  padding-right: 13px;
+}
+.send-group .menu-wrap > .btn {
+  border-radius: 0 999px 999px 0;
+  padding: 0 13px 0 10px;
+}
+.fab {
+  position: absolute;
+  z-index: 19;
+  right: 14px;
+  bottom: calc(14px + var(--sotto));
+  width: 62px;
+  height: 62px;
+  border: 0;
+  border-radius: 20px;
+  place-items: center;
+  background: var(--accent-fill);
+  color: #fff;
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+  transition: transform 0.25s var(--posa);
+}
+.velo,
+.testata {
+  display: none;
+}

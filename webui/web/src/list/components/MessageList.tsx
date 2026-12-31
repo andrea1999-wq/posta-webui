@@ -1,19 +1,47 @@
-import { AlarmClock, Archive, Bell, CalendarDays, Check, CheckCheck, ChevronDown, Eye, EyeOff, FolderInput, Mail, MailCheck, MailOpen, Menu, Newspaper, Paperclip, PenSquare, RefreshCw, Reply, Search, ShieldAlert, ShieldCheck, Star, Trash2, User, Users, X } from 'lucide-react';
-import { TastoColonne } from '../../appearance/components/ColumnsButton';
+import {
+  AlarmClock,
+  Archive,
+  Bell,
+  CalendarDays,
+  Check,
+  CheckCheck,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  FolderInput,
+  Mail,
+  MailCheck,
+  MailOpen,
+  Menu,
+  Newspaper,
+  Paperclip,
+  PenSquare,
+  RefreshCw,
+  Reply,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Trash2,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
+import { ColumnsButton } from '../../appearance/components/ColumnsButton';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { participants, type ConversationRow } from '../../../../shared/threads';
 import type { AccountFolders, AccountView, MessageAction, MessageSummary, SwipeAction } from '../../../../shared/types';
-import { useStretto } from '../../core/hooks';
+import { useNarrow } from '../../core/hooks';
 import { sectionTitle, type Section, type SectionId } from '../smart';
 import { Away } from '../../offline/components/Away';
 import { formatSnoozeTime } from '../snooze';
 import type { Direction } from '../swipe';
-import { useArrivi } from '../arrivals';
-import { aperture } from '../../writing/openings';
-import { displayName, formatListDate, LINGUA, refKey } from '../../core/util';
+import { useArrivals } from '../arrivals';
+import { openingsText } from '../../writing/openings';
+import { displayName, formatListDate, LANGUAGE, refKey } from '../../core/util';
 import { Avatar } from './Avatar';
 import { LogoMono } from '../../mailboxes/components/Logo';
-import { azioneSpam } from '../../sorting/spam';
+import { spamAction } from '../../sorting/spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SearchBox } from './SearchBox';
@@ -22,7 +50,7 @@ import { tr, trn } from '../../core/language';
 
 interface Props {
   /** Which list it is. */
-  vista: string;
+  view: string;
   title: string;
   /** On a phone the title is just the folder: the mailbox is on the line below. */
   folderTitle: string;
@@ -97,47 +125,56 @@ const SECTION_ICON: Record<SectionId, ReactNode> = {
 export function MessageList(p: Props) {
   const [expanded, setExpanded] = useState<Set<SectionId>>(new Set());
   const sentinel = useRef<HTMLDivElement>(null);
-  const elenco = useRef<HTMLDivElement>(null);
-  const chiavi = useMemo(() => p.messages.map(refKey), [p.messages]);
-  useArrivi(elenco, p.vista, chiavi);
-  const stretto = useStretto();
-  const [cercaAperta, setCercaAperta] = useState(false);
-  const [viste, setViste] = useState(false);
-  const visteRef = useRef<HTMLDivElement>(null);
+  const listing = useRef<HTMLDivElement>(null);
+  const keys = useMemo(() => p.messages.map(refKey), [p.messages]);
+  useArrivals(listing, p.view, keys);
+  const narrow = useNarrow();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [views, setViews] = useState(false);
+  const seenRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!viste) return;
-    const chiudi = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !visteRef.current?.contains(e.target as Node)) setViste(false);
+    if (!views) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !seenRef.current?.contains(e.target as Node))
+        setViews(false);
     };
-    document.addEventListener('mousedown', chiudi);
-    document.addEventListener('keydown', chiudi);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
     return () => {
-      document.removeEventListener('mousedown', chiudi);
-      document.removeEventListener('keydown', chiudi);
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
     };
-  }, [viste]);
-  const vista = (fai: () => void) => () => {
-    setViste(false);
-    fai();
+  }, [views]);
+  const view = (perform: () => void) => () => {
+    setViews(false);
+    perform();
   };
   const { hasMore, busy, onLoadMore } = p;
   // Well before the end, so the next page is usually there already. Not when searching: that costs the mail server a lot.
   const ahead = p.query ? 300 : 6000;
 
-
   useEffect(() => {
     const el = sentinel.current;
     if (!el) return;
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting) && hasMore && !busy) onLoadMore();
-    }, { root: el.closest('.rows'), rootMargin: `0px 0px ${ahead}px 0px` });
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && hasMore && !busy) onLoadMore();
+      },
+      { root: el.closest('.rows'), rootMargin: `0px 0px ${ahead}px 0px` },
+    );
     io.observe(el);
     return () => io.disconnect();
   }, [hasMore, busy, onLoadMore, ahead]);
 
   const checkedMsgs = p.messages.filter((m) => p.checked.has(refKey(m)));
   const sameAccount = checkedMsgs.length > 0 && checkedMsgs.every((m) => m.accountId === checkedMsgs[0]!.accountId);
-  const spam = sameAccount && checkedMsgs.every((m) => m.folder === checkedMsgs[0]!.folder) ? azioneSpam(p.folders?.find((f) => f.accountId === checkedMsgs[0]!.accountId), checkedMsgs[0]!.folder) : null;
+  const spam =
+    sameAccount && checkedMsgs.every((m) => m.folder === checkedMsgs[0]!.folder)
+      ? spamAction(
+          p.folders?.find((f) => f.accountId === checkedMsgs[0]!.accountId),
+          checkedMsgs[0]!.folder,
+        )
+      : null;
   const anyUnread = checkedMsgs.some((m) => !m.seen);
   const anyUnflagged = checkedMsgs.some((m) => !m.flagged);
 
@@ -158,7 +195,7 @@ export function MessageList(p: Props) {
     return (
       <SwipeRow
         key={key}
-        riga={key}
+        row={key}
         left={p.swipeLeft}
         right={p.swipeRight}
         seen={m.seen}
@@ -173,7 +210,12 @@ export function MessageList(p: Props) {
         }}
       >
         <label className="row-check" title={tr`Scegli`} onClick={(e) => e.stopPropagation()}>
-          <input type="checkbox" checked={p.checked.has(key)} onChange={(e) => p.onCheck(m, e.target.checked)} aria-label={tr`Scegli`} />
+          <input
+            type="checkbox"
+            checked={p.checked.has(key)}
+            onChange={(e) => p.onCheck(m, e.target.checked)}
+            aria-label={tr`Scegli`}
+          />
           <Avatar address={p.isSentLike ? m.to[0] : m.from[0]} photos={p.contactPhotos} />
           <span className="row-tick">
             <Check size={18} />
@@ -188,7 +230,11 @@ export function MessageList(p: Props) {
               {m.thread.length > 1 && <span className="row-count">{m.thread.length}</span>}
             </span>
             {m.reads && (
-              <span className="ind" title={aperture(m.reads, m.to.length > 1)} style={m.reads.opens ? { color: 'var(--accent)' } : undefined}>
+              <span
+                className="ind"
+                title={openingsText(m.reads, m.to.length > 1)}
+                style={m.reads.opens ? { color: 'var(--accent)' } : undefined}
+              >
                 {m.reads.opens ? <Eye size={13} /> : <EyeOff size={13} />}
               </span>
             )}
@@ -196,7 +242,10 @@ export function MessageList(p: Props) {
             {m.hasAttachments && <Paperclip size={13} className="ind" />}
             {m.flagged && <Star size={13} className="flag" fill="currentColor" />}
             {m.snoozedUntil ? (
-              <span className="row-date snoozed" title={tr`Posticipato a ${new Date(m.snoozedUntil).toLocaleString(LINGUA)}`}>
+              <span
+                className="row-date snoozed"
+                title={tr`Posticipato a ${new Date(m.snoozedUntil).toLocaleString(LANGUAGE)}`}
+              >
                 <AlarmClock size={12} /> {formatSnoozeTime(m.snoozedUntil)}
               </span>
             ) : (
@@ -207,7 +256,13 @@ export function MessageList(p: Props) {
             {m.spam && <b className="row-spam" title={m.spam.join(' ')}>{tr`Sembra spam`}</b>}
             <span>{m.subject || tr`(senza oggetto)`}</span>
             {acc && p.unified && (
-              <span className="acct-logo" style={{ color: acc.color }} title={acc.name} role="img" aria-label={acc.name}>
+              <span
+                className="acct-logo"
+                style={{ color: acc.color }}
+                title={acc.name}
+                role="img"
+                aria-label={acc.name}
+              >
                 <LogoMono account={acc} />
               </span>
             )}
@@ -215,20 +270,24 @@ export function MessageList(p: Props) {
           {m.snippet && <div className="row-snippet">{m.snippet}</div>}
         </div>
         <div className="row-quick desktop-only">
-          <button className="icon-btn" title={m.flagged ? tr`Togli il contrassegno` : tr`Contrassegna`} onClick={(e) => quick(e, { type: 'flagged', value: !m.flagged })}>
+          <button
+            className="icon-btn"
+            title={m.flagged ? tr`Togli il contrassegno` : tr`Contrassegna`}
+            onClick={(e) => quick(e, { type: 'flagged', value: !m.flagged })}
+          >
             <Star size={15} fill={m.flagged ? 'currentColor' : 'none'} />
           </button>
-          <button className="icon-btn" title={m.seen ? tr`Segna da leggere` : tr`Segna letto`} onClick={(e) => quick(e, { type: 'seen', value: !m.seen })}>
+          <button
+            className="icon-btn"
+            title={m.seen ? tr`Segna da leggere` : tr`Segna letto`}
+            onClick={(e) => quick(e, { type: 'seen', value: !m.seen })}
+          >
             {m.seen ? <Mail size={15} /> : <MailOpen size={15} />}
           </button>
           <button className="icon-btn" title={tr`Archivia`} onClick={(e) => quick(e, { type: 'archive' })}>
             <Archive size={15} />
           </button>
-          <button
-            className="icon-btn"
-            title={tr`Elimina`}
-            onClick={(e) => quick(e, { type: 'delete' })}
-          >
+          <button className="icon-btn" title={tr`Elimina`} onClick={(e) => quick(e, { type: 'delete' })}>
             <Trash2 size={15} />
           </button>
         </div>
@@ -236,98 +295,163 @@ export function MessageList(p: Props) {
     );
   };
 
-  const cerca = <SearchBox query={p.query} onQuery={p.onQuery} placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`} caselle={p.unified ? [...p.accounts.values()] : []} schermo={stretto} onChiudi={() => setCercaAperta(false)} />;
+  const search = (
+    <SearchBox
+      query={p.query}
+      onQuery={p.onQuery}
+      placeholder={p.unified ? tr`Cerca in tutte le caselle` : tr`Cerca in questa cartella`}
+      mailboxes={p.unified ? [...p.accounts.values()] : []}
+      screen={narrow}
+      onClose={() => setSearchOpen(false)}
+    />
+  );
 
   return (
     <section className="pane list">
       <div className="list-header">
-        {stretto ? (
+        {narrow ? (
           <div className="testata">
-            <button className="icon-btn" onClick={p.onMenu} title={tr`Account e cartelle`} aria-label={tr`Account e cartelle`}>
+            <button
+              className="icon-btn"
+              onClick={p.onMenu}
+              title={tr`Account e cartelle`}
+              aria-label={tr`Account e cartelle`}
+            >
               <Menu size={25} />
             </button>
-            <div className="menu-wrap" ref={visteRef}>
-              <button className="testata-titolo" aria-haspopup="menu" aria-expanded={viste} onClick={() => setViste(!viste)}>
+            <div className="menu-wrap" ref={seenRef}>
+              <button
+                className="testata-titolo"
+                aria-haspopup="menu"
+                aria-expanded={views}
+                onClick={() => setViews(!views)}
+              >
                 <h1>
                   <span>{p.folderTitle}</span> <ChevronDown size={18} />
                 </h1>
-                <small>{p.unreadOnly ? tr`Da leggere` : p.sections ? tr`Posta smart` : p.smartPossible ? tr`Elenco semplice` : tr`Tutti i messaggi`}</small>
+                <small>
+                  {p.unreadOnly
+                    ? tr`Da leggere`
+                    : p.sections
+                      ? tr`Posta smart`
+                      : p.smartPossible
+                        ? tr`Elenco semplice`
+                        : tr`Tutti i messaggi`}
+                </small>
               </button>
-              {viste && (
+              {views && (
                 <div className="menu">
-                  <button onClick={vista(() => (p.unreadOnly && p.onUnreadOnly(false), p.smartPossible && p.smartOn && p.onSmart(false)))}>
-                    <Mail size={19} /> <span className="grow">{p.smartPossible ? tr`Elenco semplice` : tr`Tutti i messaggi`}</span> {!p.unreadOnly && !(p.smartPossible && p.smartOn) && <Check size={18} />}
+                  <button
+                    onClick={view(
+                      () => (p.unreadOnly && p.onUnreadOnly(false), p.smartPossible && p.smartOn && p.onSmart(false)),
+                    )}
+                  >
+                    <Mail size={19} />{' '}
+                    <span className="grow">{p.smartPossible ? tr`Elenco semplice` : tr`Tutti i messaggi`}</span>{' '}
+                    {!p.unreadOnly && !(p.smartPossible && p.smartOn) && <Check size={18} />}
                   </button>
-                  {p.smartPossible && <button onClick={vista(() => (p.unreadOnly && p.onUnreadOnly(false), !p.smartOn && p.onSmart(true)))}>
-                    <Users size={19} /> <span className="grow">{tr`Posta smart`}</span> {!p.unreadOnly && p.smartOn && <Check size={18} />}
-                  </button>}
-                  <button onClick={vista(() => p.onUnreadOnly(!p.unreadOnly))}>
-                    <MailOpen size={19} /> <span className="grow">{tr`Da leggere`}</span> {p.unreadOnly && <Check size={18} />}
+                  {p.smartPossible && (
+                    <button
+                      onClick={view(() => (p.unreadOnly && p.onUnreadOnly(false), !p.smartOn && p.onSmart(true)))}
+                    >
+                      <Users size={19} /> <span className="grow">{tr`Posta smart`}</span>{' '}
+                      {!p.unreadOnly && p.smartOn && <Check size={18} />}
+                    </button>
+                  )}
+                  <button onClick={view(() => p.onUnreadOnly(!p.unreadOnly))}>
+                    <MailOpen size={19} /> <span className="grow">{tr`Da leggere`}</span>{' '}
+                    {p.unreadOnly && <Check size={18} />}
                   </button>
-                  <button onClick={vista(p.onRefresh)}>
+                  <button onClick={view(p.onRefresh)}>
                     <RefreshCw size={19} /> {tr`Aggiorna`}
                   </button>
                 </div>
               )}
             </div>
             {p.starredUnread > 0 && (
-              <button className="icon-btn stelle-nuove" title={tr`Contrassegnate da leggere: ${p.starredUnread}`} aria-label={tr`Contrassegnate da leggere: ${p.starredUnread}`} onClick={p.onStarred}>
+              <button
+                className="icon-btn stelle-nuove"
+                title={tr`Contrassegnate da leggere: ${p.starredUnread}`}
+                aria-label={tr`Contrassegnate da leggere: ${p.starredUnread}`}
+                onClick={p.onStarred}
+              >
                 <Star size={22} />
                 <b>{p.starredUnread > 99 ? '99+' : p.starredUnread}</b>
               </button>
             )}
             <button
-              className={`icon-btn ${cercaAperta || p.query ? 'active' : ''}`}
+              className={`icon-btn ${searchOpen || p.query ? 'active' : ''}`}
               title={tr`Cerca`}
               aria-label={tr`Cerca`}
-              aria-expanded={cercaAperta || !!p.query}
+              aria-expanded={searchOpen || !!p.query}
               onClick={() => {
                 if (p.query) p.onQuery('');
-                setCercaAperta(!(cercaAperta || p.query));
+                setSearchOpen(!(searchOpen || p.query));
               }}
             >
-              {cercaAperta || p.query ? <X size={24} /> : <Search size={24} />}
+              {searchOpen || p.query ? <X size={24} /> : <Search size={24} />}
             </button>
             <button className="icon-btn" title={tr`Calendario`} aria-label={tr`Calendario`} onClick={p.onCalendar}>
               <CalendarDays size={24} />
             </button>
           </div>
         ) : (
-        <div className="list-title">
-          <h1>{p.title}</h1>
-          <button className={`chip ${p.unreadOnly ? 'on' : ''}`} aria-pressed={p.unreadOnly} onClick={() => p.onUnreadOnly(!p.unreadOnly)}>
-            {tr`Da leggere`}
-          </button>
-          <div className="gruppo">
-            <button className="icon-btn" onClick={p.onReadAll} title={tr`Segna tutto come letto`}>
-              <CheckCheck size={18} />
+          <div className="list-title">
+            <h1>{p.title}</h1>
+            <button
+              className={`chip ${p.unreadOnly ? 'on' : ''}`}
+              aria-pressed={p.unreadOnly}
+              onClick={() => p.onUnreadOnly(!p.unreadOnly)}
+            >
+              {tr`Da leggere`}
             </button>
-            <button className="icon-btn" onClick={p.onRefresh} title={tr`Aggiorna`}>
-              <RefreshCw size={17} />
-            </button>
-            <TastoColonne />
+            <div className="gruppo">
+              <button className="icon-btn" onClick={p.onReadAll} title={tr`Segna tutto come letto`}>
+                <CheckCheck size={18} />
+              </button>
+              <button className="icon-btn" onClick={p.onRefresh} title={tr`Aggiorna`}>
+                <RefreshCw size={17} />
+              </button>
+              <ColumnsButton />
+            </div>
           </div>
-        </div>
         )}
-        {(!stretto || cercaAperta || p.query) && cerca}
+        {(!narrow || searchOpen || p.query) && search}
       </div>
 
       {checkedMsgs.length > 0 && (
         <div className="bulk-bar vetro">
-          <input type="checkbox" checked={checkedMsgs.length === p.messages.length} onChange={(e) => p.onCheckAll(e.target.checked)} title={tr`Scegli tutti`} />
+          <input
+            type="checkbox"
+            checked={checkedMsgs.length === p.messages.length}
+            onChange={(e) => p.onCheckAll(e.target.checked)}
+            title={tr`Scegli tutti`}
+          />
           <span className="count">
-            {checkedMsgs.length === 1 ? trn`${<b>1</b>} scelto` : trn`${<b>{checkedMsgs.length}</b>} scelti`}
+            {checkedMsgs.length === 1 ? trn`${(<b>1</b>)} scelto` : trn`${(<b>{checkedMsgs.length}</b>)} scelti`}
           </span>
-          <button className="icon-btn" title={anyUnread ? tr`Segna letti` : tr`Segna da leggere`} onClick={() => p.onBulk({ type: 'seen', value: anyUnread })}>
+          <button
+            className="icon-btn"
+            title={anyUnread ? tr`Segna letti` : tr`Segna da leggere`}
+            onClick={() => p.onBulk({ type: 'seen', value: anyUnread })}
+          >
             {anyUnread ? <MailOpen size={16} /> : <Mail size={16} />}
           </button>
-          <button className="icon-btn" title={anyUnflagged ? tr`Contrassegna` : tr`Togli il contrassegno`} onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}>
+          <button
+            className="icon-btn"
+            title={anyUnflagged ? tr`Contrassegna` : tr`Togli il contrassegno`}
+            onClick={() => p.onBulk({ type: 'flagged', value: anyUnflagged })}
+          >
             <Star size={16} />
           </button>
           <button className="icon-btn" title={tr`Archivia`} onClick={() => p.onBulk({ type: 'archive' })}>
             <Archive size={16} />
           </button>
-          <SnoozeMenu iconSize={16} title={tr`Posticipa`} onSnooze={(until) => p.onBulk({ type: 'snooze', until: until.toISOString() })} />
+          <SnoozeMenu
+            iconSize={16}
+            title={tr`Posticipa`}
+            onSnooze={(until) => p.onBulk({ type: 'snooze', until: until.toISOString() })}
+          />
           <MoveMenu
             disabled={!sameAccount}
             account={sameAccount ? p.folders?.find((f) => f.accountId === checkedMsgs[0]!.accountId) : undefined}
@@ -336,7 +460,11 @@ export function MessageList(p: Props) {
             icon={<FolderInput size={16} />}
           />
           {spam && (
-            <button className="icon-btn" title={spam.spam ? tr`È spam` : tr`Non è spam`} onClick={() => p.onBulk(spam.action)}>
+            <button
+              className="icon-btn"
+              title={spam.spam ? tr`È spam` : tr`Non è spam`}
+              onClick={() => p.onBulk(spam.action)}
+            >
               {spam.spam ? <ShieldAlert size={16} /> : <ShieldCheck size={16} />}
             </button>
           )}
@@ -349,8 +477,8 @@ export function MessageList(p: Props) {
         </div>
       )}
 
-      <div className="rows" ref={elenco}>
-        {stretto && (
+      <div className="rows" ref={listing}>
+        {narrow && (
           <div className="riga-account">
             <button className="riga-apri" onClick={p.onMenu}>
               <User size={25} />
@@ -384,10 +512,15 @@ export function MessageList(p: Props) {
         ))}
         {p.pending.length > 0 && !p.listError && (
           <div className="pending-accounts" role="status">
-            <div className="spinner" /> {tr`In arrivo: ${p.pending.map((id) => p.accounts.get(id)?.name ?? tr`Casella`).join(', ')}`}
+            <div className="spinner" />{' '}
+            {tr`In arrivo: ${p.pending.map((id) => p.accounts.get(id)?.name ?? tr`Casella`).join(', ')}`}
           </div>
         )}
-        {p.query && !p.listError && (p.loading || p.pending.length > 0) && <div className="sta-cercando" role="status">{!p.pending.length && <div className="spinner" />} {tr`Sto cercando…`}</div>}
+        {p.query && !p.listError && (p.loading || p.pending.length > 0) && (
+          <div className="sta-cercando" role="status">
+            {!p.pending.length && <div className="spinner" />} {tr`Sto cercando…`}
+          </div>
+        )}
         {p.loading && !p.query && (
           <div className="center" style={{ height: 120 }}>
             <div className="spinner" />
@@ -398,7 +531,11 @@ export function MessageList(p: Props) {
             <div>
               <MailCheck size={30} style={{ opacity: 0.5 }} />
               <div style={{ marginTop: 6 }}>
-                {p.query ? tr`Nessun messaggio trovato.` : p.unreadOnly ? tr`Hai letto tutto.` : tr`Qui non c’è niente.`}
+                {p.query
+                  ? tr`Nessun messaggio trovato.`
+                  : p.unreadOnly
+                    ? tr`Hai letto tutto.`
+                    : tr`Qui non c’è niente.`}
               </div>
             </div>
           </div>
@@ -416,10 +553,18 @@ export function MessageList(p: Props) {
                       <>
                         <span className="card-count">{s.rows.length}</span>
                         <span className="grow" />
-                        <button className="icon-btn" title={tr`Segna tutti letti`} onClick={() => p.onRows(s.rows, { type: 'seen', value: true })}>
+                        <button
+                          className="icon-btn"
+                          title={tr`Segna tutti letti`}
+                          onClick={() => p.onRows(s.rows, { type: 'seen', value: true })}
+                        >
                           <MailCheck size={15} />
                         </button>
-                        <button className="icon-btn" title={tr`Archivia tutti`} onClick={() => p.onRows(s.rows, { type: 'archive' })}>
+                        <button
+                          className="icon-btn"
+                          title={tr`Archivia tutti`}
+                          onClick={() => p.onRows(s.rows, { type: 'archive' })}
+                        >
                           <Archive size={15} />
                         </button>
                       </>

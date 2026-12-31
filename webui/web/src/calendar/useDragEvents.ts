@@ -1,58 +1,72 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { CalendarEvent } from '../../../shared/types';
-import { bersaglio, chiaveEvento, dataDi, quando } from './calendar';
-import { giornoSotto, trascina, usePaginaFerma } from './drag';
-import { daSpostare, spostato } from './moving';
+import { targetEvent, eventKey, dateOf, when } from './calendar';
+import { dayUnder, drag, useStillPage } from './drag';
+import { toMove, relocated } from './moving';
 import { api } from '../core/api';
-import { conferma } from '../core/dialogs';
+import { confirm } from '../core/dialogs';
 import { tr } from '../core/language';
 
-type Dove = Pick<CalendarEvent, 'start' | 'end'>;
-/** `calcola`: where the event goes, from how far the pointer went and where it is. */
-export type Afferra = (p: ReactPointerEvent, e: CalendarEvent, calcola: (dx: number, dy: number, x: number, y: number) => Dove | null) => void;
+type WhereTo = Pick<CalendarEvent, 'start' | 'end'>;
+/** `compute`: where the event goes, from how far the pointer went and where it is. */
+export type Grab = (
+  p: ReactPointerEvent,
+  e: CalendarEvent,
+  compute: (dx: number, dy: number, x: number, y: number) => WhereTo | null,
+) => void;
 
-/** Moves and stretches events with the pointer, and saves where they were let go. `lista`: with the dragged one where it is now. */
-export function useDragEvents(tutti: CalendarEvent[], onToast: (text: string, error?: boolean) => void) {
+/** Moves and stretches events with the pointer, and saves where they were let go. `list`: with the dragged one where it is now. */
+export function useDragEvents(all: CalendarEvent[], onToast: (text: string, error?: boolean) => void) {
   const qc = useQueryClient();
-  usePaginaFerma();
-  const [mosso, setMosso] = useState<(Dove & { chiave: string }) | null>(null);
-  const lista = mosso ? tutti.map((e) => (chiaveEvento(e) === mosso.chiave ? { ...e, start: mosso.start, end: mosso.end } : e)) : tutti;
+  useStillPage();
+  const [moved, setMoved] = useState<(WhereTo & { key: string }) | null>(null);
+  const list = moved
+    ? all.map((e) => (eventKey(e) === moved.key ? { ...e, start: moved.start, end: moved.end } : e))
+    : all;
 
-  /** Grabs an event. `calcola`: where it goes, from how far the pointer went. */
-  const afferra: Afferra = (p, e, calcola) => {
+  /** Grabs an event. `compute`: where it goes, from how far the pointer went. */
+  const grab: Grab = (p, e, compute) => {
     // While one is being saved the others wait: they still have the old version.
-    const vero = tutti.find((x) => chiaveEvento(x) === chiaveEvento(e));
-    if (!e.editable || mosso || !vero) return;
-    let dove: Dove | null = null;
-    trascina(p, {
-      muovi: (dx, dy, x, y) => {
-        dove = calcola(dx, dy, x, y) ?? dove;
-        if (dove) setMosso({ chiave: chiaveEvento(vero), ...dove });
+    const real = all.find((x) => eventKey(x) === eventKey(e));
+    if (!e.editable || moved || !real) return;
+    let where: WhereTo | null = null;
+    drag(p, {
+      onDrag: (dx, dy, x, y) => {
+        where = compute(dx, dy, x, y) ?? where;
+        if (where) setMoved({ key: eventKey(real), ...where });
       },
-      fine: (si) => void (si && dove && (dove.start !== vero.start || dove.end !== vero.end) ? salvaMosso(vero, dove) : setMosso(null)),
+      end: (yes) =>
+        void (yes && where && (where.start !== real.start || where.end !== real.end)
+          ? saveMoved(real, where)
+          : setMoved(null)),
     });
   };
-  const salvaMosso = async (e: CalendarEvent, dove: Dove) => {
+  const saveMoved = async (e: CalendarEvent, where: WhereTo) => {
     try {
-      const serie = e.recurring && !e.recurrenceId;
-      const testo = [serie && tr`Fa parte di una serie: si spostano tutte le volte.`, e.guests.length > 0 && tr`Gli invitati ricevono un avviso.`].filter(Boolean).join(' ');
-      if (testo && !(await conferma(tr`Spostare “${e.title || tr`(senza titolo)`}”?`, tr`Sposta`, { testo }))) return;
-      await api.updateEvent(bersaglio(e), daSpostare(e, dove));
+      const wholeSeries = e.recurring && !e.recurrenceId;
+      const text = [
+        wholeSeries && tr`Fa parte di una serie: si spostano tutte le volte.`,
+        e.guests.length > 0 && tr`Gli invitati ricevono un avviso.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      if (text && !(await confirm(tr`Spostare “${e.title || tr`(senza titolo)`}”?`, tr`Sposta`, { text }))) return;
+      await api.updateEvent(targetEvent(e), toMove(e, where));
       await qc.invalidateQueries({ queryKey: ['events'] });
-      onToast(tr`Spostato: ${quando({ ...e, ...dove })}`);
+      onToast(tr`Spostato: ${when({ ...e, ...where })}`);
     } catch (err) {
       onToast((err as Error).message, true);
       void qc.invalidateQueries({ queryKey: ['events'] });
     } finally {
-      setMosso(null);
+      setMoved(null);
     }
   };
   /** By whole days, from the box where it was grabbed to the one under the pointer. */
-  const afferraGiorno = (p: ReactPointerEvent, e: CalendarEvent, da: string) =>
-    afferra(p, e, (_dx, _dy, x, y) => {
-      const a = giornoSotto(x, y);
-      return a ? spostato(e, Math.round((dataDi(a).getTime() - dataDi(da).getTime()) / 86_400_000)) : null;
+  const grabDay = (p: ReactPointerEvent, e: CalendarEvent, from: string) =>
+    grab(p, e, (_dx, _dy, x, y) => {
+      const a = dayUnder(x, y);
+      return a ? relocated(e, Math.round((dateOf(a).getTime() - dateOf(from).getTime()) / 86_400_000)) : null;
     });
-  return { lista, afferra, afferraGiorno };
+  return { list, grab, grabDay };
 }

@@ -1,4 +1,5 @@
-export type AssistantScope = 'mail:read' | 'mail:organize' | 'mail:draft' | 'mail:send' | 'calendar:read' | 'calendar:write';
+export type AssistantScope =
+  'mail:read' | 'mail:organize' | 'mail:draft' | 'mail:send' | 'calendar:read' | 'calendar:write';
 
 /** An assistant that can use Posta (MCP). The token is only seen when created. */
 export interface AssistantView {

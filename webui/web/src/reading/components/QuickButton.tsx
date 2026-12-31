@@ -1,41 +1,55 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** A button over the message: with its text beside where there is room; on phones small and round, and its name shows on hover and, with a finger, by keeping it pressed (which doesn't press it). */
-export function QuickButton({ nome, testo, icona, disabled, primo, onClick }: { nome: string; /** Beside the icon, except on phones. */ testo: string; icona: ReactNode; disabled?: boolean; primo?: boolean; onClick: () => void }) {
-  const [detto, setDetto] = useState(false);
-  const attesa = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const lungo = useRef(false);
-  useEffect(() => () => clearTimeout(attesa.current), []);
-  const lascia = () => {
-    clearTimeout(attesa.current);
-    if (lungo.current) attesa.current = setTimeout(() => setDetto(false), 900);
+export function QuickButton({
+  name,
+  text,
+  icon,
+  disabled,
+  first,
+  onClick,
+}: {
+  name: string;
+  /** Beside the icon, except on phones. */ text: string;
+  icon: ReactNode;
+  disabled?: boolean;
+  first?: boolean;
+  onClick: () => void;
+}) {
+  const [said, setTold] = useState(false);
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const long = useRef(false);
+  useEffect(() => () => clearTimeout(wait.current), []);
+  const leave = () => {
+    clearTimeout(wait.current);
+    if (long.current) wait.current = setTimeout(() => setTold(false), 900);
   };
   return (
     <button
-      className={`rapido ${primo ? 'primo' : ''}`}
-      title={nome}
-      aria-label={nome}
+      className={`rapido ${first ? 'primo' : ''}`}
+      title={name}
+      aria-label={name}
       disabled={disabled}
       onTouchStart={() => {
-        clearTimeout(attesa.current);
-        lungo.current = false;
-        setDetto(false);
-        attesa.current = setTimeout(() => {
-          lungo.current = true;
-          setDetto(true);
+        clearTimeout(wait.current);
+        long.current = false;
+        setTold(false);
+        wait.current = setTimeout(() => {
+          long.current = true;
+          setTold(true);
         }, 450);
       }}
-      onTouchEnd={lascia}
-      onTouchCancel={lascia}
-      onContextMenu={(e) => lungo.current && e.preventDefault()}
+      onTouchEnd={leave}
+      onTouchCancel={leave}
+      onContextMenu={(e) => long.current && e.preventDefault()}
       onClick={() => {
-        if (lungo.current) lungo.current = false;
+        if (long.current) long.current = false;
         else onClick();
       }}
     >
-      {icona}
-      <span className="rapido-testo">{testo}</span>
-      {detto && <span className="rapido-nome">{nome}</span>}
+      {icon}
+      <span className="rapido-testo">{text}</span>
+      {said && <span className="rapido-nome">{name}</span>}
     </button>
   );
 }

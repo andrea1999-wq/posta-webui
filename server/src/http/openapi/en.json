@@ -958,17 +958,17 @@
     "x-posta-try": false
    }
   },
-  "/auth/{chi}/ritorno": {
+  "/auth/{provider}/ritorno": {
    "get": {
     "tags": [
      "Sign-in"
     ],
-    "operationId": "getAuthChiRitorno",
+    "operationId": "getAuthProviderRitorno",
     "summary": "Return from Google or Microsoft",
     "description": "The browser lands here after signing in on their site: not to be called by hand.",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "The service.",
@@ -1042,12 +1042,12 @@
     "tags": [
      "Sign-in"
     ],
-    "operationId": "postAuthChiRitorno",
+    "operationId": "postAuthProviderRitorno",
     "summary": "Confirm whose mailbox it is",
     "description": "Sent by the question \"Whose Posta is this?\".",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "The service.",
@@ -2894,16 +2894,16 @@
     "x-posta-try": false
    }
   },
-  "/api/oauth/{chi}/start": {
+  "/api/oauth/{provider}/start": {
    "post": {
     "tags": [
      "Mailboxes"
     ],
-    "operationId": "postApiOauthChiStart",
+    "operationId": "postApiOauthProviderStart",
     "summary": "Connect through Google or Microsoft",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "The service.",
@@ -3022,16 +3022,16 @@
     "x-posta-try": false
    }
   },
-  "/api/oauth/{chi}/start/{id}": {
+  "/api/oauth/{provider}/start/{id}": {
    "get": {
     "tags": [
      "Mailboxes"
     ],
-    "operationId": "getApiOauthChiStartId",
+    "operationId": "getApiOauthProviderStartId",
     "summary": "How the connection is going",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "The service.",
@@ -7687,17 +7687,17 @@
     "x-posta-try": false
    }
   },
-  "/i/{nome}": {
+  "/i/{name}": {
    "get": {
     "tags": [
      "Writing and sending"
     ],
-    "operationId": "getINome",
+    "operationId": "getIName",
     "summary": "The reading pixel’s image",
     "description": "Fetched by the recipient’s program: asking for it counts as an opening. The answer is always the same, even if the mark doesn’t exist.",
     "parameters": [
      {
-      "name": "nome",
+      "name": "name",
       "in": "path",
       "required": true,
       "description": "The message’s mark, with `.gif` (or `.htm` for the programs’ bait).",
@@ -11660,16 +11660,16 @@
     "x-posta-try": false
    }
   },
-  "/api/pixel-allowed/{chi}": {
+  "/api/pixel-allowed/{address}": {
    "delete": {
     "tags": [
      "Images and tracking pixels"
     ],
-    "operationId": "deleteApiPixelAllowedChi",
+    "operationId": "deleteApiPixelAllowedAddress",
     "summary": "Take the permission away",
     "parameters": [
      {
-      "name": "chi",
+      "name": "address",
       "in": "path",
       "required": true,
       "description": "Address or domain.",
@@ -15358,17 +15358,17 @@
     "x-posta-try": true
    }
   },
-  "/api/server/oauth/{chi}": {
+  "/api/server/oauth/{provider}": {
    "put": {
     "tags": [
      "Managing the server"
     ],
-    "operationId": "putApiServerOauthChi",
+    "operationId": "putApiServerOauthProvider",
     "summary": "Turn one on",
     "description": "Owner and managers only.\n\nThe secret never comes back.",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "The service.",
@@ -15472,12 +15472,12 @@
     "tags": [
      "Managing the server"
     ],
-    "operationId": "deleteApiServerOauthChi",
+    "operationId": "deleteApiServerOauthProvider",
     "summary": "Turn it off",
     "description": "Owner and managers only.",
     "parameters": [
      {
-      "name": "chi",
+      "name": "provider",
       "in": "path",
       "required": true,
       "description": "The service.",

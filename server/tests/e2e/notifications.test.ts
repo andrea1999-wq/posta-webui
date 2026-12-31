@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Motore, type Spinta } from './engine.js';
+import { Engine, type PushMessage } from './engine.js';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { AccountView } from '../../../webui/shared/types.js';
@@ -13,15 +13,22 @@ const gm = inject('greenmail');
 const CAROL = 'carol@example.com';
 const BOB = 'bob@example.com';
 
-let ctx: Motore;
+let ctx: Engine;
 let cookie = '';
 let account: AccountView;
-let sent: Spinta[] = [];
+let sent: PushMessage[] = [];
 
-const titles = () => sent.map((r) => (r.payload as Spinta['payload']).body);
+const titles = () => sent.map((r) => (r.payload as PushMessage['payload']).body);
 
 function imapClient(user: string) {
-  const c = new ImapFlow({ host: gm.host, port: gm.imapPort, secure: false, doSTARTTLS: false, auth: { user, pass: 'x' }, logger: false });
+  const c = new ImapFlow({
+    host: gm.host,
+    port: gm.imapPort,
+    secure: false,
+    doSTARTTLS: false,
+    auth: { user, pass: 'x' },
+    logger: false,
+  });
   c.on('error', () => {});
   return c;
 }
@@ -34,7 +41,11 @@ async function deliver(subject: string, flags: string[] = []) {
   await c.logout();
 }
 
-async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<{ status: number; json: T }> {
+async function api<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  url: string,
+  body?: unknown,
+): Promise<{ status: number; json: T }> {
   const res = await ctx.inject({
     method,
     url,
@@ -65,13 +76,13 @@ function browserSubscription(id: string) {
 const phone = browserSubscription('carols-phone');
 
 /** The watcher has connected and recorded where "new" starts. */
-const tracking = () => until(() => ctx.righe('SELECT * FROM inbox_state WHERE account_id = ?', account.id).length > 0);
+const tracking = () => until(() => ctx.rows('SELECT * FROM inbox_state WHERE account_id = ?', account.id).length > 0);
 
 beforeAll(async () => {
-  ctx = new Motore();
-  sent = ctx.spinte;
-  await ctx.avvia();
-  cookie = await ctx.entra();
+  ctx = new Engine();
+  sent = ctx.pushes;
+  await ctx.startUp();
+  cookie = await ctx.enter();
   // By default notifications don't show the content: here it's needed to recognise them.
   await api('PUT', '/api/preferences', { notificationContent: 'full' });
 
@@ -79,8 +90,13 @@ beforeAll(async () => {
   const server = (port: number) => ({ host: gm.host, port, tls: 'none' as const, user: CAROL, password: 'pw' });
   account = (
     await api<AccountView>('POST', '/api/accounts', {
-      name: 'Carol', displayName: 'Carol', email: CAROL, color: '#123456',
-      imap: server(gm.imapPort), smtp: server(gm.smtpPort), appendSent: false,
+      name: 'Carol',
+      displayName: 'Carol',
+      email: CAROL,
+      color: '#123456',
+      imap: server(gm.imapPort),
+      smtp: server(gm.smtpPort),
+      appendSent: false,
     })
   ).json;
 });
@@ -91,7 +107,10 @@ afterAll(async () => {
 
 describe('phone notifications for new mail', () => {
   it('refuses push endpoints on internal addresses and names the host in the error', async () => {
-    const res = await api<{ error: string }>('POST', '/api/push/subscriptions', { ...phone, endpoint: 'https://10.0.0.5/hook' });
+    const res = await api<{ error: string }>('POST', '/api/push/subscriptions', {
+      ...phone,
+      endpoint: 'https://10.0.0.5/hook',
+    });
     expect(res.status).toBe(400);
     expect(res.json.error).toContain('10.0.0.5');
   });
@@ -102,7 +121,11 @@ describe('phone notifications for new mail', () => {
     await deliver('Lunch tomorrow?');
     expect(await until(() => sent.length > 0)).toBe(true);
     expect(sent[0]!.subscription.endpoint).toBe(phone.endpoint);
-    expect(sent[0]!.payload).toMatchObject({ title: 'Bob', body: 'Lunch tomorrow?', url: expect.stringMatching(/^\/\?open=/) });
+    expect(sent[0]!.payload).toMatchObject({
+      title: 'Bob',
+      body: 'Lunch tomorrow?',
+      url: expect.stringMatching(/^\/\?open=/),
+    });
     expect(titles()).not.toContain('Already there before notifications');
   });
 
@@ -122,7 +145,10 @@ describe('phone notifications for new mail', () => {
 
   it('stays quiet about mail when only its notifications are off, also after an older app saves', async () => {
     await api('PUT', '/api/preferences', { notificationContent: 'full', mailAlerts: false, inviteTarget: 'app' });
-    expect((await api('PUT', '/api/preferences', { notificationContent: 'full' })).json).toMatchObject({ mailAlerts: false, inviteTarget: 'app' });
+    expect((await api('PUT', '/api/preferences', { notificationContent: 'full' })).json).toMatchObject({
+      mailAlerts: false,
+      inviteTarget: 'app',
+    });
     sent.length = 0;
     await deliver('Nobody hears this');
     await new Promise((r) => setTimeout(r, 4000));
@@ -134,8 +160,13 @@ describe('phone notifications for new mail', () => {
     const url = `/api/accounts/${account.id}/sound`;
     expect((await api('PUT', url, { sound: 'trumpet' })).status).toBe(400);
     expect((await api('PUT', '/api/accounts/another/sound', { sound: 'bell' })).status).toBe(404);
-    expect((await api('PUT', url, { sound: 'marimba' })).json).toMatchObject({ accountSounds: { [account.id]: 'marimba' }, notificationContent: 'full' });
-    expect((await api('PUT', '/api/preferences', { notificationContent: 'full' })).json).toMatchObject({ accountSounds: { [account.id]: 'marimba' } });
+    expect((await api('PUT', url, { sound: 'marimba' })).json).toMatchObject({
+      accountSounds: { [account.id]: 'marimba' },
+      notificationContent: 'full',
+    });
+    expect((await api('PUT', '/api/preferences', { notificationContent: 'full' })).json).toMatchObject({
+      accountSounds: { [account.id]: 'marimba' },
+    });
     sent.length = 0;
     await deliver('With its own sound');
     expect(await until(() => sent.length > 0)).toBe(true);
@@ -165,7 +196,8 @@ describe('phone notifications for new mail', () => {
   });
 
   it('closes the notification on the phone once the message is read in another mail client', async () => {
-    const shown = sent.find((r) => (r.payload as Spinta['payload']).body === 'Still unread')!.payload as Spinta['payload'];
+    const shown = sent.find((r) => (r.payload as PushMessage['payload']).body === 'Still unread')!
+      .payload as PushMessage['payload'];
     const uid = Number(shown.tag.split(':').pop());
     sent.length = 0;
     const c = imapClient(CAROL);
@@ -182,7 +214,8 @@ describe('phone notifications for new mail', () => {
     sent.length = 0;
     await deliver('Read me in the app');
     expect(await until(() => titles().includes('Read me in the app'))).toBe(true);
-    const shown = sent.find((r) => (r.payload as Spinta['payload']).body === 'Read me in the app')!.payload as Spinta['payload'];
+    const shown = sent.find((r) => (r.payload as PushMessage['payload']).body === 'Read me in the app')!
+      .payload as PushMessage['payload'];
     const [, uidValidity, uid] = decodeURIComponent(shown.url.split('open=')[1]!).split('.').slice(-3);
     sent.length = 0;
     const res = await api('POST', '/api/messages/actions', {
@@ -201,16 +234,16 @@ describe('phone notifications for new mail', () => {
   });
 
   it('catches up on mail that arrived while the server was down, after a restart', async () => {
-    await ctx.ferma();
+    await ctx.stop();
     sent.length = 0;
     await deliver('While the server was down');
-    await ctx.avvia();
+    await ctx.startUp();
     expect(await until(() => titles().includes('While the server was down'))).toBe(true);
   });
 
   it('stops after the last device switches notifications off, and does not replay that mail when switched on again', async () => {
     expect((await api('DELETE', '/api/push/subscriptions', { endpoint: phone.endpoint })).status).toBe(200);
-    expect(ctx.righe('SELECT * FROM push_subscriptions')).toEqual([]);
+    expect(ctx.rows('SELECT * FROM push_subscriptions')).toEqual([]);
     sent.length = 0;
     await deliver('While notifications were off');
     await settle();

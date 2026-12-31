@@ -116,7 +116,8 @@ function decodeEntities(s: string): string {
   });
 }
 
-const escapeAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escapeAttr = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
  * Points mailto: links in server-sanitized message HTML at the app's composer. The sanitizer
@@ -129,7 +130,8 @@ export function rewriteMailtoLinks(html: string, origin: string): string {
   });
 }
 
-const LINK_RE = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]|\bmailto:[^\s<>"']+[^\s<>"'.,;:!?)\]]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const LINK_RE =
+  /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]|\bmailto:[^\s<>"']+[^\s<>"'.,;:!?)\]]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 
 export type TextPart = string | { href: string; text: string; mailto: boolean };
 

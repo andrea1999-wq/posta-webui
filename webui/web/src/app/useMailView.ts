@@ -5,7 +5,7 @@ import { mergePages } from '../../../shared/pages';
 import { type MailboxSel } from '../core/api';
 import { FOLDER_LABEL } from '../list/components/Sidebar';
 import { useFolders, useMessages, useTopics } from '../core/hooks';
-import { categoriaDi, usoUnica, type UsoUnica, viewKey, type Route } from '../core/routing';
+import { categoryOf, uniqueUse, type UniqueUse, viewKey, type Route } from '../core/routing';
 import { withSticky } from '../list/sticky';
 import { tr } from '../core/language';
 import { smartSections } from '../list/smart';
@@ -21,23 +21,31 @@ interface Ctx {
   loggedIn: boolean;
   open: MessageRef | null;
   prefs: Preferences | undefined;
-  suaCartella: (accountId: string, uso: UsoUnica) => string | undefined;
+  ownFolder: (accountId: string, usage: UniqueUse) => string | undefined;
 }
 
 /** What the list shows: the folder or the folders together, one row per conversation, with its title. */
-export function useMailView({ route, query, sel, accounts, accountMap, folders, loggedIn, open, prefs, suaCartella }: Ctx) {
+export function useMailView({
+  route,
+  query,
+  sel,
+  accounts,
+  accountMap,
+  folders,
+  loggedIn,
+  open,
+  prefs,
+  ownFolder,
+}: Ctx) {
   // With a single account the unified views are just that account's folders.
-  const effectiveSel = useMemo<MailboxSel>(
-    () => {
-      if (sel.accountId !== null || accounts.length !== 1) return sel;
-      const uso = usoUnica(sel.folder);
-      // Starred messages are in several folders even in one mailbox.
-      if (uso === 'flagged' || categoriaDi(sel.folder)) return sel;
-      const folder = uso ? suaCartella(accounts[0]!.id, uso) : 'INBOX';
-      return folder ? { accountId: accounts[0]!.id, folder } : sel;
-    },
-    [sel, accounts, suaCartella],
-  );
+  const effectiveSel = useMemo<MailboxSel>(() => {
+    if (sel.accountId !== null || accounts.length !== 1) return sel;
+    const usage = uniqueUse(sel.folder);
+    // Starred messages are in several folders even in one mailbox.
+    if (usage === 'flagged' || categoryOf(sel.folder)) return sel;
+    const folder = usage ? ownFolder(accounts[0]!.id, usage) : 'INBOX';
+    return folder ? { accountId: accounts[0]!.id, folder } : sel;
+  }, [sel, accounts, ownFolder]);
   const messagesQ = useMessages(effectiveSel, query, route.unread, loggedIn && accounts.length > 0);
   const serverMessages = useMemo(() => mergePages(messagesQ.data?.pages ?? []), [messagesQ.data]);
 
@@ -58,26 +66,41 @@ export function useMailView({ route, query, sel, accounts, accountMap, folders, 
   const listErrors = messagesQ.data?.pages.at(-1)?.errors ?? [];
   const listPending = messagesQ.data?.pages.at(-1)?.pending ?? [];
 
-  const currentFolders = effectiveSel.accountId ? folders.data?.find((f) => f.accountId === effectiveSel.accountId) : undefined;
+  const currentFolders = effectiveSel.accountId
+    ? folders.data?.find((f) => f.accountId === effectiveSel.accountId)
+    : undefined;
   const folderInfo = currentFolders?.folders.find((f) => f.path === effectiveSel.folder);
-  const unica = effectiveSel.accountId === null ? usoUnica(effectiveSel.folder) : undefined;
+  const uniqueFolder = effectiveSel.accountId === null ? uniqueUse(effectiveSel.folder) : undefined;
   const topics = useTopics(loggedIn && accounts.length > 0);
-  const categoria = effectiveSel.accountId === null ? categoriaDi(effectiveSel.folder) : undefined;
-  const tema = categoria ? topics?.topics.find((t) => t.id === categoria) : undefined;
-  const isSentLike = unica === 'sent' || unica === 'drafts' || folderInfo?.specialUse === 'sent' || folderInfo?.specialUse === 'drafts';
+  const category = effectiveSel.accountId === null ? categoryOf(effectiveSel.folder) : undefined;
+  const topic = category ? topics?.topics.find((t) => t.id === category) : undefined;
+  const isSentLike =
+    uniqueFolder === 'sent' ||
+    uniqueFolder === 'drafts' ||
+    folderInfo?.specialUse === 'sent' ||
+    folderInfo?.specialUse === 'drafts';
   const inSnoozed = folderInfo?.specialUse === 'snoozed';
-  const inDrafts = unica === 'drafts' || folderInfo?.specialUse === 'drafts';
+  const inDrafts = uniqueFolder === 'drafts' || folderInfo?.specialUse === 'drafts';
 
   // One row per conversation, Gmail-style, including your replies found in Sent.
   const related = useMemo(() => messagesQ.data?.pages.flatMap((p) => p.related ?? []) ?? [], [messagesQ.data]);
-  const grouped = useMemo(() => groupConversations(messages, related, { group: !inDrafts }), [messages, related, inDrafts]);
+  const grouped = useMemo(
+    () => groupConversations(messages, related, { group: !inDrafts }),
+    [messages, related, inDrafts],
+  );
 
   const smart = !!prefs?.smartInbox && !query && !route.unread && effectiveSel.folder.toUpperCase() === 'INBOX';
   const [opened, setOpened] = useState<{ view: string; keys: Set<string> }>({ view: '', keys: new Set() });
   useEffect(() => {
     if (!open) return;
     const k = refKey(open);
-    setOpened((o) => (o.view !== currentView ? { view: currentView, keys: new Set([k]) } : o.keys.has(k) ? o : { ...o, keys: new Set(o.keys).add(k) }));
+    setOpened((o) =>
+      o.view !== currentView
+        ? { view: currentView, keys: new Set([k]) }
+        : o.keys.has(k)
+          ? o
+          : { ...o, keys: new Set(o.keys).add(k) },
+    );
   }, [open, currentView]);
   const wasNew = useRef(new Set<string>());
   const sections = useMemo(() => {
@@ -103,11 +126,21 @@ export function useMailView({ route, query, sel, accounts, accountMap, folders, 
   );
 
   const folderTitle = effectiveSel.accountId
-    ? ((folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder))
-    : unica ? FOLDER_LABEL[unica]! : categoria ? (tema?.name ?? tr`Categoria`) : tr`Posta in arrivo`;
+    ? ((folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ??
+      folderInfo?.name ??
+      (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder))
+    : uniqueFolder
+      ? FOLDER_LABEL[uniqueFolder]!
+      : category
+        ? (topic?.name ?? tr`Categoria`)
+        : tr`Posta in arrivo`;
   const title = effectiveSel.accountId
     ? `${(folderInfo?.specialUse && FOLDER_LABEL[folderInfo.specialUse]) ?? folderInfo?.name ?? (effectiveSel.folder === 'INBOX' ? tr`Posta in arrivo` : effectiveSel.folder)}${accounts.length > 1 ? ` · ${accountMap.get(effectiveSel.accountId)?.name ?? ''}` : ''}`
-    : unica ? FOLDER_LABEL[unica]! : categoria ? (tema?.name ?? tr`Categoria`) : tr`Tutte le caselle`;
+    : uniqueFolder
+      ? FOLDER_LABEL[uniqueFolder]!
+      : category
+        ? (topic?.name ?? tr`Categoria`)
+        : tr`Tutte le caselle`;
 
   /** Move the selection to the neighbour of `ref`'s row (after archive/delete or j/k). */
   const rowIndex = useCallback(
@@ -125,5 +158,28 @@ export function useMailView({ route, query, sel, accounts, accountMap, folders, 
     [rows, rowIndex],
   );
 
-  return { effectiveSel, messagesQ, currentView, setSticky, listErrors, listPending, folderInfo, unica, topics, categoria, tema, isSentLike, inSnoozed, smart, setOpened, sections, rows, expand, folderTitle, title, rowIndex, neighbour };
+  return {
+    effectiveSel,
+    messagesQ,
+    currentView,
+    setSticky,
+    listErrors,
+    listPending,
+    folderInfo,
+    uniqueFolder,
+    topics,
+    category,
+    theme: topic,
+    isSentLike,
+    inSnoozed,
+    smart,
+    setOpened,
+    sections,
+    rows,
+    expand,
+    folderTitle,
+    title,
+    rowIndex,
+    neighbour,
+  };
 }

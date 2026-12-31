@@ -12,18 +12,18 @@ interface, and keeps its data in a single SQLite database. A second one, `cache.
 
 ## Where things are
 
-Names in the code are Italian, as in the original project; comments are English.
+Names and comments are in English; only the texts people read are in Italian, with their translations next to them.
 Every folder of `src/` is a component with its own README. `main.rs` declares the modules one by one with their path, so in the code they are
 still `crate::auth`, whatever the folder: the changes of the original project, where the files are all together, can still be merged.
 
 | File in `src/` | What it does |
 |---|---|
 | `src/main.rs` | start and commands |
-| [`src/http/`](src/http/README.md) | What the server answers: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
-| [`src/access/`](src/access/README.md) | Who gets in: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
+| [`src/http/`](src/http/README.md) | What the server answers: `api/`, `mcp/`, `pages.rs`, `updates.rs`, `openapi` |
+| [`src/access/`](src/access/README.md) | Who gets in: `auth.rs`, `attempts.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
 | [`src/mail/`](src/mail/README.md) | The mail: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `office.rs`, `clicks.rs`, `replies.rs`, `away.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | [`src/sorting/`](src/sorting/README.md) | Sorting the mail: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
-| [`src/content/`](src/content/README.md) | What is inside a message: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
+| [`src/content/`](src/content/README.md) | What is inside a message: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus/`, `codes.rs`, `invoices/` |
 | [`src/calendars/`](src/calendars/README.md) | Calendars: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | [`src/transfer/`](src/transfer/README.md) | Export and import a mailbox: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
 | [`src/alerts/`](src/alerts/README.md) | Alerts and background work: `hub/`, `push.rs`, `sounds.rs` |
@@ -41,7 +41,7 @@ still `crate::auth`, whatever the folder: the changes of the original project, w
 ## Documentation of the API
 
 [`docs/api`](../docs/api/README.md) explains every call. Inside Posta the same thing is at `/api-docs/` (Settings, Assistants), with Swagger, where the
-calls that only read can be tried. It all comes from `api-docs/`: `paths.mjs` has the calls, `schemas.mjs` the shapes of the data, each text in Italian and
+calls that only read can be tried. It all comes from `api-docs/`: `paths/` has the calls, `schemas/` the shapes of the data, each text in Italian and
 English. After adding or changing a route, change them and run `node server/api-docs/build.mjs`: a test of the web interface (`apiDocs.test.ts`) fails if a
 route isn't described or the generated files are old.
 
@@ -68,18 +68,18 @@ I comandi sono quelli qui sopra: prove, compilazione, copia, verifica e ripristi
 
 ## Dove sono le cose
 
-I nomi nel codice sono in italiano, come nel progetto originale; i commenti sono in inglese.
+Nomi e commenti sono in inglese; in italiano ci sono solo i testi da leggere, con accanto le traduzioni.
 Ogni cartella di `src/` è un componente con il suo README. `main.rs` dichiara i moduli uno per uno con il loro percorso, quindi nel codice
 restano `crate::auth`, qualunque sia la cartella: così si possono ancora unire le novità del progetto originale, dove i file stanno tutti insieme.
 
 | File in `src/` | Che cosa fa |
 |---|---|
 | `src/main.rs` | avvio e comandi |
-| [`src/http/`](src/http/README.md) | Che cosa risponde il server: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
-| [`src/access/`](src/access/README.md) | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
+| [`src/http/`](src/http/README.md) | Che cosa risponde il server: `api/`, `mcp/`, `pages.rs`, `updates.rs`, `openapi` |
+| [`src/access/`](src/access/README.md) | Chi entra: `auth.rs`, `attempts.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
 | [`src/mail/`](src/mail/README.md) | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `office.rs`, `clicks.rs`, `replies.rs`, `away.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | [`src/sorting/`](src/sorting/README.md) | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
-| [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
+| [`src/content/`](src/content/README.md) | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus/`, `codes.rs`, `invoices/` |
 | [`src/calendars/`](src/calendars/README.md) | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | [`src/transfer/`](src/transfer/README.md) | Esportare e importare una casella: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
 | [`src/alerts/`](src/alerts/README.md) | Avvisi e lavori di fondo: `hub/`, `push.rs`, `sounds.rs` |
@@ -97,7 +97,7 @@ restano `crate::auth`, qualunque sia la cartella: così si possono ancora unire 
 ## Documentazione delle API
 
 [`docs/api`](../docs/api/README.it.md) spiega ogni chiamata. Dentro Posta la stessa cosa sta in `/api-docs/` (Impostazioni, Assistenti), con Swagger, dove
-le chiamate che leggono si possono provare. Viene tutto da `api-docs/`: in `paths.mjs` le chiamate, in `schemas.mjs` le forme dei dati, ogni testo in
+le chiamate che leggono si possono provare. Viene tutto da `api-docs/`: in `paths/` le chiamate, in `schemas/` le forme dei dati, ogni testo in
 italiano e inglese. Dopo aver aggiunto o cambiato una rotta si cambiano quelli e si lancia `node server/api-docs/build.mjs`: una prova della pagina web
 (`apiDocs.test.ts`) fallisce se una rotta non è descritta o se i file generati sono vecchi.
 

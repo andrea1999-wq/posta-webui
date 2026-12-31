@@ -5,18 +5,54 @@ import { LOCALE, tr } from '../core/language';
 
 /** What is known of a person, and what stands for it in the text: the server understands these names in the three languages. */
 export const OFFICE_FIELDS: [OfficeField, string, string][] = [
-  ['name', tr`Nome`, tr`nome`], ['role', tr`Ruolo`, tr`ruolo`], ['department', tr`Reparto`, tr`reparto`], ['company', tr`Azienda`, tr`azienda`],
-  ['phone', tr`Telefono`, tr`telefono`], ['mobile', tr`Cellulare`, tr`cellulare`], ['website', tr`Sito web`, tr`sito`], ['address', tr`Indirizzo`, tr`indirizzo`],
+  ['name', tr`Nome`, tr`nome`],
+  ['role', tr`Ruolo`, tr`ruolo`],
+  ['department', tr`Reparto`, tr`reparto`],
+  ['company', tr`Azienda`, tr`azienda`],
+  ['phone', tr`Telefono`, tr`telefono`],
+  ['mobile', tr`Cellulare`, tr`cellulare`],
+  ['website', tr`Sito web`, tr`sito`],
+  ['address', tr`Indirizzo`, tr`indirizzo`],
 ];
 export const mark = (name: string) => `{{${name}}}`;
-export const FRESH: OfficeSignatureInput = { name: '', on: false, html: '<div><br></div>', design: null, place: 'instead', senders: [], except: [], towards: 'all', kind: 'all', from: null, until: null, clicks: false };
+export const FRESH: OfficeSignatureInput = {
+  name: '',
+  on: false,
+  html: '<div><br></div>',
+  design: null,
+  place: 'instead',
+  senders: [],
+  except: [],
+  towards: 'all',
+  kind: 'all',
+  from: null,
+  until: null,
+  clicks: false,
+};
 
 /** "@example.com, anna@example.com" as it's typed: commas, spaces or new lines. */
-export const addresses = (t: string) => [...new Set(t.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
+export const addresses = (t: string) => [
+  ...new Set(
+    t
+      .split(/[\s,;]+/)
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean),
+  ),
+];
 
 /** Columns by their title, in the three languages and as Excel, Microsoft 365 and Google export them. */
 const TITLES: Record<'email' | OfficeField, string[]> = {
-  email: ['email', 'e-mail', 'mail', 'indirizzo email', 'posta', 'user principal name', 'userprincipalname', 'email address [required]', 'e-mail-adresse'],
+  email: [
+    'email',
+    'e-mail',
+    'mail',
+    'indirizzo email',
+    'posta',
+    'user principal name',
+    'userprincipalname',
+    'email address [required]',
+    'e-mail-adresse',
+  ],
   name: ['name', 'nome', 'nome completo', 'display name', 'displayname', 'anzeigename', 'full name'],
   role: ['role', 'ruolo', 'title', 'job title', 'jobtitle', 'position', 'qualifica', 'employee title', 'titel'],
   department: ['department', 'reparto', 'abteilung', 'ufficio'],
@@ -61,7 +97,8 @@ export function peopleFrom(csv: string): OfficePeople | null {
   const people: OfficePeople = {};
   for (const r of body) {
     const who = r[email]?.trim().toLowerCase();
-    if (who?.includes('@')) people[who] = Object.fromEntries(columns.map(([k, i]) => [k, r[i]?.trim() ?? '']).filter(([, v]) => v));
+    if (who?.includes('@'))
+      people[who] = Object.fromEntries(columns.map(([k, i]) => [k, r[i]?.trim() ?? '']).filter(([, v]) => v));
   }
   return people;
 }
@@ -76,7 +113,9 @@ export function summary(s: OfficeSignature): string {
     s.kind === 'fresh' ? tr`solo messaggi nuovi` : s.kind === 'reply' ? tr`solo risposte e inoltri` : '',
     s.from ? tr`dal ${day(s.from)}` : '',
     s.until ? tr`fino al ${day(s.until)}` : '',
-  ].filter(Boolean).join(' · ');
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** Every day of the period, also those without clicks. `since`: the first one. */

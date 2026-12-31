@@ -5,42 +5,70 @@ import type { StarCondition, StarRule } from '../../../../shared/types';
 import { api } from '../../core/api';
 import { tr } from '../../core/language';
 
-const DOVE: [StarCondition['in'], string][] = [
+const WHERE: [StarCondition['in'], string][] = [
   ['any', tr`Oggetto o testo`],
   ['subject', tr`Oggetto`],
   ['text', tr`Testo`],
   ['from', tr`Mittente`],
 ];
-export const VUOTA: StarCondition = { in: 'any', words: '' };
+export const EMPTY: StarCondition = { in: 'any', words: '' };
 const MAX = 10;
 
 /** A rule in one line: "Subject: invoice and Sender: @example.com". */
-export const descrivi = (r: Pick<StarRule, 'all' | 'conditions'>): string =>
-  r.conditions.map((c) => `${DOVE.find(([d]) => d === c.in)![1]}: “${c.words}”`).join(r.all ? tr` e ` : tr` oppure `);
+export const describeRule = (r: Pick<StarRule, 'all' | 'conditions'>): string =>
+  r.conditions.map((c) => `${WHERE.find(([d]) => d === c.in)![1]}: “${c.words}”`).join(r.all ? tr` e ` : tr` oppure `);
 
 /** The words of a rule and where to look for them. */
-export function Condizioni({ righe, onRighe, all, onAll }: { righe: StarCondition[]; onRighe: (r: StarCondition[]) => void; all: boolean; onAll: (all: boolean) => void }) {
-  const cambia = (i: number, c: Partial<StarCondition>) => onRighe(righe.map((r, j) => (j === i ? { ...r, ...c } : r)));
+export function Conditions({
+  rows,
+  onRows,
+  all,
+  onAll,
+}: {
+  rows: StarCondition[];
+  onRows: (r: StarCondition[]) => void;
+  all: boolean;
+  onAll: (all: boolean) => void;
+}) {
+  const change = (i: number, c: Partial<StarCondition>) => onRows(rows.map((r, j) => (j === i ? { ...r, ...c } : r)));
   return (
     <>
-      {righe.map((c, i) => (
+      {rows.map((c, i) => (
         <div className="regola-riga" key={i}>
-          <select className="select" value={c.in} aria-label={tr`Dove cercare`} onChange={(e) => cambia(i, { in: e.target.value as StarCondition['in'] })}>
-            {DOVE.map(([d, nome]) => (
+          <select
+            className="select"
+            value={c.in}
+            aria-label={tr`Dove cercare`}
+            onChange={(e) => change(i, { in: e.target.value as StarCondition['in'] })}
+          >
+            {WHERE.map(([d, name]) => (
               <option key={d} value={d}>
-                {nome}
+                {name}
               </option>
             ))}
           </select>
-          <input className="input" value={c.words} maxLength={100} aria-label={tr`Parola o frase`} placeholder={c.in === 'from' ? '@example.com' : tr`Parola o frase`} onChange={(e) => cambia(i, { words: e.target.value })} />
-          {righe.length > 1 && (
-            <button type="button" className="icon-btn" title={tr`Togli questa parola`} aria-label={tr`Togli questa parola`} onClick={() => onRighe(righe.filter((_, j) => j !== i))}>
+          <input
+            className="input"
+            value={c.words}
+            maxLength={100}
+            aria-label={tr`Parola o frase`}
+            placeholder={c.in === 'from' ? '@example.com' : tr`Parola o frase`}
+            onChange={(e) => change(i, { words: e.target.value })}
+          />
+          {rows.length > 1 && (
+            <button
+              type="button"
+              className="icon-btn"
+              title={tr`Togli questa parola`}
+              aria-label={tr`Togli questa parola`}
+              onClick={() => onRows(rows.filter((_, j) => j !== i))}
+            >
               <X size={15} />
             </button>
           )}
         </div>
       ))}
-      {righe.length > 1 && (
+      {rows.length > 1 && (
         <div className="segmented">
           <button type="button" className={all ? 'on' : ''} aria-pressed={all} onClick={() => onAll(true)}>
             {tr`Ci sono tutte`}
@@ -58,31 +86,37 @@ export function Condizioni({ righe, onRighe, all, onAll }: { righe: StarConditio
 export function StarRules() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['starRules'], queryFn: api.starRules });
-  const [righe, setRighe] = useState<StarCondition[]>([VUOTA]);
+  const [rows, setRows] = useState<StarCondition[]>([EMPTY]);
   const [all, setAll] = useState(true);
   const [existing, setExisting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [esito, setEsito] = useState<{ testo: string; errore?: boolean } | null>(null);
-  const piene = righe.filter((c) => c.words.trim());
+  const [outcome, setOutcome] = useState<{ text: string; error?: boolean } | null>(null);
+  const filled = rows.filter((c) => c.words.trim());
 
-  const fai = async (cosa: () => Promise<void>) => {
+  const perform = async (what: () => Promise<void>) => {
     setBusy(true);
-    setEsito(null);
+    setOutcome(null);
     try {
-      await cosa();
+      await what();
     } catch (err) {
-      setEsito({ testo: (err as Error).message, errore: true });
+      setOutcome({ text: (err as Error).message, error: true });
     } finally {
       setBusy(false);
     }
   };
-  const aggiungi = () =>
-    fai(async () => {
-      const r = await api.addStarRule({ all, conditions: piene, existing });
+  const add = () =>
+    perform(async () => {
+      const r = await api.addStarRule({ all, conditions: filled, existing });
       qc.setQueryData(['starRules'], r.rules);
-      setRighe([VUOTA]);
-      const fatto = r.starred ? tr`Regola salvata. Mail contrassegnate adesso: ${r.starred}.` : tr`Regola salvata: vale per le mail che arrivano da ora.`;
-      setEsito({ testo: r.unreachable.length ? `${fatto} ${tr`Queste caselle non hanno risposto: ${r.unreachable.join(', ')}.`}` : fatto });
+      setRows([EMPTY]);
+      const done = r.starred
+        ? tr`Regola salvata. Mail contrassegnate adesso: ${r.starred}.`
+        : tr`Regola salvata: vale per le mail che arrivano da ora.`;
+      setOutcome({
+        text: r.unreachable.length
+          ? `${done} ${tr`Queste caselle non hanno risposto: ${r.unreachable.join(', ')}.`}`
+          : done,
+      });
       for (const queryKey of [['messages'], ['message'], ['folders']]) void qc.invalidateQueries({ queryKey });
     });
 
@@ -93,8 +127,16 @@ export function StarRules() {
         <ul className="domain-list">
           {q.data.map((r) => (
             <li key={r.id}>
-              <span title={descrivi(r)}>{descrivi(r)}</span>
-              <button className="icon-btn" disabled={busy} title={tr`Togli questa regola`} aria-label={tr`Togli questa regola`} onClick={() => void fai(async () => void qc.setQueryData(['starRules'], await api.removeStarRule(r.id)))}>
+              <span title={describeRule(r)}>{describeRule(r)}</span>
+              <button
+                className="icon-btn"
+                disabled={busy}
+                title={tr`Togli questa regola`}
+                aria-label={tr`Togli questa regola`}
+                onClick={() =>
+                  void perform(async () => void qc.setQueryData(['starRules'], await api.removeStarRule(r.id)))
+                }
+              >
                 <X size={15} />
               </button>
             </li>
@@ -105,25 +147,38 @@ export function StarRules() {
         className="regola"
         onSubmit={(e) => {
           e.preventDefault();
-          if (piene.length) void aggiungi();
+          if (filled.length) void add();
         }}
       >
-        <Condizioni righe={righe} onRighe={setRighe} all={all} onAll={setAll} />
+        <Conditions rows={rows} onRows={setRows} all={all} onAll={setAll} />
         <label className="check">
           <input type="checkbox" checked={existing} onChange={(e) => setExisting(e.target.checked)} />
           {tr`Vale anche per le ultime 500 mail di ogni casella`}
         </label>
         <div className="regola-azioni">
-          <button type="button" className="btn ghost" disabled={righe.length >= MAX} onClick={() => setRighe([...righe, VUOTA])}>
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={rows.length >= MAX}
+            onClick={() => setRows([...rows, EMPTY])}
+          >
             <Plus size={15} /> {tr`Un’altra parola`}
           </button>
-          <button className="btn primary" type="submit" disabled={busy || piene.some((c) => c.words.trim().length < 2) || !piene.length}>
+          <button
+            className="btn primary"
+            type="submit"
+            disabled={busy || filled.some((c) => c.words.trim().length < 2) || !filled.length}
+          >
             {busy ? tr`Un momento…` : tr`Salva la regola`}
           </button>
         </div>
       </form>
       <div className="hint">{tr`Basta l’inizio della parola: “fattur” trova fattura e fatture. Maiuscole e accenti non contano. Se togli la stella a mano, la regola non la rimette.`}</div>
-      {(esito || q.error) && <div className={esito && !esito.errore ? 'hint' : 'error-text'} role="status">{esito?.testo ?? (q.error as Error).message}</div>}
+      {(outcome || q.error) && (
+        <div className={outcome && !outcome.error ? 'hint' : 'error-text'} role="status">
+          {outcome?.text ?? (q.error as Error).message}
+        </div>
+      )}
     </div>
   );
 }

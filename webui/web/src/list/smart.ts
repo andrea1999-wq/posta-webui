@@ -12,7 +12,11 @@ export interface Section {
 }
 
 export const CATEGORIES: Category[] = ['person', 'notification', 'newsletter'];
-export const CATEGORY_LABEL: Record<Category, string> = { person: tr`Persone`, notification: tr`Notifiche`, newsletter: tr`Newsletter` };
+export const CATEGORY_LABEL: Record<Category, string> = {
+  person: tr`Persone`,
+  notification: tr`Notifiche`,
+  newsletter: tr`Newsletter`,
+};
 export const sectionTitle = (id: SectionId) => (id === 'seen' ? tr`Già letti` : CATEGORY_LABEL[id]);
 
 /** A conversation you replied to is from people, whoever writes. */

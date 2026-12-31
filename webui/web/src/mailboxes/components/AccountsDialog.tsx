@@ -2,41 +2,55 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useMe } from '../../core/hooks';
-import { conferma } from '../../core/dialogs';
+import { confirm } from '../../core/dialogs';
 import type { AccountDefaults, AccountInput, AccountView, OauthProvider } from '../../../../shared/types';
-import { mancanti, newAccountInput, primaVista, segnaVista } from '../accountForm';
+import { missing, newAccountInput, firstView, markViewed } from '../accountForm';
 import { api } from '../../core/api';
-import { PrimaConfigurazione } from '../../settings/components/ServerSignIns';
+import { FirstSetup } from '../../settings/components/ServerSignIns';
 import { tr } from '../../core/language';
 import { AccountForm, fromView } from './AccountForm';
 
-export const VUOTI: AccountDefaults = { name: '', displayName: '', email: '', imap: { host: '', port: 993, tls: 'tls', user: '' }, smtp: { host: '', port: 465, tls: 'tls', user: '' }, password: false };
+export const EMPTIES: AccountDefaults = {
+  name: '',
+  displayName: '',
+  email: '',
+  imap: { host: '', port: 993, tls: 'tls', user: '' },
+  smtp: { host: '', port: 465, tls: 'tls', user: '' },
+  password: false,
+};
 export function AccountsDialog({
   accounts,
   defaults,
-  accessi,
-  gestore,
-  onConfigura,
+  signIns,
+  provider,
+  onSetUp,
   onClose,
   startWithNew,
 }: {
   accounts: AccountView[];
   defaults: AccountDefaults;
-  accessi: OauthProvider[];
+  signIns: OauthProvider[];
   /** Manages the server: at first start sets up Google's and Microsoft's sign-ins. */
-  gestore: boolean;
-  onConfigura: () => void;
+  provider: boolean;
+  onSetUp: () => void;
   onClose: () => void;
   startWithNew?: boolean;
 }) {
   const qc = useQueryClient();
   const sounds = useMe().data?.preferences.accountSounds;
   const [editing, setEditing] = useState<{ id?: string; oauth?: OauthProvider | null; input: AccountInput } | null>(
-    startWithNew ? { input: newAccountInput(accounts.map((a) => a.color), defaults) } : null,
+    startWithNew
+      ? {
+          input: newAccountInput(
+            accounts.map((a) => a.color),
+            defaults,
+          ),
+        }
+      : null,
   );
-  const [avviso, setAvviso] = useState<string | null>(null);
-  const mancano = mancanti(accessi);
-  const [prima, setPrima] = useState(() => !!startWithNew && gestore && mancano.length > 0 && !primaVista());
+  const [notice, setNotice] = useState<string | null>(null);
+  const missingSignIns = missing(signIns);
+  const [before, setBefore] = useState(() => !!startWithNew && provider && missingSignIns.length > 0 && !firstView());
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['me'] });
     void qc.invalidateQueries({ queryKey: ['accounts'] });
@@ -44,16 +58,16 @@ export function AccountsDialog({
     void qc.invalidateQueries({ queryKey: ['messages'] });
   };
 
-  if (prima)
+  if (before)
     return (
       <div className="overlay">
         <div className="dialog" role="dialog" aria-modal="true">
-          <PrimaConfigurazione
-            mancano={mancano}
+          <FirstSetup
+            missingSignIns={missingSignIns}
             onClose={onClose}
-            onContinua={() => {
-              segnaVista();
-              setPrima(false);
+            onContinue={() => {
+              markViewed();
+              setBefore(false);
             }}
           />
         </div>
@@ -71,15 +85,15 @@ export function AccountsDialog({
         {editing ? (
           <AccountForm
             initial={editing.input}
-            altre={accounts.filter((a) => a.id !== editing.id)}
+            otherAccounts={accounts.filter((a) => a.id !== editing.id)}
             id={editing.id}
             sound={(editing.id && sounds?.[editing.id]) || ''}
             oauth={editing.oauth}
-            accessi={accessi}
-            onConfigura={gestore ? onConfigura : undefined}
+            signIns={signIns}
+            onSetUp={provider ? onSetUp : undefined}
             onCancel={() => (accounts.length ? setEditing(null) : onClose())}
             onDone={(a) => {
-              setAvviso(a ?? null);
+              setNotice(a ?? null);
               refresh();
               setEditing(null);
             }}
@@ -87,7 +101,11 @@ export function AccountsDialog({
         ) : (
           <>
             <div className="dialog-body">
-              {avviso && <div className="banner" role="status">{avviso}</div>}
+              {notice && (
+                <div className="banner" role="status">
+                  {notice}
+                </div>
+              )}
               {accounts.length === 0 && <div className="muted">{tr`Ancora nessuna casella.`}</div>}
               {accounts.map((a) => (
                 <div className="account-card" key={a.id}>
@@ -98,17 +116,27 @@ export function AccountsDialog({
                       {a.email} · {a.imap.host}
                     </div>
                   </div>
-                  <button className="icon-btn" title={tr`Modifica`} onClick={() => setEditing({ id: a.id, oauth: a.oauth, input: fromView(a) })}>
+                  <button
+                    className="icon-btn"
+                    title={tr`Modifica`}
+                    onClick={() => setEditing({ id: a.id, oauth: a.oauth, input: fromView(a) })}
+                  >
                     <Pencil size={16} />
                   </button>
                   <button
                     className="icon-btn"
                     title={tr`Togli`}
                     onClick={async () => {
-                      if (!(await conferma(tr`Togliere ${a.name}?`, tr`Togli`, { testo: tr`La posta sul server resta dov'è.`, pericolo: true }))) return;
-                      setAvviso(null);
+                      if (
+                        !(await confirm(tr`Togliere ${a.name}?`, tr`Togli`, {
+                          text: tr`La posta sul server resta dov'è.`,
+                          danger: true,
+                        }))
+                      )
+                        return;
+                      setNotice(null);
                       // With mail still in the outbox the server refuses and says what to do.
-                      await api.deleteAccount(a.id).then(refresh, (err: Error) => setAvviso(err.message));
+                      await api.deleteAccount(a.id).then(refresh, (err: Error) => setNotice(err.message));
                     }}
                   >
                     <Trash2 size={16} />
@@ -118,7 +146,17 @@ export function AccountsDialog({
             </div>
             <div className="dialog-foot">
               <span className="grow muted">{tr`Password e accessi restano cifrati sul server e non tornano mai al browser.`}</span>
-              <button className="btn primary" onClick={() => setEditing({ input: newAccountInput(accounts.map((a) => a.color), defaults) })}>
+              <button
+                className="btn primary"
+                onClick={() =>
+                  setEditing({
+                    input: newAccountInput(
+                      accounts.map((a) => a.color),
+                      defaults,
+                    ),
+                  })
+                }
+              >
                 <Plus size={15} /> {tr`Aggiungi casella`}
               </button>
             </div>

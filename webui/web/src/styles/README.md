@@ -12,10 +12,13 @@ The style of every screen. `index.ts` loads the files in order, and the order ma
 | `sidebar.css` | the menu |
 | `list.css` | the message list |
 | `reader.css` | the open message |
+| `attachments.css` | the attachments opened here, certified mail |
 | `pdf.css` | the PDF reader |
 | `dialogs.css` | menus and windows |
 | `composer.css` | writing |
-| `settings.css` | settings and reply buttons |
+| `settings.css` | sections of the settings, users of the server |
+| `boxes.css` | the settings as boxes, one per topic |
+| `reply.css` | the reply buttons |
 | `responsive.css` | phones and narrow windows |
 | `calendar.css` | calendar |
 | `events.css` | an event: invitations, place, reminders, guests |
@@ -43,10 +46,13 @@ Lo stile di tutte le schermate. `index.ts` carica i file in ordine, e l’ordine
 | `sidebar.css` | il menu |
 | `list.css` | l’elenco dei messaggi |
 | `reader.css` | il messaggio aperto |
+| `attachments.css` | gli allegati aperti qui, la posta certificata |
 | `pdf.css` | il lettore di PDF |
 | `dialogs.css` | menu e finestre |
 | `composer.css` | scrittura |
-| `settings.css` | impostazioni e tasti di risposta |
+| `settings.css` | sezioni delle impostazioni, utenti del server |
+| `boxes.css` | le impostazioni a riquadri, uno per argomento |
+| `reply.css` | i tasti di risposta |
 | `responsive.css` | telefoni e finestre strette |
 | `calendar.css` | calendario |
 | `events.css` | un evento: inviti, luogo, promemoria, invitati |

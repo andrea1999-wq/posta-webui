@@ -20,7 +20,7 @@ const SUBJECT_PREFIX = /^\s*(?:(?:re|aw|sv|antw|vs|fwd?|wg|tr|rif|ref)(?:\[\d+\]
 /** Subject without reply/forward prefixes ("Re:", "Fwd:", "AW:", ...) and mailing-list tags. */
 export function baseSubject(subject: string): string {
   let s = subject;
-  for (let prev = ''; prev !== s; ) {
+  for (let prev = ''; prev !== s;) {
     prev = s;
     s = s.replace(SUBJECT_PREFIX, '');
   }
@@ -60,7 +60,11 @@ const time = (m: MessageSummary) => new Date(m.date).getTime() || 0;
  *
  * With `group: false` (drafts), every listed message is its own row.
  */
-export function groupConversations(listed: MessageSummary[], related: MessageSummary[] = [], opts: { group?: boolean } = {}): ConversationRow[] {
+export function groupConversations(
+  listed: MessageSummary[],
+  related: MessageSummary[] = [],
+  opts: { group?: boolean } = {},
+): ConversationRow[] {
   const all: MessageSummary[] = [];
   const seen = new Set<string>();
   const listedKeys = new Set<string>();
@@ -136,7 +140,10 @@ export function groupConversations(listed: MessageSummary[], related: MessageSum
 }
 
 /** The row a message belongs to (as its head or any message of its conversation). */
-export function rowOf<T extends ConversationRow>(rows: T[], ref: { accountId: string; folder: string; uidValidity: string; uid: number }): T | undefined {
+export function rowOf<T extends ConversationRow>(
+  rows: T[],
+  ref: { accountId: string; folder: string; uidValidity: string; uid: number },
+): T | undefined {
   const k = `${ref.accountId}|${ref.folder}|${ref.uidValidity}|${ref.uid}`;
   return rows.find((r) => key(r) === k) ?? rows.find((r) => r.thread.some((m) => key(m) === k));
 }

@@ -1,19 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { Printer, ShieldCheck } from 'lucide-react';
 import { escapeHtml } from '../../../../shared/srcdoc';
-import type { InvoiceRow, InvoiceView as Fattura } from '../../../../shared/types';
+import type { InvoiceRow, InvoiceView as InvoicePage } from '../../../../shared/types';
 import { api } from '../../core/api';
 import { tr } from '../../core/language';
-import { stampaPagina } from '../print';
+import { printPage } from '../print';
 
 /** The invoice on a white sheet, to print. */
-export function fatturaDaStampare(f: Fattura): string {
-  const riga = (r: InvoiceRow) => `<tr><td style="padding:4px 12px 4px 0;vertical-align:top">${escapeHtml(r.label)}${r.note ? `<div style="color:#5c6370;font-size:12px">${escapeHtml(r.note)}</div>` : ''}</td><td style="padding:4px 0;text-align:end;vertical-align:top">${escapeHtml(r.value)}</td></tr>`;
-  const sezioni = f.sections.map((s) => `<h2 style="font-size:14px;margin:18px 0 4px;border-bottom:1px solid #c9cdd4">${escapeHtml(s.title)}</h2><table style="width:100%;border-collapse:collapse">${s.rows.map(riga).join('')}</table>`);
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(f.title)}</title></head><body style="font:13px/1.45 system-ui,sans-serif;color:#1d1f23;background:#fff;overflow-wrap:anywhere"><h1 style="font-size:20px;margin:0">${escapeHtml(f.title)}</h1><div>${escapeHtml([f.date, f.total].filter(Boolean).join(' · '))}</div>${sezioni.join('')}</body></html>`;
+export function invoiceToPrint(f: InvoicePage): string {
+  const row = (r: InvoiceRow) =>
+    `<tr><td style="padding:4px 12px 4px 0;vertical-align:top">${escapeHtml(r.label)}${r.note ? `<div style="color:#5c6370;font-size:12px">${escapeHtml(r.note)}</div>` : ''}</td><td style="padding:4px 0;text-align:end;vertical-align:top">${escapeHtml(r.value)}</td></tr>`;
+  const sections = f.sections.map(
+    (s) =>
+      `<h2 style="font-size:14px;margin:18px 0 4px;border-bottom:1px solid #c9cdd4">${escapeHtml(s.title)}</h2><table style="width:100%;border-collapse:collapse">${s.rows.map(row).join('')}</table>`,
+  );
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(f.title)}</title></head><body style="font:13px/1.45 system-ui,sans-serif;color:#1d1f23;background:#fff;overflow-wrap:anywhere"><h1 style="font-size:20px;margin:0">${escapeHtml(f.title)}</h1><div>${escapeHtml([f.date, f.total].filter(Boolean).join(' · '))}</div>${sections.join('')}</body></html>`;
 }
 
-export function FatturaLetta({ f }: { f: Fattura }) {
+export function ReadInvoice({ f }: { f: InvoicePage }) {
   return (
     <article className="fattura">
       <header>
@@ -27,7 +31,12 @@ export function FatturaLetta({ f }: { f: Fattura }) {
           )}
         </div>
         <strong className="totale">{f.total}</strong>
-        <button className="icon-btn" onClick={() => stampaPagina(fatturaDaStampare(f), f.title)} title={tr`Stampa`} aria-label={tr`Stampa`}>
+        <button
+          className="icon-btn"
+          onClick={() => printPage(invoiceToPrint(f), f.title)}
+          title={tr`Stampa`}
+          aria-label={tr`Stampa`}
+        >
           <Printer size={17} />
         </button>
       </header>
@@ -52,8 +61,13 @@ export function FatturaLetta({ f }: { f: Fattura }) {
 }
 
 /** An electronic invoice as people read them: the server does the reading. */
-export function FatturaAllegata({ url }: { url: string }) {
-  const q = useQuery({ queryKey: ['invoice', url], queryFn: () => api.invoice(url), staleTime: Infinity, retry: false });
+export function AttachedInvoice({ url }: { url: string }) {
+  const q = useQuery({
+    queryKey: ['invoice', url],
+    queryFn: () => api.invoice(url),
+    staleTime: Infinity,
+    retry: false,
+  });
   if (q.error)
     return (
       <div className="dialog-body">
@@ -69,7 +83,7 @@ export function FatturaAllegata({ url }: { url: string }) {
   return (
     <div className="dialog-body">
       {q.data.invoices.map((f, i) => (
-        <FatturaLetta key={i} f={f} />
+        <ReadInvoice key={i} f={f} />
       ))}
       <div className="hint">{q.data.warning}</div>
     </div>

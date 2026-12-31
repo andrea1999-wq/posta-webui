@@ -80,7 +80,12 @@ describe('grouping messages into conversations', () => {
 
   it('keeps messages apart when the subject changed, like Gmail', () => {
     const a = msg({ id: 'a', subject: 'Lunch' });
-    const b = msg({ id: 'b', subject: 'Re: Something else entirely', inReplyTo: a.messageId, references: [a.messageId!] });
+    const b = msg({
+      id: 'b',
+      subject: 'Re: Something else entirely',
+      inReplyTo: a.messageId,
+      references: [a.messageId!],
+    });
     expect(groupConversations([b, a])).toHaveLength(2);
   });
 
@@ -161,7 +166,9 @@ describe('conversation participants', () => {
   });
 
   it('shortens long lists to the first and the last people', () => {
-    const people = ['Ada A', 'Bob B', 'Cy C', 'Di D'].map((name, i) => msg({ id: `p${i}`, from: [{ name, address: `${i}@example.com` }] }));
+    const people = ['Ada A', 'Bob B', 'Cy C', 'Di D'].map((name, i) =>
+      msg({ id: `p${i}`, from: [{ name, address: `${i}@example.com` }] }),
+    );
     expect(participants(people, isMe)).toBe('Ada, Bob … Di');
   });
 });

@@ -9,7 +9,7 @@ function choice(key: string) {
     else localStorage.setItem(key, '0');
     for (const f of listening) f();
   };
-  const useIt = (): boolean =>
+  const useSetting = (): boolean =>
     useSyncExternalStore(
       (f) => {
         listening.add(f);
@@ -18,20 +18,26 @@ function choice(key: string) {
       on,
       () => true,
     );
-  return { on, choose, useIt };
+  return { on, choose, useSetting };
 }
 /** Whether a PDF opens by itself as soon as it's downloaded. A page can't start other programs, so only PDFs. */
 const after = choice('posta-apri-pdf');
-export const scegliApriPdf = after.choose;
-export const useApriPdf = after.useIt;
+export const chooseOpenPdf = after.choose;
+export const useOpenPdf = after.useSetting;
 /** Whether a click reads it inside Posta. Off, PDF.js is never even downloaded. */
 const inside = choice('posta-pdf-dentro');
 export const choosePdfInside = inside.choose;
-export const usePdfInside = inside.useIt;
+export const usePdfInside = inside.useSetting;
 
-export const ePdf = (a: { filename: string; mimeType: string }): boolean => a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.filename);
+export const ePdf = (a: { filename: string; mimeType: string }): boolean =>
+  a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.filename);
 
 /** The page that shows a PDF in the browser's own reader; null where there is none or the user doesn't want it. */
-export function paginaDelPdf(url: string, a: { filename: string; mimeType: string }, lettore = globalThis.navigator?.pdfViewerEnabled !== false, vuole = after.on()): string | null {
-  return ePdf(a) && lettore && vuole && url.startsWith('/api/attachment?') ? `${url}&view=pdf` : null;
+export function pdfPage(
+  url: string,
+  a: { filename: string; mimeType: string },
+  reader = globalThis.navigator?.pdfViewerEnabled !== false,
+  wants = after.on(),
+): string | null {
+  return ePdf(a) && reader && wants && url.startsWith('/api/attachment?') ? `${url}&view=pdf` : null;
 }

@@ -193,7 +193,7 @@ No sign-in needed.
 
 ### Return from Google or Microsoft
 
-`GET /auth/{chi}/ritorno`
+`GET /auth/{provider}/ritorno`
 
 The browser lands here after signing in on their site: not to be called by hand.
 
@@ -203,7 +203,7 @@ No sign-in needed.
 
 | Field | Type | What it is |
 |---|---|---|
-| `chi` | `google`, `microsoft` | The service. |
+| `provider` | `google`, `microsoft` | The service. |
 | `state` (optional) | string |  |
 | `code` (optional) | string |  |
 | `error` (optional) | string |  |
@@ -215,7 +215,7 @@ No sign-in needed.
 
 ### Confirm whose mailbox it is
 
-`POST /auth/{chi}/ritorno`
+`POST /auth/{provider}/ritorno`
 
 Sent by the question "Whose Posta is this?".
 
@@ -225,7 +225,7 @@ No sign-in needed.
 
 | Field | Type | What it is |
 |---|---|---|
-| `chi` | `google`, `microsoft` | The service. |
+| `provider` | `google`, `microsoft` | The service. |
 
 **Send**
 
@@ -557,13 +557,13 @@ From Posta, not from the service: the messages stay where they are. 409 if it st
 
 ### Connect through Google or Microsoft
 
-`POST /api/oauth/{chi}/start`
+`POST /api/oauth/{provider}/start`
 
 **Parameters**
 
 | Field | Type | What it is |
 |---|---|---|
-| `chi` | `google`, `microsoft` | The service. |
+| `provider` | `google`, `microsoft` | The service. |
 
 **Send**
 
@@ -581,13 +581,13 @@ From Posta, not from the service: the messages stay where they are. 409 if it st
 
 ### How the connection is going
 
-`GET /api/oauth/{chi}/start/{id}`
+`GET /api/oauth/{provider}/start/{id}`
 
 **Parameters**
 
 | Field | Type | What it is |
 |---|---|---|
-| `chi` | `google`, `microsoft` | The service. |
+| `provider` | `google`, `microsoft` | The service. |
 | `id` | string | The one given by start. |
 
 **Get**: { state: `wait`, `done`, `error`; accountId?: string; warning?: string or null; error?: string }
@@ -1324,7 +1324,7 @@ Same format as /api/send.
 
 ### The reading pixel’s image
 
-`GET /i/{nome}`
+`GET /i/{name}`
 
 Fetched by the recipient’s program: asking for it counts as an opening. The answer is always the same, even if the mark doesn’t exist.
 
@@ -1334,7 +1334,7 @@ No sign-in needed.
 
 | Field | Type | What it is |
 |---|---|---|
-| `nome` | string | The message’s mark, with `.gif` (or `.htm` for the programs’ bait). |
+| `name` | string | The message’s mark, with `.gif` (or `.htm` for the programs’ bait). |
 
 **Get**: `image/gif`
 
@@ -2079,13 +2079,13 @@ Whose images are shown and who may know when a message is opened.
 
 ### Take the permission away
 
-`DELETE /api/pixel-allowed/{chi}`
+`DELETE /api/pixel-allowed/{address}`
 
 **Parameters**
 
 | Field | Type | What it is |
 |---|---|---|
-| `chi` | string | Address or domain. |
+| `address` | string | Address or domain. |
 
 **Get**: list of string
 
@@ -2732,7 +2732,7 @@ Owner and managers only.
 
 ### Turn one on
 
-`PUT /api/server/oauth/{chi}`
+`PUT /api/server/oauth/{provider}`
 
 Owner and managers only.
 
@@ -2742,7 +2742,7 @@ The secret never comes back.
 
 | Field | Type | What it is |
 |---|---|---|
-| `chi` | `google`, `microsoft` | The service. |
+| `provider` | `google`, `microsoft` | The service. |
 
 **Send**
 
@@ -2757,7 +2757,7 @@ The secret never comes back.
 
 ### Turn it off
 
-`DELETE /api/server/oauth/{chi}`
+`DELETE /api/server/oauth/{provider}`
 
 Owner and managers only.
 
@@ -2765,7 +2765,7 @@ Owner and managers only.
 
 | Field | Type | What it is |
 |---|---|---|
-| `chi` | `google`, `microsoft` | The service. |
+| `provider` | `google`, `microsoft` | The service. |
 
 **Get**: list of [ServerOauth](#serveroauth)
 

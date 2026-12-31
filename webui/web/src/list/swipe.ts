@@ -47,11 +47,17 @@ export function isArmed(dx: number, width: number, fraction = TRIGGER_FRACTION):
  * Outcome when the finger is lifted: the direction to trigger, or null to snap back.
  * `velocity` is px/ms along x (positive = right), measured over the last few moves.
  */
-export function releaseOutcome(dx: number, velocity: number, width: number, enabled: { left: boolean; right: boolean }): Direction | null {
+export function releaseOutcome(
+  dx: number,
+  velocity: number,
+  width: number,
+  enabled: { left: boolean; right: boolean },
+): Direction | null {
   const dir = directionOf(dx);
   if (!dir || !enabled[dir]) return null;
   if (isArmed(dx, width)) return dir;
-  const flick = Math.abs(velocity) >= FLICK_VELOCITY && Math.sign(velocity) === Math.sign(dx) && Math.abs(dx) >= FLICK_MIN_DISTANCE;
+  const flick =
+    Math.abs(velocity) >= FLICK_VELOCITY && Math.sign(velocity) === Math.sign(dx) && Math.abs(dx) >= FLICK_MIN_DISTANCE;
   return flick ? dir : null;
 }
 
@@ -76,7 +82,13 @@ export function swipeToAction(action: SwipeAction, m: Pick<MessageSummary, 'seen
 
 /** Does this action remove the row from the list (so it should animate out)? */
 export function removesFromList(action: MessageAction): boolean {
-  return action.type === 'delete' || action.type === 'archive' || action.type === 'move' || action.type === 'snooze' || action.type === 'unsnooze';
+  return (
+    action.type === 'delete' ||
+    action.type === 'archive' ||
+    action.type === 'move' ||
+    action.type === 'snooze' ||
+    action.type === 'unsnooze'
+  );
 }
 
 export interface UndoStep {

@@ -2,26 +2,50 @@
 use super::*;
 
 /// How long after the end it is still recognised.
-const RICORDATA: Duration = Duration::from_secs(15 * 60);
+const REMEMBERED: Duration = Duration::from_secs(15 * 60);
 #[derive(Default)]
-pub(super) struct Importata { /** When it ended. */ fine: Option<Instant>, id: HashSet<String>, uid: HashSet<u32> }
+pub(super) struct Imported {
+    /** When it ended. */
+    end: Option<Instant>,
+    id: HashSet<String>,
+    uid: HashSet<u32>,
+}
 
-impl Centro {
-    pub fn importato(&self, casella: &str, crudo: &[u8]) {
-        let id = msg::riepilogo(&crudo[..crudo.windows(4).position(|x| x == b"\r\n\r\n").map_or(crudo.len(), |i| i + 4)], None, 0, None).filo.message_id;
-        let mut m = b(&self.importati);
-        let x = m.entry(casella.into()).or_default();
-        x.fine = None;
+impl Hub {
+    pub fn imported(&self, mailbox: &str, raw: &[u8]) {
+        let id = msg::summary(
+            &raw[..raw.windows(4).position(|x| x == b"\r\n\r\n").map_or(raw.len(), |i| i + 4)],
+            None,
+            0,
+            None,
+        )
+        .thread
+        .message_id;
+        let mut m = b(&self.imported);
+        let x = m.entry(mailbox.into()).or_default();
+        x.end = None;
         x.id.extend(id);
     }
-    pub fn importato_uid(&self, casella: &str, uid: u32) { b(&self.importati).entry(casella.into()).or_default().uid.insert(uid); }
-    pub fn importazione_finita(&self, casella: &str) { if let Some(x) = b(&self.importati).get_mut(casella) { x.fine = Some(Instant::now()) } }
-    pub(super) fn importa_adesso(&self, casella: &str) -> bool { b(&self.importati).get(casella).is_some_and(|x| x.fine.is_none()) }
-    pub(super) fn e_importato(&self, casella: &str, id: &str) -> bool {
-        let mut m = b(&self.importati);
-        m.retain(|_, x| x.fine.is_none_or(|t| t.elapsed() < RICORDATA));
-        m.get(casella).is_some_and(|x| x.id.contains(id))
+    pub fn imported_uid(&self, mailbox: &str, uid: u32) {
+        b(&self.imported).entry(mailbox.into()).or_default().uid.insert(uid);
+    }
+    pub fn import_finished(&self, mailbox: &str) {
+        if let Some(x) = b(&self.imported).get_mut(mailbox) {
+            x.end = Some(Instant::now())
+        }
+    }
+    pub(super) fn import_now(&self, mailbox: &str) -> bool {
+        b(&self.imported).get(mailbox).is_some_and(|x| x.end.is_none())
+    }
+    pub(super) fn is_imported(&self, mailbox: &str, id: &str) -> bool {
+        let mut m = b(&self.imported);
+        m.retain(|_, x| x.end.is_none_or(|t| t.elapsed() < REMEMBERED));
+        m.get(mailbox).is_some_and(|x| x.id.contains(id))
     }
     /// Without those just imported.
-    pub fn solo_arrivati(&self, casella: &str, uids: &mut Vec<u32>) { if let Some(x) = b(&self.importati).get(casella) { uids.retain(|u| !x.uid.contains(u)) } }
+    pub fn arrived_only(&self, mailbox: &str, uids: &mut Vec<u32>) {
+        if let Some(x) = b(&self.imported).get(mailbox) {
+            uids.retain(|u| !x.uid.contains(u))
+        }
+    }
 }

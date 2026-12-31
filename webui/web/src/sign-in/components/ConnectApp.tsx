@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { api } from '../../core/api';
-import { appInAttesa, dimenticaApp } from '../connectApp';
+import { waitingApp, forgetApp } from '../connectApp';
 import { tr } from '../../core/language';
 
 /** Whoever just signed in from the browser opened by the app confirms they want to connect it. Never automatic: someone else may have sent the link. */
-export function CollegaApp({ nome, chiudi }: { nome: string; chiudi: () => void }) {
+export function ConnectApp({ name, close }: { name: string; close: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [fatto, setFatto] = useState(false);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const vai = async () => {
+  const go = async () => {
     setBusy(true);
     setError(null);
     try {
-      const { code } = await api.codiceApp(appInAttesa() ?? '');
+      const { code } = await api.appCode(waitingApp() ?? '');
       window.location.href = `it.posta.app:/accesso?code=${code}`;
-      setFatto(true);
+      setDone(true);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -25,24 +25,24 @@ export function CollegaApp({ nome, chiudi }: { nome: string; chiudi: () => void 
       <div className="login-card">
         <img className="brand-mark" src="/favicon.svg" alt="" />
         <h1>{tr`Collegare l'app?`}</h1>
-        <div className="muted">{tr`L'app Posta su questo telefono chiede di entrare come ${nome}. Continua solo se l'hai appena chiesto tu dall'app.`}</div>
-        {fatto && <div className="muted">{tr`Se l'app non si è aperta, tocca di nuovo il pulsante.`}</div>}
+        <div className="muted">{tr`L'app Posta su questo telefono chiede di entrare come ${name}. Continua solo se l'hai appena chiesto tu dall'app.`}</div>
+        {done && <div className="muted">{tr`Se l'app non si è aperta, tocca di nuovo il pulsante.`}</div>}
         {error && (
           <div className="error-text" role="alert">
             {error}
           </div>
         )}
-        <button className="btn primary" disabled={busy} onClick={() => void vai()}>
+        <button className="btn primary" disabled={busy} onClick={() => void go()}>
           {tr`Collega l'app`}
         </button>
         <button
           className="btn ghost"
           onClick={() => {
-            dimenticaApp();
-            chiudi();
+            forgetApp();
+            close();
           }}
         >
-          {fatto ? tr`Chiudi` : tr`Annulla`}
+          {done ? tr`Chiudi` : tr`Annulla`}
         </button>
       </div>
     </div>

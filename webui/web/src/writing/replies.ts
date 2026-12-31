@@ -122,8 +122,8 @@ export function composerFor(kind: ReplyKind, d: MessageDetail, account: AccountV
 }
 
 /** "Reply all" would write to more than one address, ours aside. */
-export function aTutti(d: Pick<MessageDetail, 'from' | 'to' | 'cc' | 'replyTo'>, miei: string[]): boolean {
-  const mio = new Set(miei.map((a) => a.toLowerCase()));
-  const primi = d.from.some((a) => mio.has(a.address.toLowerCase())) ? [] : d.replyTo.length ? d.replyTo : d.from;
-  return dedupe([...primi, ...d.to, ...d.cc], mio).length > 1;
+export function toEveryone(d: Pick<MessageDetail, 'from' | 'to' | 'cc' | 'replyTo'>, mine: string[]): boolean {
+  const own = new Set(mine.map((a) => a.toLowerCase()));
+  const firsts = d.from.some((a) => own.has(a.address.toLowerCase())) ? [] : d.replyTo.length ? d.replyTo : d.from;
+  return dedupe([...firsts, ...d.to, ...d.cc], own).length > 1;
 }

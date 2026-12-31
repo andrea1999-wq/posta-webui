@@ -99,7 +99,7 @@ export interface Me {
   preferences: Preferences;
   /** Signs in with a username and password, so can change it in Settings. */
   hasPassword: boolean;
-  /** Verifica in due passaggi attiva. */
+  /** Two-step verification is on. */
   twoFactor: boolean;
   /** Server version: the PC and Android apps come out together, with the same number. */
   version: string;

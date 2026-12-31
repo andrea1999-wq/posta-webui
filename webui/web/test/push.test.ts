@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isIosDevice, notificationTarget, obsoleteNotificationTags, pushAvailability, sameServerKey, type PushEnvironment } from '../src/core/push';
+import {
+  isIosDevice,
+  notificationTarget,
+  obsoleteNotificationTags,
+  pushAvailability,
+  sameServerKey,
+  type PushEnvironment,
+} from '../src/core/push';
 
 const desktop: PushEnvironment = {
   secure: true,
@@ -42,12 +49,24 @@ describe('whether notifications can be turned on', () => {
 describe('recognising iPhones and iPads', () => {
   it('recognises iPhones, and iPads that pretend to be a Mac', () => {
     expect(isIosDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15', 5)).toBe(true);
-    expect(isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', 5)).toBe(true);
+    expect(
+      isIosDevice(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+        5,
+      ),
+    ).toBe(true);
   });
 
   it('does not mistake a real Mac or an Android phone for one', () => {
-    expect(isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', 0)).toBe(false);
-    expect(isIosDevice('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', 5)).toBe(false);
+    expect(
+      isIosDevice(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+        0,
+      ),
+    ).toBe(false);
+    expect(
+      isIosDevice('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', 5),
+    ).toBe(false);
   });
 });
 
@@ -87,11 +106,19 @@ describe("closing this device's notifications after acting on mail in the app", 
   const inbox = { accountId: 'acc1', folder: 'INBOX', uidValidity: '42', uid: 7 };
 
   it('closes the notification for an inbox message that is marked read', () => {
-    expect(obsoleteNotificationTags([inbox, { ...inbox, uid: 8 }], { type: 'seen', value: true })).toEqual(['acc1:7', 'acc1:8']);
+    expect(obsoleteNotificationTags([inbox, { ...inbox, uid: 8 }], { type: 'seen', value: true })).toEqual([
+      'acc1:7',
+      'acc1:8',
+    ]);
   });
 
   it('closes it when the message is archived, moved, deleted or snoozed', () => {
-    for (const action of [{ type: 'archive' }, { type: 'delete' }, { type: 'move', destination: 'Work' }, { type: 'snooze', until: '2030-01-01T08:00:00Z' }] as const) {
+    for (const action of [
+      { type: 'archive' },
+      { type: 'delete' },
+      { type: 'move', destination: 'Work' },
+      { type: 'snooze', until: '2030-01-01T08:00:00Z' },
+    ] as const) {
       expect(obsoleteNotificationTags([inbox], action)).toEqual(['acc1:7']);
     }
   });

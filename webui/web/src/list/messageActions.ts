@@ -1,6 +1,13 @@
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
-import type { ActionResult, ListResponse, MessageAction, MessageDetail, MessageRef, MessageSummary } from '../../../shared/types';
-import { STELLE } from '../core/routing';
+import type {
+  ActionResult,
+  ListResponse,
+  MessageAction,
+  MessageDetail,
+  MessageRef,
+  MessageSummary,
+} from '../../../shared/types';
+import { STARS } from '../core/routing';
 import { undoPlan, type UndoStep } from './swipe';
 import { refKey } from '../core/util';
 
@@ -137,24 +144,33 @@ export async function runMessageAction(
     // Previous flag values, so read/flag changes can be undone exactly.
     const before = new Map<string, MessageSummary>();
     for (const [, data] of qc.getQueriesData<MessagesData>({ queryKey: ['messages'] })) {
-      for (const p of data?.pages ?? []) for (const m of [...p.messages, ...(p.related ?? [])]) if (hit(m)) before.set(refKey(m), m);
+      for (const p of data?.pages ?? [])
+        for (const m of [...p.messages, ...(p.related ?? [])]) if (hit(m)) before.set(refKey(m), m);
     }
 
     updateMessageLists(qc, (m) => (hit(m) ? change(m) : m));
     // Just starred: already there when the starred list is opened again.
     if (action.type === 'flagged' && action.value) {
-      qc.setQueryData<MessagesData>(['messages', null, STELLE, '', false], (d) => {
-        const [prima, ...altre] = d?.pages ?? [];
-        if (!d || !prima) return d;
-        const gia = new Set(d.pages.flatMap((p) => p.messages.map(refKey)));
-        const nuovi = [...before.values()].filter((m) => !gia.has(refKey(m))).map((m) => ({ ...m, flagged: true }));
-        return { ...d, pages: [{ ...prima, messages: [...prima.messages, ...nuovi].sort((a, b) => b.arrived - a.arrived) }, ...altre] };
+      qc.setQueryData<MessagesData>(['messages', null, STARS, '', false], (d) => {
+        const [firstPage, ...otherPages] = d?.pages ?? [];
+        if (!d || !firstPage) return d;
+        const already = new Set(d.pages.flatMap((p) => p.messages.map(refKey)));
+        const added = [...before.values()].filter((m) => !already.has(refKey(m))).map((m) => ({ ...m, flagged: true }));
+        return {
+          ...d,
+          pages: [
+            { ...firstPage, messages: [...firstPage.messages, ...added].sort((a, b) => b.arrived - a.arrived) },
+            ...otherPages,
+          ],
+        };
       });
     }
     // Keep open message details in sync as well.
     if (action.type === 'seen' || action.type === 'flagged') {
       const field = action.type;
-      qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) => (d && keys.has(refKey(d)) ? { ...d, [field]: action.value } : d));
+      qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) =>
+        d && keys.has(refKey(d)) ? { ...d, [field]: action.value } : d,
+      );
     } else if (action.type === 'snooze') {
       qc.setQueriesData<MessageDetail>({ queryKey: ['message'] }, (d) =>
         d && keys.has(refKey(d)) && d.snoozedUntil ? { ...d, snoozedUntil: action.until } : d,

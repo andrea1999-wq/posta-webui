@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Me } from '../../../shared/types';
 import { canKeep, listen, owner, say, setOwner, WAIT } from './settings';
-import { forget, look, now, write } from './store';
+import { forget, readOne, currentAge, write } from './store';
 
 let away = false;
 /** The server didn't answer: what is shown is the copy. */
@@ -17,7 +17,8 @@ export const arrived = (): void => change(false);
 const lost = (): void => change(true);
 
 /** The server isn't there, or whoever stands before it says so. */
-export const isAbsent = (e: unknown): boolean => e instanceof TypeError || (e as { absent?: boolean } | null)?.absent === true;
+export const isAbsent = (e: unknown): boolean =>
+  e instanceof TypeError || (e as { absent?: boolean } | null)?.absent === true;
 /** The server is there, but the mailbox's own service isn't. */
 const isProviderDown = (e: unknown): boolean => [502, 504].includes((e as { status?: number } | null)?.status ?? 0);
 const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
@@ -31,7 +32,12 @@ let patient = 0;
  * `late`: what to do with an answer that comes after the copy was given. With it, slowness alone doesn't count as "no connection".
  * `takesLong`: it is waited for, unless the server is already known to be away.
  */
-export async function orCopy<T>(ask: () => Promise<T>, copy: () => Promise<T | undefined>, late?: (v: T) => void, takesLong = false): Promise<T> {
+export async function orCopy<T>(
+  ask: () => Promise<T>,
+  copy: () => Promise<T | undefined>,
+  late?: (v: T) => void,
+  takesLong = false,
+): Promise<T> {
   if (!canKeep()) return ask();
   // A phone that just woke up often fails the first request.
   const asked = ask().catch(async (e: unknown) => {
@@ -56,38 +62,49 @@ export async function orCopy<T>(ask: () => Promise<T>, copy: () => Promise<T | u
   if (c === undefined) return failed;
   given = true;
   if (!late) lost();
-  failed.then((v) => {
-    if (late) late(v);
-    else patient = Date.now() + 5 * 60_000;
-    arrived();
-  }, (e: unknown) => { if (late && isAbsent(e)) lost(); });
+  failed.then(
+    (v) => {
+      if (late) late(v);
+      else patient = Date.now() + 5 * 60_000;
+      arrived();
+    },
+    (e: unknown) => {
+      if (late && isAbsent(e)) lost();
+    },
+  );
   return c;
 }
 
 /** An answer kept as it is, under its address. */
 export function answer<T>(path: string, ask: () => Promise<T>): Promise<T> {
-  const mine = now();
-  return orCopy(async () => {
-    const v = await ask();
-    if (canKeep() && !(v as { stale?: boolean } | null)?.stale) void write(mine, 'answers', [[path, v]]);
-    return v;
-  }, () => look<T>('answers', path));
+  const startAge = currentAge();
+  return orCopy(
+    async () => {
+      const v = await ask();
+      if (canKeep() && !(v as { stale?: boolean } | null)?.stale) void write(startAge, 'answers', [[path, v]]);
+      return v;
+    },
+    () => readOne<T>('answers', path),
+  );
 }
 
 /** Who is signed in. Someone else's mail is never shown to them. */
 export function whoAmI(ask: () => Promise<Me>): Promise<Me> {
-  return orCopy(async () => {
-    try {
-      const me = await ask();
-      if (canKeep()) {
-        if ((owner() ?? me.id) !== me.id) await forget();
-        setOwner(me.id);
-        void write(now(), 'answers', [['/api/me', me]]);
+  return orCopy(
+    async () => {
+      try {
+        const me = await ask();
+        if (canKeep()) {
+          if ((owner() ?? me.id) !== me.id) await forget();
+          setOwner(me.id);
+          void write(currentAge(), 'answers', [['/api/me', me]]);
+        }
+        return me;
+      } catch (e) {
+        if ((e as { status?: number }).status === 401 && canKeep()) await forget();
+        throw e;
       }
-      return me;
-    } catch (e) {
-      if ((e as { status?: number }).status === 401 && canKeep()) await forget();
-      throw e;
-    }
-  }, () => look<Me>('answers', '/api/me'));
+    },
+    () => readOne<Me>('answers', '/api/me'),
+  );
 }

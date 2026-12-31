@@ -15,7 +15,11 @@ describe('contact pictures', () => {
   it('are not requested when the server already knows there is none, and carry their version when there is one', () => {
     expect(avatarUrl('ada@example.org', '')).toBeNull();
     expect(avatarUrl('ada@example.org', 'ab12')).toBe('/api/avatar?email=ada%40example.org&v=ab12');
-    expect(renderToStaticMarkup(createElement(Avatar, { address: { name: 'Ada', address: 'ada@example.org', photo: '' }, photos: true }))).not.toContain('<img');
+    expect(
+      renderToStaticMarkup(
+        createElement(Avatar, { address: { name: 'Ada', address: 'ada@example.org', photo: '' }, photos: true }),
+      ),
+    ).not.toContain('<img');
   });
 
   it('are not requested for things that are not addresses', () => {

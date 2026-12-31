@@ -4,7 +4,10 @@ import { escapeHtml } from '../core/util';
 function edge(editor: HTMLElement): Element | null {
   const quote = editor.querySelector(':scope > blockquote[type="cite"]');
   const ours = '[data-file], .posta-firma, [data-firma]';
-  return [...editor.children].find((x) => x.matches(ours) || x.querySelector(ours)) ?? (quote && (quote.previousElementSibling ?? quote));
+  return (
+    [...editor.children].find((x) => x.matches(ours) || x.querySelector(ours)) ??
+    (quote && (quote.previousElementSibling ?? quote))
+  );
 }
 function mine(editor: HTMLElement): ChildNode[] {
   const end = edge(editor);
@@ -27,9 +30,15 @@ export function writtenSoFar(editor: HTMLElement): string {
 export function putText(editor: HTMLElement, text: string) {
   const end = edge(editor);
   const old = mine(editor);
-  const pictures = old.flatMap((n) => (n instanceof HTMLImageElement ? [n] : n instanceof Element ? [...n.querySelectorAll('img')] : []));
+  const pictures = old.flatMap((n) =>
+    n instanceof HTMLImageElement ? [n] : n instanceof Element ? [...n.querySelectorAll('img')] : [],
+  );
   const box = editor.ownerDocument.createElement('div');
-  box.innerHTML = text.trim().split(/\n{2,}/).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+  box.innerHTML = text
+    .trim()
+    .split(/\n{2,}/)
+    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('');
   for (const i of pictures) {
     const p = editor.ownerDocument.createElement('p');
     p.append(i);
@@ -45,7 +54,8 @@ export function putHtml(editor: HTMLElement, html: string, at: Range | null): Ch
   box.innerHTML = html;
   const fresh = [...box.childNodes];
   const here = at && own.find((n) => n === at.startContainer || n.contains(at.startContainer));
-  const empty = (n: ChildNode) => !n.textContent?.trim() && !(n instanceof HTMLImageElement) && !(n instanceof Element && n.querySelector('img'));
+  const empty = (n: ChildNode) =>
+    !n.textContent?.trim() && !(n instanceof HTMLImageElement) && !(n instanceof Element && n.querySelector('img'));
   // The empty line one starts from isn't left above.
   const place = here ?? (own[0] && empty(own[0]) ? own[0] : null);
   if (place && empty(place)) {

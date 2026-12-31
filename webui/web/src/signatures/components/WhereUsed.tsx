@@ -8,7 +8,19 @@ const SAME = '*';
 const PHOTOS = [400, 800, 1600, 0];
 
 /** Which signature goes by itself under new messages and under replies, mailbox by mailbox. */
-export function WhereUsed({ prefs, use, all, accounts, save }: { prefs: Preferences; use: SignatureUse; all: Signature[]; accounts: AccountView[]; save: (p: Preferences) => Promise<void> }) {
+export function WhereUsed({
+  prefs,
+  use,
+  all,
+  accounts,
+  save,
+}: {
+  prefs: Preferences;
+  use: SignatureUse;
+  all: Signature[];
+  accounts: AccountView[];
+  save: (p: Preferences) => Promise<void>;
+}) {
   const [box, setBox] = useState('');
   const change = (u: Partial<SignatureUse>) => void save({ ...prefs, signatureUse: { ...use, ...u } });
   const mine = usable(all, box);
@@ -19,16 +31,26 @@ export function WhereUsed({ prefs, use, all, accounts, save }: { prefs: Preferen
     const known = id === '' || mine.some((s) => s.id === id);
     return (
       <div>
-        <label className="label" htmlFor={`signature-${kind}`}>{label}</label>
+        <label className="label" htmlFor={`signature-${kind}`}>
+          {label}
+        </label>
         <select
           id={`signature-${kind}`}
           className="select"
           value={known ? id! : same ? SAME : ''}
-          onChange={(e) => change({ boxes: { ...use.boxes, [box]: { ...chosen, [kind]: e.target.value === SAME ? null : e.target.value } } })}
+          onChange={(e) =>
+            change({
+              boxes: { ...use.boxes, [box]: { ...chosen, [kind]: e.target.value === SAME ? null : e.target.value } },
+            })
+          }
         >
           {same && <option value={SAME}>{same}</option>}
           <option value="">{tr`Nessuna firma`}</option>
-          {mine.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          {mine.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
         </select>
       </div>
     );
@@ -39,7 +61,12 @@ export function WhereUsed({ prefs, use, all, accounts, save }: { prefs: Preferen
       {accounts.length > 1 && (
         <select className="select" aria-label={tr`Casella`} value={box} onChange={(e) => setBox(e.target.value)}>
           <option value="">{tr`Tutte le caselle`}</option>
-          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{differs(a.id) && ` ${tr`(diversa)`}`}</option>)}
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+              {differs(a.id) && ` ${tr`(diversa)`}`}
+            </option>
+          ))}
         </select>
       )}
       <div className="grid2">
@@ -53,8 +80,17 @@ export function WhereUsed({ prefs, use, all, accounts, save }: { prefs: Preferen
       </label>
       <div>
         <label className="label" htmlFor="signature-photo">{tr`Foto nelle firme`}</label>
-        <select id="signature-photo" className="select" value={use.photo} onChange={(e) => change({ photo: Number(e.target.value) })}>
-          {[...new Set([...PHOTOS, use.photo])].map((n) => <option key={n} value={n}>{n ? tr`Larghe al massimo ${n} pixel` : tr`Come sono`}</option>)}
+        <select
+          id="signature-photo"
+          className="select"
+          value={use.photo}
+          onChange={(e) => change({ photo: Number(e.target.value) })}
+        >
+          {[...new Set([...PHOTOS, use.photo])].map((n) => (
+            <option key={n} value={n}>
+              {n ? tr`Larghe al massimo ${n} pixel` : tr`Come sono`}
+            </option>
+          ))}
         </select>
         <div className="hint">{tr`Una firma parte con ogni messaggio: foto più piccole, messaggi più leggeri. Vale per quelle che aggiungi da ora.`}</div>
       </div>

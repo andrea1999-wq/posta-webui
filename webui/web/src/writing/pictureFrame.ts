@@ -47,7 +47,8 @@ export class PictureFrame {
     this.on(handle, 'pointerdown', (e) => this.image && this.moving(e, this.image, 0));
     // A finger on the picture scrolls the page: it moves with the handle.
     this.on(root, 'pointerdown', (e) => {
-      if (e.target instanceof HTMLImageElement && e.pointerType === 'mouse' && e.button === 0) this.moving(e, e.target, STILL);
+      if (e.target instanceof HTMLImageElement && e.pointerType === 'mouse' && e.button === 0)
+        this.moving(e, e.target, STILL);
     });
     this.on(root, 'dragstart', (e) => e.target instanceof HTMLImageElement && e.preventDefault());
     const show = () => this.show();
@@ -58,7 +59,12 @@ export class PictureFrame {
     grown.observe(root);
     this.undo.push(() => grown.disconnect());
   }
-  private on<K extends keyof DocumentEventMap>(where: EventTarget, name: K, what: (e: DocumentEventMap[K]) => unknown, capture = false) {
+  private on<K extends keyof DocumentEventMap>(
+    where: EventTarget,
+    name: K,
+    what: (e: DocumentEventMap[K]) => unknown,
+    capture = false,
+  ) {
     where.addEventListener(name, what as EventListener, capture);
     this.undo.push(() => where.removeEventListener(name, what as EventListener, capture));
   }
@@ -128,59 +134,73 @@ export class PictureFrame {
     const most = this.root.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
     // In the middle it grows on both sides: twice, to stay under the finger.
     const pull = placeOf(this.root, image) === 'center' ? 2 : 1;
-    let now = Math.round(start);
+    let width = Math.round(start);
     this.busy = true;
     this.box.classList.add('busy');
-    this.follow(e, (x) => {
-      now = Math.round(Math.min(most, Math.max(SMALLEST_PICTURE, start + (x.clientX - e.clientX) * side * pull)));
-      image.style.width = `${now}px`;
-      image.style.height = 'auto';
-      this.show();
-    }, (done) => {
-      if (done && now !== Math.round(start)) this.format.resize(now, image);
-      else if (before === null) image.removeAttribute('style');
-      else image.setAttribute('style', before);
-      this.format.choose(image);
-    });
+    this.follow(
+      e,
+      (x) => {
+        width = Math.round(Math.min(most, Math.max(SMALLEST_PICTURE, start + (x.clientX - e.clientX) * side * pull)));
+        image.style.width = `${width}px`;
+        image.style.height = 'auto';
+        this.show();
+      },
+      (done) => {
+        if (done && width !== Math.round(start)) this.format.resize(width, image);
+        else if (before === null) image.removeAttribute('style');
+        else image.setAttribute('style', before);
+        this.format.choose(image);
+      },
+    );
   }
 
   private moving(e: PointerEvent, image: HTMLImageElement, still: number) {
     e.preventDefault();
     let to: Range | null = null;
     let gone = false;
-    this.follow(e, (x) => {
-      if (!gone && Math.hypot(x.clientX - e.clientX, x.clientY - e.clientY) < still) return;
-      if (!gone) {
-        gone = this.busy = true;
-        this.image = image;
-        this.box.classList.add('busy');
-        image.classList.add('picture-moving');
-      }
-      const h = this.seen();
-      if (x.clientY < h.top + EDGE) this.host.scrollBy(0, -12);
-      else if (x.clientY > h.bottom - EDGE) this.host.scrollBy(0, 12);
-      to = dropPoint(this.root, image, x.clientX, x.clientY);
-      this.show();
-      this.point(to);
-    }, (done) => {
-      image.classList.remove('picture-moving');
-      if (!image.classList.length) image.removeAttribute('class');
-      this.mark.hidden = true;
-      if (done && gone && to) moveTo(this.root, image, to);
-      this.root.focus({ preventScroll: true });
-      this.format.choose(image);
-    });
+    this.follow(
+      e,
+      (x) => {
+        if (!gone && Math.hypot(x.clientX - e.clientX, x.clientY - e.clientY) < still) return;
+        if (!gone) {
+          gone = this.busy = true;
+          this.image = image;
+          this.box.classList.add('busy');
+          image.classList.add('picture-moving');
+        }
+        const h = this.seen();
+        if (x.clientY < h.top + EDGE) this.host.scrollBy(0, -12);
+        else if (x.clientY > h.bottom - EDGE) this.host.scrollBy(0, 12);
+        to = dropPoint(this.root, image, x.clientX, x.clientY);
+        this.show();
+        this.point(to);
+      },
+      (done) => {
+        image.classList.remove('picture-moving');
+        if (!image.classList.length) image.removeAttribute('class');
+        this.mark.hidden = true;
+        if (done && gone && to) moveTo(this.root, image, to);
+        this.root.focus({ preventScroll: true });
+        this.format.choose(image);
+      },
+    );
   }
   /** A line where the picture would go: upright between two letters, lying between two lines. */
   private point(to: Range | null) {
     this.mark.hidden = !to;
     if (!to) return;
     const letter = to.getClientRects()[0];
-    if (letter && to.startContainer.nodeType === 3) return this.at(this.mark, { left: letter.left - 1, top: letter.top, width: 2, height: letter.height });
+    if (letter && to.startContainer.nodeType === 3)
+      return this.at(this.mark, { left: letter.left - 1, top: letter.top, width: 2, height: letter.height });
     const n = to.startContainer.childNodes;
     const [next, prev] = [n[to.startOffset], n[to.startOffset - 1]];
     const e = next instanceof HTMLElement ? next : prev instanceof HTMLElement ? prev : this.root;
     const r = e.getBoundingClientRect();
-    this.at(this.mark, { left: r.left, top: e === next ? r.top - 1 : r.bottom - 1, width: Math.max(r.width, 24), height: 2 });
+    this.at(this.mark, {
+      left: r.left,
+      top: e === next ? r.top - 1 : r.bottom - 1,
+      width: Math.max(r.width, 24),
+      height: 2,
+    });
   }
 }

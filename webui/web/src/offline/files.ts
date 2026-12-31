@@ -6,27 +6,41 @@ import { keyOf } from './store';
  */
 export const SHELL = 'posta-app';
 export const FILES = 'posta-files';
-const there = () => typeof caches !== 'undefined';
+const hasCaches = () => typeof caches !== 'undefined';
 
-export interface KeptFile { url: string; /** The message it belongs to. */ message: string; size: number; /** Last opened. */ at: number }
+export interface KeptFile {
+  url: string;
+  /** The message it belongs to. */ message: string;
+  size: number;
+  /** Last opened. */ at: number;
+}
 
 /** From now on the service worker keeps what is opened. */
-export const openFiles = async (): Promise<void> => void (there() && (await caches.open(FILES)));
+export const openFiles = async (): Promise<void> => void (hasCaches() && (await caches.open(FILES)));
 export async function closeFiles(): Promise<void> {
-  if (there()) await Promise.all([caches.delete(FILES), caches.delete(SHELL)]);
+  if (hasCaches()) await Promise.all([caches.delete(FILES), caches.delete(SHELL)]);
 }
 export async function keptFiles(): Promise<KeptFile[]> {
-  if (!there() || !(await caches.has(FILES))) return [];
+  if (!hasCaches() || !(await caches.has(FILES))) return [];
   const c = await caches.open(FILES);
-  return Promise.all((await c.keys()).map(async ({ url }) => {
-    const h = (await c.match(url))?.headers;
-    const q = new URL(url).searchParams;
-    const [accountId, folder, uidValidity, uid] = ['accountId', 'folder', 'uidValidity', 'uid'].map((k) => q.get(k) ?? '');
-    return { url, message: keyOf({ accountId: accountId!, folder: folder!, uidValidity: uidValidity!, uid: Number(uid) }), size: Number(h?.get('x-kept-size')) || 0, at: Number(h?.get('x-kept-at')) || 0 };
-  }));
+  return Promise.all(
+    (await c.keys()).map(async ({ url }) => {
+      const h = (await c.match(url))?.headers;
+      const q = new URL(url).searchParams;
+      const [accountId, folder, uidValidity, uid] = ['accountId', 'folder', 'uidValidity', 'uid'].map(
+        (k) => q.get(k) ?? '',
+      );
+      return {
+        url,
+        message: keyOf({ accountId: accountId!, folder: folder!, uidValidity: uidValidity!, uid: Number(uid) }),
+        size: Number(h?.get('x-kept-size')) || 0,
+        at: Number(h?.get('x-kept-at')) || 0,
+      };
+    }),
+  );
 }
 export async function dropFiles(urls: string[]): Promise<void> {
-  if (!urls.length || !there() || !(await caches.has(FILES))) return;
+  if (!urls.length || !hasCaches() || !(await caches.has(FILES))) return;
   const c = await caches.open(FILES);
   await Promise.all(urls.map((u) => c.delete(u)));
 }

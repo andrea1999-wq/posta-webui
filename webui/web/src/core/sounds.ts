@@ -13,15 +13,18 @@ export const SOUNDS: [Sound, string][] = [
 ];
 export const isSound = (s: unknown): s is Sound => SOUNDS.some(([k]) => k === s);
 
-let now: HTMLAudioElement | null = null;
+let playing: HTMLAudioElement | null = null;
 /** False if it couldn't be heard: a browser keeps quiet a page nobody has touched yet. */
 export async function playSound(sound: Sound): Promise<boolean> {
-  now?.pause();
-  now = null;
+  playing?.pause();
+  playing = null;
   if (sound === 'none') return true;
   const a = new Audio(`/sounds/${sound}.wav`);
-  now = a;
+  playing = a;
   // Let go once over: nothing stays in memory between a message and the next.
-  a.onended = () => void (now === a && (now = null));
-  return a.play().then(() => true, () => false);
+  a.onended = () => void (playing === a && (playing = null));
+  return a.play().then(
+    () => true,
+    () => false,
+  );
 }

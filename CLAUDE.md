@@ -28,11 +28,11 @@ Server, in `server/src/` (fuori resta solo `main.rs`):
 
 | Cartella | Che cosa c'è |
 |---|---|
-| `http/` | Che cosa risponde il server: `api/`, `mcp.rs`, `pages.rs`, `updates.rs`, `openapi` |
-| `access/` | Chi entra: `auth.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
+| `http/` | Che cosa risponde il server: `api/`, `mcp/`, `pages.rs`, `updates.rs`, `openapi` |
+| `access/` | Chi entra: `auth.rs`, `attempts.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
 | `mail/` | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `office.rs`, `clicks.rs`, `replies.rs`, `away.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
 | `sorting/` | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
-| `content/` | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus.rs`, `codes.rs`, `invoices/` |
+| `content/` | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus/`, `codes.rs`, `invoices/` |
 | `calendars/` | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | `transfer/` | Esportare e importare una casella: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |
 | `alerts/` | Avvisi e lavori di fondo: `hub/`, `push.rs`, `sounds.rs` |
@@ -59,9 +59,9 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 | `settings/` | Impostazioni: `SettingsDialog.tsx`, `sections.tsx`, `DeviceSettings.tsx`, `MailSettings.tsx`, `NotificationSettings.tsx`, `AccountSounds.tsx`, `DevicePush.tsx`, `CalendarSettings.tsx`, `SecuritySettings.tsx`, `AssistantSettings.tsx`, `UserSettings.tsx`, `ServerSignIns.tsx`, `ServerVersion.tsx` |
 | `apiDocs/` | Documentazione delle API: `page.ts`, `page.css`, `rules.ts`, `swagger-ui.d.ts` |
 | `app/` | La pagina principale: `useMailView.ts`, `useMailActions.ts`, `useWriting.ts`, `useNotices.ts`, `useShortcuts.ts` |
-| `styles/` | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `pdf.css`, `dialogs.css`, `composer.css`, `settings.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `transfer.css`, `signatures.css`, `accounts.css`, `panes.css`, `ios.css` |
+| `styles/` | Stile: `index.ts`, `themes.css`, `base.css`, `sidebar.css`, `list.css`, `reader.css`, `attachments.css`, `pdf.css`, `dialogs.css`, `composer.css`, `settings.css`, `boxes.css`, `reply.css`, `responsive.css`, `calendar.css`, `events.css`, `snooze.css`, `connecting.css`, `transfer.css`, `signatures.css`, `accounts.css`, `panes.css`, `ios.css` |
 
-- **Nessun file di codice oltre 500 righe**: lo deve poter leggere una persona. Quando ci si avvicina si divide **per argomento**, con un
+- **Nessun file di codice oltre 800 righe**: lo deve poter leggere una persona. Quando ci si avvicina si divide **per argomento**, con un
   nome che dice che cosa c'è dentro; mai `parte1` e `parte2`, mai righe unite per stare nel limite.
 - **Un file nuovo** va nella cartella del suo componente e prende un nome inglese, con una riga nel README di quella cartella (in inglese e in
   italiano), nella tabella del README di `server/` o `webui/` e in quella qui sopra. Un componente nuovo: cartella, README bilingue e riga in
@@ -80,11 +80,14 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
   `webui/web/test`, programma intero in `server/tests/e2e`.
 - I testi sono in italiano nel codice, dentro `tr`; inglese e tedesco in `webui/web/src/core/i18n`, `server/src/base/i18n.json` e nei testi delle
   app. Una prova fallisce se ne manca o ne avanza uno.
-- Commenti in inglese; README in inglese e in italiano, da aggiornare insieme al codice.
+- **Nomi e commenti in inglese**: file, funzioni, variabili, tipi e campi. Il nome dice che cosa è o che cosa fa quella cosa lì, per intero
+  (`failed_attempts`, non `f`); l'italiano è solo per i testi a schermo. README in inglese e in italiano, da aggiornare insieme al codice.
+- **Il codice si formatta con lo strumento del linguaggio**, mai a mano: `cargo fmt` (`rustfmt.toml`), `prettier` (`webui/.prettierrc.json`),
+  `ktfmt --kotlinlang-style --enable-editorconfig`, `google-java-format --aosp --skip-reflowing-long-strings`, `black -S -l 120`.
 - Le **migrazioni** in `server/src/storage/db/migrations.rs` si applicano per posizione: quelle uscite non cambiano posto né testo, le nuove vanno in fondo.
-- Una rotta nuova o cambiata si descrive in `server/api-docs/paths.mjs` e `schemas.mjs`, poi `node server/api-docs/build.mjs`. I file in
+- Una rotta nuova o cambiata si descrive in `server/api-docs/paths/` e `schemas/`, poi `node server/api-docs/build.mjs`. I file in
   `server/src/http/openapi` e `docs/api` non si toccano a mano.
-- Se cambiano le regole dello scudo si alza `VERSIONE` in `content/check/`; se cambiano le righe degli elenchi quella in `storage/cache.rs`.
+- Se cambiano le regole dello scudo si alza `VERSION` in `content/check/`; se cambiano le righe degli elenchi quella in `storage/cache.rs`.
 - **Mai `allow-scripts`** nel riquadro del messaggio: con `allow-same-origin` annulla l'isolamento.
 - Scudo arancione o rosso: aprendo la mail l'avviso compare da solo, ovunque. In "Tutte le caselle" ogni riga ha il logo del servizio nel colore
   della casella, e a sinistra la foto o il logo del mittente.
@@ -98,7 +101,9 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 - Li usano server accesi, app installate, Google o Microsoft: variabili `POSTA_*`, comandi del programma (`copia`, `verifica`,
   `ripristina`…), indirizzi `/api`, `/auth`, `/informazioni`, `/privacy`, cartelle `/dati` e `segreti`, SQL delle migrazioni.
 - Aggiornamento del server: `posta-aggiorna`, `ultima.txt`, `aggiorna.sh` nel pacchetto e `dentro.sh` sull'host Proxmox.
-- Script in `scripts/`; funzioni e variabili dentro il codice.
+- Parole che il programma scambia o salva: valori delle impostazioni (`"mese"`, `"archivia"`), classi CSS e attributi `data-*`, messaggi fra
+  la pagina di scrittura e le app. Cambiarle romperebbe dati e app già installate.
+- Alcuni script in `scripts/` (`pubblica.mjs`, `pubblico.mjs`…): solo il nome del file.
 
 ## Cartelle: nome vecchio e nome nuovo
 

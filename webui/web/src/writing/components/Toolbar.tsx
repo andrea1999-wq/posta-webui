@@ -1,10 +1,44 @@
 import {
-  Baseline, Bold, Highlighter, Image, Italic, Link, List, ListIndentDecrease, ListIndentIncrease, ListOrdered, Minus, Plus, Quote, RemoveFormatting,
-  SeparatorHorizontal, Strikethrough, Table, TextAlignCenter, TextAlignEnd, TextAlignJustify, TextAlignStart, Underline,
+  Baseline,
+  Bold,
+  Highlighter,
+  Image,
+  Italic,
+  Link,
+  List,
+  ListIndentDecrease,
+  ListIndentIncrease,
+  ListOrdered,
+  Minus,
+  Plus,
+  Quote,
+  RemoveFormatting,
+  SeparatorHorizontal,
+  Strikethrough,
+  Table,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignJustify,
+  TextAlignStart,
+  Underline,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { tr } from '../../core/language';
-import { FONTS, Formatting, LARGEST, MARKERS, readSize, SIZES, SMALLEST, TINTS, WIDTHS, type Align, type Block, type Look, type TableChange } from '../formatting';
+import {
+  FONTS,
+  Formatting,
+  LARGEST,
+  MARKERS,
+  readSize,
+  SIZES,
+  SMALLEST,
+  TINTS,
+  WIDTHS,
+  type Align,
+  type Block,
+  type Look,
+  type TableChange,
+} from '../formatting';
 import { lighten, readPhoto } from '../photo';
 import { PictureFrame } from '../pictureFrame';
 import { caretAt, place, placeOf, removePicture } from '../pictures';
@@ -38,11 +72,11 @@ export function Toolbar({ editor, onLink, onError, photos }: Props) {
     const f = new Formatting(root);
     format.current = f;
     const moved = () => {
-      const now = f.look();
+      const current = f.look();
       // Elsewhere, for example in the size: the bar keeps showing the text.
-      if (!now) return;
+      if (!current) return;
       f.remember();
-      setLook(now);
+      setLook(current);
     };
     const frame = new PictureFrame(root, f, tr`Trascina per spostare l’immagine`);
     const written = () => {
@@ -119,7 +153,14 @@ export function Toolbar({ editor, onLink, onError, photos }: Props) {
 
   return (
     <>
-      <BarView look={look} panel={panel} onRun={run} onPanel={toggle} onLink={onLink} onImage={() => picker.current?.click()} />
+      <BarView
+        look={look}
+        panel={panel}
+        onRun={run}
+        onPanel={toggle}
+        onLink={onLink}
+        onImage={() => picker.current?.click()}
+      />
       <input
         ref={picker}
         type="file"
@@ -140,9 +181,36 @@ export function Toolbar({ editor, onLink, onError, photos }: Props) {
             setPanel(null);
           }}
         >
-          {panel === 'color' && <Colors list={TINTS} automatic={tr`Automatico`} onPick={(c) => { run((f) => f.color(c)); setPanel(null); }} />}
-          {panel === 'marker' && <Colors list={MARKERS} automatic={tr`Nessuno`} onPick={(c) => { run((f) => f.marker(c)); setPanel(null); }} />}
-          {panel === 'table' && <Tables inside={!!look?.table} onInsert={(r, c) => { run((f) => f.table(r, c)); setPanel(null); }} onChange={(w) => run((f) => f.changeTable(w))} />}
+          {panel === 'color' && (
+            <Colors
+              list={TINTS}
+              automatic={tr`Automatico`}
+              onPick={(c) => {
+                run((f) => f.color(c));
+                setPanel(null);
+              }}
+            />
+          )}
+          {panel === 'marker' && (
+            <Colors
+              list={MARKERS}
+              automatic={tr`Nessuno`}
+              onPick={(c) => {
+                run((f) => f.marker(c));
+                setPanel(null);
+              }}
+            />
+          )}
+          {panel === 'table' && (
+            <Tables
+              inside={!!look?.table}
+              onInsert={(r, c) => {
+                run((f) => f.table(r, c));
+                setPanel(null);
+              }}
+              onChange={(w) => run((f) => f.changeTable(w))}
+            />
+          )}
           {!panel && look?.image != null && (
             <PicturePanel
               width={look.image}
@@ -151,9 +219,20 @@ export function Toolbar({ editor, onLink, onError, photos }: Props) {
               alt={image?.alt ?? ''}
               onWidth={(n) => run((f) => f.resize(n))}
               onPlace={(to) => onPicture((root, i) => place(root, i, to))}
-              onAlt={(t) => onPicture((root, i) => { i.alt = t; root.dispatchEvent(new Event('input', { bubbles: true })); })}
-              onLink={() => { format.current?.restore(); onLink(); }}
-              onRemove={() => { onPicture(removePicture); setLook((l) => l && { ...l, image: null }); }}
+              onAlt={(t) =>
+                onPicture((root, i) => {
+                  i.alt = t;
+                  root.dispatchEvent(new Event('input', { bubbles: true }));
+                })
+              }
+              onLink={() => {
+                format.current?.restore();
+                onLink();
+              }}
+              onRemove={() => {
+                onPicture(removePicture);
+                setLook((l) => l && { ...l, image: null });
+              }}
             />
           )}
         </div>
@@ -175,7 +254,15 @@ export function BarView({ look, panel, onRun, onPanel, onLink, onImage }: BarPro
   const align = (to: Align) => ({ on: look?.align === to && to !== 'left', onRun: () => onRun((f) => f.align(to)) });
   return (
     <div className="toolbar" role="toolbar" aria-label={tr`Formattazione`}>
-      <select title={tr`Carattere`} aria-label={tr`Carattere`} value={look?.font ?? ''} onChange={(e) => { const v = e.target.value; onRun((f) => f.font(v)); }}>
+      <select
+        title={tr`Carattere`}
+        aria-label={tr`Carattere`}
+        value={look?.font ?? ''}
+        onChange={(e) => {
+          const v = e.target.value;
+          onRun((f) => f.font(v));
+        }}
+      >
         <option value="">{tr`Carattere normale`}</option>
         {Object.entries(FONTS).map(([name, family]) => (
           <option key={name} value={name} style={{ fontFamily: family }}>
@@ -183,65 +270,115 @@ export function BarView({ look, panel, onRun, onPanel, onLink, onImage }: BarPro
           </option>
         ))}
       </select>
-      <Size now={look?.size ?? null} onPick={(n) => onRun((f) => f.size(n))} />
-      <select title={tr`Titolo`} aria-label={tr`Titolo`} value={look?.block ?? 'text'} onChange={(e) => { const v = e.target.value as Block; onRun((f) => f.block(v)); }}>
+      <Size current={look?.size ?? null} onPick={(n) => onRun((f) => f.size(n))} />
+      <select
+        title={tr`Titolo`}
+        aria-label={tr`Titolo`}
+        value={look?.block ?? 'text'}
+        onChange={(e) => {
+          const v = e.target.value as Block;
+          onRun((f) => f.block(v));
+        }}
+      >
         <option value="text">{tr`Testo normale`}</option>
         <option value="h1">{tr`Titolo grande`}</option>
         <option value="h2">{tr`Titolo medio`}</option>
       </select>
       <span className="sep" />
-      <Tool title={tr`Grassetto`} cmd="bold" on={look?.bold}><Bold size={15} /></Tool>
-      <Tool title={tr`Corsivo`} cmd="italic" on={look?.italic}><Italic size={15} /></Tool>
-      <Tool title={tr`Sottolineato`} cmd="underline" on={look?.underline}><Underline size={15} /></Tool>
-      <Tool title={tr`Barrato`} cmd="strikeThrough" on={look?.strike}><Strikethrough size={15} /></Tool>
-      <Tool title={tr`Colore del testo`} on={panel === 'color'} onRun={() => onPanel('color')}><Baseline size={15} /></Tool>
-      <Tool title={tr`Evidenziatore`} on={panel === 'marker'} onRun={() => onPanel('marker')}><Highlighter size={15} /></Tool>
+      <Tool title={tr`Grassetto`} cmd="bold" on={look?.bold}>
+        <Bold size={15} />
+      </Tool>
+      <Tool title={tr`Corsivo`} cmd="italic" on={look?.italic}>
+        <Italic size={15} />
+      </Tool>
+      <Tool title={tr`Sottolineato`} cmd="underline" on={look?.underline}>
+        <Underline size={15} />
+      </Tool>
+      <Tool title={tr`Barrato`} cmd="strikeThrough" on={look?.strike}>
+        <Strikethrough size={15} />
+      </Tool>
+      <Tool title={tr`Colore del testo`} on={panel === 'color'} onRun={() => onPanel('color')}>
+        <Baseline size={15} />
+      </Tool>
+      <Tool title={tr`Evidenziatore`} on={panel === 'marker'} onRun={() => onPanel('marker')}>
+        <Highlighter size={15} />
+      </Tool>
       <span className="sep" />
-      <Tool title={tr`Allinea a sinistra`} {...align('left')}><TextAlignStart size={15} /></Tool>
-      <Tool title={tr`Centra`} {...align('center')}><TextAlignCenter size={15} /></Tool>
-      <Tool title={tr`Allinea a destra`} {...align('right')}><TextAlignEnd size={15} /></Tool>
-      <Tool title={tr`Giustifica`} {...align('justify')}><TextAlignJustify size={15} /></Tool>
-      <Tool title={tr`Riduci il rientro`} onRun={() => onRun((f) => f.indent(false))}><ListIndentDecrease size={15} /></Tool>
-      <Tool title={tr`Aumenta il rientro`} onRun={() => onRun((f) => f.indent(true))}><ListIndentIncrease size={15} /></Tool>
+      <Tool title={tr`Allinea a sinistra`} {...align('left')}>
+        <TextAlignStart size={15} />
+      </Tool>
+      <Tool title={tr`Centra`} {...align('center')}>
+        <TextAlignCenter size={15} />
+      </Tool>
+      <Tool title={tr`Allinea a destra`} {...align('right')}>
+        <TextAlignEnd size={15} />
+      </Tool>
+      <Tool title={tr`Giustifica`} {...align('justify')}>
+        <TextAlignJustify size={15} />
+      </Tool>
+      <Tool title={tr`Riduci il rientro`} onRun={() => onRun((f) => f.indent(false))}>
+        <ListIndentDecrease size={15} />
+      </Tool>
+      <Tool title={tr`Aumenta il rientro`} onRun={() => onRun((f) => f.indent(true))}>
+        <ListIndentIncrease size={15} />
+      </Tool>
       <span className="sep" />
-      <Tool title={tr`Elenco puntato`} cmd="insertUnorderedList"><List size={15} /></Tool>
-      <Tool title={tr`Elenco numerato`} cmd="insertOrderedList"><ListOrdered size={15} /></Tool>
-      <Tool title={tr`Citazione`} cmd="formatBlock" arg="blockquote"><Quote size={15} /></Tool>
-      <Tool title={tr`Link`} onRun={onLink}><Link size={15} /></Tool>
-      <Tool title={tr`Immagine nel testo`} onRun={onImage}><Image size={15} /></Tool>
-      <Tool title={tr`Tabella`} on={panel === 'table' || look?.table} onRun={() => onPanel('table')}><Table size={15} /></Tool>
-      <Tool title={tr`Linea`} onRun={() => onRun((f) => f.line())}><SeparatorHorizontal size={15} /></Tool>
+      <Tool title={tr`Elenco puntato`} cmd="insertUnorderedList">
+        <List size={15} />
+      </Tool>
+      <Tool title={tr`Elenco numerato`} cmd="insertOrderedList">
+        <ListOrdered size={15} />
+      </Tool>
+      <Tool title={tr`Citazione`} cmd="formatBlock" arg="blockquote">
+        <Quote size={15} />
+      </Tool>
+      <Tool title={tr`Link`} onRun={onLink}>
+        <Link size={15} />
+      </Tool>
+      <Tool title={tr`Immagine nel testo`} onRun={onImage}>
+        <Image size={15} />
+      </Tool>
+      <Tool title={tr`Tabella`} on={panel === 'table' || look?.table} onRun={() => onPanel('table')}>
+        <Table size={15} />
+      </Tool>
+      <Tool title={tr`Linea`} onRun={() => onRun((f) => f.line())}>
+        <SeparatorHorizontal size={15} />
+      </Tool>
       <span className="sep" />
-      <Tool title={tr`Togli formattazione`} cmd="removeFormat"><RemoveFormatting size={15} /></Tool>
+      <Tool title={tr`Togli formattazione`} cmd="removeFormat">
+        <RemoveFormatting size={15} />
+      </Tool>
     </div>
   );
 }
 
 /** A number to type, with the usual ones to choose from and a step up or down. */
-function Size({ now, onPick }: { now: number | null; onPick: (n: number) => void }) {
+function Size({ current, onPick }: { current: number | null; onPick: (n: number) => void }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const done = () => {
+  const commit = () => {
     const n = typed === null ? null : readSize(typed);
     setTyped(null);
-    if (n !== null && n !== now) onPick(n);
+    if (n !== null && n !== current) onPick(n);
   };
-  const step = (by: number) => now !== null && onPick(Math.min(LARGEST, Math.max(SMALLEST, now + by)));
+  const step = (by: number) => current !== null && onPick(Math.min(LARGEST, Math.max(SMALLEST, current + by)));
   return (
     <span className="toolbar-size">
-      <Tool title={tr`Testo più piccolo`} onRun={() => step(-1)}><Minus size={13} /></Tool>
+      <Tool title={tr`Testo più piccolo`} onRun={() => step(-1)}>
+        <Minus size={13} />
+      </Tool>
       <input
         list="posta-sizes"
         inputMode="numeric"
         title={tr`Grandezza del testo`}
         aria-label={tr`Grandezza del testo`}
-        value={typed ?? now ?? ''}
+        value={typed ?? current ?? ''}
         onFocus={(e) => e.target.select()}
         onChange={(e) => setTyped(e.target.value)}
-        onBlur={done}
+        onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
             e.preventDefault();
-            done();
+            commit();
           }
         }}
       />
@@ -250,40 +387,83 @@ function Size({ now, onPick }: { now: number | null; onPick: (n: number) => void
           <option key={n} value={n} />
         ))}
       </datalist>
-      <Tool title={tr`Testo più grande`} onRun={() => step(1)}><Plus size={13} /></Tool>
+      <Tool title={tr`Testo più grande`} onRun={() => step(1)}>
+        <Plus size={13} />
+      </Tool>
     </span>
   );
 }
 
-export function Colors({ list, automatic, onPick }: { list: string[]; automatic: string; onPick: (c: string | null) => void }) {
+export function Colors({
+  list,
+  automatic,
+  onPick,
+}: {
+  list: string[];
+  automatic: string;
+  onPick: (c: string | null) => void;
+}) {
   return (
     <>
-      <button className="btn" type="button" onClick={() => onPick(null)}>{automatic}</button>
+      <button className="btn" type="button" onClick={() => onPick(null)}>
+        {automatic}
+      </button>
       {list.map((c) => (
-        <button key={c} type="button" className="swatch" style={{ '--swatch': c } as CSSProperties} title={c} aria-label={c} onClick={() => onPick(c)} />
+        <button
+          key={c}
+          type="button"
+          className="swatch"
+          style={{ '--swatch': c } as CSSProperties}
+          title={c}
+          aria-label={c}
+          onClick={() => onPick(c)}
+        />
       ))}
       <label className="btn">
         {tr`Altro…`}
         {/* Only at the end: while one moves over the palette nothing changes yet. */}
-        <input type="color" defaultValue={list[0]} ref={(e) => { if (e) e.onchange = () => onPick(e.value); }} />
+        <input
+          type="color"
+          defaultValue={list[0]}
+          ref={(e) => {
+            if (e) e.onchange = () => onPick(e.value);
+          }}
+        />
       </label>
     </>
   );
 }
 
-export function Tables({ inside, onInsert, onChange }: { inside: boolean; onInsert: (rows: number, columns: number) => void; onChange: (w: TableChange) => void }) {
+export function Tables({
+  inside,
+  onInsert,
+  onChange,
+}: {
+  inside: boolean;
+  onInsert: (rows: number, columns: number) => void;
+  onChange: (w: TableChange) => void;
+}) {
   const [[r, c], setOver] = useState([0, 0]);
   const changes: [TableChange, string][] = [
-    ['row+', tr`Aggiungi riga`], ['column+', tr`Aggiungi colonna`], ['row-', tr`Togli riga`], ['column-', tr`Togli colonna`], ['table-', tr`Togli tabella`],
+    ['row+', tr`Aggiungi riga`],
+    ['column+', tr`Aggiungi colonna`],
+    ['row-', tr`Togli riga`],
+    ['column-', tr`Togli colonna`],
+    ['table-', tr`Togli tabella`],
   ];
   if (inside)
     return changes.map(([w, t]) => (
-      <button key={w} className="btn" type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onChange(w)}>{t}</button>
+      <button key={w} className="btn" type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onChange(w)}>
+        {t}
+      </button>
     ));
   return (
     <>
       <div className="table-grid" onMouseLeave={() => setOver([0, 0])}>
-        {Array.from({ length: ROWS * COLUMNS }, (_, n) => [Math.floor(n / COLUMNS) + 1, (n % COLUMNS) + 1] as const).map(([y, x]) => (
+        {Array.from(
+          { length: ROWS * COLUMNS },
+          (_, n) => [Math.floor(n / COLUMNS) + 1, (n % COLUMNS) + 1] as const,
+        ).map(([y, x]) => (
           <button
             key={`${y} ${x}`}
             type="button"

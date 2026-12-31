@@ -1,6 +1,6 @@
 //! The migrations, applied by position: never move or edit one already released, new ones go at the end.
 
-pub(super) const MIGRAZIONI: &[&str] = &["
+pub(super) const MIGRATIONS: &[&str] = &["
 CREATE TABLE users (
   id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT,
   totp BLOB, totp_attivo INTEGER NOT NULL DEFAULT 0, totp_ultimo INTEGER NOT NULL DEFAULT 0,

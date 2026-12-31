@@ -1,137 +1,305 @@
 //! Connecting a service: finding its calendars, and reading their list again.
 use super::*;
 
-impl Calendari {
+impl Calendars {
     /// From the service address to the user's calendars (RFC 6764 and 4791).
-    pub(super) async fn trova(&self, base: &Url, chi: &Entra) -> Esito<Vec<Calendario>> {
-        let mut da = vec![base.clone()];
-        if let Ok(w) = base.join("/.well-known/caldav") { da.push(w) }
-        let mut ultimo = Errore::Server(tr!("Qui non c'è un calendario CalDAV: controlla l'indirizzo"));
-        for u in da {
-            let r = match self.propfind(&u, chi, "0", "<d:resourcetype/><d:current-user-principal/><c:calendar-home-set/>").await { Ok(r) => r, Err(e @ Errore::Server(_)) => return Err(e), Err(e) => { ultimo = e; continue } };
-            if r.stato != 207 { continue }
-            let (casa, principale, calendario) = {
-                let d = xml(&r.testo)?;
-                let p: Vec<_> = risposte(&d).into_iter().flat_map(|x| x.1).collect();
-                let href = |ns: &str, n: &str| p.iter().find(|x| x.has_tag_name((ns, n))).and_then(|x| figlio(*x, DAV, "href")).and_then(|h| h.text()).and_then(|h| r.url.join(h.trim()).ok());
-                (href(CAL, "calendar-home-set"), href(DAV, "current-user-principal"), p.iter().any(|x| x.has_tag_name((DAV, "resourcetype")) && figlio(*x, CAL, "calendar").is_some()))
+    pub(super) async fn find(&self, base: &Url, who: &SignInRequest) -> Outcome<Vec<Calendar>> {
+        let mut from = vec![base.clone()];
+        if let Ok(w) = base.join("/.well-known/caldav") {
+            from.push(w)
+        }
+        let mut last = AppError::Server(tr!("Qui non c'è un calendario CalDAV: controlla l'indirizzo"));
+        for u in from {
+            let r = match self
+                .propfind(&u, who, "0", "<d:resourcetype/><d:current-user-principal/><c:calendar-home-set/>")
+                .await
+            {
+                Ok(r) => r,
+                Err(e @ AppError::Server(_)) => return Err(e),
+                Err(e) => {
+                    last = e;
+                    continue;
+                }
             };
-            let casa = if calendario { Some(r.url.clone()) } else if casa.is_some() { casa } else if let Some(p) = principale {
-                self.vicino(&r.url, &p)?;
-                let r = self.propfind(&p, chi, "0", "<c:calendar-home-set/>").await?;
-                let d = xml(&r.testo)?;
-                risposte(&d).into_iter().flat_map(|x| x.1).find(|x| x.has_tag_name((CAL, "calendar-home-set"))).and_then(|x| figlio(x, DAV, "href")).and_then(|h| h.text()).and_then(|h| r.url.join(h.trim()).ok())
-            } else { None };
-            let Some(casa) = casa else { continue };
-            self.vicino(&r.url, &casa)?;
-            return self.elenca(&casa, chi, if calendario { "0" } else { "1" }).await;
+            if r.state != 207 {
+                continue;
+            }
+            let (home, primary, calendar) = {
+                let d = xml(&r.text)?;
+                let p: Vec<_> = responses(&d).into_iter().flat_map(|x| x.1).collect();
+                let href = |ns: &str, n: &str| {
+                    p.iter()
+                        .find(|x| x.has_tag_name((ns, n)))
+                        .and_then(|x| child(*x, DAV, "href"))
+                        .and_then(|h| h.text())
+                        .and_then(|h| r.url.join(h.trim()).ok())
+                };
+                (
+                    href(CAL, "calendar-home-set"),
+                    href(DAV, "current-user-principal"),
+                    p.iter().any(|x| x.has_tag_name((DAV, "resourcetype")) && child(*x, CAL, "calendar").is_some()),
+                )
+            };
+            let home = if calendar {
+                Some(r.url.clone())
+            } else if home.is_some() {
+                home
+            } else if let Some(p) = primary {
+                self.check_same_service(&r.url, &p)?;
+                let r = self.propfind(&p, who, "0", "<c:calendar-home-set/>").await?;
+                let d = xml(&r.text)?;
+                responses(&d)
+                    .into_iter()
+                    .flat_map(|x| x.1)
+                    .find(|x| x.has_tag_name((CAL, "calendar-home-set")))
+                    .and_then(|x| child(x, DAV, "href"))
+                    .and_then(|h| h.text())
+                    .and_then(|h| r.url.join(h.trim()).ok())
+            } else {
+                None
+            };
+            let Some(home) = home else { continue };
+            self.check_same_service(&r.url, &home)?;
+            return self.list_all(&home, who, if calendar { "0" } else { "1" }).await;
         }
-        Err(ultimo)
+        Err(last)
     }
-    pub(super) fn vicino(&self, a: &Url, b: &Url) -> Esito<()> { if stesso_servizio(a, b) { Ok(()) } else { Err(Errore::Server(tr!("il calendario rimanda a un altro servizio"))) } }
-    pub(super) async fn elenca(&self, casa: &Url, chi: &Entra, profondo: &str) -> Esito<Vec<Calendario>> {
-        let r = self.propfind(casa, chi, profondo, "<d:resourcetype/><d:displayname/><d:current-user-privilege-set/><c:supported-calendar-component-set/><a:calendar-color/>").await?;
-        if r.stato != 207 { return Err(Errore::Server(tr!("il servizio non dà l'elenco dei calendari"))) }
-        let d = xml(&r.testo)?;
-        let mut l = vec![];
-        for (href, p) in risposte(&d) {
-            let t = |ns: &str, n: &str| p.iter().find(|x| x.has_tag_name((ns, n))).copied();
-            if !t(DAV, "resourcetype").is_some_and(|x| figlio(x, CAL, "calendar").is_some()) { continue }
-            // To-do lists are calendars without events.
-            if t(CAL, "supported-calendar-component-set").is_some_and(|s| { let mut c = s.children().filter(|c| c.is_element()).peekable(); c.peek().is_some() && !c.any(|c| c.attribute("name") == Some("VEVENT")) }) { continue }
-            let url = r.url.join(&href).map_err(|_| Errore::Server(tr!("indirizzo di calendario non valido")))?;
-            self.vicino(&r.url, &url)?;
-            let scrive = t(DAV, "current-user-privilege-set").is_none_or(|s| s.descendants().any(|n| ["write", "write-content", "all"].iter().any(|k| n.has_tag_name((DAV, *k)))));
-            let n = nome(t(DAV, "displayname").and_then(|x| x.text()).unwrap_or(""));
-            let col = p.iter().find(|x| x.tag_name().name() == "calendar-color").and_then(|x| x.text()).and_then(colore).unwrap_or_else(|| COLORI[l.len() % COLORI.len()].into());
-            l.push(Calendario { id: String::new(), fonte: String::new(), url: url.into(), nome: if n.is_empty() { tr!("Calendario") } else { n }, colore: col, visibile: true, scrive });
-            if l.len() >= 100 { break }
+    pub(super) fn check_same_service(&self, a: &Url, b: &Url) -> Outcome<()> {
+        if same_service(a, b) {
+            Ok(())
+        } else {
+            Err(AppError::Server(tr!("il calendario rimanda a un altro servizio")))
         }
-        if l.is_empty() { return Err(Errore::Server(tr!("Accesso riuscito, ma non c'è nessun calendario"))) }
+    }
+    pub(super) async fn list_all(&self, home: &Url, who: &SignInRequest, deep: &str) -> Outcome<Vec<Calendar>> {
+        let r = self.propfind(home, who, deep, "<d:resourcetype/><d:displayname/><d:current-user-privilege-set/><c:supported-calendar-component-set/><a:calendar-color/>").await?;
+        if r.state != 207 {
+            return Err(AppError::Server(tr!("il servizio non dà l'elenco dei calendari")));
+        }
+        let d = xml(&r.text)?;
+        let mut l = vec![];
+        for (href, p) in responses(&d) {
+            let t = |ns: &str, n: &str| p.iter().find(|x| x.has_tag_name((ns, n))).copied();
+            if !t(DAV, "resourcetype").is_some_and(|x| child(x, CAL, "calendar").is_some()) {
+                continue;
+            }
+            // To-do lists are calendars without events.
+            if t(CAL, "supported-calendar-component-set").is_some_and(|s| {
+                let mut c = s.children().filter(|c| c.is_element()).peekable();
+                c.peek().is_some() && !c.any(|c| c.attribute("name") == Some("VEVENT"))
+            }) {
+                continue;
+            }
+            let url = r.url.join(&href).map_err(|_| AppError::Server(tr!("indirizzo di calendario non valido")))?;
+            self.check_same_service(&r.url, &url)?;
+            let writes = t(DAV, "current-user-privilege-set").is_none_or(|s| {
+                s.descendants().any(|n| ["write", "write-content", "all"].iter().any(|k| n.has_tag_name((DAV, *k))))
+            });
+            let n = name(t(DAV, "displayname").and_then(|x| x.text()).unwrap_or(""));
+            let col = p
+                .iter()
+                .find(|x| x.tag_name().name() == "calendar-color")
+                .and_then(|x| x.text())
+                .and_then(color)
+                .unwrap_or_else(|| COLORS[l.len() % COLORS.len()].into());
+            l.push(Calendar {
+                id: String::new(),
+                source: String::new(),
+                url: url.into(),
+                name: if n.is_empty() { tr!("Calendario") } else { n },
+                color: col,
+                visible: true,
+                writes,
+            });
+            if l.len() >= 100 {
+                break;
+            }
+        }
+        if l.is_empty() {
+            return Err(AppError::Server(tr!("Accesso riuscito, ma non c'è nessun calendario")));
+        }
         Ok(l)
     }
-    pub async fn collega(&self, utente: &str, tipo: &str, titolo: &str, url: &str, nome_utente: &str, password: &str) -> Esito<()> {
-        if self.db.fonti(utente)?.len() >= 20 { return no(&tr!("Al massimo 20 servizi di calendario")) }
-        let u = self.indirizzo(url)?;
-        let titolo = nome(titolo);
-        let titolo = if titolo.is_empty() { u.host_str().map_or_else(|| tr!("Calendario"), str::to_string) } else { titolo };
-        let mut f = Fonte { id: String::new(), tipo: tipo.into(), nome: titolo.clone(), url: u.to_string(), utente: nome_utente.trim().into(), password: password.into() };
-        let l = match tipo {
+    pub async fn connect(
+        &self,
+        user: &str,
+        kind: &str,
+        title: &str,
+        url: &str,
+        user_name: &str,
+        password: &str,
+    ) -> Outcome<()> {
+        if self.db.sources(user)?.len() >= 20 {
+            return no(&tr!("Al massimo 20 servizi di calendario"));
+        }
+        let u = self.address(url)?;
+        let title = name(title);
+        let title =
+            if title.is_empty() { u.host_str().map_or_else(|| tr!("Calendario"), str::to_string) } else { title };
+        let mut f = CalendarSource {
+            id: String::new(),
+            kind: kind.into(),
+            name: title.clone(),
+            url: u.to_string(),
+            user: user_name.trim().into(),
+            password: password.into(),
+        };
+        let l = match kind {
             "caldav" => {
-                if f.utente.is_empty() || password.is_empty() || f.utente.len() > 320 || password.len() > 1024 || f.utente.contains(':') { return no(&tr!("Servono nome utente e password")) }
-                self.trova(&u, &Entra::Password(f.utente.clone(), password.into())).await?
+                if f.user.is_empty()
+                    || password.is_empty()
+                    || f.user.len() > 320
+                    || password.len() > 1024
+                    || f.user.contains(':')
+                {
+                    return no(&tr!("Servono nome utente e password"));
+                }
+                self.find(&u, &SignInRequest::Password(f.user.clone(), password.into())).await?
             }
             "ics" => {
-                (f.utente, f.password) = Default::default();
-                let t = self.scarica(&u).await?;
-                espandi(t, 0, 0, chrono_tz::UTC).await?;
-                vec![Calendario { id: String::new(), fonte: String::new(), url: u.into(), nome: titolo, colore: COLORI[self.db.calendari(utente)?.len() % COLORI.len()].into(), visibile: true, scrive: false }]
+                (f.user, f.password) = Default::default();
+                let t = self.download(&u).await?;
+                expand(t, 0, 0, chrono_tz::UTC).await?;
+                vec![Calendar {
+                    id: String::new(),
+                    source: String::new(),
+                    url: u.into(),
+                    name: title,
+                    color: COLORS[self.db.calendars(user)?.len() % COLORS.len()].into(),
+                    visible: true,
+                    writes: false,
+                }]
             }
             _ => return no(&tr!("Tipo di calendario non valido")),
         };
-        self.db.salva_fonte(utente, &f, &l)
+        self.db.save_source(user, &f, &l)
     }
     /// With the permission just granted. The same account already connected keeps names and colours: only the access changes.
-    pub async fn collega_google(&self, utente: &str, email: &str, rinnovo: &str) -> Esito<()> {
-        let fonti = self.db.fonti(utente)?;
-        let vecchia = fonti.iter().find(|f| f.tipo == "google" && f.utente.eq_ignore_ascii_case(email));
-        if vecchia.is_none() && fonti.len() >= 20 { return no(&tr!("Al massimo 20 servizi di calendario")) }
-        let c = self.db.cliente(Chi::Google)?.per(Scopo::Calendario);
-        oauth::dimentica(&c, email);
-        let f = Fonte { id: String::new(), tipo: "google".into(), nome: "Google".into(), url: oauth::calendari(&c).1.into(), utente: vecchia.map_or(email, |v| &v.utente).into(), password: rinnovo.into() };
-        let l = self.elenca_google(&f).await?;
-        let Some(v) = vecchia else { return self.db.salva_fonte(utente, &f, &l) };
-        self.db.cambia_password_fonte(utente, &v.id, rinnovo)?;
-        self.db.aggiorna_fonte(utente, &v.id, &l)
+    pub async fn connect_google(&self, user: &str, email: &str, renewal: &str) -> Outcome<()> {
+        let sources = self.db.sources(user)?;
+        let old = sources.iter().find(|f| f.kind == "google" && f.user.eq_ignore_ascii_case(email));
+        if old.is_none() && sources.len() >= 20 {
+            return no(&tr!("Al massimo 20 servizi di calendario"));
+        }
+        let c = self.db.client(Provider::Google)?.for_purpose(Purpose::Calendar);
+        oauth::forget(&c, email);
+        let f = CalendarSource {
+            id: String::new(),
+            kind: "google".into(),
+            name: "Google".into(),
+            url: oauth::calendars(&c).1.into(),
+            user: old.map_or(email, |v| &v.user).into(),
+            password: renewal.into(),
+        };
+        let l = self.list_google(&f).await?;
+        let Some(v) = old else { return self.db.save_source(user, &f, &l) };
+        self.db.change_source_password(user, &v.id, renewal)?;
+        self.db.update_source(user, &v.id, &l)
     }
-    pub(super) async fn entra(&self, f: &Fonte) -> Esito<Entra> {
-        if f.tipo != "google" { return Ok(Entra::Password(f.utente.clone(), f.password.clone())) }
-        let c = self.db.cliente(Chi::Google)?.per(Scopo::Calendario);
-        let gettone = oauth::gettone(&c, &f.utente, &f.password).await?;
-        Ok(Entra::Gettone { c, utente: f.utente.clone(), gettone })
+    pub(super) async fn sign_in(&self, f: &CalendarSource) -> Outcome<SignInRequest> {
+        if f.kind != "google" {
+            return Ok(SignInRequest::Password(f.user.clone(), f.password.clone()));
+        }
+        let c = self.db.client(Provider::Google)?.for_purpose(Purpose::Calendar);
+        let token = oauth::token(&c, &f.user, &f.password).await?;
+        Ok(SignInRequest::Token { c, user: f.user.clone(), token })
     }
     /// Google's API knows names, colours and permissions; events go through CalDAV, and calendars missing there are left out.
-    pub(super) async fn elenca_google(&self, f: &Fonte) -> Esito<Vec<Calendario>> {
-        let (chi, (api, radice)) = (self.entra(f).await?, oauth::calendari(&self.db.cliente(Chi::Google)?));
-        let rifiutato = |r: &Risposta| rifiuto_google(r).unwrap_or_else(|| Errore::Server(tr!("il calendario ha risposto con un errore ({0})", r.stato.as_u16())));
-        let (mut voci, mut pagina): (Vec<Value>, _) = (vec![], String::new());
+    pub(super) async fn list_google(&self, f: &CalendarSource) -> Outcome<Vec<Calendar>> {
+        let (who, (api, root)) = (self.sign_in(f).await?, oauth::calendars(&self.db.client(Provider::Google)?));
+        let refused = |r: &ApiResult| {
+            google_refusal(r).unwrap_or_else(|| {
+                AppError::Server(tr!("il calendario ha risposto con un errore ({0})", r.state.as_u16()))
+            })
+        };
+        let (mut items, mut page): (Vec<Value>, _) = (vec![], String::new());
         for _ in 0..5 {
             let mut u = api.clone();
             u.query_pairs_mut().append_pair("maxResults", "250");
-            if !pagina.is_empty() { u.query_pairs_mut().append_pair("pageToken", &pagina); }
-            let r = self.chiedi("GET", &u, Some(&chi), &[("accept", "application/json")], None).await?;
-            if r.stato != 200 { return Err(rifiutato(&r)) }
-            let v: Value = serde_json::from_str(&r.testo).map_err(|_| Errore::Server(tr!("il calendario ha dato una risposta che non si capisce")))?;
+            if !page.is_empty() {
+                u.query_pairs_mut().append_pair("pageToken", &page);
+            }
+            let r = self.ask("GET", &u, Some(&who), &[("accept", "application/json")], None).await?;
+            if r.state != 200 {
+                return Err(refused(&r));
+            }
+            let v: Value = serde_json::from_str(&r.text)
+                .map_err(|_| AppError::Server(tr!("il calendario ha dato una risposta che non si capisce")))?;
             // Some calendars of other people only show whether the person is busy: useless here.
-            voci.extend(v["items"].as_array().into_iter().flatten().filter(|x| x["id"].is_string() && x["deleted"] != true && x["accessRole"] != "freeBusyReader").cloned());
-            match v["nextPageToken"].as_str() { Some(p) if voci.len() < 100 => pagina = p.into(), _ => break }
+            items.extend(
+                v["items"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|x| x["id"].is_string() && x["deleted"] != true && x["accessRole"] != "freeBusyReader")
+                    .cloned(),
+            );
+            match v["nextPageToken"].as_str() {
+                Some(p) if items.len() < 100 => page = p.into(),
+                _ => break,
+            }
         }
-        voci.sort_by_key(|x| x["primary"] != true);
-        voci.truncate(100);
-        let uno = |(i, x): (usize, &Value)| {
-            let (chi, mut u, x) = (&chi, radice.clone(), x.clone());
+        items.sort_by_key(|x| x["primary"] != true);
+        items.truncate(100);
+        let single = |(i, x): (usize, &Value)| {
+            let (who, mut u, x) = (&who, root.clone(), x.clone());
             async move {
                 let t = |k: &str| x[k].as_str().unwrap_or_default();
                 u.path_segments_mut().expect("indirizzo").pop_if_empty().extend([t("id"), "events"]);
-                let r = self.propfind(&u, chi, "0", "<d:resourcetype/>").await?;
-                if let Some(e) = rifiuto_google(&r) { return Err(e) }
-                if r.stato != 207 { return Ok(None) }
+                let r = self.propfind(&u, who, "0", "<d:resourcetype/>").await?;
+                if let Some(e) = google_refusal(&r) {
+                    return Err(e);
+                }
+                if r.state != 207 {
+                    return Ok(None);
+                }
                 // The address as Google writes it: it's the one found again in the events.
-                let Some(url) = risposte(&xml(&r.testo)?).into_iter().next().and_then(|x| r.url.join(&x.0).ok()).filter(|n| n.origin() == u.origin()) else { return Ok(None) };
-                let n = [t("summaryOverride"), t("summary")].map(nome).into_iter().find(|n| !n.is_empty()).unwrap_or_else(|| tr!("Calendario"));
-                Ok(Some(Calendario { id: String::new(), fonte: String::new(), url: url.into(), nome: n, colore: colore(t("backgroundColor")).unwrap_or_else(|| COLORI[i % COLORI.len()].into()), visibile: x["selected"] == true || x["primary"] == true, scrive: t("accessRole") == "owner" || t("accessRole").starts_with("writer") }))
+                let Some(url) = responses(&xml(&r.text)?)
+                    .into_iter()
+                    .next()
+                    .and_then(|x| r.url.join(&x.0).ok())
+                    .filter(|n| n.origin() == u.origin())
+                else {
+                    return Ok(None);
+                };
+                let n = [t("summaryOverride"), t("summary")]
+                    .map(name)
+                    .into_iter()
+                    .find(|n| !n.is_empty())
+                    .unwrap_or_else(|| tr!("Calendario"));
+                Ok(Some(Calendar {
+                    id: String::new(),
+                    source: String::new(),
+                    url: url.into(),
+                    name: n,
+                    color: color(t("backgroundColor")).unwrap_or_else(|| COLORS[i % COLORS.len()].into()),
+                    visible: x["selected"] == true || x["primary"] == true,
+                    writes: t("accessRole") == "owner" || t("accessRole").starts_with("writer"),
+                }))
             }
         };
-        let trovati: Vec<Esito<Option<Calendario>>> = futures::stream::iter(voci.iter().enumerate().map(uno)).buffered(6).collect().await;
-        let l: Vec<Calendario> = trovati.into_iter().collect::<Esito<Vec<_>>>()?.into_iter().flatten().collect();
-        if l.is_empty() { return Err(Errore::Server(tr!("Accesso riuscito, ma non c'è nessun calendario"))) }
+        let matches: Vec<Outcome<Option<Calendar>>> =
+            futures::stream::iter(items.iter().enumerate().map(single)).buffered(6).collect().await;
+        let l: Vec<Calendar> = matches.into_iter().collect::<Outcome<Vec<_>>>()?.into_iter().flatten().collect();
+        if l.is_empty() {
+            return Err(AppError::Server(tr!("Accesso riuscito, ma non c'è nessun calendario")));
+        }
         Ok(l)
     }
     /// Reads the list again: calendars added and removed on the service.
-    pub async fn aggiorna(&self, utente: &str, id: &str) -> Esito<()> {
-        let f = self.db.fonte(utente, id)?;
-        if f.tipo == "ics" { for c in self.db.calendari(utente)?.iter().filter(|c| c.0.fonte == f.id) { self.b().remove(&c.0.id); } return Ok(()) }
-        let l = if f.tipo == "google" { self.elenca_google(&f).await? } else { self.trova(&self.indirizzo(&f.url)?, &self.entra(&f).await?).await? };
-        self.db.aggiorna_fonte(utente, id, &l)
+    pub async fn update(&self, user: &str, id: &str) -> Outcome<()> {
+        let f = self.db.source(user, id)?;
+        if f.kind == "ics" {
+            for c in self.db.calendars(user)?.iter().filter(|c| c.0.source == f.id) {
+                self.subscriber_cache().remove(&c.0.id);
+            }
+            return Ok(());
+        }
+        let l = if f.kind == "google" {
+            self.list_google(&f).await?
+        } else {
+            self.find(&self.address(&f.url)?, &self.sign_in(&f).await?).await?
+        };
+        self.db.update_source(user, id, &l)
     }
 }

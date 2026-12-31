@@ -1,5 +1,5 @@
 import { Signature as Icon } from 'lucide-react';
-import { scegli } from '../../core/dialogs';
+import { pick } from '../../core/dialogs';
 import { useMe } from '../../core/hooks';
 import { tr } from '../../core/language';
 import { blockOf, usable, USE } from '../choose';
@@ -11,8 +11,15 @@ export function SignatureMenu({ accountId, onPick }: { accountId: string; onPick
   const line = (useMe().data?.preferences.signatureUse ?? USE).line;
   if (!mine.length) return null;
   const choose = async () => {
-    const id = await scegli(tr`Quale firma?`, [...mine.map((s) => ({ valore: s.id, testo: s.name })), { valore: '', testo: tr`Nessuna firma` }]);
+    const id = await pick(tr`Quale firma?`, [
+      ...mine.map((s) => ({ value: s.id, text: s.name })),
+      { value: '', text: tr`Nessuna firma` },
+    ]);
     if (id !== null) onPick(blockOf(mine.find((s) => s.id === id) ?? null, line));
   };
-  return <button type="button" className="icon-btn" title={tr`Firma`} onClick={() => void choose()}><Icon size={17} /></button>;
+  return (
+    <button type="button" className="icon-btn" title={tr`Firma`} onClick={() => void choose()}>
+      <Icon size={17} />
+    </button>
+  );
 }

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../core/api';
-import { entraConPasskey, passkeyPossibili, spiegaPasskey } from '../passkey';
+import { enterWithPasskey, passkeysPossible, explainPasskey } from '../passkey';
 import { tr } from '../../core/language';
 
 export const MIN_PASSWORD = 8;
@@ -10,7 +10,7 @@ export const MIN_PASSWORD = 8;
 export function Login() {
   const qc = useQueryClient();
   const methods = useQuery({ queryKey: ['authMethods'], queryFn: api.authMethods, retry: false, staleTime: Infinity });
-  const [scelta, setMode] = useState<'login' | 'register' | null>(null);
+  const [choice, setMode] = useState<'login' | 'register' | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -27,7 +27,7 @@ export function Login() {
 
   const m = methods.data;
   // At the very first start there's nobody yet: sign-up opens right away.
-  const mode = scelta ?? (m?.registrationCode ? 'register' : 'login');
+  const mode = choice ?? (m?.registrationCode ? 'register' : 'login');
   const registering = mode === 'register' && !!m?.registration;
 
   const submit = async () => {
@@ -35,7 +35,9 @@ export function Login() {
     setBusy(true);
     setError(null);
     try {
-      await (registering ? api.register(username, password, code) : api.passwordLogin(username, password, second ? code : ''));
+      await (registering
+        ? api.register(username, password, code)
+        : api.passwordLogin(username, password, second ? code : ''));
       setPassword('');
       setConfirm('');
       setCode('');
@@ -50,14 +52,14 @@ export function Login() {
     }
   };
 
-  const conPasskey = async () => {
+  const withPasskey = async () => {
     setBusy(true);
     setError(null);
     try {
-      await entraConPasskey();
+      await enterWithPasskey();
       await qc.resetQueries({ queryKey: ['me'] });
     } catch (err) {
-      setError(spiegaPasskey(err));
+      setError(explainPasskey(err));
       setBusy(false);
     }
   };
@@ -77,7 +79,9 @@ export function Login() {
         <h1>Posta</h1>
         <div className="muted">{registering ? tr`Crea il tuo accesso.` : tr`La tua posta, sul tuo server.`}</div>
         {methods.isLoading && <div className="muted">{tr`Carico…`}</div>}
-        {methods.error && <div className="error-text">{tr`Server non raggiungibile: ${(methods.error as Error).message}`}</div>}
+        {methods.error && (
+          <div className="error-text">{tr`Server non raggiungibile: ${(methods.error as Error).message}`}</div>
+        )}
         {m?.password && (
           <form
             className="login-form"
@@ -179,8 +183,8 @@ export function Login() {
             <button className="btn primary" type="submit" disabled={busy}>
               {registering ? tr`Crea utente` : second ? tr`Verifica` : tr`Entra`}
             </button>
-            {m.passkey && !second && !registering && passkeyPossibili() && (
-              <button type="button" className="btn" disabled={busy} onClick={() => void conPasskey()}>
+            {m.passkey && !second && !registering && passkeysPossible() && (
+              <button type="button" className="btn" disabled={busy} onClick={() => void withPasskey()}>
                 <Fingerprint size={17} /> {tr`Entra con impronta, volto o PIN`}
               </button>
             )}
@@ -190,7 +194,11 @@ export function Login() {
               </button>
             )}
             {m.registration && !m.registrationCode && !second && (
-              <button type="button" className="btn ghost" onClick={() => switchMode(registering ? 'login' : 'register')}>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => switchMode(registering ? 'login' : 'register')}
+              >
                 {registering ? tr`Ho già un utente` : tr`Crea un utente`}
               </button>
             )}

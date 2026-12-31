@@ -2,19 +2,23 @@ import { useSyncExternalStore } from 'react';
 import { tr } from '../core/language';
 
 /** Where the menu keeps what belongs to every mailbox (all of them, starred, calendar…): above the mailboxes or below. Chosen on each device. */
-export const POSTI = { sopra: tr`Sopra le caselle`, sotto: tr`Sotto le caselle` } as const;
-export type PostoMenu = keyof typeof POSTI;
+export const PLACES = { sopra: tr`Sopra le caselle`, sotto: tr`Sotto le caselle` } as const;
+export type MenuPlace = keyof typeof PLACES;
 
-const CHIAVE = 'posta-menu';
-const ascolta = new Set<() => void>();
+const KEY = 'posta-menu';
+const listen = new Set<() => void>();
 
-export const postoValido = (v: string | null): PostoMenu => (v === 'sotto' ? 'sotto' : 'sopra');
-export function scegliPosto(p: PostoMenu): void {
-  localStorage.setItem(CHIAVE, p);
-  for (const f of ascolta) f();
+export const validPlace = (v: string | null): MenuPlace => (v === 'sotto' ? 'sotto' : 'sopra');
+export function choosePlace(p: MenuPlace): void {
+  localStorage.setItem(KEY, p);
+  for (const f of listen) f();
 }
-export const usePosto = (): PostoMenu =>
-  useSyncExternalStore((f) => {
-    ascolta.add(f);
-    return () => void ascolta.delete(f);
-  }, () => postoValido(localStorage.getItem(CHIAVE)), () => postoValido(localStorage.getItem(CHIAVE)));
+export const usePlace = (): MenuPlace =>
+  useSyncExternalStore(
+    (f) => {
+      listen.add(f);
+      return () => void listen.delete(f);
+    },
+    () => validPlace(localStorage.getItem(KEY)),
+    () => validPlace(localStorage.getItem(KEY)),
+  );

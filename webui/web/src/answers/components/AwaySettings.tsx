@@ -1,7 +1,7 @@
 import { Plus, TreePalm } from 'lucide-react';
 import { useState } from 'react';
 import type { Away, OfficeAway } from '../../../../shared/types';
-import { conferma } from '../../core/dialogs';
+import { confirm } from '../../core/dialogs';
 import { useAccounts } from '../../core/hooks';
 import { tr } from '../../core/language';
 import { HOME_AGAIN, period, useAway, useAwayChanges, useOfficeAway } from '../away';
@@ -15,12 +15,25 @@ export function AwaySettings({ manager }: { manager: boolean }) {
   if (error) return <div className="error-text">{error.message}</div>;
   if (!data) return <div className="hint">{tr`Carico…`}</div>;
   const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? '';
-  const answering = data.active.map((x) => name(x.accountId)).filter(Boolean).join(', ');
+  const answering = data.active
+    .map((x) => name(x.accountId))
+    .filter(Boolean)
+    .join(', ');
   const decided = data.office.filter((x) => data.active.some((y) => y.office && y.accountId === x.accountId));
   return (
     <>
-      {answering && <div className="notice"><TreePalm size={17} /><span className="grow">{tr`Oggi rispondono da sole: ${answering}`}</span></div>}
-      {decided.map((x) => <div key={x.accountId} className="hint">{tr`Per ${name(x.accountId)} l’ha accesa chi gestisce il server (${period(x.away)}). Se accendi la tua, vale la tua.`}</div>)}
+      {answering && (
+        <div className="notice">
+          <TreePalm size={17} />
+          <span className="grow">{tr`Oggi rispondono da sole: ${answering}`}</span>
+        </div>
+      )}
+      {decided.map((x) => (
+        <div
+          key={x.accountId}
+          className="hint"
+        >{tr`Per ${name(x.accountId)} l’ha accesa chi gestisce il server (${period(x.away)}). Se accendi la tua, vale la tua.`}</div>
+      ))}
       <AwayForm key={JSON.stringify(data.own)} away={data.own} accounts={accounts} onSave={changes.mine} />
       <div className="hint">{tr`Risponde una volta sola a ogni persona, anche con Posta chiusa. Mai a newsletter, liste, programmi e a chi ti scrive in copia nascosta.`}</div>
       {manager && <ForOthers />}
@@ -39,8 +52,9 @@ function ForOthers() {
     await changes.office([...others(old).filter((y) => y.email !== x.email.trim().toLowerCase()), x]);
     setOpen(null);
   };
-  const remove = async (x: OfficeAway) => {
-    if (await conferma(tr`Eliminare la risposta automatica di ${x.email}?`, tr`Elimina`, { pericolo: true })) await changes.office(others(x.email)).catch((err: Error) => setFailed(err.message));
+  const removeAway = async (x: OfficeAway) => {
+    if (await confirm(tr`Eliminare la risposta automatica di ${x.email}?`, tr`Elimina`, { danger: true }))
+      await changes.office(others(x.email)).catch((err: Error) => setFailed(err.message));
   };
   const state = (a: Away) => (a.on ? period(a) : tr`spenta§risposta`);
   return (
@@ -52,17 +66,47 @@ function ForOthers() {
           {list.map((x) => (
             <li key={x.email}>
               <div className="signature-head">
-                <span className="grow"><b>{x.email}</b><span className="sub">{state(x.away)}</span></span>
-                <button type="button" className="btn" aria-expanded={open === x.email} onClick={() => setOpen(open === x.email ? null : x.email)}>{tr`Modifica`}</button>
-                <button type="button" className="btn ghost" onClick={() => void remove(x)}>{tr`Elimina`}</button>
+                <span className="grow">
+                  <b>{x.email}</b>
+                  <span className="sub">{state(x.away)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  aria-expanded={open === x.email}
+                  onClick={() => setOpen(open === x.email ? null : x.email)}
+                >{tr`Modifica`}</button>
+                <button type="button" className="btn ghost" onClick={() => void removeAway(x)}>{tr`Elimina`}</button>
               </div>
-              {open === x.email && <AwayForm away={x.away} email={x.email} onSave={(away, email) => save({ email: email!, away }, x.email)} />}
+              {open === x.email && (
+                <AwayForm
+                  away={x.away}
+                  email={x.email}
+                  onSave={(away, email) => save({ email: email!, away }, x.email)}
+                />
+              )}
             </li>
           ))}
         </ul>
       )}
-      {open === '' ? <div className="signature-panel"><AwayForm away={{ ...HOME_AGAIN, on: true }} email="" onSave={(away, email) => save({ email: email!, away }, '')} /></div> : <button type="button" className="btn" onClick={() => setOpen('')}><Plus size={16} /> {tr`Per un’altra persona`}</button>}
-      {failed && <div role="alert" className="error-text">{failed}</div>}
+      {open === '' ? (
+        <div className="signature-panel">
+          <AwayForm
+            away={{ ...HOME_AGAIN, on: true }}
+            email=""
+            onSave={(away, email) => save({ email: email!, away }, '')}
+          />
+        </div>
+      ) : (
+        <button type="button" className="btn" onClick={() => setOpen('')}>
+          <Plus size={16} /> {tr`Per un’altra persona`}
+        </button>
+      )}
+      {failed && (
+        <div role="alert" className="error-text">
+          {failed}
+        </div>
+      )}
     </div>
   );
 }

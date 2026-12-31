@@ -115,13 +115,30 @@ export interface InvoiceView {
   total: string;
   format: string;
   signed: boolean;
-  sections: { title: string; rows: InvoiceRow[]; /** Rows with an amount each, not label and value. */ lines?: boolean }[];
+  sections: {
+    title: string;
+    rows: InvoiceRow[];
+    /** Rows with an amount each, not label and value. */ lines?: boolean;
+  }[];
 }
 
 export type HtmlStyle = 'simple' | 'designed';
 
 /** A message attached to another one (.eml), read without downloading it. */
-export interface AttachedMessage extends Pick<MessageDetail, 'subject' | 'from' | 'to' | 'cc' | 'text' | 'html' | 'css' | 'htmlStyle' | 'remoteContentBlocked' | 'remoteContentLoaded' | 'attachments'> {
+export interface AttachedMessage extends Pick<
+  MessageDetail,
+  | 'subject'
+  | 'from'
+  | 'to'
+  | 'cc'
+  | 'text'
+  | 'html'
+  | 'css'
+  | 'htmlStyle'
+  | 'remoteContentBlocked'
+  | 'remoteContentLoaded'
+  | 'attachments'
+> {
   date: string | null;
 }
 /** Italian certified mail: what the envelope says it is. The provider's signature isn't verified. */
@@ -130,7 +147,17 @@ export type Pec =
   | { kind: 'message' }
   /** Ordinary mail that reached a certified mailbox. */
   | { kind: 'anomaly' }
-  | { kind: 'receipt'; receipt: 'accettazione' | 'non-accettazione' | 'presa-in-carico' | 'avvenuta-consegna' | 'errore-consegna' | 'preavviso-errore-consegna' | 'rilevazione-virus' };
+  | {
+      kind: 'receipt';
+      receipt:
+        | 'accettazione'
+        | 'non-accettazione'
+        | 'presa-in-carico'
+        | 'avvenuta-consegna'
+        | 'errore-consegna'
+        | 'preavviso-errore-consegna'
+        | 'rilevazione-virus';
+    };
 
 export interface MessageDetail {
   pec?: Pec;

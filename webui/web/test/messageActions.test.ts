@@ -24,8 +24,19 @@ const msg = (uid: number, over: Partial<MessageSummary> = {}): MessageSummary =>
   size: 100,
   ...over,
 });
-const ref = (m: MessageSummary): MessageRef => ({ accountId: m.accountId, folder: m.folder, uid: m.uid, uidValidity: m.uidValidity });
-const page = (messages: MessageSummary[]): ListResponse => ({ messages, related: [], cursor: null, errors: [], reset: false });
+const ref = (m: MessageSummary): MessageRef => ({
+  accountId: m.accountId,
+  folder: m.folder,
+  uid: m.uid,
+  uidValidity: m.uidValidity,
+});
+const page = (messages: MessageSummary[]): ListResponse => ({
+  messages,
+  related: [],
+  cursor: null,
+  errors: [],
+  reset: false,
+});
 const ok: ActionResult = { undo: [], permanent: false, createdFolders: [] };
 
 function deferred<T>() {
@@ -59,7 +70,8 @@ function setup(initial: MessageSummary[]) {
   });
   const stop = observer.subscribe(() => {});
   const refetch = () => void observer.refetch();
-  const shown = () => (qc.getQueryData<MessagesData>(queryKey)?.pages ?? []).flatMap((p) => p.messages.map((m) => m.subject));
+  const shown = () =>
+    (qc.getQueryData<MessagesData>(queryKey)?.pages ?? []).flatMap((p) => p.messages.map((m) => m.subject));
   return { qc, answers, shown, stop, refetch };
 }
 
@@ -108,8 +120,18 @@ describe('message actions', () => {
     const { qc, answers, stop } = setup([a, b, c]);
     cleanup = stop;
     const sends = [deferred<ActionResult>(), deferred<ActionResult>()];
-    const first = runMessageAction(qc, [ref(a)], { type: 'archive' }, { send: () => sends[0]!.promise, onError: () => {} });
-    const second = runMessageAction(qc, [ref(b)], { type: 'archive' }, { send: () => sends[1]!.promise, onError: () => {} });
+    const first = runMessageAction(
+      qc,
+      [ref(a)],
+      { type: 'archive' },
+      { send: () => sends[0]!.promise, onError: () => {} },
+    );
+    const second = runMessageAction(
+      qc,
+      [ref(b)],
+      { type: 'archive' },
+      { send: () => sends[1]!.promise, onError: () => {} },
+    );
     await flush();
     expect(actionsPending(qc)).toBe(true);
 
@@ -132,7 +154,12 @@ describe('message actions', () => {
     cleanup = stop;
     void qc.invalidateQueries({ queryKey: ['messages'] });
     await flush();
-    const sending = runMessageAction(qc, [ref(a)], { type: 'seen', value: true }, { send: async () => ok, onError: () => {} });
+    const sending = runMessageAction(
+      qc,
+      [ref(a)],
+      { type: 'seen', value: true },
+      { send: async () => ok, onError: () => {} },
+    );
     answers[0]!.resolve(page([a]));
     await sending;
     await flush();
@@ -146,7 +173,12 @@ describe('message actions', () => {
     const { qc, answers, shown, stop } = setup([a]);
     cleanup = stop;
     const errors: string[] = [];
-    const out = await runMessageAction(qc, [ref(a)], { type: 'delete' }, { send: async () => Promise.reject(new Error('Mail server unreachable')), onError: (e) => errors.push(e) });
+    const out = await runMessageAction(
+      qc,
+      [ref(a)],
+      { type: 'delete' },
+      { send: async () => Promise.reject(new Error('Mail server unreachable')), onError: (e) => errors.push(e) },
+    );
     expect(out.ok).toBe(false);
     expect(errors).toEqual(['Mail server unreachable']);
     await flush();
@@ -190,13 +222,20 @@ describe('message actions', () => {
     const { qc, answers, stop, refetch } = setup([a]);
     cleanup = stop;
     const send = deferred<ActionResult>();
-    const marking = runMessageAction(qc, [ref(a)], { type: 'seen', value: true }, { send: () => send.promise, onError: () => {} });
+    const marking = runMessageAction(
+      qc,
+      [ref(a)],
+      { type: 'seen', value: true },
+      { send: () => send.promise, onError: () => {} },
+    );
     await flush();
     refetch();
     await flush();
     answers[0]!.resolve(page([a]));
     await flush();
-    expect(qc.getQueryData<MessagesData>(['messages', 'a', 'INBOX', '', false])!.pages[0]!.messages[0]!.seen).toBe(true);
+    expect(qc.getQueryData<MessagesData>(['messages', 'a', 'INBOX', '', false])!.pages[0]!.messages[0]!.seen).toBe(
+      true,
+    );
     send.resolve(ok);
     await marking;
   });
@@ -209,7 +248,9 @@ describe('message actions', () => {
     await flush();
     answers[0]!.resolve(page([{ ...a, seen: false }]));
     await flush();
-    expect(qc.getQueryData<MessagesData>(['messages', 'a', 'INBOX', '', false])!.pages[0]!.messages[0]!.seen).toBe(false);
+    expect(qc.getQueryData<MessagesData>(['messages', 'a', 'INBOX', '', false])!.pages[0]!.messages[0]!.seen).toBe(
+      false,
+    );
   });
 
   it('shows a message again when its deletion failed, even in a list requested while it was being deleted', async () => {
@@ -217,7 +258,12 @@ describe('message actions', () => {
     const { qc, answers, shown, stop, refetch } = setup([a]);
     cleanup = stop;
     const send = deferred<ActionResult>();
-    const deleting = runMessageAction(qc, [ref(a)], { type: 'delete' }, { send: () => send.promise, onError: () => {} });
+    const deleting = runMessageAction(
+      qc,
+      [ref(a)],
+      { type: 'delete' },
+      { send: () => send.promise, onError: () => {} },
+    );
     await flush();
     refetch();
     await flush();
@@ -232,10 +278,19 @@ describe('message actions', () => {
   it('puts a message just starred among the starred ones, in its place and only once', async () => {
     const [a, b, c] = [msg(1, { arrived: 1 }), msg(2, { arrived: 2 }), msg(3, { arrived: 3, flagged: true })];
     const qc = new QueryClient();
-    const stelle = ['messages', null, '\\Flagged', '', false];
+    const stars = ['messages', null, '\\Flagged', '', false];
     qc.setQueryData(['messages', 'a', 'INBOX', '', false], { pages: [page([c, b, a])], pageParams: [null] });
-    qc.setQueryData(stelle, { pages: [page([c, msg(0, { arrived: 0, flagged: true })])], pageParams: [null] });
-    await runMessageAction(qc, [ref(b), ref(c)], { type: 'flagged', value: true }, { send: async () => ok, onError: () => {} });
-    expect(qc.getQueryData<MessagesData>(stelle)!.pages[0]!.messages.map((m) => [m.uid, m.flagged])).toEqual([[3, true], [2, true], [0, true]]);
+    qc.setQueryData(stars, { pages: [page([c, msg(0, { arrived: 0, flagged: true })])], pageParams: [null] });
+    await runMessageAction(
+      qc,
+      [ref(b), ref(c)],
+      { type: 'flagged', value: true },
+      { send: async () => ok, onError: () => {} },
+    );
+    expect(qc.getQueryData<MessagesData>(stars)!.pages[0]!.messages.map((m) => [m.uid, m.flagged])).toEqual([
+      [3, true],
+      [2, true],
+      [0, true],
+    ]);
   });
 });

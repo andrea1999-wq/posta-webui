@@ -2,72 +2,78 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { tr } from './language';
 
 /** Posta's questions, in place of the browser's windows. Only one at a time, on top of everything else. */
-export interface Scelta<T> {
-  valore: T;
-  testo: string;
+export interface Choice<T> {
+  value: T;
+  text: string;
   /** A line below, when the choice needs explaining. */
-  nota?: string;
-  icona?: ReactNode;
+  note?: string;
+  icon?: ReactNode;
 }
-interface Aperta {
-  titolo: string;
-  testo?: string;
+interface OpenCard {
+  title: string;
+  text?: string;
   /** With the explanations, one below the other. */
-  scelte?: Scelta<unknown>[];
-  si?: { testo: string; pericolo?: boolean };
-  campo?: { segnaposto: string };
-  rispondi: (v: unknown) => void;
+  choices?: Choice<unknown>[];
+  yes?: { text: string; danger?: boolean };
+  field?: { placeholder: string };
+  reply: (v: unknown) => void;
 }
 
-let mostra: ((d: Aperta | null) => void) | null = null;
-let aperta: Aperta | null = null;
+let show: ((d: OpenCard | null) => void) | null = null;
+let opened: OpenCard | null = null;
 
-function chiudi(v: unknown) {
-  const d = aperta;
-  aperta = null;
-  mostra?.(null);
-  d?.rispondi(v);
+function close(v: unknown) {
+  const d = opened;
+  opened = null;
+  show?.(null);
+  d?.reply(v);
 }
 /** Null if given up. A new question removes the previous one, as if it had been given up. */
-function apri<T>(d: Omit<Aperta, 'rispondi'>): Promise<T | null> {
-  chiudi(null);
+function open<T>(d: Omit<OpenCard, 'reply'>): Promise<T | null> {
+  close(null);
   return new Promise((ok) => {
     // Whoever asked resumes from where they were.
-    const prima = document.activeElement as HTMLElement | null;
-    aperta = { ...d, rispondi: (v) => (prima?.focus?.({ preventScroll: true }), ok(v as T | null)) };
-    if (mostra) mostra(aperta);
-    else chiudi(null);
+    const before = document.activeElement as HTMLElement | null;
+    opened = { ...d, reply: (v) => (before?.focus?.({ preventScroll: true }), ok(v as T | null)) };
+    if (show) show(opened);
+    else close(null);
   });
 }
 
-export const conferma = (titolo: string, si: string, extra: { testo?: string; pericolo?: boolean } = {}): Promise<boolean> =>
-  apri<true>({ titolo, testo: extra.testo, si: { testo: si, pericolo: extra.pericolo } }).then((r) => r === true);
-export const scegli = <T,>(titolo: string, scelte: Scelta<T>[], testo?: string): Promise<T | null> => apri<T>({ titolo, testo, scelte });
-export const scrivi = (titolo: string, segnaposto: string, si: string): Promise<string | null> => apri<string>({ titolo, campo: { segnaposto }, si: { testo: si } });
+export const confirm = (
+  title: string,
+  yes: string,
+  extra: { text?: string; danger?: boolean } = {},
+): Promise<boolean> =>
+  open<true>({ title, text: extra.text, yes: { text: yes, danger: extra.danger } }).then((r) => r === true);
+export const pick = <T,>(title: string, choices: Choice<T>[], text?: string): Promise<T | null> =>
+  open<T>({ title, text, choices });
+export const write = (title: string, placeholder: string, yes: string): Promise<string | null> =>
+  open<string>({ title, field: { placeholder }, yes: { text: yes } });
 
 /** Where they appear: only once, next to the app. */
-export function Domande() {
-  const [d, setD] = useState<Aperta | null>(null);
-  const [testo, setTesto] = useState('');
+export function Questions() {
+  const [d, setD] = useState<OpenCard | null>(null);
+  const [text, setText] = useState('');
   const box = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    mostra = (x) => {
-      setTesto('');
+    show = (x) => {
+      setText('');
       setD(x);
     };
     return () => {
-      mostra = null;
+      show = null;
     };
   }, []);
   useEffect(() => {
     if (!d) return;
     box.current?.querySelector<HTMLElement>('[data-primo]')?.focus({ preventScroll: true });
     // Keys stay here: underneath are shortcuts that delete, archive or close.
-    const tasti = (e: KeyboardEvent) => {
+    const buttons = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
       if (e.key === 'Escape') {
         e.preventDefault();
-        chiudi(null);
+        close(null);
       } else if (e.key === 'Tab') {
         const l = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input') ?? [])];
         const i = l.indexOf(document.activeElement as HTMLElement);
@@ -75,17 +81,17 @@ export function Domande() {
         l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]?.focus();
       }
     };
-    const indietro = () => chiudi(null);
-    window.addEventListener('keydown', tasti, true);
-    window.addEventListener('popstate', indietro, true);
+    const goBack = () => close(null);
+    window.addEventListener('keydown', buttons, true);
+    window.addEventListener('popstate', goBack, true);
     return () => {
-      window.removeEventListener('keydown', tasti, true);
-      window.removeEventListener('popstate', indietro, true);
+      window.removeEventListener('keydown', buttons, true);
+      window.removeEventListener('popstate', goBack, true);
     };
   }, [d]);
   if (!d) return null;
   return (
-    <div className="overlay domanda" onMouseDown={(e) => e.target === e.currentTarget && chiudi(null)}>
+    <div className="overlay domanda" onMouseDown={(e) => e.target === e.currentTarget && close(null)}>
       <form
         ref={box}
         className="dialog"
@@ -94,32 +100,48 @@ export function Domande() {
         aria-labelledby="domanda-titolo"
         onSubmit={(e) => {
           e.preventDefault();
-          chiudi(d.campo ? testo.trim() || null : true);
+          close(d.field ? text.trim() || null : true);
         }}
       >
-        <h2 id="domanda-titolo">{d.titolo}</h2>
-        {d.testo && <p>{d.testo}</p>}
-        {d.campo && <input className="input" data-primo inputMode="url" autoComplete="off" autoCapitalize="none" placeholder={d.campo.segnaposto} aria-label={d.titolo} value={testo} onChange={(e) => setTesto(e.target.value)} />}
-        {d.scelte && (
+        <h2 id="domanda-titolo">{d.title}</h2>
+        {d.text && <p>{d.text}</p>}
+        {d.field && (
+          <input
+            className="input"
+            data-primo
+            inputMode="url"
+            autoComplete="off"
+            autoCapitalize="none"
+            placeholder={d.field.placeholder}
+            aria-label={d.title}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        )}
+        {d.choices && (
           <div className="domanda-scelte">
-            {d.scelte.map((s, i) => (
-              <button type="button" key={i} data-primo={i === 0 ? '' : undefined} onClick={() => chiudi(s.valore)}>
-                {s.icona}
+            {d.choices.map((s, i) => (
+              <button type="button" key={i} data-primo={i === 0 ? '' : undefined} onClick={() => close(s.value)}>
+                {s.icon}
                 <span>
-                  <b>{s.testo}</b>
-                  {s.nota && <small>{s.nota}</small>}
+                  <b>{s.text}</b>
+                  {s.note && <small>{s.note}</small>}
                 </span>
               </button>
             ))}
           </div>
         )}
         <div className="domanda-piede">
-          <button type="button" className="btn" data-primo={d.si?.pericolo ? '' : undefined} onClick={() => chiudi(null)}>
+          <button type="button" className="btn" data-primo={d.yes?.danger ? '' : undefined} onClick={() => close(null)}>
             {tr`Annulla`}
           </button>
-          {d.si && (
-            <button type="submit" className={`btn ${d.si.pericolo ? 'pieno-rosso' : 'primary'}`} data-primo={!d.si.pericolo && !d.campo ? '' : undefined}>
-              {d.si.testo}
+          {d.yes && (
+            <button
+              type="submit"
+              className={`btn ${d.yes.danger ? 'pieno-rosso' : 'primary'}`}
+              data-primo={!d.yes.danger && !d.field ? '' : undefined}
+            >
+              {d.yes.text}
             </button>
           )}
         </div>

@@ -1,10 +1,10 @@
-import { dalBordo } from '../../core/ios';
+import { fromEdge } from '../../core/ios';
 import { AlarmClock, Archive, Star, Mail, MailOpen, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import type { SwipeAction } from '../../../../shared/types';
 import { dragOffset, isArmed, lockAxis, releaseOutcome, type Axis, type Direction } from '../swipe';
 import { tr } from '../../core/language';
-import { daSchermo } from '../../appearance/uiSize';
+import { fromScreen } from '../../appearance/uiSize';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -44,7 +44,7 @@ interface Props {
   confirm: (dir: Direction) => Promise<boolean>;
   onSwipe: (dir: Direction) => void;
   /** Which message it is, to follow it when the list moves. */
-  riga?: string;
+  row?: string;
   className: string;
   onClick: (e: React.MouseEvent) => void;
   children: ReactNode;
@@ -64,7 +64,19 @@ interface Gesture {
  * A list row that can be swiped left/right. The browser keeps vertical scrolling (touch-action:
  * pan-y); a gesture only becomes a swipe once horizontal movement clearly dominates.
  */
-export function SwipeRow({ riga, left, right, seen, flagged, removes, confirm, onSwipe, className, onClick, children }: Props) {
+export function SwipeRow({
+  row,
+  left,
+  right,
+  seen,
+  flagged,
+  removes,
+  confirm,
+  onSwipe,
+  className,
+  onClick,
+  children,
+}: Props) {
   const outer = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const g = useRef<Gesture | null>(null);
@@ -85,10 +97,13 @@ export function SwipeRow({ riga, left, right, seen, flagged, removes, confirm, o
   const reset = () => {
     g.current = null;
     setX(0, true);
-    window.setTimeout(() => {
-      setDir(null);
-      setArmed(false);
-    }, reducedMotion() ? 0 : 180);
+    window.setTimeout(
+      () => {
+        setDir(null);
+        setArmed(false);
+      },
+      reducedMotion() ? 0 : 180,
+    );
   };
 
   const commit = async (d: Direction, width: number) => {
@@ -117,19 +132,27 @@ export function SwipeRow({ riga, left, right, seen, flagged, removes, confirm, o
     <div
       ref={outer}
       className="swipe"
-      data-riga={riga}
+      data-riga={row}
       onPointerDown={(e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (!enabled.left && !enabled.right) return;
-        if (dalBordo(e.clientX, window.innerWidth)) return;
-        g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: 'pending', width: outer.current?.offsetWidth ?? 0, samples: [], dx: 0 };
+        if (fromEdge(e.clientX, window.innerWidth)) return;
+        g.current = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          axis: 'pending',
+          width: outer.current?.offsetWidth ?? 0,
+          samples: [],
+          dx: 0,
+        };
         suppressClick.current = false;
       }}
       onPointerMove={(e) => {
         const s = g.current;
         if (!s || s.id !== e.pointerId) return;
-        const dx = daSchermo(e.clientX - s.x);
-        const dy = daSchermo(e.clientY - s.y);
+        const dx = fromScreen(e.clientX - s.x);
+        const dy = fromScreen(e.clientY - s.y);
         const axis = lockAxis(s.axis, dx, dy);
         if (axis === 'vertical') {
           g.current = null; // a scroll: leave it to the browser

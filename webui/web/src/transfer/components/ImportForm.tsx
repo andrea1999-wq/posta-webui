@@ -4,7 +4,19 @@ import { tr } from '../../core/language';
 import { isIosDevice } from '../../core/push';
 import { discardUpload, importFile, stopUpload, unlockUpload, useUpload } from '../upload';
 
-export function ImportForm({ accountId, folders, running, status, onStart }: { accountId: string; folders: ReactNode; running: boolean; status: ReactNode; onStart: () => void }) {
+export function ImportForm({
+  accountId,
+  folders,
+  running,
+  status,
+  onStart,
+}: {
+  accountId: string;
+  folders: ReactNode;
+  running: boolean;
+  status: ReactNode;
+  onStart: () => void;
+}) {
   const upload = useUpload();
   const input = useRef<HTMLInputElement>(null);
   const [folder, setFolder] = useState('');
@@ -16,7 +28,12 @@ export function ImportForm({ accountId, folders, running, status, onStart }: { a
           <option value="">{tr`Nelle cartelle indicate dal file`}</option>
           {folders}
         </select>
-        <button type="button" className="btn primary" disabled={running || upload.status === 'sending' || upload.status === 'locked'} onClick={() => input.current?.click()}>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={running || upload.status === 'sending' || upload.status === 'locked'}
+          onClick={() => input.current?.click()}
+        >
           <Upload size={16} /> {tr`Scegli il file`}
         </button>
         <input
@@ -41,7 +58,9 @@ export function ImportForm({ accountId, folders, running, status, onStart }: { a
       ) : upload.status === 'locked' ? (
         <Unlock name={upload.name} wrong={upload.wrong} onStart={onStart} />
       ) : upload.status === 'error' ? (
-        <div role="alert" className="error-text">{upload.message}</div>
+        <div role="alert" className="error-text">
+          {upload.message}
+        </div>
       ) : (
         status
       )}
@@ -69,7 +88,16 @@ function Unlock({ name, wrong, onStart }: { name: string; wrong: boolean; onStar
         {wrong ? tr`Password sbagliata. Riprova.` : tr`${name} è protetto: scrivi la password del file.`}
       </span>
       <div className="transfer-row">
-        <input className="input" type="password" autoFocus autoComplete="off" aria-label={tr`Password del file`} placeholder={tr`Password del file`} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <input
+          className="input"
+          type="password"
+          autoFocus
+          autoComplete="off"
+          aria-label={tr`Password del file`}
+          placeholder={tr`Password del file`}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
         <button className="btn primary" disabled={!password}>{tr`Importa`}</button>
         <button type="button" className="btn ghost" onClick={discardUpload}>{tr`Annulla`}</button>
       </div>

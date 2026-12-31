@@ -9,15 +9,15 @@ import { tr } from '../../core/language';
 
 /** Sender domains whose mail loads remote images automatically (subdomains included). */
 /** Senders allowed to know when their messages are opened. Added from the message. */
-export function PixelPermessi() {
+export function AllowedPixels() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['pixelAllowed'], queryFn: api.pixelAllowed });
   const [error, setError] = useState<string | null>(null);
   if (!q.data?.length) return null;
-  const togli = async (chi: string) => {
+  const remove = async (who: string) => {
     setError(null);
     try {
-      qc.setQueryData(['pixelAllowed'], await api.blockPixel(chi));
+      qc.setQueryData(['pixelAllowed'], await api.blockPixel(who));
       await qc.invalidateQueries({ queryKey: ['message'] });
     } catch (err) {
       setError((err as Error).message);
@@ -27,10 +27,10 @@ export function PixelPermessi() {
     <div>
       <label className="label">{tr`Possono sapere quando apri i loro messaggi`}</label>
       <ul className="domain-list">
-        {q.data.map((chi) => (
-          <li key={chi}>
-            <span>{chi}</span>
-            <button className="icon-btn" title={tr`Togli ${chi}`} onClick={() => void togli(chi)}>
+        {q.data.map((who) => (
+          <li key={who}>
+            <span>{who}</span>
+            <button className="icon-btn" title={tr`Togli ${who}`} onClick={() => void remove(who)}>
               <X size={15} />
             </button>
           </li>
@@ -75,14 +75,21 @@ export function ImageDomains() {
           {domains.data.map((d) => (
             <li key={d.domain}>
               <span title={d.display !== d.domain ? d.domain : undefined}>{d.display}</span>
-              <button className="icon-btn" disabled={busy} title={tr`Togli ${d.display}`} onClick={() => void change(() => api.removeImageDomain(d.domain))}>
+              <button
+                className="icon-btn"
+                disabled={busy}
+                title={tr`Togli ${d.display}`}
+                onClick={() => void change(() => api.removeImageDomain(d.domain))}
+              >
                 <X size={15} />
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="hint">{domains.isLoading ? tr`Carico…` : tr`Nessuno: le immagini restano bloccate finché non le chiedi tu.`}</div>
+        <div className="hint">
+          {domains.isLoading ? tr`Carico…` : tr`Nessuno: le immagini restano bloccate finché non le chiedi tu.`}
+        </div>
       )}
       <form
         className="domain-add"
@@ -91,7 +98,14 @@ export function ImageDomains() {
           void add();
         }}
       >
-        <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder="example.com" aria-label={tr`Dominio da ammettere`} maxLength={300} />
+        <input
+          className="input"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="example.com"
+          aria-label={tr`Dominio da ammettere`}
+          maxLength={300}
+        />
         <button className="btn" type="submit" disabled={busy || !input.trim()}>
           {tr`Aggiungi`}
         </button>

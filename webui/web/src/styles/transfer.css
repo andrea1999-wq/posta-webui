@@ -1,9 +1,39 @@
 /* Settings, Export and import. */
-.transfer-form { display: flex; flex-direction: column; gap: 10px; }
-.transfer-form > .label { margin-bottom: 0; }
-.transfer-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.transfer-row > .select, .transfer-row > .input { flex: 1; min-width: 160px; }
-.transfer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; }
-.transfer > span { flex: 1; min-width: 180px; overflow-wrap: anywhere; }
-.transfer > .transfer-row { flex-basis: 100%; }
-.transfer progress { flex-basis: 100%; height: 6px; accent-color: var(--accent); }
+.transfer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.transfer-form > .label {
+  margin-bottom: 0;
+}
+.transfer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.transfer-row > .select,
+.transfer-row > .input {
+  flex: 1;
+  min-width: 160px;
+}
+.transfer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13.5px;
+}
+.transfer > span {
+  flex: 1;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+.transfer > .transfer-row {
+  flex-basis: 100%;
+}
+.transfer progress {
+  flex-basis: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}

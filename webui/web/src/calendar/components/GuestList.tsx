@@ -3,22 +3,23 @@ import type { ReactNode } from 'react';
 import type { Guest } from '../../../../shared/types';
 import { tr } from '../../core/language';
 
-const STATI: Record<Guest['state'], { icona: ReactNode; nome: string }> = {
-  accepted: { icona: <Check size={15} />, nome: tr`Ci sarà` },
-  declined: { icona: <X size={15} />, nome: tr`Non ci sarà` },
-  tentative: { icona: <CircleHelp size={15} />, nome: tr`Forse` },
-  waiting: { icona: <Clock size={15} />, nome: tr`Non ha ancora risposto` },
+const STATES: Record<Guest['state'], { icon: ReactNode; name: string }> = {
+  accepted: { icon: <Check size={15} />, name: tr`Ci sarà` },
+  declined: { icon: <X size={15} />, name: tr`Non ci sarà` },
+  tentative: { icon: <CircleHelp size={15} />, name: tr`Forse` },
+  waiting: { icon: <Clock size={15} />, name: tr`Non ha ancora risposto` },
 };
 
 /** Who was invited and what they answered. `organizer`: when it's someone else. */
-export function Invitati({ guests, organizer }: { guests: Guest[]; organizer: string | null }) {
+export function Guests({ guests, organizer }: { guests: Guest[]; organizer: string | null }) {
   return (
     <div>
       <span className="label">{tr`Risposte`}</span>
       <div className="invitati">
         {guests.map((g) => (
           <div key={g.address} className={`invitato ${g.state}`} title={g.address}>
-            {STATI[g.state].icona} <span className="grow">{g.name || g.address}</span> <span className="muted">{STATI[g.state].nome}</span>
+            {STATES[g.state].icon} <span className="grow">{g.name || g.address}</span>{' '}
+            <span className="muted">{STATES[g.state].name}</span>
           </div>
         ))}
       </div>

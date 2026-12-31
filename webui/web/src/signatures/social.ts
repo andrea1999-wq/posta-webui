@@ -7,7 +7,13 @@ export const SOCIAL: SocialSet = { links: [], shape: 'circle', color: '', size: 
 /** Drawn larger than it is seen, to stay sharp on every screen. */
 const SHARP = 3;
 
-const NAMES: Record<string, string> = { site: tr`Sito web`, email: tr`Email`, phone: tr`Telefono`, place: tr`Indirizzo`, own: tr`Altro` };
+const NAMES: Record<string, string> = {
+  site: tr`Sito web`,
+  email: tr`Email`,
+  phone: tr`Telefono`,
+  place: tr`Indirizzo`,
+  own: tr`Altro`,
+};
 export const networkName = (kind: string) => NAMES[kind] ?? NETWORKS[kind]?.name ?? kind;
 
 /** The address of a link typed as one likes: a whole address, a number, a name with or without its @. Empty if it can't be one. */
@@ -21,7 +27,8 @@ export function linkOf({ kind, to }: Pick<SocialLink, 'kind' | 'to'>): string {
   if (kind === 'email') return /^\S+@\S+$/.test(t) ? start + t : '';
   if (kind === 'place') return start + encodeURIComponent(t);
   // "www.x.it" and "instagram.com/anna" are addresses that only miss their beginning.
-  if (kind === 'site' || kind === 'own' || kind === 'whatsapp' || /^[\w-]+(\.[\w-]+)+\//.test(t)) return /^\S+\.\S+$/.test(t) ? `https://${t}` : '';
+  if (kind === 'site' || kind === 'own' || kind === 'whatsapp' || /^[\w-]+(\.[\w-]+)+\//.test(t))
+    return /^\S+\.\S+$/.test(t) ? `https://${t}` : '';
   return start + encodeURIComponent(t.replace(/^@/, ''));
 }
 

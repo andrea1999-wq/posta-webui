@@ -71,13 +71,20 @@ describe('swipe actions', () => {
 
 describe('undo plans', () => {
   const ref = (uid: number, folder = 'INBOX'): MessageRef => ({ accountId: 'a', folder, uid, uidValidity: '1' });
-  const result = (over: Partial<ActionResult>): ActionResult => ({ undo: [], permanent: false, createdFolders: [], ...over });
+  const result = (over: Partial<ActionResult>): ActionResult => ({
+    undo: [],
+    permanent: false,
+    createdFolders: [],
+    ...over,
+  });
 
   it('moves archived/deleted messages back from their new location', () => {
     const plan = undoPlan(
       { type: 'archive' },
       [ref(10), ref(11)],
-      result({ undo: [{ accountId: 'a', folder: 'Archive', uidValidity: '99', uids: [500, 501], restoreTo: 'INBOX' }] }),
+      result({
+        undo: [{ accountId: 'a', folder: 'Archive', uidValidity: '99', uids: [500, 501], restoreTo: 'INBOX' }],
+      }),
       () => undefined,
     );
     expect(plan).toEqual([

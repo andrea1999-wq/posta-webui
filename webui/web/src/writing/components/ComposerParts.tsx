@@ -1,17 +1,46 @@
 import { Eye, EyeOff, Send } from 'lucide-react';
 import { type ReactNode } from 'react';
-import { type Scelta } from '../../core/dialogs';
+import { type Choice } from '../../core/dialogs';
 import { tr } from '../../core/language';
 
-export type Traccia = 'no' | 'nascosto' | 'avviso';
+export type Tracking = 'no' | 'nascosto' | 'avviso';
 
-export const TRACCIA = (invia: boolean): Scelta<Traccia>[] => [
-  { valore: 'no', testo: invia ? tr`No, invia e basta` : tr`No, senza pixel`, nota: tr`Nessun tracciamento.`, icona: invia ? <Send size={18} /> : <EyeOff size={18} /> },
-  { valore: 'nascosto', testo: tr`Sì, nascosto`, nota: tr`Chi riceve non viene avvisato, ma può scoprirlo.`, icona: <EyeOff size={18} /> },
-  { valore: 'avviso', testo: tr`Sì, con un avviso`, nota: tr`Una riga in fondo al messaggio lo dice a chi riceve.`, icona: <Eye size={18} /> },
+export const TRACKING = (send: boolean): Choice<Tracking>[] => [
+  {
+    value: 'no',
+    text: send ? tr`No, invia e basta` : tr`No, senza pixel`,
+    note: tr`Nessun tracciamento.`,
+    icon: send ? <Send size={18} /> : <EyeOff size={18} />,
+  },
+  {
+    value: 'nascosto',
+    text: tr`Sì, nascosto`,
+    note: tr`Chi riceve non viene avvisato, ma può scoprirlo.`,
+    icon: <EyeOff size={18} />,
+  },
+  {
+    value: 'avviso',
+    text: tr`Sì, con un avviso`,
+    note: tr`Una riga in fondo al messaggio lo dice a chi riceve.`,
+    icon: <Eye size={18} />,
+  },
 ];
 
-export function Tool({ title, cmd, arg, children, on, onRun }: { title: string; cmd?: string; arg?: string; /** Lit: the text at the cursor is so. */ on?: boolean; children: ReactNode; onRun?: () => void }) {
+export function Tool({
+  title,
+  cmd,
+  arg,
+  children,
+  on,
+  onRun,
+}: {
+  title: string;
+  cmd?: string;
+  arg?: string;
+  /** Lit: the text at the cursor is so. */ on?: boolean;
+  children: ReactNode;
+  onRun?: () => void;
+}) {
   return (
     <button
       type="button"

@@ -75,13 +75,21 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 
 async function save(sub: PushSubscription) {
   const json = sub.toJSON();
-  await api.addPushSubscription({ endpoint: json.endpoint!, keys: { p256dh: json.keys!.p256dh!, auth: json.keys!.auth! } });
+  await api.addPushSubscription({
+    endpoint: json.endpoint!,
+    keys: { p256dh: json.keys!.p256dh!, auth: json.keys!.auth! },
+  });
 }
 
 /** Ask for permission and subscribe. Must be called from a tap/click (iOS requires it). */
 export async function enablePush(): Promise<void> {
   const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error(permission === 'denied' ? tr`Le notifiche per questo sito sono bloccate nelle impostazioni del browser.` : tr`Permesso non concesso.`);
+  if (permission !== 'granted')
+    throw new Error(
+      permission === 'denied'
+        ? tr`Le notifiche per questo sito sono bloccate nelle impostazioni del browser.`
+        : tr`Permesso non concesso.`,
+    );
   registerServiceWorker();
   const reg = await navigator.serviceWorker.ready;
   const { publicKey } = await api.pushKey();
@@ -116,7 +124,10 @@ export async function syncPush(): Promise<void> {
 
 /** Show the unread count on the app icon (installed apps; ignored where unsupported). */
 export function setAppBadge(count: number) {
-  const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  const nav = navigator as Navigator & {
+    setAppBadge?: (n: number) => Promise<void>;
+    clearAppBadge?: () => Promise<void>;
+  };
   if (!nav.setAppBadge || !nav.clearAppBadge) return;
   void (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge()).catch(() => {});
 }

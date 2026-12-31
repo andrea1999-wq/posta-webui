@@ -1,126 +1,151 @@
 import type { CalendarEvent, CalendarView, EventTarget } from '../../../shared/types';
-import { LINGUA } from '../core/util';
-import { ORA, tr } from '../core/language';
+import { LANGUAGE } from '../core/util';
+import { NOW, tr } from '../core/language';
 
 /** Calendar arithmetic, without DOM. Days are "YYYY-MM-DD" in the viewer's time zone. */
-export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
+export const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
 
-export const due = (n: number) => String(n).padStart(2, '0');
-export const giornoDi = (d: Date) => `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}`;
+export const twoDigits = (n: number) => String(n).padStart(2, '0');
+export const dayOf = (d: Date) => `${d.getFullYear()}-${twoDigits(d.getMonth() + 1)}-${twoDigits(d.getDate())}`;
 /** Local midnight. With clock changes a day doesn't always last 24 hours: count days, not hours. */
-export function dataDi(g: string): Date {
-  const [a, m, d] = g.split('-').map(Number);
-  return new Date(a!, m! - 1, d!);
+export function dateOf(g: string): Date {
+  const [to, m, d] = g.split('-').map(Number);
+  return new Date(to!, m! - 1, d!);
 }
-export function piuGiorni(g: string, n: number): string {
-  const d = dataDi(g);
+export function addDays(g: string, n: number): string {
+  const d = dateOf(g);
   d.setDate(d.getDate() + n);
-  return giornoDi(d);
+  return dayOf(d);
 }
-export function piuMesi(g: string, n: number): string {
-  const d = dataDi(g);
-  const primo = new Date(d.getFullYear(), d.getMonth() + n, 1);
-  const ultimo = new Date(primo.getFullYear(), primo.getMonth() + 1, 0).getDate();
-  return giornoDi(new Date(primo.getFullYear(), primo.getMonth(), Math.min(d.getDate(), ultimo)));
+export function addMonths(g: string, n: number): string {
+  const d = dateOf(g);
+  const first = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return dayOf(new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), last)));
 }
 /** The week starts on Monday. */
-export const lunedi = (g: string) => piuGiorni(g, -((dataDi(g).getDay() + 6) % 7));
-const fila = (da: string, n: number) => Array.from({ length: n }, (_, i) => piuGiorni(da, i));
-export const giorniSettimana = (g: string) => fila(lunedi(g), 7);
+export const monday = (g: string) => addDays(g, -((dateOf(g).getDay() + 6) % 7));
+const daysFrom = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i));
+export const weekDays = (g: string) => daysFrom(monday(g), 7);
 /** The whole weeks covering the month. */
-export function giorniMese(g: string): string[] {
-  const da = lunedi(`${g.slice(0, 8)}01`);
-  const fine = piuGiorni(piuMesi(`${g.slice(0, 8)}01`, 1), -1);
+export function monthDays(g: string): string[] {
+  const from = monday(`${g.slice(0, 8)}01`);
+  const end = addDays(addMonths(`${g.slice(0, 8)}01`, 1), -1);
   let n = 28;
-  while (piuGiorni(da, n - 1) < fine) n += 7;
-  return fila(da, n);
+  while (addDays(from, n - 1) < end) n += 7;
+  return daysFrom(from, n);
 }
 
-export type Vista = 'mese' | 'settimana' | 'elenco';
-export const GIORNI_ELENCO = 42;
-export const giorniVista = (v: Vista, g: string): string[] => (v === 'mese' ? giorniMese(g) : v === 'settimana' ? giorniSettimana(g) : fila(g, GIORNI_ELENCO));
+export type View = 'mese' | 'settimana' | 'elenco';
+export const LIST_DAYS = 42;
+export const viewDays = (v: View, g: string): string[] =>
+  v === 'mese' ? monthDays(g) : v === 'settimana' ? weekDays(g) : daysFrom(g, LIST_DAYS);
 /** The view used last on this device. */
-export const vistaDiPrima = (): Vista => (['mese', 'settimana', 'elenco'] as const).find((x) => x === localStorage.getItem('vistaCalendario')) ?? 'mese';
+export const previousView = (): View =>
+  (['mese', 'settimana', 'elenco'] as const).find((x) => x === localStorage.getItem('vistaCalendario')) ?? 'mese';
 /** From when to when a view asks for events. */
-export const periodo = (giorni: string[]): [string, string] => [dataDi(giorni[0]!).toISOString(), dataDi(piuGiorni(giorni.at(-1)!, 1)).toISOString()];
+export const period = (days: string[]): [string, string] => [
+  dateOf(days[0]!).toISOString(),
+  dateOf(addDays(days.at(-1)!, 1)).toISOString(),
+];
 
 /** First and last day taken up by an event. */
-export function giorniEvento(e: Pick<CalendarEvent, 'start' | 'end' | 'allDay'>): [string, string] {
+export function eventDays(e: Pick<CalendarEvent, 'start' | 'end' | 'allDay'>): [string, string] {
   if (e.allDay) {
-    const u = piuGiorni(e.end.slice(0, 10), -1);
+    const u = addDays(e.end.slice(0, 10), -1);
     const p = e.start.slice(0, 10);
     return [p, u < p ? p : u];
   }
   const p = new Date(e.start);
   // What ends at midnight doesn't take up the next day.
   const u = new Date(Math.max(p.getTime(), new Date(e.end).getTime() - 1));
-  return [giornoDi(p), giornoDi(u)];
+  return [dayOf(p), dayOf(u)];
 }
 /** A day's events: all-day ones first, then by time. */
-export function eventiDelGiorno(l: CalendarEvent[], g: string): CalendarEvent[] {
+export function eventsOfDay(l: CalendarEvent[], g: string): CalendarEvent[] {
   return l
     .filter((e) => {
-      const [p, u] = giorniEvento(e);
+      const [p, u] = eventDays(e);
       return p <= g && g <= u;
     })
-    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+    .sort(
+      (to, b) =>
+        Number(b.allDay) - Number(to.allDay) || to.start.localeCompare(b.start) || to.title.localeCompare(b.title),
+    );
 }
 
-export interface Posto {
-  evento: CalendarEvent;
+export interface Place {
+  event: CalendarEvent;
   /** Minutes since the start of the day. */
-  da: number;
-  a: number;
-  colonna: number;
-  colonne: number;
+  from: number;
+  to: number;
+  column: number;
+  columns: number;
 }
 /** A day's timed events, side by side when they overlap. */
-export function posti(l: CalendarEvent[], g: string): Posto[] {
+export function places(l: CalendarEvent[], g: string): Place[] {
   // The time the clock shows, not the time elapsed: on clock-change days they'd differ.
-  const minuti = (iso: string, fuori: number) => {
+  const minutes = (iso: string, outside: number) => {
     const d = new Date(iso);
-    const suo = giornoDi(d);
-    return suo === g ? d.getHours() * 60 + d.getMinutes() : suo < g ? 0 : fuori;
+    const ownDay = dayOf(d);
+    return ownDay === g ? d.getHours() * 60 + d.getMinutes() : ownDay < g ? 0 : outside;
   };
-  const tutti = eventiDelGiorno(l, g)
+  const all = eventsOfDay(l, g)
     .filter((e) => !e.allDay)
-    .map((evento) => {
-      const da = minuti(evento.start, 1440);
-      return { evento, da, a: Math.min(1440, Math.max(minuti(evento.end, 1440), da + 20)), colonna: 0, colonne: 1 };
+    .map((event) => {
+      const from = minutes(event.start, 1440);
+      return { event, from, to: Math.min(1440, Math.max(minutes(event.end, 1440), from + 20)), column: 0, columns: 1 };
     })
-    .sort((x, y) => x.da - y.da || y.a - x.a);
-  let gruppo: Posto[] = [];
-  let fine = 0;
-  const chiudi = () => {
-    const n = Math.max(0, ...gruppo.map((p) => p.colonna + 1));
-    for (const p of gruppo) p.colonne = n;
-    gruppo = [];
+    .sort((x, y) => x.from - y.from || y.to - x.to);
+  let group: Place[] = [];
+  let end = 0;
+  const close = () => {
+    const n = Math.max(0, ...group.map((p) => p.column + 1));
+    for (const p of group) p.columns = n;
+    group = [];
   };
-  for (const p of tutti) {
-    if (p.da >= fine) chiudi();
-    const prese = new Set(gruppo.filter((q) => q.a > p.da).map((q) => q.colonna));
-    while (prese.has(p.colonna)) p.colonna++;
-    fine = gruppo.length ? Math.max(fine, p.a) : p.a;
-    gruppo.push(p);
+  for (const p of all) {
+    if (p.from >= end) close();
+    const takenColumns = new Set(group.filter((q) => q.to > p.from).map((q) => q.column));
+    while (takenColumns.has(p.column)) p.column++;
+    end = group.length ? Math.max(end, p.to) : p.to;
+    group.push(p);
   }
-  chiudi();
-  return tutti;
+  close();
+  return all;
 }
 
-export const ora = (iso: string) => new Date(iso).toLocaleTimeString(LINGUA, ORA);
-export const nomeGiorno = (g: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => dataDi(g).toLocaleDateString(LINGUA, o);
-export type Tempi = Pick<CalendarEvent, 'start' | 'end' | 'allDay'>;
-export function quando(e: Tempi): string {
-  const [p, u] = giorniEvento(e);
-  if (e.allDay) return p === u ? tr`Tutto il giorno` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })}`;
-  return p === u ? `${ora(e.start)} – ${ora(e.end)}` : `${nomeGiorno(p, { day: 'numeric', month: 'short' })} ${ora(e.start)} – ${nomeGiorno(u, { day: 'numeric', month: 'short' })} ${ora(e.end)}`;
+export const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(LANGUAGE, NOW);
+export const dayName = (
+  g: string,
+  o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' },
+) => dateOf(g).toLocaleDateString(LANGUAGE, o);
+export type Times = Pick<CalendarEvent, 'start' | 'end' | 'allDay'>;
+export function when(e: Times): string {
+  const [p, u] = eventDays(e);
+  if (e.allDay)
+    return p === u
+      ? tr`Tutto il giorno`
+      : `${dayName(p, { day: 'numeric', month: 'short' })} – ${dayName(u, { day: 'numeric', month: 'short' })}`;
+  return p === u
+    ? `${timeOf(e.start)} – ${timeOf(e.end)}`
+    : `${dayName(p, { day: 'numeric', month: 'short' })} ${timeOf(e.start)} – ${dayName(u, { day: 'numeric', month: 'short' })} ${timeOf(e.end)}`;
 }
 
-export const bersaglio = (e: CalendarEvent): EventTarget => ({ calendarId: e.calendarId, href: e.href, etag: e.etag, recurrenceId: e.recurrenceId, occurrence: e.start });
-export const chiaveEvento = (e: Pick<CalendarEvent, 'calendarId' | 'href' | 'start'>): string => `${e.calendarId}${e.href}${e.start}`;
+export const targetEvent = (e: CalendarEvent): EventTarget => ({
+  calendarId: e.calendarId,
+  href: e.href,
+  etag: e.etag,
+  recurrenceId: e.recurrenceId,
+  occurrence: e.start,
+});
+export const eventKey = (e: Pick<CalendarEvent, 'calendarId' | 'href' | 'start'>): string =>
+  `${e.calendarId}${e.href}${e.start}`;
 
-export const scrivibili = (fonti: { calendars: CalendarView[] }[] | undefined): CalendarView[] => (fonti ?? []).flatMap((f) => f.calendars).filter((c) => c.writable);
-const ULTIMO = 'ultimoCalendario';
+export const writable = (sources: { calendars: CalendarView[] }[] | undefined): CalendarView[] =>
+  (sources ?? []).flatMap((f) => f.calendars).filter((c) => c.writable);
+const LAST = 'ultimoCalendario';
 /** Where a new event goes: the calendar used last, or the first one shown. */
-export const calendarioSolito = (l: CalendarView[]): CalendarView | undefined => l.find((c) => c.id === localStorage.getItem(ULTIMO)) ?? l.find((c) => c.visible) ?? l[0];
-export const ricordaCalendario = (id: string) => localStorage.setItem(ULTIMO, id);
+export const usualCalendar = (l: CalendarView[]): CalendarView | undefined =>
+  l.find((c) => c.id === localStorage.getItem(LAST)) ?? l.find((c) => c.visible) ?? l[0];
+export const rememberCalendar = (id: string) => localStorage.setItem(LAST, id);

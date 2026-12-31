@@ -23,14 +23,34 @@ describe('answers', () => {
     expect(period({ ...a, until: '2027-01-06' })).toMatch(/^fino al /);
   });
   it('offers the details the server knows', () => {
-    expect(REPLY_FIELDS.map(([, m]) => m).slice(0, 5)).toEqual(['{{destinatario}}', '{{oggetto}}', '{{oggi}}', '{{nome}}', '{{ruolo}}']);
+    expect(REPLY_FIELDS.map(([, m]) => m).slice(0, 5)).toEqual([
+      '{{destinatario}}',
+      '{{oggetto}}',
+      '{{oggi}}',
+      '{{nome}}',
+      '{{ruolo}}',
+    ]);
     expect(new Set(REPLY_FIELDS.map(([, m]) => m)).size).toBe(REPLY_FIELDS.length);
   });
   it('shows also the days without clicks', () => {
-    expect(lastDays('2026-12-30', 3, [{ day: '2026-12-31', clicks: 4 }])).toEqual([{ day: '2026-12-30', clicks: 0 }, { day: '2026-12-31', clicks: 4 }, { day: '2027-01-01', clicks: 0 }]);
+    expect(lastDays('2026-12-30', 3, [{ day: '2026-12-31', clicks: 4 }])).toEqual([
+      { day: '2026-12-30', clicks: 0 },
+      { day: '2026-12-31', clicks: 4 },
+      { day: '2027-01-01', clicks: 0 },
+    ]);
   });
   it('tells what a settings file brought, and which mailboxes are missing', () => {
-    const none = { signatures: 0, rules: 0, topics: 0, senders: 0, replies: 0, away: false, office: 0, preferences: false, missing: [] };
+    const none = {
+      signatures: 0,
+      rules: 0,
+      topics: 0,
+      senders: 0,
+      replies: 0,
+      away: false,
+      office: 0,
+      preferences: false,
+      missing: [],
+    };
     expect(imported(none)).toEqual(['Non c’era niente di nuovo da aggiungere.']);
     const r = imported({ ...none, preferences: true, signatures: 2, missing: ['anna@example.com'] });
     expect(r[0]).toBe('Riprese: preferenze, firme 2.');
