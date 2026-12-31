@@ -13511,6 +13511,228 @@
     "x-posta-try": false
    }
   },
+  "/api/invite/file": {
+   "post": {
+    "tags": [
+     "Calendars"
+    ],
+    "operationId": "postApiInviteFile",
+    "summary": "Read an .ics file",
+    "description": "A file opened from the device, not received by mail: `asks` is always false, because there’s no mailbox to answer from.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "content"
+        ],
+        "properties": {
+         "content": {
+          "type": "string",
+          "maxLength": 2097152,
+          "description": "The text of the file."
+         },
+         "tz": {
+          "type": "string",
+          "example": "Europe/Rome"
+         },
+         "saved": {
+          "type": "boolean",
+          "description": "Also look whether it’s already in a calendar."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Invite"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/invite/file/keep": {
+   "post": {
+    "tags": [
+     "Calendars"
+    ],
+    "operationId": "postApiInviteFileKeep",
+    "summary": "Put an .ics file in a calendar",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "content",
+         "calendarId"
+        ],
+        "properties": {
+         "content": {
+          "type": "string",
+          "maxLength": 2097152,
+          "description": "The text of the file."
+         },
+         "tz": {
+          "type": "string",
+          "example": "Europe/Rome"
+         },
+         "calendarId": {
+          "type": "string",
+          "description": "Empty if it’s already there: it’s updated where it is."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InviteResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/ws": {
    "get": {
     "tags": [

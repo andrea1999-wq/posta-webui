@@ -1,8 +1,16 @@
 //! Calendars and their events.
 use super::{invitations::*, *};
 
+/// An .ics as large as the calendars read (`format/received.rs`), plus what writing it in JSON adds.
+const MAX_FILE: usize = 3 * 1024 * 1024;
+
 pub(super) fn routes() -> Router<App> {
+    let files = Router::new()
+        .route("/api/invite/file", post(read_file))
+        .route("/api/invite/file/keep", post(keep_file))
+        .layer(DefaultBodyLimit::max(MAX_FILE));
     Router::new()
+        .merge(files)
         .route("/api/calendars", get(calendars))
         .route("/api/calendars/{id}", put(change_calendar))
         .route("/api/calendar-sources", post(connect_calendar))

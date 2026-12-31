@@ -175,5 +175,5 @@ pub(super) async fn read_invites(content: String, tz: &str) -> Outcome<Vec<ical:
     let tz = tz.to_string();
     crate::language::spawn_blocking(move || ical::invites(&content, &tz))
         .await
-        .map_err(|_| AppError::Data(tr!("In questo allegato non c'è un appuntamento")))?
+        .map_err(|_| AppError::Data(tr!("In questo file non c'è un appuntamento")))?
 }

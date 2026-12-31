@@ -2363,6 +2363,40 @@ La risposta parte per posta, da «In uscita».
 
 **Errori**: 400, 401, 403, 404, 409, 502
 
+### Leggi un file .ics
+
+`POST /api/invite/file`
+
+Un file aperto dal dispositivo, non arrivato per posta: `asks` è sempre falso, perché non c’è una casella da cui rispondere.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `content` | string | Il testo del file. |
+| `tz` (facoltativo) | string |  |
+| `saved` (facoltativo) | boolean | Guarda anche se è già in un calendario. |
+
+**Riceve**: [Invite](#invite)
+
+**Errori**: 400, 401, 403, 502
+
+### Metti in calendario un file .ics
+
+`POST /api/invite/file/keep`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `content` | string | Il testo del file. |
+| `tz` (facoltativo) | string |  |
+| `calendarId` | string | Vuoto se c’è già: si aggiorna dov’è. |
+
+**Riceve**: [InviteResult](#inviteresult)
+
+**Errori**: 400, 401, 403, 404, 409, 502
+
 ## Avvisi e tempo reale
 
 Notifiche del browser, canale delle app e WebSocket della pagina.

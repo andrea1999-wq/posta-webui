@@ -6,6 +6,7 @@ import { prepareLanguage } from './core/language';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './writing/mailto';
 import { takeApp } from './sign-in/connectApp';
 import { takeInvite } from './sign-in/invitation';
+import { followOpenedFiles } from './calendar/openedFile';
 import { applyWidths } from './appearance/paneWidths';
 import { applyLines } from './appearance/previewLines';
 import { startSheets } from './appearance/sheets';
@@ -41,6 +42,8 @@ if (opened) {
 takeApp();
 // Opened from an invitation (#invito=…).
 takeInvite();
+// Opened by the system for an .ics file.
+followOpenedFiles();
 
 const queryClient = new QueryClient({
   // With a copy on the device (offline/) things are asked for even without a network: the copy answers.

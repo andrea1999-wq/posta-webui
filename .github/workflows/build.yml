@@ -104,7 +104,9 @@ jobs:
           [ -s greenmail.jar ] || curl -fsS --retry 6 --retry-all-errors --retry-delay 10 -o greenmail.jar https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/2.1.19/greenmail-standalone-2.1.19.jar
           echo "0c605452f271d1c4e5a8f063f289b52703440f09fc53f9a835819175c15b5be8  greenmail.jar" | sha256sum -c
           npm ci --ignore-scripts && npm --prefix webui ci --ignore-scripts
-          JAVA="$(command -v java)" GREENMAIL_JAR="$PWD/greenmail.jar" POSTA_BIN="$PWD/program/posta" npm run test:e2e -- --shard=${{ matrix.part }}/4
+          # A real calendar server: without it the tests on calendars and invitations are skipped, and nobody notices.
+          pip install -q --target "$RUNNER_TEMP/radicale" radicale==3.9.4
+          JAVA="$(command -v java)" GREENMAIL_JAR="$PWD/greenmail.jar" POSTA_BIN="$PWD/program/posta" RADICALE="$RUNNER_TEMP/radicale" npm run test:e2e -- --shard=${{ matrix.part }}/4
   # Installed as the README says, with the image just built: first start, copy and restore, sign-in with Google and Microsoft.
   install:
     needs: image

@@ -343,6 +343,16 @@ export const api = {
       { answer, calendarId, message: inviteRef(r, a) },
       { timeoutMs: MESSAGE_TIMEOUT_MS },
     ),
+  /** The appointments of an .ics opened from the device: `content` is its text. */
+  fileEvents: (content: string, saved: boolean) =>
+    request<Invite>('POST', '/api/invite/file', { content, saved, tz: ZONE }, { timeoutMs: MESSAGE_TIMEOUT_MS }),
+  keepFileEvents: (content: string, calendarId: string) =>
+    request<InviteResult>(
+      'POST',
+      '/api/invite/file/keep',
+      { content, calendarId, tz: ZONE },
+      { timeoutMs: MESSAGE_TIMEOUT_MS },
+    ),
   createEvent: (calendarId: string, event: EventInput) =>
     request<{ uid: string }>('POST', '/api/events', { calendarId, event }),
   updateEvent: (target: EventTarget, event: EventInput) => request<unknown>('PUT', '/api/events', { target, event }),

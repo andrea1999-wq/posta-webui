@@ -9,6 +9,7 @@
 | `reminders.ts` | reminders and their names |
 | `places.ts` | the link to Google Maps, and when to search |
 | `invites.ts` | what to do with an appointment received by mail |
+| `openedFile.ts` | the .ics file opened from the device, and its text |
 | `moving.ts` | moving and stretching an event: the arithmetic |
 | `drag.ts` | dragging with mouse and finger |
 | `useDragEvents.ts` | the dragged event, saved where it is let go |
@@ -26,6 +27,7 @@
 | `components/EventFromMessage.tsx` | an event made out of a mail |
 | `components/Invites.tsx` | the appointments attached to the open message |
 | `components/InviteCard.tsx` | one of them, with the answers and the calendar |
+| `components/EventFile.tsx` | the appointments of an .ics opened from the device |
 | `components/CalendarsDialog.tsx` | the connected calendars |
 
 ---
@@ -41,6 +43,7 @@
 | `reminders.ts` | i promemoria e i loro nomi |
 | `places.ts` | il collegamento a Google Maps, e quando cercare |
 | `invites.ts` | che cosa fare di un appuntamento ricevuto per posta |
+| `openedFile.ts` | il file .ics aperto dal dispositivo, e il suo testo |
 | `moving.ts` | spostare e allungare un evento: i conti |
 | `drag.ts` | il trascinamento con mouse e dito |
 | `useDragEvents.ts` | l’evento trascinato, salvato dove lo lasci |
@@ -58,4 +61,5 @@
 | `components/EventFromMessage.tsx` | un evento ricavato da una mail |
 | `components/Invites.tsx` | gli appuntamenti allegati al messaggio aperto |
 | `components/InviteCard.tsx` | uno di loro, con le risposte e il calendario |
+| `components/EventFile.tsx` | gli appuntamenti di un .ics aperto dal dispositivo |
 | `components/CalendarsDialog.tsx` | i calendari collegati |

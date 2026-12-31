@@ -41,7 +41,7 @@ describe.skipIf(!RADICALE)('inviti per posta', () => {
     await ctx?.close();
   });
   it('un appuntamento arrivato per posta va in calendario, segue gli spostamenti e se ne va se lo annullano', async () => {
-    const gm = inject('greenmail')[Number(process.env.VITEST_POOL_ID) - 1]!;
+    const gm = inject('greenmail');
     const IO = 'inviti@example.com';
     const server = (port: number) => ({ host: gm.host, port, tls: 'none' as const, user: IO, password: 'x' });
     expect(
@@ -135,7 +135,7 @@ describe.skipIf(!RADICALE)('inviti per posta', () => {
     await c.logout();
   });
   it('invita, riceve la risposta, avvisa di spostamenti e annullamento', async () => {
-    const gm = inject('greenmail')[Number(process.env.VITEST_POOL_ID) - 1]!;
+    const gm = inject('greenmail');
     const server = (port: number, user: string) => ({ host: gm.host, port, tls: 'none' as const, user, password: 'x' });
     const who = { me: 'ospita@example.com', her: 'invitata@example.com' };
     const herCookie = await ctx.enter('carlo');
@@ -269,11 +269,34 @@ describe.skipIf(!RADICALE)('inviti per posta', () => {
     });
     expect(rad.file()).toEqual([]);
   });
+  it('un file .ics aperto dal dispositivo va in calendario senza passare dalla posta', async () => {
+    const file = (time: string) =>
+      `\ufeffBEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:concerto@example.com\r\nDTSTAMP:20260101T000000Z\r\nSUMMARY:Concerto\r\nORGANIZER:mailto:teatro@example.com\r\nATTENDEE:mailto:altri@example.com\r\nDTSTART:20260620T${time}Z\r\nDTEND:20260620T210000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+    const read = async (content: string, who = cookie) =>
+      api('POST', '/api/invite/file', { content, tz: TZ, saved: true }, who);
+    const put = (content: string, calendarId: string, who = cookie) =>
+      api('POST', '/api/invite/file/keep', { content, tz: TZ, calendarId }, who);
+    // Nobody to answer: the file doesn't say for which mailbox it is.
+    expect((await read(file('190000'))).json).toMatchObject({
+      checked: true,
+      events: [{ title: 'Concerto', start: '2026-06-20T19:00:00.000Z', asks: false, saved: null }],
+    });
+    expect((await put(file('190000'), job, await ctx.enter('carlo'))).status).toBe(404);
+    expect((await put(file('190000'), job)).json).toEqual({ added: 1, updated: 0, removed: 0 });
+    // The same file with another time: it's updated where it is.
+    expect((await read(file('193000'))).json).toMatchObject({ events: [{ saved: { calendarId: job, same: false } }] });
+    expect((await put(file('193000'), '')).json).toEqual({ added: 0, updated: 1, removed: 0 });
+    expect((await put(file('193000').replace('METHOD:REQUEST', 'METHOD:CANCEL'), '')).json).toMatchObject({
+      removed: 1,
+    });
+    expect((await read('Ciao')).status).toBe(400);
+    expect((await api('POST', '/api/invite/file', { content: file('190000') }, '')).status).toBe(401);
+  });
   it('ne propone uno dal testo di una mail', async () => {
     const id = ((await api('GET', '/api/accounts')).json as { id: string; email: string }[]).find(
       (x) => x.email === 'inviti@example.com',
     )!.id;
-    const gm = inject('greenmail')[Number(process.env.VITEST_POOL_ID) - 1]!;
+    const gm = inject('greenmail');
     const c = new ImapFlow({
       host: gm.host,
       port: gm.imapPort,

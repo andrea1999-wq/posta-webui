@@ -159,3 +159,14 @@ Chiesto dall'utente il 31/12/2026.
   chiudono la connessione (visto il 31/12/2026), e il logo mancava senza un errore da leggere.
 - **Un solo testo di 80 byte o meno non fa da anteprima** se nella stessa "alternative" c'è l'HTML (`preview_part`): c'è chi ci lascia un segnaposto,
   come "TEXT_FORMAT_BODY". Se invece era un testo vero, l'HTML dice le stesse parole.
+
+## File .ics aperti con Posta (server 1.38.0, PC 1.33.0, Android 1.41)
+
+Chiesto dall'utente il 31/12/2026.
+
+- **Il contenuto del file va al server** (`POST /api/invite/file` e `/api/invite/file/keep`), che lo legge come gli inviti ricevuti: le app non
+  hanno un lettore loro. Il file resta sul dispositivo, il server non lo conserva.
+- **Da un file non si risponde a chi invita** (`asks` sempre falso): non si sa quale casella è stata invitata.
+- **Dove si apre**: Windows e Linux con il programma predefinito (scheda in "Questo computer"), Android con "Apri con", solo per indirizzi
+  `content:`; la pagina con il pulsante accanto a "Calendari" (anche iPhone) e, installata con Chrome o Edge, dal sistema (`file_handlers`).
+- Restano i limiti degli inviti: 2 MB e 50 eventi per file.

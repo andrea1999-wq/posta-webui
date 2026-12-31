@@ -6,6 +6,7 @@
   "scope": "/",
   "display": "standalone",
   "protocol_handlers": [{ "protocol": "mailto", "url": "/?mailto=%s" }],
+  "file_handlers": [{ "action": "/calendar", "accept": { "text/calendar": [".ics"] } }],
   "background_color": "#000000",
   "theme_color": "#000000",
   "icons": [

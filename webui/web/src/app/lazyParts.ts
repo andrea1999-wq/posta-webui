@@ -7,6 +7,7 @@ const PARTS = {
   calendars: () => import('../calendar/components/CalendarsDialog'),
   calendarView: () => import('../calendar/components/CalendarView'),
   composer: () => import('../writing/components/Composer'),
+  eventFile: () => import('../calendar/components/EventFile'),
   eventFromMessage: () => import('../calendar/components/EventFromMessage'),
   openings: () => import('../writing/components/OpeningsDialog'),
   outbox: () => import('../writing/components/OutboxDialog'),
@@ -38,6 +39,7 @@ export const AwaitedDialog = part(async () => (await PARTS.awaited()).AwaitedDia
 export const CalendarsDialog = part(async () => (await PARTS.calendars()).CalendarsDialog);
 export const CalendarView = part(async () => (await PARTS.calendarView()).CalendarView);
 export const Composer = part(async () => (await PARTS.composer()).Composer);
+export const EventFile = part(async () => (await PARTS.eventFile()).EventFile);
 export const EventFromMessage = part(async () => (await PARTS.eventFromMessage()).EventFromMessage);
 export const OpeningsDialog = part(async () => (await PARTS.openings()).OpeningsDialog);
 export const OutboxDialog = part(async () => (await PARTS.outbox()).OutboxDialog);

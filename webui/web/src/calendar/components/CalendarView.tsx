@@ -1,6 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Lock, Menu, Plus, Search, Settings2, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import {
+  Bell,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  FileUp,
+  Lock,
+  Menu,
+  Plus,
+  Search,
+  Settings2,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CalendarEvent, CalendarSource, CalendarView as CalendarInfo } from '../../../../shared/types';
 import { api } from '../../core/api';
 import { useCalendars, useEvents, useMe } from '../../core/hooks';
@@ -21,6 +33,7 @@ import {
   type View,
 } from '../calendar';
 import { formOf, newForm, type EventForm } from '../eventForm';
+import { openFile } from '../openedFile';
 import { useDragEvents } from '../useDragEvents';
 import { EventDialog } from './EventDialog';
 import { tint, EventEntry } from './EventRow';
@@ -76,6 +89,7 @@ export function CalendarView({ day, onManage, onSettings, onToast, onMenu }: Pro
     const t = window.setTimeout(() => setWords((search ?? '').trim()), 300);
     return () => window.clearTimeout(t);
   }, [search]);
+  const picker = useRef<HTMLInputElement>(null);
   const [openDialog, setOpenDialog] = useState<{ event: CalendarEvent } | { created: EventForm } | null>(null);
 
   const days = useMemo(() => viewDays(view, currentDay), [view, currentDay]);
@@ -261,6 +275,14 @@ export function CalendarView({ day, onManage, onSettings, onToast, onMenu }: Pro
                 <span className="cal-gestisci">
                   <button
                     className="icon-btn"
+                    title={tr`Apri un file .ics`}
+                    aria-label={tr`Apri un file .ics`}
+                    onClick={() => picker.current?.click()}
+                  >
+                    <FileUp size={16} />
+                  </button>
+                  <button
+                    className="icon-btn"
                     title={tr`Notifiche del calendario`}
                     aria-label={tr`Notifiche del calendario`}
                     onClick={onSettings}
@@ -287,6 +309,18 @@ export function CalendarView({ day, onManage, onSettings, onToast, onMenu }: Pro
           </aside>
         </div>
       )}
+      <input
+        ref={picker}
+        type="file"
+        accept=".ics,text/calendar"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // The same file can be chosen again.
+          e.target.value = '';
+          if (file) openFile(file);
+        }}
+      />
       {calendars.size > 0 && (
         <button className="fab mobile-only" title={tr`Nuovo evento`} onClick={() => created(currentDay)}>
           <Plus size={24} />

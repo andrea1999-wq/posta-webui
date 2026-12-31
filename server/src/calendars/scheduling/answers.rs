@@ -20,7 +20,7 @@ impl Hub {
             let (t, z) = (ics.clone(), tz.to_string());
             language::spawn_blocking(move || calendar::invites(&t, &z))
                 .await
-                .map_err(|_| AppError::Data(tr!("In questo allegato non c'è un appuntamento")))??
+                .map_err(|_| AppError::Data(tr!("In questo file non c'è un appuntamento")))??
         };
         let Some(e) = i.into_iter().find(|i| i.asks) else {
             return Err(AppError::Data(tr!("L'invito non dice a chi rispondere")));

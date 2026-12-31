@@ -1,4 +1,5 @@
-//! Appointments inside a message: an attached .ics, the answer to whoever invites, an event proposed from the text.
+//! Appointments inside a message: an attached .ics, the answer to whoever invites, an event proposed from the text. And
+//! those of an .ics that comes from the computer or the phone.
 use super::*;
 use crate::calendar;
 
@@ -11,7 +12,7 @@ fn slow<E>(_: E) -> AppError {
 async fn ics(a: &App, user: &str, q: &MessageQuery) -> Outcome<String> {
     let f = tokio::time::timeout(SLOW, find_attachment(a, user, q)).await.map_err(slow)??;
     if !calendar::e_ics(&f.kind, &f.name) {
-        return Err(AppError::Data(tr!("In questo allegato non c'è un appuntamento")));
+        return Err(AppError::Data(tr!("In questo file non c'è un appuntamento")));
     }
     // Old programs don't write UTF-8: then each byte is a character.
     Ok(String::from_utf8(f.data).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect()))
@@ -50,6 +51,43 @@ pub(super) async fn answer_invite(State(a): State<App>, me: Me, JsonBody(d): Jso
     let t = ics(&a, &me.u.id, &d.message).await?;
     let calendar = d.calendar_id.as_deref().filter(|c| !c.is_empty());
     Ok(Json(a.c.reply_invite(&me.u.id, &d.message.account_id, t, &d.answer, calendar, zone(&d.message)).await?))
+}
+/// An .ics opened from the device: its text comes from there, no message has it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct OpenedFile {
+    content: String,
+    tz: Option<String>,
+    /** Also whether they are already in a calendar. */
+    saved: Option<bool>,
+}
+impl OpenedFile {
+    /// Some programs put an invisible mark before the text, and the calendar wouldn't start where it should.
+    fn split(self) -> (String, String) {
+        let zone = self.tz.unwrap_or_else(|| "UTC".into());
+        (self.content.trim_start_matches('\u{feff}').into(), zone)
+    }
+}
+pub(super) async fn read_file(State(a): State<App>, me: Me, JsonBody(d): JsonBody<OpenedFile>) -> ApiResult {
+    let search = d.saved == Some(true);
+    let (content, tz) = d.split();
+    let mut v = a.c.calendars.invites(&me.u.id, content, &tz, search).await?;
+    // An answer leaves from the mailbox that was invited, and a file doesn't say which one: here nobody is answered.
+    for e in v["events"].as_array_mut().into_iter().flatten() {
+        e["asks"] = json!(false)
+    }
+    Ok(Json(v))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct KeepFile {
+    #[serde(flatten)]
+    file: OpenedFile,
+    calendar_id: String,
+}
+pub(super) async fn keep_file(State(a): State<App>, me: Me, JsonBody(d): JsonBody<KeepFile>) -> ApiResult {
+    let (content, tz) = d.file.split();
+    Ok(Json(a.c.calendars.accept(&me.u.id, content, &d.calendar_id, &tz, false).await?))
 }
 /// The appointment a message talks about, to fill in the form.
 pub(super) async fn propose_event(

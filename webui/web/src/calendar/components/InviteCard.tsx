@@ -31,8 +31,10 @@ interface CardProps {
   calendars: CalendarView[];
   choice: string | null;
   onAccept: (calendarId: string) => Promise<InviteResult>;
-  onApp: () => Promise<void>;
-  onAnswer: (r: InviteAnswer, calendarId: string | null) => Promise<InviteResult>;
+  /** Without it there is no other app to give the file to, and nothing to do without a calendar. */
+  onApp?: () => Promise<void>;
+  /** Without it nobody is answered. */
+  onAnswer?: (r: InviteAnswer, calendarId: string | null) => Promise<InviteResult>;
   onRemember: (target: string) => void;
 }
 
@@ -44,16 +46,17 @@ export function InviteCard({ invite, search, calendars, choice, onAccept, onApp,
   /** Answered yes or maybe, and still to say in which calendar. */
   const [answer, setAnswer] = useState<InviteAnswer | null>(null);
   const [said, setTold] = useState<{ text: string; bad?: boolean } | null>(null);
-  const run = toDo(invite);
+  const left = toDo(invite);
+  const run = left === 'add' && !onApp && !calendars.length ? null : left;
   const cancelled = invite.events.every((e) => e.cancelled);
-  const question = invite.events.find((e) => e.asks);
+  const question = onAnswer && invite.events.find((e) => e.asks);
   const go = async (where: string) => {
     setAsks(false);
     setBusy(true);
     setTold(null);
     try {
       if (where === 'app') {
-        await onApp();
+        await onApp?.();
         setTold({ text: tr`Scaricato: aprilo per aggiungerlo all'altra app.` });
       } else setTold({ text: outcome(await onAccept(where)) });
       if (remember) onRemember(where);
@@ -69,7 +72,7 @@ export function InviteCard({ invite, search, calendars, choice, onAccept, onApp,
     setBusy(true);
     setTold(null);
     try {
-      await onAnswer(r, where === 'app' ? null : where);
+      await onAnswer?.(r, where === 'app' ? null : where);
       setTold({ text: tr`Risposta inviata` });
       if (remember && where) onRemember(where);
     } catch (e) {
@@ -93,7 +96,7 @@ export function InviteCard({ invite, search, calendars, choice, onAccept, onApp,
     if (where) void go(where);
     else setAsks((c) => !c);
   };
-  const Icon = cancelled ? CalendarX : run === null ? CalendarCheck : CalendarDays;
+  const Icon = cancelled ? CalendarX : left === null ? CalendarCheck : CalendarDays;
   const names = [...new Set(invite.events.flatMap((e) => (e.saved && !e.cancelled ? [e.saved.calendar] : [])))];
   const vaApp = run === 'add' && (choice === 'app' || !calendars.length);
   return (
@@ -129,7 +132,7 @@ export function InviteCard({ invite, search, calendars, choice, onAccept, onApp,
             {!said.bad && <Check size={14} />} {said.text}
           </div>
         ) : (
-          run === null &&
+          left === null &&
           names.length > 0 && (
             <div className="appuntamento-fatto">
               <Check size={14} /> {tr`È già in ${names.join(', ')}`}
@@ -206,9 +209,11 @@ export function InviteCard({ invite, search, calendars, choice, onAccept, onApp,
               onClick={() => void reply(answer, null)}
             >{tr`In nessuno, rispondi soltanto`}</button>
           ) : (
-            <button className="btn" onClick={() => void go('app')}>
-              <ExternalLink size={15} /> {tr`Un'altra app`}
-            </button>
+            onApp && (
+              <button className="btn" onClick={() => void go('app')}>
+                <ExternalLink size={15} /> {tr`Un'altra app`}
+              </button>
+            )
           )}
           <label className="check">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />

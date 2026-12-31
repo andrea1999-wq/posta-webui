@@ -236,6 +236,46 @@ export const services = [
           why: t('La risposta parte per posta, da «In uscita».', 'The answer leaves by mail, through the outbox.'),
         },
       ],
+      [
+        'post',
+        '/api/invite/file',
+        t('Leggi un file .ics', 'Read an .ics file'),
+        {
+          body: o({
+            content: d({ type: 'string', maxLength: 2097152 }, 'Il testo del file.', 'The text of the file.'),
+            'tz?': ZONE,
+            'saved?': d(
+              { type: 'boolean' },
+              'Guarda anche se è già in un calendario.',
+              'Also look whether it’s already in a calendar.',
+            ),
+          }),
+          res: ref('Invite'),
+          err: [502],
+          why: t(
+            'Un file aperto dal dispositivo, non arrivato per posta: `asks` è sempre falso, perché non c’è una casella da cui rispondere.',
+            'A file opened from the device, not received by mail: `asks` is always false, because there’s no mailbox to answer from.',
+          ),
+        },
+      ],
+      [
+        'post',
+        '/api/invite/file/keep',
+        t('Metti in calendario un file .ics', 'Put an .ics file in a calendar'),
+        {
+          body: o({
+            content: d({ type: 'string', maxLength: 2097152 }, 'Il testo del file.', 'The text of the file.'),
+            'tz?': ZONE,
+            calendarId: d(
+              S,
+              'Vuoto se c’è già: si aggiorna dov’è.',
+              'Empty if it’s already there: it’s updated where it is.',
+            ),
+          }),
+          res: ref('InviteResult'),
+          err: [404, 409, 502],
+        },
+      ],
     ],
   },
   {

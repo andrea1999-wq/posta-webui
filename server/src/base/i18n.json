@@ -1907,9 +1907,9 @@
     "Tentative: {0}",
     "Mit Vorbehalt: {0}"
   ],
-  "In questo allegato non c'è un appuntamento": [
-    "There is no appointment in this attachment",
-    "In diesem Anhang ist kein Termin"
+  "In questo file non c'è un appuntamento": [
+    "There is no appointment in this file",
+    "In dieser Datei ist kein Termin"
   ],
   "Non so ancora se potrò esserci.": [
     "I don’t know yet whether I can attend.",

@@ -109,7 +109,7 @@ pub(super) fn groups(content: &str) -> Outcome<Vec<(String, ICalendar, Vec<ICale
         return no(&tr!("Questo invito è troppo grande"));
     }
     let mut l: Vec<(String, ICalendar, Vec<ICalendarComponent>)> = vec![];
-    for cal in read(content).map_err(|_| AppError::Data(tr!("In questo allegato non c'è un appuntamento")))? {
+    for cal in read(content).map_err(|_| AppError::Data(tr!("In questo file non c'è un appuntamento")))? {
         for c in cal.components.iter().filter(|c| c.component_type == Kind::VEvent && when(c, P::Dtstart).is_some()) {
             let u = uid_of(c);
             let full = l.len() >= MAX_INVITES;
@@ -127,7 +127,7 @@ pub(super) fn groups(content: &str) -> Outcome<Vec<(String, ICalendar, Vec<ICale
         }
     }
     if l.is_empty() {
-        return no(&tr!("In questo allegato non c'è un appuntamento"));
+        return no(&tr!("In questo file non c'è un appuntamento"));
     }
     Ok(l)
 }
@@ -165,7 +165,7 @@ pub fn invites(content: &str, tz: &str) -> Outcome<Vec<ReceivedInvite>> {
         });
     }
     if out.is_empty() {
-        return no(&tr!("In questo allegato non c'è un appuntamento"));
+        return no(&tr!("In questo file non c'è un appuntamento"));
     }
     Ok(out)
 }

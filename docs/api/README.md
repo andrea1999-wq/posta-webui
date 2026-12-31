@@ -2363,6 +2363,40 @@ The answer leaves by mail, through the outbox.
 
 **Errors**: 400, 401, 403, 404, 409, 502
 
+### Read an .ics file
+
+`POST /api/invite/file`
+
+A file opened from the device, not received by mail: `asks` is always false, because there’s no mailbox to answer from.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `content` | string | The text of the file. |
+| `tz` (optional) | string |  |
+| `saved` (optional) | boolean | Also look whether it’s already in a calendar. |
+
+**Get**: [Invite](#invite)
+
+**Errors**: 400, 401, 403, 502
+
+### Put an .ics file in a calendar
+
+`POST /api/invite/file/keep`
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `content` | string | The text of the file. |
+| `tz` (optional) | string |  |
+| `calendarId` | string | Empty if it’s already there: it’s updated where it is. |
+
+**Get**: [InviteResult](#inviteresult)
+
+**Errors**: 400, 401, 403, 404, 409, 502
+
 ## Alerts and live updates
 
 Browser notifications, the apps’ channel and the page’s WebSocket.

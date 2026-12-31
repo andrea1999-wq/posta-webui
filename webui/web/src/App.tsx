@@ -5,6 +5,7 @@ import { rowOf } from '../../shared/threads';
 import { inboxUnread } from '../../shared/unread';
 import { api, ApiError, EXPIRED, type MailboxSel } from './core/api';
 import { writable } from './calendar/calendar';
+import { openFile, useOpenedFile } from './calendar/openedFile';
 import { forget } from './offline/store';
 import { useCopy } from './offline/useCopy';
 import { ConnectApp } from './sign-in/components/ConnectApp';
@@ -60,6 +61,7 @@ import {
   CalendarsDialog,
   CalendarView,
   Composer,
+  EventFile,
   EventFromMessage,
   fetchParts,
   OpeningsDialog,
@@ -72,6 +74,8 @@ import { useMailView } from './app/useMailView';
 import { useNotices } from './app/useNotices';
 import { useShortcuts } from './app/useShortcuts';
 import { useWriting } from './app/useWriting';
+
+const closeFile = () => openFile(null);
 
 export function App() {
   const qc = useQueryClient();
@@ -106,6 +110,7 @@ export function App() {
   const [lastOpenKey, setLastOpenKey] = useState<string | null>(null);
   /** The message to make an event out of. */
   const [eventFrom, setEventFrom] = useState<MessageRef | null>(null);
+  const eventFile = useOpenedFile();
   const withCalendar = writable(useCalendars(!!me.data).data).length > 0;
   const [snoozeSignal, setSnoozeSignal] = useState(0);
   const composerDirty = useRef(false);
@@ -593,6 +598,7 @@ export function App() {
           />
         </>
       )}
+      <Suspense>{eventFile && <EventFile file={eventFile} onClose={closeFile} />}</Suspense>
       <Suspense>
         {eventFrom && (
           <EventFromMessage
