@@ -2,6 +2,7 @@
 //! server, nothing goes to external services and no link is opened. It finds what is known or suspicious: a
 //! "clean" message is no guarantee, and the interface says so.
 use crate::{
+    corrections::Basis,
     crypto,
     message::{self as msg, Read},
     sanitize::Cleaned,
@@ -22,6 +23,7 @@ mod names;
 mod tests;
 
 pub use antivirus::*;
+pub(crate) use names::registrable_domain;
 use names::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
@@ -38,9 +40,33 @@ use Level::*;
 pub struct Note {
     pub level: Level,
     pub text: String,
+    /** To learn from it if the user says it's wrong. It stays on the server. */
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<About>,
+}
+/// What a warning is about, without its words.
+#[derive(Clone, Debug, Default, Serialize, serde::Deserialize)]
+pub struct About {
+    pub area: String,
+    /** The rule of the antivirus, or the kind of file. */
+    #[serde(default)]
+    pub what: String,
+    /** The attachment: its name, and the fingerprint of what it holds. */
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub print: Option<String>,
+    /** A known virus, not a suspicion. */
+    #[serde(default)]
+    pub certain: bool,
 }
 fn n(level: Level, text: impl Into<String>) -> Note {
-    Note { level, text: text.into() }
+    Note { level, text: text.into(), about: None }
+}
+fn about(l: &mut [Note], a: About) {
+    for x in l {
+        x.about = Some(a.clone())
+    }
 }
 
 // ---- sender -----------------------------------------------------------------------------------------------------
@@ -429,7 +455,8 @@ fn attachments(m: &Read, out: &mut Vec<Note>) {
     for (i, a) in m.attachments.iter().enumerate() {
         // The name as written in the message: the one cleaned up for download would hide the tricks.
         let real = a.name.clone().unwrap_or_default();
-        let name = short(&msg::attachment_name(a.name.as_deref(), &a.kind, i));
+        let whole_name = msg::attachment_name(a.name.as_deref(), &a.kind, i);
+        let (name, first) = (short(&whole_name), out.len());
         let e = extension(&real).unwrap_or_default();
         if real.contains(['\u{202e}', '\u{202d}', '\u{2066}', '\u{2067}', '\u{2068}']) {
             out.push(n(Danger, tr!("Il nome di «{0}» contiene caratteri che ne nascondono il vero tipo.", name)))
@@ -480,6 +507,18 @@ fn attachments(m: &Read, out: &mut Vec<Note>) {
                 ))
             }
         }
+        if out.len() > first {
+            about(
+                &mut out[first..],
+                About {
+                    area: "attachments".into(),
+                    what: e,
+                    file: Some(whole_name),
+                    print: Some(crypto::sha256_hex(&a.data)),
+                    certain: false,
+                },
+            )
+        }
     }
     if out.len() == before && !m.attachments.is_empty() {
         out.push(n(
@@ -496,14 +535,20 @@ fn attachments(m: &Read, out: &mut Vec<Note>) {
 // ---- all together -------------------------------------------------------------------------------------------------------------
 
 /// Changes when the rules do: messages already checked are checked again.
-pub const VERSION: u32 = 5;
-#[derive(Serialize, serde::Deserialize)]
+pub const VERSION: u32 = 6;
+#[derive(Clone, Serialize, serde::Deserialize)]
 pub struct Report {
     pub verdict: Level,
     pub notes: Vec<Note>,
     /** Attachments not to be opened without asking first, by name. */
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocked: Vec<String>,
+    /** Whether the user said its warnings are wrong. Nothing: there is no warning to say it of. */
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported: Option<bool>,
+    /** For `corrections`, which takes it away before anyone sees it. */
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<Basis>,
     /** Nothing was left out: it needn't be done again. */
     #[serde(skip)]
     pub full: bool,
@@ -520,6 +565,8 @@ fn report(mut l: Vec<Note>) -> Report {
         verdict: l.first().map_or(Good, |x| if x.level >= Warning { x.level } else { Good }),
         notes: l,
         blocked: vec![],
+        reported: None,
+        basis: None,
         full: true,
     }
 }
@@ -534,12 +581,21 @@ pub async fn check(socket: Option<&Path>, lists: Option<&Lists>, raw: Vec<u8>) -
     if !seen {
         l.push(n(Warning, tr!("Il messaggio è costruito in modo anomalo: non ho potuto controllarne i collegamenti.")))
     }
+    let area = |l: &mut Vec<Note>, name: &str, from: usize| {
+        about(&mut l[from..], About { area: name.into(), ..Default::default() });
+        l.len()
+    };
+    let k = l.len();
     let verified = sender(&raw, &m, &mut l);
+    let k = area(&mut l, "sender", k);
     requests(&m, p.as_ref(), verified, &mut l);
+    let k = area(&mut l, "requests", k);
     hyperlinks(&m, p.as_ref(), lists, &mut l);
+    area(&mut l, "links", k);
     attachments(&m, &mut l);
     let mut blocked = vec![];
     let looked_at = virus(socket, lists, &raw, &m, &mut l, &mut blocked).await;
-    tracing::info!(fingerprint = &crypto::sha256_hex(&raw)[..12], "messaggio controllato");
-    Report { full: seen && looked_at, blocked, ..report(l) }
+    let print = crypto::sha256_hex(&raw);
+    tracing::info!(fingerprint = &print[..12], "messaggio controllato");
+    Report { full: seen && looked_at, blocked, basis: Some(Basis::new(print, verified, &m)), ..report(l) }
 }

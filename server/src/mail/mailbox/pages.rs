@@ -581,11 +581,10 @@ impl Mail {
 
     /// Categories corrected by the user and snoozes: they live in the store, not in the mailbox.
     pub(crate) fn apply_user_choices(&self, user: &str, l: &mut [Row]) -> Outcome<()> {
-        let corrected = self.db.categories(user)?;
+        let corrected = crate::corrections::Corrected::of(&self.db, user)?;
         let mut suspended: HashMap<(String, String, String), HashMap<u32, i64>> = HashMap::new();
         for r in l.iter_mut() {
-            let category =
-                r.from.first().and_then(|f| corrected.get(&f.address.to_lowercase())).copied().unwrap_or(r.category);
+            let category = corrected.of_message(r.from.first(), &r.subject, r.category);
             let k = (r.account_id.clone(), r.folder.clone(), r.uid_validity.clone());
             if !suspended.contains_key(&k) {
                 suspended.insert(k.clone(), self.db.snoozed(&k.0, &k.1, &k.2)?);

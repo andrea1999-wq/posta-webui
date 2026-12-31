@@ -2,7 +2,7 @@
 use super::*;
 
 /// FNV-1a. What was learned stays on disk: it must give the same number forever, which the standard library doesn't promise.
-pub(super) fn hash(p: &str) -> u32 {
+pub(crate) fn hash(p: &str) -> u32 {
     let h = p.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     (h ^ (h >> 32)) as u32
 }

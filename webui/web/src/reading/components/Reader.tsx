@@ -240,10 +240,10 @@ export function Reader({
   };
 
   // Said by the user: it holds for the sender's next mail too.
-  const notList = async (address: string) => {
+  const notList = async (address: string, message: MessageRef) => {
     setLocalError(null);
     try {
-      await api.setCategory(address, 'notification');
+      await api.setCategory(address, 'notification', message);
       await Promise.all(
         [['message'], ['messages'], ['subscriptions']].map((queryKey) => qc.invalidateQueries({ queryKey })),
       );
@@ -344,7 +344,7 @@ export function Reader({
               onMailto={onMailto}
               onSpam={spam?.spam ? () => onAction([it.ref], spam.action) : undefined}
               onNotSpam={() => notSpam(it.ref)}
-              onNotList={(a) => void notList(a)}
+              onNotList={(a, r) => void notList(a, r)}
               onGone={k === key ? onGone : undefined}
             />
           );

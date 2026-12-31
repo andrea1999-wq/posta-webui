@@ -2089,6 +2089,8 @@
   "Questo file non contiene le impostazioni di Posta": ["This file doesn't contain Posta settings", "Diese Datei enthält keine Posta-Einstellungen"],
   "Questo file viene da una versione più nuova di Posta: aggiorna prima questo server": ["This file comes from a newer version of Posta: update this server first", "Diese Datei stammt aus einer neueren Version von Posta: Aktualisiere zuerst diesen Server"],
   "Questo messaggio non aspetta più una risposta": ["This message is no longer waiting for a reply", "Diese Nachricht wartet nicht mehr auf eine Antwort"],
+  "Hai segnalato questo avviso come sbagliato: {0}": ["You reported this warning as wrong: {0}", "Du hast diese Warnung als falsch gemeldet: {0}"],
+  "Somiglia a un avviso che hai segnalato come sbagliato: {0}": ["It resembles a warning you reported as wrong: {0}", "Ähnelt einer Warnung, die du als falsch gemeldet hast: {0}"],
   "Risposta automatica: {0}": ["Automatic reply: {0}", "Automatische Antwort: {0}"],
   "Scrivi il testo della risposta": ["Write the text of the reply", "Schreib den Text der Antwort"],
   "Scrivi il testo della risposta automatica": ["Write the text of the automatic reply", "Schreib den Text der automatischen Antwort"],

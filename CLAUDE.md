@@ -31,7 +31,7 @@ Server, in `server/src/` (fuori resta solo `main.rs`):
 | `http/` | Che cosa risponde il server: `api/`, `mcp/`, `pages.rs`, `updates.rs`, `openapi` |
 | `access/` | Chi entra: `auth.rs`, `attempts.rs`, `passkey.rs`, `users.rs`, `oauth.rs` |
 | `mail/` | La posta: `mailbox/`, `imap/`, `message/`, `compose.rs`, `signatures.rs`, `office.rs`, `clicks.rs`, `replies.rs`, `away.rs`, `query.rs`, `contacts.rs`, `openings.rs`, `networks.txt`, `drives.rs`, `discover.rs`, `zip.rs` |
-| `sorting/` | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `habits.rs` |
+| `sorting/` | Mettere in ordine la posta: `topics/`, `links.rs`, `rules.rs`, `spam.rs`, `subscriptions.rs`, `corrections.rs`, `habits.rs` |
 | `content/` | Che cosa c’è in un messaggio: `sanitize/`, `css.rs`, `images.rs`, `icons.rs`, `trackers.rs`, `check/`, `virus/`, `codes.rs`, `invoices/` |
 | `calendars/` | Calendari: `format/`, `caldav/`, `scheduling/`, `calendar_alerts.rs`, `suggest.rs`, `places.rs` |
 | `transfer/` | Esportare e importare una casella: `export.rs`, `upload.rs`, `archive.rs`, `import.rs`, `mbox.rs`, `names.rs` |

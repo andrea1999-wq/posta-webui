@@ -33,6 +33,8 @@ mod compose;
 mod config;
 #[path = "mail/contacts.rs"]
 mod contacts;
+#[path = "sorting/corrections.rs"]
+mod corrections;
 #[path = "storage/crypto.rs"]
 mod crypto;
 #[path = "content/css.rs"]

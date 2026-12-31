@@ -28,6 +28,7 @@ mod requests;
 mod tests;
 
 use defaults::*;
+pub(crate) use model::hash;
 use model::*;
 
 pub const MAXIMUM: usize = 40;
@@ -121,7 +122,7 @@ fn number(k: &Keys, u: &str, id: &str) -> i64 {
     if id.is_empty() { 0 } else { short(&spam::fingerprint(k, u, &format!("topic:{id}"))) as i64 | 1 }
 }
 /// Common mail services: the domain says nothing about who writes.
-const COMMON: &[&str] = &[
+pub(crate) const COMMON: &[&str] = &[
     "gmail.com",
     "outlook.com",
     "hotmail.com",

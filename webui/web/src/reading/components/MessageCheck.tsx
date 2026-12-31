@@ -9,7 +9,7 @@ import {
   ShieldX,
   X,
 } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { useState, type MouseEvent } from 'react';
 import type { MessageCheck } from '../../../../shared/types';
 import { confirm } from '../../core/dialogs';
 import { tr } from '../../core/language';
@@ -71,12 +71,14 @@ export function CheckResult({
   error,
   onClose,
   onRetry,
+  onWrong,
 }: {
   check?: MessageCheck;
   loading: boolean;
   error: Error | null;
   onClose: () => void;
   onRetry: () => void;
+  onWrong: (wrong: boolean) => Promise<void>;
 }) {
   if (loading)
     return (
@@ -121,6 +123,58 @@ export function CheckResult({
           ? tr`Non è una garanzia: se il messaggio ti chiede soldi, dati o fretta, verifica per un'altra via.`
           : tr`Nel dubbio non aprire allegati e collegamenti e non rispondere: contatta il mittente per un'altra via.`}
       </div>
+      {canReport(check) && <WrongWarning check={check} onWrong={onWrong} />}
+    </div>
+  );
+}
+
+/** There is a warning to call wrong, or a report to take back; an older server can't learn it and doesn't say. */
+export const canReport = (check: Pick<MessageCheck, 'verdict' | 'reported'>): boolean =>
+  check.reported === true || (check.reported === false && check.verdict !== 'ok');
+
+function WrongWarning({
+  check,
+  onWrong,
+}: {
+  check: Pick<MessageCheck, 'verdict' | 'reported'>;
+  onWrong: (wrong: boolean) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState('');
+  const say = async () => {
+    const wrong = !check.reported;
+    // It opens again what was blocked: that's worth a question.
+    if (
+      wrong &&
+      check.verdict === 'danger' &&
+      !(await confirm(tr`Segnalare l'avviso come sbagliato?`, tr`Avviso sbagliato`, {
+        text: tr`Questo messaggio e i suoi allegati non saranno più bloccati. Fallo solo se sai per certo che sono sicuri.`,
+        danger: true,
+      }))
+    )
+      return;
+    setBusy(true);
+    setError('');
+    setDone('');
+    try {
+      await onWrong(wrong);
+      setDone(wrong ? tr`Fatto: Posta ne impara e avviserà meno per messaggi simili.` : tr`Segnalazione ritirata.`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="verdict-wrong">
+      <button className="btn" disabled={busy} onClick={() => void say()}>
+        {check.reported ? tr`Ritira la segnalazione` : tr`Avviso sbagliato`}
+      </button>
+      <span className="muted" role={error ? 'alert' : 'status'}>
+        {error ||
+          done ||
+          tr`Vale per questo messaggio e i suoi allegati. Posta ne impara e avviserà meno per quelli simili.`}
+      </span>
     </div>
   );
 }

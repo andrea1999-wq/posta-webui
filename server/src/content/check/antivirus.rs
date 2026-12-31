@@ -121,6 +121,14 @@ pub(super) fn match_note(c: &What, target: &str) -> (Note, bool) {
         }
     }
 }
+/// What it says, by the name of the rule or of the sign.
+fn name_of(c: &What) -> (String, bool) {
+    match c {
+        What::Virus(v) => (v.clone(), true),
+        What::Suspicion(v) => (v.clone(), false),
+        c => (format!("{c:?}"), false),
+    }
+}
 /// The one built in and, if there is one, clamd. False if one of them couldn't answer.
 pub(super) async fn virus(
     socket: Option<&Path>,
@@ -137,6 +145,15 @@ pub(super) async fn virus(
     let name =
         |i: usize| m.attachments.get(i).map_or(String::new(), |a| msg::attachment_name(a.name.as_deref(), &a.kind, i));
     let (mut matches, mut names, mut broken, mut days) = (vec![], HashSet::new(), false, None);
+    let regarding = |i: Option<usize>, what: String, certain: bool| {
+        Some(About {
+            area: "virus".into(),
+            what,
+            file: i.map(name),
+            print: i.and_then(|i| Some(crate::crypto::sha256_hex(&m.attachments.get(i)?.data))),
+            certain,
+        })
+    };
     let mut block = |i: usize| {
         let x = name(i);
         if !blocked.contains(&x) {
@@ -152,10 +169,12 @@ pub(super) async fn virus(
             Ok(l) => {
                 for t in l {
                     let outside = tr!("«{0}»", short(&name(t.file)));
-                    let (x, serious) = match_note(
+                    let (mut x, serious) = match_note(
                         &t.what,
                         &t.inside.map_or(outside.clone(), |d| tr!("«{0}», dentro {1}", short(&d), outside)),
                     );
+                    let (what, certain) = name_of(&t.what);
+                    x.about = regarding(Some(t.file), what, certain);
                     matches.push(x);
                     if serious {
                         block(t.file)
@@ -173,7 +192,8 @@ pub(super) async fn virus(
         for (i, a) in m.attachments.iter().enumerate().take(30) {
             match antivirus(socket, &a.data).await {
                 Virus::Match(v) => {
-                    let x = virus_note(&v, &tr!("«{0}»", short(&name(i))));
+                    let mut x = virus_note(&v, &tr!("«{0}»", short(&name(i))));
+                    x.about = regarding(Some(i), v.clone(), x.level == Danger);
                     if x.level == Danger {
                         block(i)
                     }
@@ -189,7 +209,11 @@ pub(super) async fn virus(
         }
         if !broken {
             match antivirus(socket, raw).await {
-                Virus::Match(v) if !names.contains(&v) => matches.push(virus_note(&v, &tr!("questo messaggio"))),
+                Virus::Match(v) if !names.contains(&v) => {
+                    let mut x = virus_note(&v, &tr!("questo messaggio"));
+                    x.about = regarding(None, v, x.level == Danger);
+                    matches.push(x)
+                }
                 Virus::Broken => broken = true,
                 _ => {}
             }

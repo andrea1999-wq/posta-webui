@@ -2,6 +2,7 @@
 //! a time from the newest and on a separate connection, so the reader doesn't wait. It's done in the background, every
 //! so often, not when the page opens. Stays only in memory: after a restart it's read again, then only what changed is looked at.
 use crate::{
+    corrections::{self, Clues, Corrected},
     error::{AppError, Outcome},
     imap::{P, values::compact_set},
     language,
@@ -57,12 +58,14 @@ struct Entry {
     arrival: i64,
     unsubscription: Option<Unsubscribe>,
     category: Category,
+    /** For the model that learns from the corrections. */
+    clues: Clues,
 }
 impl Entry {
     /// Recent list mail. What the user said about the sender counts more than the headers.
-    fn counts(&self, corrected: &HashMap<String, Category>) -> bool {
+    fn counts(&self, corrected: &Corrected) -> bool {
         self.arrival >= right_now() - STALE_AFTER
-            && *corrected.get(&self.from.address.to_lowercase()).unwrap_or(&self.category) == Category::Newsletter
+            && corrected.category(Some(&self.from), || self.clues.clone(), self.category) == Category::Newsletter
     }
 }
 /// A day as IMAP searches write it: "05-Mar-2026".
@@ -136,6 +139,7 @@ fn item(headers: &[u8], arrival: Option<i64>) -> Option<Entry> {
         return None;
     }
     Some(Entry {
+        clues: corrections::clues(r.from.first(), &r.subject),
         from: r.from.into_iter().next().filter(|a| a.address.contains('@'))?,
         arrival,
         unsubscription,
@@ -252,7 +256,7 @@ impl Mail {
                 .collect()
         };
         let _ = timeout(WAIT, join_all(unread.into_iter().filter_map(|c| self.start_lists(user, c, FRESH)))).await;
-        let (unsubscriptions, corrected) = (self.db.unsubscriptions(user)?, self.db.categories(user)?);
+        let (unsubscriptions, corrected) = (self.db.unsubscriptions(user)?, Corrected::of(&self.db, user)?);
         let l = self.subscriptions.lock();
         let (mut senders, mut state) = (vec![], vec![]);
         for c in mailboxes {
@@ -313,7 +317,7 @@ impl Mail {
     /// A sender's list messages still in the inbox, newest first.
     pub fn list_messages(&self, user: &str, mailbox: &str, address: &str) -> Outcome<Vec<Ref>> {
         self.db.must_own(user, mailbox)?;
-        let corrected = self.db.categories(user)?;
+        let corrected = Corrected::of(&self.db, user)?;
         let l = self.subscriptions.lock();
         let Some(r) = l.get(mailbox).filter(|r| r.complete) else {
             return Err(AppError::Data(tr!("Sto ancora leggendo questa casella: riprova fra poco.")));
@@ -346,8 +350,9 @@ mod tests {
             arrival: right_now() - days * 24 * 3600 * 1000,
             unsubscription: None,
             category,
+            clues: vec![],
         };
-        let (nothing, said) = (HashMap::new(), |c| HashMap::from([("ciao@negozio.it".to_string(), c)]));
+        let (nothing, said) = (Corrected::default(), |c| Corrected::said("ciao@negozio.it", c));
         assert!(
             v(5, Category::Newsletter).counts(&nothing)
                 && !v(120, Category::Newsletter).counts(&nothing)

@@ -418,11 +418,8 @@ impl Mail {
         let forged = domain.as_deref().is_some_and(|d| msg::dmarc_failed(&m, d));
         let unsubscription = m.unsubscription.clone();
         // It's offered only for newsletters: whoever writes about orders or accounts isn't a list, and the user has the last word.
-        let category = match m.from.first() {
-            Some(a) => self.db.categories(user)?.get(&a.address.to_lowercase()).copied(),
-            None => None,
-        }
-        .unwrap_or(m.category);
+        let category =
+            crate::corrections::Corrected::of(&self.db, user)?.of_message(m.from.first(), &m.subject, m.category);
         let unsubscription = unsubscription.filter(|_| category == Category::Newsletter);
         // Already asked: the apps say so instead of offering it. Whoever still writes days later can be asked again.
         let already = match m.from.first() {

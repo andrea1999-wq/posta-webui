@@ -14,6 +14,7 @@ What Posta understands about messages by itself, and what it learns from correct
 | `rules.rs` | rules that star arriving messages |
 | `spam.rs` | “Looks like spam” |
 | `subscriptions.rs` | newsletters and lists |
+| `corrections.rs` | wrong newsletters and wrong warnings: what the user said, and the model that learns from it |
 | `habits.rs` | which messages the user usually opens, to have them ready |
 
 ---
@@ -34,4 +35,5 @@ Che cosa Posta capisce da sola dei messaggi, e che cosa impara dalle correzioni.
 | `rules.rs` | regole che contrassegnano la posta in arrivo |
 | `spam.rs` | “Sembra spam” |
 | `subscriptions.rs` | newsletter e liste |
+| `corrections.rs` | newsletter e avvisi sbagliati: che cosa ha detto l’utente, e il modello che ne impara |
 | `habits.rs` | quali messaggi si aprono di solito, per averli pronti |

@@ -108,6 +108,27 @@ export const mail = [
         },
       ],
       [
+        'post',
+        '/api/message/check/wrong',
+        t('Segnala un avviso sbagliato', 'Report a wrong warning'),
+        {
+          body: {
+            allOf: [
+              ref('MessageRef'),
+              o({
+                wrong: d(B, 'false: ritira la segnalazione.', 'false: takes the report back.'),
+              }),
+            ],
+          },
+          res: ref('MessageCheck'),
+          err: [404, 409, 429, 502, 504],
+          why: t(
+            'Vale per questo messaggio e per i suoi allegati, anche in altri messaggi. Un modello impara dalle segnalazioni di ognuno e abbassa gli avvisi simili, solo se il mittente è verificato; un virus noto non lo scusa mai da solo.',
+            'It holds for this message and its attachments, in other messages too. A model learns from each user’s reports and lowers similar warnings, only if the sender is verified; it never excuses a known virus by itself.',
+          ),
+        },
+      ],
+      [
         'get',
         '/api/eml',
         t('Leggi un messaggio allegato', 'Read an attached message'),
@@ -351,11 +372,16 @@ export const mail = [
               'null: di nuovo automatico.',
               'null: automatic again.',
             ),
+            'message?': d(
+              ref('MessageRef'),
+              'Il messaggio da cui è partita la correzione, per imparare anche da quello.',
+              'The message the correction came from, to learn from that one too.',
+            ),
           }),
           res: OK,
           why: t(
-            'I tre gruppi della posta smart, non le categorie di /api/topics.',
-            'The three smart mail groups, not the categories of /api/topics.',
+            'I tre gruppi della posta smart, non le categorie di /api/topics. Vale per quel mittente; un modello impara dalle correzioni e sposta fra newsletter e notifiche anche i messaggi simili di altri.',
+            'The three smart mail groups, not the categories of /api/topics. It holds for that sender; a model learns from the corrections and moves similar messages of others between newsletters and notifications too.',
           ),
         },
       ],

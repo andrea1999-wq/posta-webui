@@ -1,6 +1,11 @@
-//! What each user writes for themselves: ready-made replies and their absence, encrypted. And whom the automatic answer already went to.
+//! What each user writes for themselves: ready-made replies, their absence and what they corrected, encrypted. And whom the
+//! automatic answer already went to.
 use super::*;
-use crate::{away::Away, replies::ReadyReply};
+use crate::{
+    away::Away,
+    corrections::{School, Subject},
+    replies::ReadyReply,
+};
 
 const REPLIES: &str = "replies";
 const AWAY: &str = "away";
@@ -46,6 +51,12 @@ impl Database {
     }
     pub fn save_away(&self, user: &str, a: &Away) -> Outcome<()> {
         self.save_personal(user, AWAY, a)
+    }
+    pub(crate) fn school(&self, user: &str, s: Subject) -> Outcome<School> {
+        self.personal(user, s.name())
+    }
+    pub(crate) fn save_school(&self, user: &str, s: Subject, x: &School) -> Outcome<()> {
+        self.save_personal(user, s.name(), x)
     }
 
     pub fn away_mark(&self, account: &str) -> Outcome<Option<AwayMark>> {

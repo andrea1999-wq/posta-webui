@@ -188,6 +188,7 @@ describe('server pronto per Internet', () => {
       ['DELETE', '/api/passkeys/x'],
       ['POST', '/auth/app/code'],
       ['POST', '/api/message/check'],
+      ['POST', '/api/message/check/wrong'],
       ['GET', '/api/autosaves'],
       ['GET', '/api/autosaves/x'],
       ['PUT', '/api/autosaves/x'],

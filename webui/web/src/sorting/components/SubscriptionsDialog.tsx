@@ -76,7 +76,7 @@ export function SubscriptionsDialog({ accounts, contactPhotos, onMailto, onShow,
   };
   const notList = (s: SubscriptionSender, k: string) =>
     void run(k, async () => {
-      await api.setCategory(s.address, 'notification');
+      await api.setCategory(s.address, 'notification', s.message ?? undefined);
       onToast(tr`Fatto: vale anche per i prossimi messaggi.`);
       await qc.invalidateQueries({ queryKey: ['messages'] });
     });

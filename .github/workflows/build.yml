@@ -1,6 +1,6 @@
 # Tests the code and builds the image, kept as a build artifact. On main, when the version in package.json has no release yet and
-# everything is green, that very image goes to ghcr.io with the one for ARM, and the release with NOTE.md is made. It becomes the
-# latest only once scripts/firma-server.mjs, outside GitHub, adds the signed ultima.txt: servers that update themselves look for it.
+# everything is green, that very image goes to ghcr.io with the one for ARM, and the release with NOTE.md is made, as a draft. It comes
+# out only once scripts/firma-server.mjs, outside GitHub, adds the signed ultima.txt: servers that update themselves look for it.
 # Written by vinciraia99.
 name: Build
 on:
@@ -249,4 +249,5 @@ jobs:
           docker buildx imagetools create -t "$REGISTRY:$V" -t "$REGISTRY:latest" "$REGISTRY:$V-amd64" "$REGISTRY:$V-arm64"
           docker buildx imagetools inspect "$REGISTRY:$V"
           docker logout ghcr.io
-          gh release create "v$V" --target "$GITHUB_SHA" --latest=false --title "Posta $V" --notes-file NOTE.md posta-server.tgz
+          # A draft: once out, a release can't be changed any more, and the signature is still missing. scripts/firma-server.mjs adds it and publishes.
+          gh release view "v$V" > /dev/null 2>&1 || gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Posta $V" --notes-file NOTE.md posta-server.tgz

@@ -43,6 +43,8 @@ export interface MessageCheck {
   notes: { level: 'ok' | 'info' | 'warning' | 'danger'; text: string }[];
   /** Names of the attachments with a virus: opened only after asking. */
   blocked?: string[];
+  /** Whether the user said the warnings are wrong; missing if there is none, or on a server that can't learn it. */
+  reported?: boolean;
 }
 
 /** click: the server asks; mail: a message to send; pagina: a site to open. */

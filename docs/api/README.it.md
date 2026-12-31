@@ -677,6 +677,18 @@ Come /api/message, ma per nessuno risulta aperto: niente immagini esterne, e Pos
 
 **Errori**: 400, 401, 403, 404, 409, 502, 504
 
+### Segnala un avviso sbagliato
+
+`POST /api/message/check/wrong`
+
+Vale per questo messaggio e per i suoi allegati, anche in altri messaggi. Un modello impara dalle segnalazioni di ognuno e abbassa gli avvisi simili, solo se il mittente è verificato; un virus noto non lo scusa mai da solo.
+
+**Manda**: [MessageRef](#messageref) + { wrong: boolean }
+
+**Riceve**: [MessageCheck](#messagecheck)
+
+**Errori**: 400, 401, 403, 404, 409, 429, 502, 504
+
 ### Leggi un messaggio allegato
 
 `GET /api/eml`
@@ -1024,7 +1036,7 @@ I messaggi restano dove sono.
 
 `POST /api/categories`
 
-I tre gruppi della posta smart, non le categorie di /api/topics.
+I tre gruppi della posta smart, non le categorie di /api/topics. Vale per quel mittente; un modello impara dalle correzioni e sposta fra newsletter e notifiche anche i messaggi simili di altri.
 
 **Manda**
 
@@ -1032,6 +1044,7 @@ I tre gruppi della posta smart, non le categorie di /api/topics.
 |---|---|---|
 | `address` | string |  |
 | `category` | `person`, `notification`, `newsletter` oppure null | null: di nuovo automatico. |
+| `message` (facoltativo) | [MessageRef](#messageref) | Il messaggio da cui è partita la correzione, per imparare anche da quello. |
 
 **Riceve**: [Ok](#ok)
 
@@ -3329,6 +3342,7 @@ Dove sta un messaggio: servono sempre tutti e quattro i campi, presi da un elenc
 | `verdict` | `ok`, `warning`, `danger` |  |
 | `notes` | elenco di { level: `ok`, `info`, `warning`, `danger`; text: string } | I motivi, prima i più gravi. |
 | `blocked` (facoltativo) | elenco di string | Allegati con un virus: da aprire solo dopo una conferma. |
+| `reported` (facoltativo) | boolean | Se gli avvisi sono stati segnalati come sbagliati. Manca se non c’è niente da segnalare. |
 
 ### MessageAction
 

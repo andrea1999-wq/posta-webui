@@ -244,6 +244,11 @@ export const messages = {
       'Allegati con un virus: da aprire solo dopo una conferma.',
       'Attachments with a virus: to open only after a confirmation.',
     ),
+    'reported?': d(
+      B,
+      'Se gli avvisi sono stati segnalati come sbagliati. Manca se non c’è niente da segnalare.',
+      'Whether the warnings were reported as wrong. Missing if there is nothing to report.',
+    ),
   }),
   MessageAction: {
     description: t(

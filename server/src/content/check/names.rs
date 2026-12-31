@@ -1,7 +1,7 @@
 //! Domains that pass themselves off as others.
 
 /// The part you buy: "a.b.example.co.uk" → "example.co.uk". An approximation is enough.
-pub(super) fn registrable_domain(d: &str) -> &str {
+pub(crate) fn registrable_domain(d: &str) -> &str {
     let l: Vec<&str> = d.split('.').collect();
     let k = if l.len() > 2
         && l[l.len() - 1].len() == 2

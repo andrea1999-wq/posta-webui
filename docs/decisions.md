@@ -118,3 +118,29 @@ dei messaggi.
 
 Variabili, funzioni, tipi e file sono in inglese; l'italiano resta nei testi a schermo e nei nomi già in uso fuori dal codice (vedi `CLAUDE.md`).
 Il passaggio è stato fatto con i dizionari di `scripts/names/`, che servono ancora per portare in inglese il lavoro scritto con i nomi di prima.
+
+## Avvisi e newsletter sbagliati (1.36.0)
+
+Chiesto dall'utente: segnalare un falso positivo su web, PC e Android, e un modello che si riaddestra per non rifarlo (`sorting/corrections.rs`).
+
+- **Quello che si dice vale subito**, senza passare dal modello: per il mittente (newsletter), per il messaggio e per l'impronta dei suoi allegati
+  (avvisi). Il modello serve solo per ciò che somiglia.
+- **Un classificatore lineare per persona e per argomento**, riaddestrato da capo sugli esempi conservati (al massimo 400) a ogni correzione. Così
+  ritirare una segnalazione non lascia tracce, e gli stessi esempi danno sempre lo stesso modello. Accanto ha esempi ordinari: senza, dopo due
+  correzioni spostava anche la vera newsletter dello stesso negozio.
+- **Sicurezza**: per somiglianza un avviso scende di un solo gradino, solo se la casella ha verificato il mittente, e mai per un virus conosciuto.
+  Un falso mittente non eredita la fiducia di quello vero.
+- **Gli esempi restano sul server**, cifrati nella tabella `personal`: parole del mittente e dell'oggetto ridotte a impronte, mai il testo.
+- **Server più vecchi**: le app mostrano il pulsante solo se la risposta del controllo ha `reported`.
+- **Avvisi del PC trasparenti** (1.31.0): si vedono solo i riquadri. Su Linux senza un compositore la finestra tiene il suo sfondo, altrimenti
+  sarebbe nera.
+
+## Release che non si possono più cambiare (1.36.0)
+
+- **Il server esce da una bozza**: GitHub prepara la release, `scripts/firma-server.mjs` aggiunge la firma e solo dopo la pubblica. Da quel momento
+  né i file né l'etichetta si cambiano più, neanche entrando nell'account. Le app facevano già così: `gh release create` carica tutto e poi pubblica.
+- **Il server esce prima delle app**, perché le prove di Android scaricano quello pubblicato.
+- **Su GitHub**: `main` e le etichette `v*` non si possono cancellare né riscrivere, CodeQL guarda il codice a ogni invio, Dependabot propone le
+  correzioni di sicurezza. Le sue proposte arrivano nei repository pubblici, che sono generati da qui: si riportano nel codice comune, non si uniscono là.
+- **CodeQL non guarda il Kotlin**: arriva alla 2.4.2 e l'app usa la 2.5.0 (dicembre 2026). Quando la saprà leggere serve un giro scritto a mano,
+  perché l'app si compila senza Gradle.

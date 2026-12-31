@@ -491,6 +491,14 @@ export const api = {
       { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, once: true },
       { timeoutMs: 95_000 },
     ),
+  /** The warnings of the check are wrong, or they weren't after all: the server learns it, and answers with the new outcome. */
+  wrongCheck: (r: MessageRef, wrong: boolean) =>
+    request<MessageCheck>(
+      'POST',
+      '/api/message/check/wrong',
+      { accountId: r.accountId, folder: r.folder, uid: r.uid, uidValidity: r.uidValidity, wrong },
+      { timeoutMs: 95_000 },
+    ),
   /** By part for messages that were opened without downloading them whole, else by index. */
   /** `inside`: the way down to an attachment of an attached message, e.g. [0, 2]. */
   attachmentUrl: (r: MessageRef, a: Pick<AttachmentView, 'index' | 'part'>, inside: number[] = []) =>
@@ -558,9 +566,18 @@ export const api = {
   deleteAutosave: (id: string) => request<{ ok: true }>('DELETE', `/api/autosaves/${encodeURIComponent(id)}`),
   sendNow: (id: string) => request<{ ok: true }>('POST', `/api/outbox/${encodeURIComponent(id)}/send-now`),
   discardSend: (id: string) => request<{ ok: true }>('DELETE', `/api/outbox/${encodeURIComponent(id)}`),
-  /** Corrects a sender's group in smart mail; null = automatic again. */
-  setCategory: (address: string, category: Category | null) =>
-    request<{ ok: true }>('POST', '/api/categories', { address, category }),
+  /** Corrects a sender's group in smart mail; null = automatic again. `message`: where it was said, to learn from it too. */
+  setCategory: (address: string, category: Category | null, message?: MessageRef) =>
+    request<{ ok: true }>('POST', '/api/categories', {
+      address,
+      category,
+      message: message && {
+        accountId: message.accountId,
+        folder: message.folder,
+        uid: message.uid,
+        uidValidity: message.uidValidity,
+      },
+    }),
 
   starRules: () => request<StarRule[]>('GET', '/api/star-rules'),
   addStarRule: (r: Omit<StarRule, 'id'> & { existing: boolean }) =>

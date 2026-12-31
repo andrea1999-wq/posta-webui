@@ -101,6 +101,7 @@ Open <http://localhost:8090> and register with the code it printed.
 - **Assistants**: Claude and others can use mail and calendars through MCP, each with its own key and permissions.
 - **Check**: every message is checked by itself when you open it: signs of fraud (imitated brands and addresses, links that lead elsewhere, messages that rush you, changed bank details, attached pages that ask for a password)
   and viruses, if you turn on an [antivirus](#antivirus-optional). When the shield is orange or red the warning opens by itself, with the reasons.
+- **Wrong warnings and newsletters**: “Wrong warning” and “Not a newsletter” hold at once for that message, that file, that sender. A small model of yours, kept encrypted on the server, is trained again on what you said and gets similar mail right too. A known virus is never excused by likeness, and a report can be taken back.
 - **More people on the same server**: each with their own mailboxes, calendars and settings. The owner and the managers they choose [invite the others](#more-people-on-the-same-server) with a link.
 - **Fingerprint or face**: passkeys in the browser, app lock on Android, Windows Hello on Windows.
 - Windows, Linux and Android apps, with notifications taken directly from your own server.
@@ -551,6 +552,7 @@ scritto dall'ultimo. Per usarla davvero c'è la [guida completa](#installazione)
 - **Assistenti**: Claude e altri possono usare posta e calendari via MCP, ognuno con la sua chiave e i suoi permessi.
 - **Controllo**: ogni messaggio si controlla da solo quando lo apri: segni di truffa (marchi e indirizzi imitati, collegamenti che portano altrove, messaggi che mettono fretta, IBAN cambiati, pagine allegate che chiedono una password)
   e virus, se accendi un [antivirus](#antivirus-facoltativo). Con lo scudo arancione o rosso l'avviso si apre da solo, con i motivi.
+- **Avvisi e newsletter sbagliati**: «Avviso sbagliato» e «Non è una newsletter» valgono subito per quel messaggio, quel file, quel mittente. Un piccolo modello solo tuo, cifrato sul server, si riaddestra su quello che hai detto e non sbaglia più nemmeno con la posta simile. Un virus conosciuto non si scusa mai per somiglianza, e una segnalazione si può ritirare.
 - **Più persone sullo stesso server**: ognuna con le sue caselle, i suoi calendari e le sue impostazioni. Il proprietario e i gestori scelti da lui [invitano gli altri](#più-persone-sullo-stesso-server) con un collegamento.
 - **Impronta o volto**: passkey nel browser, blocco dell'app su Android, Windows Hello su Windows.
 - App per Windows, Linux e Android, con avvisi presi direttamente dal proprio server.

@@ -106,13 +106,46 @@ pub(super) async fn account_sound(
 pub(super) struct Correction {
     address: String,
     category: Option<Category>,
+    /** The message it was said of, to learn from that one too. */
+    #[serde(default)]
+    message: Option<Ref>,
 }
 pub(super) async fn category(State(a): State<App>, me: Me, JsonBody(c): JsonBody<Correction>) -> ApiResult {
     if !compose::valid_address(&c.address) {
         return Err(AppError::Data(tr!("Indirizzo non valido")));
     }
+    if let Some(r) = &c.message {
+        valid_reference(r)?;
+        a.c.db.must_own(&me.u.id, &r.account_id)?
+    }
     a.c.db.set_category(&me.u.id, &c.address.to_lowercase(), c.category)?;
+    // The model learns by itself; a slow mailbox doesn't keep the user waiting.
+    let job = tokio::spawn(learn_correction(a, me.u.id, c));
+    let _ = tokio::time::timeout(Duration::from_secs(3), job).await;
     Ok(Json(json!({"ok": true})))
+}
+/// Teaches the model a correction, next to the mail that is there.
+async fn learn_correction(a: App, user: String, c: Correction) {
+    const HOW_MANY: usize = 150;
+    let job = async {
+        let mut mail = vec![];
+        if c.category.is_some() {
+            if let Some(r) = &c.message {
+                mail.extend(a.c.mail.summaries(&user, r, &[r.uid]).await?)
+            }
+            let l = a.c.db.mailboxes(&user)?;
+            let all = l.iter().map(|m| a.c.mail.examples(&user, &m.id, "INBOX", HOW_MANY, true));
+            for x in futures::future::join_all(all).await {
+                mail.extend(x.unwrap_or_default())
+            }
+        }
+        crate::corrections::learn_sender(&a.c.db, &user, &c.address, c.category, &mail)
+    };
+    match tokio::time::timeout(Duration::from_secs(60), job).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => tracing::info!(error = %e, "correzione non imparata"),
+        Err(_) => tracing::info!("correzione non imparata: casella troppo lenta"),
+    }
 }
 
 pub(super) async fn searches(State(a): State<App>, me: Me) -> ApiResult {

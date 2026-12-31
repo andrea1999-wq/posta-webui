@@ -131,6 +131,8 @@ pub struct Database {
     keys: Arc<Keys>,
     /** Both sign in on their own site. The flag tells it comes from the server configuration, which wins: see config.rs. */
     oauth: RwLock<HashMap<Provider, (Client, bool)>>,
+    /** What was learned from the corrections, already read. */
+    pub(crate) schools: crate::corrections::Schools,
 }
 
 /// Statements compiled once and used again: the same few hundred are asked over and over.
@@ -199,7 +201,7 @@ impl Database {
         }
         // Only now: the migrations change the tables the statements were compiled for.
         db.set_prepared_statement_cache_capacity(PREPARED);
-        let a = Database { db: Arc::new(Mutex::new(db)), keys, oauth: Default::default() };
+        let a = Database { db: Arc::new(Mutex::new(db)), keys, oauth: Default::default(), schools: Default::default() };
         a.encrypt_recent()?;
         Ok(a)
     }

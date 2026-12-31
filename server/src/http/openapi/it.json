@@ -3720,6 +3720,145 @@
     "x-posta-try": false
    }
   },
+  "/api/message/check/wrong": {
+   "post": {
+    "tags": [
+     "Leggere la posta"
+    ],
+    "operationId": "postApiMessageCheckWrong",
+    "summary": "Segnala un avviso sbagliato",
+    "description": "Vale per questo messaggio e per i suoi allegati, anche in altri messaggi. Un modello impara dalle segnalazioni di ognuno e abbassa gli avvisi simili, solo se il mittente è verificato; un virus noto non lo scusa mai da solo.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/MessageRef"
+         },
+         {
+          "type": "object",
+          "required": [
+           "wrong"
+          ],
+          "properties": {
+           "wrong": {
+            "type": "boolean",
+            "description": "false: ritira la segnalazione."
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessageCheck"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Non va d’accordo con lo stato attuale. Con `stale` la cartella è cambiata: rileggi l’elenco.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Troppe richieste o tentativi.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "Il server di posta (o l’altro servizio) ha risposto male o non risponde.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Il server di posta impiega troppo.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/eml": {
    "get": {
     "tags": [
@@ -5846,7 +5985,7 @@
     ],
     "operationId": "postApiCategories",
     "summary": "Correggi il gruppo di un mittente",
-    "description": "I tre gruppi della posta smart, non le categorie di /api/topics.",
+    "description": "I tre gruppi della posta smart, non le categorie di /api/topics. Vale per quel mittente; un modello impara dalle correzioni e sposta fra newsletter e notifiche anche i messaggi simili di altri.",
     "parameters": [
      {
       "$ref": "#/components/parameters/XPosta"
@@ -5876,6 +6015,14 @@
           ],
           "nullable": true,
           "description": "null: di nuovo automatico."
+         },
+         "message": {
+          "allOf": [
+           {
+            "$ref": "#/components/schemas/MessageRef"
+           }
+          ],
+          "description": "Il messaggio da cui è partita la correzione, per imparare anche da quello."
          }
         }
        }
@@ -17911,6 +18058,10 @@
        "type": "string"
       },
       "description": "Allegati con un virus: da aprire solo dopo una conferma."
+     },
+     "reported": {
+      "type": "boolean",
+      "description": "Se gli avvisi sono stati segnalati come sbagliati. Manca se non c’è niente da segnalare."
      }
     }
    },

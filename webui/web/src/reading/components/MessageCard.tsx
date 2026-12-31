@@ -84,7 +84,7 @@ export function MessageCard({
   onSpam?: () => void;
   onNotSpam: () => Promise<void>;
   /** This sender doesn't write newsletters. */
-  onNotList: (address: string) => void;
+  onNotList: (address: string, message: MessageRef) => void;
   /** Only for the open message: it is gone or its folder changed. */
   onGone?: (stale: boolean) => void;
 }) {
@@ -128,6 +128,19 @@ export function MessageCard({
     if (check.isFetching)
       await Promise.race([check.refetch({ cancelRefetch: false }), new Promise((ok) => setTimeout(ok, 10_000))]);
     return askIfBlocked(qc.getQueryData<MessageCheck>(['check', refKey(msgRef)]), names);
+  };
+  const sayWrong = async (wrong: boolean) => {
+    const key = refKey(msgRef);
+    const outcome = await api.wrongCheck(msgRef, wrong);
+    // It stays open, to see what changed and to be able to go back.
+    setChecking(true);
+    qc.setQueryData(['check', key], outcome);
+    // The same file or a similar message may have been checked already: next time they're asked for again.
+    await qc.invalidateQueries({
+      queryKey: ['check'],
+      refetchType: 'none',
+      predicate: (x) => x.queryKey[1] !== key,
+    });
   };
   const closeCheck = () => {
     setChecking(false);
@@ -307,6 +320,7 @@ export function MessageCard({
               error={check.error as Error | null}
               onClose={closeCheck}
               onRetry={() => void check.refetch()}
+              onWrong={sayWrong}
             />
           )}
 
@@ -375,7 +389,7 @@ export function MessageCard({
                 void Promise.all([['message'], ['subscriptions']].map((queryKey) => qc.invalidateQueries({ queryKey })))
               }
               onMailto={onMailto}
-              onNotList={d.from[0] && (() => onNotList(d.from[0]!.address))}
+              onNotList={d.from[0] && (() => onNotList(d.from[0]!.address, msgRef))}
             />
           )}
           {d.code && <Code code={d.code} />}

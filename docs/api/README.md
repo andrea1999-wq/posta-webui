@@ -677,6 +677,18 @@ Like /api/message, but it doesn’t count as opened: no external images, and Pos
 
 **Errors**: 400, 401, 403, 404, 409, 502, 504
 
+### Report a wrong warning
+
+`POST /api/message/check/wrong`
+
+It holds for this message and its attachments, in other messages too. A model learns from each user’s reports and lowers similar warnings, only if the sender is verified; it never excuses a known virus by itself.
+
+**Send**: [MessageRef](#messageref) + { wrong: boolean }
+
+**Get**: [MessageCheck](#messagecheck)
+
+**Errors**: 400, 401, 403, 404, 409, 429, 502, 504
+
 ### Read an attached message
 
 `GET /api/eml`
@@ -1024,7 +1036,7 @@ The messages stay where they are.
 
 `POST /api/categories`
 
-The three smart mail groups, not the categories of /api/topics.
+The three smart mail groups, not the categories of /api/topics. It holds for that sender; a model learns from the corrections and moves similar messages of others between newsletters and notifications too.
 
 **Send**
 
@@ -1032,6 +1044,7 @@ The three smart mail groups, not the categories of /api/topics.
 |---|---|---|
 | `address` | string |  |
 | `category` | `person`, `notification`, `newsletter` or null | null: automatic again. |
+| `message` (optional) | [MessageRef](#messageref) | The message the correction came from, to learn from that one too. |
 
 **Get**: [Ok](#ok)
 
@@ -3329,6 +3342,7 @@ Where a message is: all four fields are always needed, taken from a list. If the
 | `verdict` | `ok`, `warning`, `danger` |  |
 | `notes` | list of { level: `ok`, `info`, `warning`, `danger`; text: string } | The reasons, most serious first. |
 | `blocked` (optional) | list of string | Attachments with a virus: to open only after a confirmation. |
+| `reported` (optional) | boolean | Whether the warnings were reported as wrong. Missing if there is nothing to report. |
 
 ### MessageAction
 

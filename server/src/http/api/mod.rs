@@ -163,6 +163,7 @@ pub fn routes(a: App) -> Router {
         .route("/api/message", get(message))
         .route("/api/offline/message", get(to_keep))
         .route("/api/message/check", post(check))
+        .route("/api/message/check/wrong", post(wrong_check))
         .route("/api/message/unsubscribe", post(unsubscribe))
         .route("/api/tracked", get(tracked))
         .route("/api/tracked/forget", post(forget_tracked))

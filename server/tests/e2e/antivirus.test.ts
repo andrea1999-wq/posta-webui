@@ -22,7 +22,12 @@ async function api<T>(method: string, url: string, body?: unknown) {
   });
   return { status: r.statusCode, json: JSON.parse(r.body) as T };
 }
-async function put(subject: string, attachments: [string, string | Buffer][]) {
+async function put(
+  subject: string,
+  attachments: [string, string | Buffer][],
+  from = 'info@ditta.example',
+  headers = '',
+) {
   const c = new ImapFlow({
     host: gm.host,
     port: gm.imapPort,
@@ -41,7 +46,7 @@ async function put(subject: string, attachments: [string, string | Buffer][]) {
   await c.append(
     'INBOX',
     Buffer.from(
-      `From: Ditta <info@ditta.example>\nTo: ${IVO}\nSubject: ${subject}\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=B\n\n--B\nContent-Type: text/plain\n\nIn allegato.\n${parts}--B--\n`.replaceAll(
+      `${headers}From: Ditta <${from}>\nTo: ${IVO}\nSubject: ${subject}\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=B\n\n--B\nContent-Type: text/plain\n\nIn allegato.\n${parts}--B--\n`.replaceAll(
         '\n',
         '\r\n',
       ),
@@ -49,12 +54,14 @@ async function put(subject: string, attachments: [string, string | Buffer][]) {
   );
   await c.logout();
 }
-async function check(subject: string) {
+/** `wrong`: says so of its warnings, or takes it back. */
+async function check(subject: string, wrong?: boolean) {
   const m = (await api<ListResponse>('GET', '/api/messages?q=' + encodeURIComponent(subject))).json.messages.find(
     (x) => x.subject === subject,
   )!;
   return (
-    await api<MessageCheck>('POST', '/api/message/check', {
+    await api<MessageCheck>('POST', wrong === undefined ? '/api/message/check' : '/api/message/check/wrong', {
+      wrong,
       accountId: m.accountId,
       folder: m.folder,
       uid: m.uid,
@@ -88,6 +95,12 @@ describe('antivirus integrato', () => {
       ['dati.bin', 'x FORSE-STRANO y'],
       ['modulo.pdf', '%PDF-1.7 <</OpenAction 1 0 R>> <</S/JavaScript/JS(x)>>'],
     ]);
+    await put('Contagiata di nuovo', [['altra.doc', 'x FINTO-VIRUS y']], 'x@altrove.example');
+    await put('Contagiata ancora', [['nuova.doc', 'z FINTO-VIRUS z']]);
+    const real = 'Authentication-Results: mx.example.com; dmarc=pass header.from=studio.example\n';
+    await put('Relazione di marzo', [['a.bin', 'a FORSE-STRANO']], 'info@studio.example', real);
+    await put('Relazione di aprile', [['b.bin', 'b FORSE-STRANO']], 'segreteria@studio.example', real);
+    await put('Relazione di maggio', [['c.bin', 'c FORSE-STRANO']], 'info@studio.example');
     expect(
       (
         await api('POST', '/api/accounts', {
@@ -125,5 +138,30 @@ describe('antivirus integrato', () => {
     expect([r.verdict, r.blocked]).toEqual(['warning', undefined]);
     expect(texts(r, 'warning')).toMatch(/dati\.bin[\s\S]*SUSP_Strano/);
     expect(texts(r, 'warning')).toContain('«modulo.pdf» esegue uno script');
+  });
+  it('un avviso segnalato come sbagliato non torna, né per quel file né per quelli simili', async () => {
+    expect((await check('Pulita')).reported).toBeUndefined();
+    expect(await check('Contagiata')).toMatchObject({ verdict: 'danger', reported: false });
+    let r = await check('Contagiata', true);
+    expect(r).toMatchObject({ verdict: 'ok', reported: true });
+    expect(r.blocked).toBeUndefined();
+    expect(texts(r, 'info')).toContain('Hai segnalato questo avviso come sbagliato: Virus trovato in «fattura.doc»');
+    // What it learns from stays on the server.
+    expect(JSON.stringify(r)).not.toMatch(/basis|about|print/);
+    // The same file from someone else; another one with the same virus stays blocked.
+    expect(await check('Contagiata di nuovo')).toMatchObject({ verdict: 'ok', reported: true });
+    expect(await check('Contagiata ancora')).toMatchObject({ verdict: 'danger', blocked: ['nuova.doc'] });
+
+    expect((await check('Relazione di marzo')).verdict).toBe('warning');
+    expect((await check('Relazione di marzo', true)).verdict).toBe('ok');
+    r = await check('Relazione di aprile');
+    expect(r).toMatchObject({ verdict: 'ok', reported: false });
+    expect(texts(r, 'info')).toContain('Somiglia a un avviso che hai segnalato come sbagliato');
+    // Nothing says this one really comes from them.
+    expect((await check('Relazione di maggio')).verdict).toBe('warning');
+
+    expect(await check('Contagiata', false)).toMatchObject({ verdict: 'danger', reported: false });
+    expect((await check('Relazione di marzo', false)).verdict).toBe('warning');
+    expect((await check('Relazione di aprile')).verdict).toBe('warning');
   });
 });

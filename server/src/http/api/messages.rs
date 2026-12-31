@@ -286,9 +286,35 @@ pub(super) async fn check(
         && let Some(s) = a.c.db.check_result(&x.reference.account_id, &check_fingerprint(&a, &x.reference))?
         && let Ok(r) = serde_json::from_str(&s)
     {
-        return Ok(Json(r));
+        return crate::corrections::settled(&a.c.db, &me.u.id, r).map(Json);
     }
     check_message(&a, &me.u.id, &x.reference).await.map(Json)
+}
+#[derive(Deserialize)]
+pub(super) struct WrongCheck {
+    #[serde(flatten)]
+    reference: Ref,
+    /** False takes back what was said. */
+    wrong: bool,
+}
+/// "This warning is wrong": it holds for this message and its attachments, and the model learns it for those alike.
+pub(super) async fn wrong_check(
+    State(a): State<App>,
+    me: Me,
+    JsonBody(x): JsonBody<WrongCheck>,
+) -> Outcome<Json<crate::check::Report>> {
+    valid_reference(&x.reference)?;
+    a.c.db.must_own(&me.u.id, &x.reference.account_id)?;
+    a.limits
+        .attempt(&[(&format!("avvisi:{}", me.u.id), 120)])
+        .map_err(|_| AppError::Code(429, tr!("Troppe richieste. Riprova fra qualche minuto.")))?;
+    let known = a.c.db.check_result(&x.reference.account_id, &check_fingerprint(&a, &x.reference))?;
+    let r: crate::check::Report = match known.and_then(|s| serde_json::from_str(&s).ok()) {
+        Some(r) => r,
+        None => examine_message(&a, &me.u.id, &x.reference).await?,
+    };
+    crate::corrections::learn_check(&a.c.db, &me.u.id, &r, x.wrong)?;
+    crate::corrections::settled(&a.c.db, &me.u.id, r).map(Json)
 }
 /// Which message, and what it was checked with. Not by sender or Message-ID: whoever writes chooses those, and a dangerous
 /// message would pass for one already seen.
@@ -301,8 +327,12 @@ pub(super) fn check_fingerprint(a: &App, r: &Ref) -> String {
     );
     crypto::sha256_hex(json!([r.account_id, r.folder, r.uid_validity, r.uid, with]).to_string().as_bytes())
 }
-/// Antivirus and signs of fraud. The outcome is remembered. One at a time: it needs the whole message in memory.
+/// Antivirus and signs of fraud, less what the user said is wrong.
 pub async fn check_message(a: &App, u: &str, r: &Ref) -> Outcome<crate::check::Report> {
+    crate::corrections::settled(&a.c.db, u, examine_message(a, u, r).await?)
+}
+/// The outcome as it is found, and remembered. One at a time: it needs the whole message in memory.
+async fn examine_message(a: &App, u: &str, r: &Ref) -> Outcome<crate::check::Report> {
     static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     valid_reference(r)?;
     a.c.db.must_own(u, &r.account_id)?;

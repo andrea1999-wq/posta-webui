@@ -206,7 +206,7 @@ impl Hub {
         self.db.set_mark(&a.id, &ap.validity, max)?;
         let mut parts: HashMap<u32, msg::Part> =
             m.iter().filter_map(|m| Some((m.uid, msg::preview_part(m.structure.as_ref()?)?))).collect();
-        let corrected = self.db.categories(user)?;
+        let corrected = crate::corrections::Corrected::of(&self.db, user)?;
         let mut fresh: Vec<News> = m
             .into_iter()
             .filter(|m| !m.flag.contains("\\seen"))
@@ -219,12 +219,7 @@ impl Hub {
                 {
                     return None;
                 }
-                let c = r
-                    .from
-                    .first()
-                    .and_then(|f| corrected.get(&f.address.to_lowercase()))
-                    .copied()
-                    .unwrap_or(r.category);
+                let c = corrected.of_message(r.from.first(), &r.subject, r.category);
                 if u.preferences.notify_people_only && c != Category::Person {
                     return None;
                 }

@@ -3720,6 +3720,145 @@
     "x-posta-try": false
    }
   },
+  "/api/message/check/wrong": {
+   "post": {
+    "tags": [
+     "Reading mail"
+    ],
+    "operationId": "postApiMessageCheckWrong",
+    "summary": "Report a wrong warning",
+    "description": "It holds for this message and its attachments, in other messages too. A model learns from each user’s reports and lowers similar warnings, only if the sender is verified; it never excuses a known virus by itself.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/MessageRef"
+         },
+         {
+          "type": "object",
+          "required": [
+           "wrong"
+          ],
+          "properties": {
+           "wrong": {
+            "type": "boolean",
+            "description": "false: takes the report back."
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessageCheck"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in, or wrong credentials.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed, or `x-posta: 1` is missing.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn’t exist, or belongs to another user.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "It conflicts with the current state. With `stale` the folder changed: read the list again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests or attempts.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The mail server (or the other service) answered badly or not at all.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "The mail server takes too long.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
   "/api/eml": {
    "get": {
     "tags": [
@@ -5846,7 +5985,7 @@
     ],
     "operationId": "postApiCategories",
     "summary": "Correct a sender’s group",
-    "description": "The three smart mail groups, not the categories of /api/topics.",
+    "description": "The three smart mail groups, not the categories of /api/topics. It holds for that sender; a model learns from the corrections and moves similar messages of others between newsletters and notifications too.",
     "parameters": [
      {
       "$ref": "#/components/parameters/XPosta"
@@ -5876,6 +6015,14 @@
           ],
           "nullable": true,
           "description": "null: automatic again."
+         },
+         "message": {
+          "allOf": [
+           {
+            "$ref": "#/components/schemas/MessageRef"
+           }
+          ],
+          "description": "The message the correction came from, to learn from that one too."
          }
         }
        }
@@ -17911,6 +18058,10 @@
        "type": "string"
       },
       "description": "Attachments with a virus: to open only after a confirmation."
+     },
+     "reported": {
+      "type": "boolean",
+      "description": "Whether the warnings were reported as wrong. Missing if there is nothing to report."
      }
     }
    },
