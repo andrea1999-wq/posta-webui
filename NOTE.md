@@ -1,15 +1,15 @@
-Signing out is asked twice
+Missing logos and placeholder previews
 
-- **Sign out**: Posta asks, and then asks again, so a wrong click no longer takes you out.
-- **Signs next to a message** (replied, attachments, star) say what they are when the mouse stays on them.
+- **Pictures in a message**: some sites close the connection to anything that looks like a robot, and Posta did. Their logos now appear.
+- **Previews**: when the sender leaves a placeholder such as "TEXT_FORMAT_BODY" in the plain text, the list and the notifications show the words of the message instead.
 
 No function was removed.
 
 ---
 
-L'uscita si conferma due volte
+Loghi mancanti e anteprime con un segnaposto
 
-- **Esci**: Posta lo chiede, e poi lo chiede di nuovo: un clic sbagliato non fa più uscire.
-- **Segni accanto a un messaggio** (risposta, allegati, stella): fermandoci sopra il mouse dicono che cosa sono.
+- **Immagini nei messaggi**: alcuni siti chiudono la connessione a chi sembra un robot, e Posta lo sembrava. Ora i loro loghi compaiono.
+- **Anteprime**: se il mittente lascia nel solo testo un segnaposto come «TEXT_FORMAT_BODY», elenco e notifiche mostrano le parole vere del messaggio.
 
 Nessuna funzione è stata tolta.

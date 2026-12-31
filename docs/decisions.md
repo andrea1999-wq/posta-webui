@@ -152,3 +152,10 @@ Chiesto dall'utente il 31/12/2026.
 - **Nomi delle icone sul PC**: li disegna il programma (`HintLayer` in `app/ui/parts.slint`), non il `Tooltip` di Slint, che resterebbe nella
   nostra finestra e quindi sotto il testo della mail. Il nome va sotto l'icona, sopra o di fianco, dove la WebView non lo copre.
 - **Uscire si conferma due volte** su web, PC e Android, come "Segna tutto come letto".
+
+## Loghi mancanti e anteprime con un segnaposto (1.37.1)
+
+- **Il nome con cui si chiedono le immagini** (`USER_AGENT` in `images.rs`) dice chi siamo ma senza "compatible": con quella parola alcuni siti
+  chiudono la connessione (visto il 31/12/2026), e il logo mancava senza un errore da leggere.
+- **Un solo testo di 80 byte o meno non fa da anteprima** se nella stessa "alternative" c'è l'HTML (`preview_part`): c'è chi ci lascia un segnaposto,
+  come "TEXT_FORMAT_BODY". Se invece era un testo vero, l'HTML dice le stesse parole.

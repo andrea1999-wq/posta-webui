@@ -111,10 +111,29 @@ pub fn plan(s: &V) -> PartPlan {
     }
     p
 }
-/// Part to take the preview from.
+/// Up to this size, a plain text that also exists as HTML isn't trusted.
+const DUBIOUS_TEXT: u64 = 80;
+/// Part to take the preview from: the plain text, which says at once what the message says. Some senders leave only a
+/// placeholder there ("TEXT_FORMAT_BODY"): when it's that short its HTML version counts, and if it was a true text it says the same.
 pub fn preview_part(s: &V) -> Option<Part> {
     let p = plan(s);
-    p.text.into_iter().next().or(p.html.into_iter().next())
+    let html = p.html.into_iter().next();
+    let Some(text) = p.text.into_iter().next() else { return html };
+    match html {
+        Some(html) if text.size <= DUBIOUS_TEXT && same_words(s, &text, &html) => Some(html),
+        _ => Some(text),
+    }
+}
+/// Whether the two are versions of the same text, and not one after the other: `html` is inside the "alternative" that holds `text`.
+fn same_words(root: &V, text: &Part, html: &Part) -> bool {
+    let parent = text.number.rsplit_once('.').map_or("", |x| x.0);
+    let mut holder = Some(root);
+    for n in parent.split('.').filter(|n| !n.is_empty()) {
+        holder = holder.and_then(V::list).and_then(|l| l.get(n.parse::<usize>().ok()?.checked_sub(1)?));
+    }
+    let kind = holder.and_then(V::list).and_then(|l| l.iter().find(|x| x.list().is_none())).and_then(V::text);
+    kind.is_some_and(|k| k.eq_ignore_ascii_case("alternative"))
+        && (parent.is_empty() || html.number.starts_with(&format!("{parent}.")))
 }
 
 /// Removes the transfer encoding, even from a piece cut in half.

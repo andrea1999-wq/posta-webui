@@ -104,6 +104,8 @@ pub struct ImageStore {
 }
 
 const MAX_LOGO: usize = 256 * 1024;
+/// It says who is asking. Without "compatible": some sites take it for a robot and close the connection, and the logos were missing.
+const USER_AGENT: &str = "Mozilla/5.0 (Posta image proxy)";
 
 /// Logo address in a BIMI record ("v=BIMI1; l=https://...svg; a=..."). Empty `l=`: the domain doesn't want one.
 fn logo_bimi(txt: &str) -> Option<Url> {
@@ -323,7 +325,7 @@ impl ImageStore {
             let r = client
                 .get(real.as_str())
                 .timeout(Duration::from_secs(10))
-                .header("user-agent", "Mozilla/5.0 (compatible; caricatore di immagini)")
+                .header("user-agent", USER_AGENT)
                 .header("accept", "image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8")
                 .send()
                 .await

@@ -19,8 +19,8 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
-/// 2: the rows kept before had addresses and tags in their previews.
-const VERSION: i64 = 2;
+/// 2: the rows kept before had addresses and tags in their previews. 3: and placeholders left by the sender.
+const VERSION: i64 = 3;
 const DAY: i64 = 86_400_000;
 /// A picture is asked for again after a month.
 const IMAGE_VALID_FOR: i64 = 30 * DAY;

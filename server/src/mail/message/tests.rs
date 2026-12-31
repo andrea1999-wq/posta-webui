@@ -42,6 +42,19 @@ fn structures() {
     assert_eq!(preview_part(&only[0]).unwrap().number, "1");
 }
 #[test]
+fn placeholders_arent_previews() {
+    let number = |s: &str| preview_part(&Reader::parse_all(s.as_bytes())[0]).unwrap().number;
+    let text = |size: u32| format!("(\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" {size} 1)");
+    const HTML: &str = "(\"TEXT\" \"HTML\" NIL NIL NIL \"7BIT\" 57000 900)";
+    // "TEXT_FORMAT_BODY" as the whole plain text, seen in a newsletter: the words are in the HTML.
+    assert_eq!(number(&format!("({}{HTML} \"ALTERNATIVE\")", text(16))), "2");
+    assert_eq!(number(&format!("(({}{HTML} \"ALTERNATIVE\"){} \"MIXED\")", text(16), text(9))), "1.2");
+    assert_eq!(number(&format!("({}({HTML} \"RELATED\") \"ALTERNATIVE\")", text(16))), "2.1");
+    // A true text stays, and so does a short one followed by something else.
+    assert_eq!(number(&format!("({}{HTML} \"ALTERNATIVE\")", text(900))), "1");
+    assert_eq!(number(&format!("({}{HTML} \"MIXED\")", text(16))), "1");
+}
+#[test]
 fn truncated_decodings() {
     assert_eq!(decode(b"Y2lhbyBtb25kbw", "base64"), b"ciao mondo");
     assert_eq!(decode(b"Y2lh\r\nb", "base64"), b"cia");
