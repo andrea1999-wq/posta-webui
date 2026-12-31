@@ -144,3 +144,11 @@ Chiesto dall'utente: segnalare un falso positivo su web, PC e Android, e un mode
   correzioni di sicurezza. Le sue proposte arrivano nei repository pubblici, che sono generati da qui: si riportano nel codice comune, non si uniscono là.
 - **CodeQL non guarda il Kotlin**: arriva alla 2.4.2 e l'app usa la 2.5.0 (dicembre 2026). Quando la saprà leggere serve un giro scritto a mano,
   perché l'app si compila senza Gradle.
+
+## Icone che dicono che cosa fanno, uscita chiesta due volte (1.37.0)
+
+Chiesto dall'utente il 31/12/2026.
+
+- **Nomi delle icone sul PC**: li disegna il programma (`HintLayer` in `app/ui/parts.slint`), non il `Tooltip` di Slint, che resterebbe nella
+  nostra finestra e quindi sotto il testo della mail. Il nome va sotto l'icona, sopra o di fianco, dove la WebView non lo copre.
+- **Uscire si conferma due volte** su web, PC e Android, come "Segna tutto come letto".

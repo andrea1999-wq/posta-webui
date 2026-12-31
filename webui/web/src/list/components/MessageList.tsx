@@ -238,9 +238,21 @@ export function MessageList(p: Props) {
                 {m.reads.opens ? <Eye size={13} /> : <EyeOff size={13} />}
               </span>
             )}
-            {m.answered && <Reply size={13} className="ind" />}
-            {m.hasAttachments && <Paperclip size={13} className="ind" />}
-            {m.flagged && <Star size={13} className="flag" fill="currentColor" />}
+            {m.answered && (
+              <span className="ind" title={tr`Hai risposto`}>
+                <Reply size={13} />
+              </span>
+            )}
+            {m.hasAttachments && (
+              <span className="ind" title={tr`Con allegati`}>
+                <Paperclip size={13} />
+              </span>
+            )}
+            {m.flagged && (
+              <span className="flag" title={tr`Contrassegnato`}>
+                <Star size={13} fill="currentColor" />
+              </span>
+            )}
             {m.snoozedUntil ? (
               <span
                 className="row-date snoozed"

@@ -392,7 +392,16 @@ export function App() {
 
   if (toConnect) return <ConnectApp name={me.data!.name} close={() => setToConnect(false)} />;
 
+  // Asked twice: it is one touch away from the settings, and getting back in takes the password.
   const logout = async () => {
+    if (!(await confirm(tr`Uscire da Posta?`, tr`Esci`, { danger: true }))) return;
+    if (
+      !(await confirm(tr`Confermi di nuovo?`, tr`Sì, esci`, {
+        text: tr`Su questo dispositivo non arriveranno più avvisi finché non rientri.`,
+        danger: true,
+      }))
+    )
+      return;
     // Stop this device's notifications along with the session.
     await disablePush().catch(() => {});
     setAppBadge(0);

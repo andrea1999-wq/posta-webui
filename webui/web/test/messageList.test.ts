@@ -28,7 +28,7 @@ const row = (accountId: string, uid: number) => {
   };
   return { ...m, thread: [m] } as unknown as ConversationRow;
 };
-const show = (unified: boolean) =>
+const show = (unified: boolean, messages = [row('g', 1), row('o', 2), row('x', 3)]) =>
   renderToStaticMarkup(
     createElement(
       QueryClientProvider,
@@ -40,7 +40,7 @@ const show = (unified: boolean) =>
         query: '',
         unified,
         accounts: accounts,
-        messages: [row('g', 1), row('o', 2), row('x', 3)],
+        messages,
         sections: null,
         errors: [],
         pending: [],
@@ -74,5 +74,10 @@ describe('elenco dei messaggi', () => {
     const html = show(false);
     expect(html).not.toContain('acct-logo');
     expect(html.split('class="acct-barra"')).toHaveLength(4);
+  });
+  it('i segni accanto a un messaggio dicono che cosa sono', () => {
+    const signed = { ...row('g', 1), answered: true, hasAttachments: true, flagged: true } as ConversationRow;
+    const html = show(true, [signed]);
+    for (const name of ['Hai risposto', 'Con allegati', 'Contrassegnato']) expect(html).toContain(`title="${name}"`);
   });
 });
