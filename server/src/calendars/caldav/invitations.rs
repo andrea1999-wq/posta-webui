@@ -1,6 +1,26 @@
 //! Invitations received by mail: whether they are in a calendar already, and putting or removing them.
 use super::*;
 
+/// Pauses, in milliseconds, when the service refuses because of too many changes: all together, for one .ics.
+const WAITS: [u64; 4] = [1000, 2000, 4000, 8000];
+/// Refusals one after the other after which the rest isn't tried.
+const GIVE_UP: usize = 3;
+/// What is being put in the calendar, for whom and where.
+struct Keep<'a> {
+    user: &'a str,
+    content: Arc<String>,
+    calendar: &'a str,
+    tz: &'a str,
+    maybe: bool,
+}
+#[derive(Clone, Copy)]
+enum Done {
+    Added,
+    Updated,
+    Removed,
+    Nothing,
+}
+
 impl Calendars {
     /// Where the events of an .ics already are, in the calendars that can be changed. Looked for by time, not by
     /// identifier: not every service knows how to search that way. The second value: whether all of them answered.
@@ -93,6 +113,7 @@ impl Calendars {
         }).collect::<Vec<_>>()}))
     }
     /// Puts the events of the .ics in the calendar. Those already in one are updated there; cancelled ones go away.
+    /// One that is refused doesn't stop the others.
     pub async fn accept(&self, user: &str, content: String, calendar: &str, tz: &str, maybe: bool) -> Outcome<Value> {
         let (l, zone) = (read_invites(content.clone(), tz).await?, ical::zone(tz)?);
         let (matches, everyone) = self.find_invites(user, &l, zone).await?;
@@ -100,58 +121,102 @@ impl Calendars {
         if !everyone {
             return Err(AppError::Server(tr!("un calendario non risponde: riprova fra poco")));
         }
-        let content = Arc::new(content);
-        let prepare = |uid: &str, before: Option<String>| {
-            let (c, u, z) = (content.clone(), uid.to_string(), tz.to_string());
+        let keep = Keep { user, content: Arc::new(content), calendar, tz, maybe };
+        let (mut done, mut refused, mut in_a_row) = ([0; 4], None, 0);
+        let mut waits = WAITS.iter();
+        for i in &l {
+            let found = matches.get(&i.event.uid).map(|(x, _)| x);
+            let outcome = loop {
+                match self.keep_one(&keep, i, found).await {
+                    // Too many changes close together: the service wants a pause, then goes on.
+                    Err(AppError::Code(403 | 429, _)) if waits.len() > 0 => {
+                        tokio::time::sleep(Duration::from_millis(*waits.next().unwrap_or(&0))).await
+                    }
+                    r => break r,
+                }
+            };
+            match outcome {
+                Ok(d) => {
+                    done[d as usize] += 1;
+                    in_a_row = 0
+                }
+                Err(e) => {
+                    refused.get_or_insert(e);
+                    in_a_row += 1;
+                    if in_a_row == GIVE_UP {
+                        break;
+                    }
+                }
+            }
+        }
+        let [added, updated, removed, nothing] = done;
+        if added + updated + removed > 0 {
+            self.moved(user)
+        }
+        let Some(e) = refused else {
+            return Ok(json!({"added": added, "updated": updated, "removed": removed}));
+        };
+        let went = added + updated + removed + nothing;
+        if went == 0 {
+            return Err(e);
+        }
+        Err(AppError::Server(tr!(
+            "{0} eventi su {1} sono a posto, gli altri no: {2}. Se riprovi si aggiungono solo quelli che mancano.",
+            went,
+            l.len(),
+            e
+        )))
+    }
+    async fn keep_one(&self, k: &Keep<'_>, i: &ical::ReceivedInvite, found: Option<&Entry>) -> Outcome<Done> {
+        let uid = &i.event.uid;
+        let prepare = |before: Option<String>| {
+            let (c, u, z, maybe) = (k.content.clone(), uid.to_string(), k.tz.to_string(), k.maybe);
             async move {
-                crate::language::spawn_blocking(move || ical::accept(&c, &u, before.as_deref(), &z, maybe))
-                    .await
-                    .map_err(|_| AppError::Server(tr!("un evento non si riesce a leggere")))?
+                crate::language::spawn_blocking(move || {
+                    let after = ical::accept(&c, &u, before.as_deref(), &z, maybe)?;
+                    let same = matches!((&before, &after), (Some(b), Some(a)) if ical::same_content(b, a));
+                    Ok::<_, AppError>((after, same))
+                })
+                .await
+                .map_err(|_| AppError::Server(tr!("un evento non si riesce a leggere")))?
             }
         };
-        let (mut added, mut updated, mut removed) = (0, 0, 0);
-        for i in &l {
-            let uid = &i.event.uid;
-            // Someone's answer: it's only written next to their name, and only if they were invited.
-            if let Some(who) = &i.reply {
-                let Some((x, _)) = matches.get(uid) else { continue };
-                let (_, f, base) = self.writable(user, &x.calendar_id)?;
-                let u = self.address_inside(&base, &x.href)?;
-                let (t, e) = self.read(&f, &u, None).await?;
-                if let Some(t) = ical::mark_reply(&t, who)? {
-                    self.put(&f, &u, &[("if-match", &e)], Some(t)).await?;
-                    updated += 1
-                }
-                continue;
+        let Some(x) = found else {
+            // Someone's answer to an event that isn't there.
+            if i.reply.is_some() {
+                return Ok(Done::Nothing);
             }
-            if let Some((x, _)) = matches.get(uid) {
-                let (_, f, base) = self.writable(user, &x.calendar_id)?;
-                let u = self.address_inside(&base, &x.href)?;
-                let (t, e) = self.read(&f, &u, None).await?;
-                match prepare(uid, Some(t)).await? {
-                    Some(t) => {
-                        self.put(&f, &u, &[("if-match", &e)], Some(t)).await?;
-                        updated += 1
-                    }
-                    // Whoever cancelled already knows: no answer to them.
-                    None => {
-                        self.put(&f, &u, &[("if-match", &e), ("schedule-reply", "F")], None).await?;
-                        removed += 1
-                    }
-                }
-                continue;
-            }
-            let Some(t) = prepare(uid, None).await? else { continue };
-            let (_, f, mut u) = self.writable(user, calendar)?;
+            let (Some(t), _) = prepare(None).await? else { return Ok(Done::Nothing) };
+            let (_, f, mut u) = self.writable(k.user, k.calendar)?;
             u.path_segments_mut()
                 .map_err(|_| AppError::Data(tr!("Evento non valido")))?
                 .pop_if_empty()
                 .push(&ical::file_name(uid));
             self.put(&f, &u, if f.kind == "google" { &[] } else { &NEW }, Some(t)).await?;
-            added += 1;
+            return Ok(Done::Added);
+        };
+        let (_, f, base) = self.writable(k.user, &x.calendar_id)?;
+        let u = self.address_inside(&base, &x.href)?;
+        let (t, e) = self.read(&f, &u, None).await?;
+        // Someone's answer: it's only written next to their name, and only if they were invited.
+        if let Some(who) = &i.reply {
+            let Some(t) = ical::mark_reply(&t, who)? else { return Ok(Done::Nothing) };
+            self.put(&f, &u, &[("if-match", &e)], Some(t)).await?;
+            return Ok(Done::Updated);
         }
-        self.moved(user);
-        Ok(json!({"added": added, "updated": updated, "removed": removed}))
+        match prepare(Some(t)).await? {
+            // Already as it should be: nothing to write.
+            (Some(_), true) => Ok(Done::Updated),
+            (Some(t), _) => {
+                self.put(&f, &u, &[("if-match", &e)], Some(t)).await?;
+                Ok(Done::Updated)
+            }
+            // Whoever cancelled already knows: no answer to them.
+            (None, _) => {
+                self.put(&f, &u, &[("if-match", &e), ("schedule-reply", "F")], None).await?;
+                Ok(Done::Removed)
+            }
+        }
     }
     /// They won't go: if it was in a calendar it goes away.
     pub async fn decline(&self, user: &str, content: String, tz: &str) -> Outcome<Value> {

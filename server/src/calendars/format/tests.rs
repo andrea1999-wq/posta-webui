@@ -285,6 +285,10 @@ fn invites_by_mail() {
             && m.matches("TZID:Nostro").count() == 1,
         "{m}"
     );
+    // The same file again changes nothing but the number and the time.
+    let again = accept(&from_outlook("r1@x", "REQUEST", "20260702T1100", ""), "r1@x", Some(&m), Z, false);
+    let again = again.unwrap().unwrap();
+    assert!(again.contains("SEQUENCE:2") && same_content(&m, &again) && !same_content(&with_guest, &m), "{again}");
     // Cancelled, by the method or by its state.
     assert!(see(&from_outlook("r1@x", "CANCEL", "20260702T1100", ""))[0].cancelled);
     for x in [

@@ -169,6 +169,20 @@ pub fn invites(content: &str, tz: &str) -> Outcome<Vec<ReceivedInvite>> {
     }
     Ok(out)
 }
+/// Whether two versions of an event say the same things: only the number and the time of the change may differ.
+pub fn same_content(a: &str, b: &str) -> bool {
+    let rows = |t: &str| -> Option<Vec<String>> {
+        let t = finish(open(t).ok()?).replace("\r\n ", "").replace("\r\n\t", "");
+        let mut l: Vec<_> = t
+            .lines()
+            .filter(|r| !["SEQUENCE:", "DTSTAMP:", "LAST-MODIFIED:"].iter().any(|x| r.starts_with(x)))
+            .map(String::from)
+            .collect();
+        l.sort_unstable();
+        Some(l)
+    };
+    rows(a).is_some_and(|x| Some(x) == rows(b))
+}
 /// The content to save for the event `uid` of the .ics, starting from the one already in the calendar if there is one.
 /// `None`: it was cancelled, there is nothing left to keep. Organizer and guests are not copied: with them the calendar
 /// service could write to everyone.

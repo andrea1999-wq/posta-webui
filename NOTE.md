@@ -1,17 +1,19 @@
-Open .ics files with Posta
+# Posta 1.38.1
 
-- **.ics files from your device**: Posta shows the event and puts it in the calendar you choose. If it's already there, it updates it instead of adding a second one.
-- **In the page**: the button next to "Calendars", on iPhone too. Installed with Chrome or Edge on a computer, Posta can also be chosen to open these files.
-- For the apps: two new addresses in the API, `/api/invite/file` and `/api/invite/file/keep`.
+- Adding an .ics file with many events no longer stops at the first one the calendar refuses: the others go in, and Posta says how many are in place and why the rest aren't.
+- When Google asks to slow down, Posta waits and tries again by itself.
+- Trying again only writes the events that are missing.
+- The reason of a refusal is shown and kept in the server log, without addresses.
 
 No function was removed.
 
 ---
 
-I file .ics si aprono con Posta
+# Posta 1.38.1
 
-- **File .ics dal dispositivo**: Posta mostra l'evento e lo mette nel calendario che scegli. Se c'è già, lo aggiorna invece di aggiungerne un altro.
-- **Nella pagina**: il pulsante accanto a «Calendari», anche su iPhone. Installata con Chrome o Edge sul computer, Posta si può anche scegliere per aprire questi file.
-- Per le app: due indirizzi nuovi nelle API, `/api/invite/file` e `/api/invite/file/keep`.
+- Un file .ics con molti eventi non si ferma più al primo rifiutato dal calendario: gli altri entrano, e Posta dice quanti sono a posto e perché gli altri no.
+- Se Google chiede di rallentare, Posta aspetta e riprova da sola.
+- Riprovando si scrivono solo gli eventi che mancano.
+- Il motivo del rifiuto si vede e resta nel registro del server, senza indirizzi.
 
 Nessuna funzione è stata tolta.

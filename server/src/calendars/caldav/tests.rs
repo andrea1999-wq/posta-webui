@@ -119,3 +119,26 @@ async fn google_token_goes_only_to_google() {
         assert!(matches!(c(true).ask("GET", &u(h), Some(&who), &[], None).await, Err(AppError::Internal(_))), "{h}")
     }
 }
+#[test]
+fn why_google_refuses() {
+    let r = |code: u16, text: &str| ApiResult {
+        state: StatusCode::from_u16(code).unwrap(),
+        url: u("https://apidata.googleusercontent.com/caldav/v2/a/events/1.ics"),
+        etag: None,
+        text: text.into(),
+    };
+    for t in [
+        r#"{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}"#,
+        "User Rate Limit Exceeded",
+        "Calendar usage limits exceeded.",
+        "<code>quotaExceeded</code>",
+    ] {
+        assert!(matches!(google_refusal(&r(403, t)), Some(AppError::Code(429, _))), "{t}")
+    }
+    assert!(matches!(google_refusal(&r(503, "")), Some(AppError::Network(_))));
+    assert!(google_refusal(&r(403, "<code>forbidden</code>")).is_none());
+    let (code, line) =
+        reason("<errors><error><code>forbidden</code><m>Calendar of anna@example.com</m></error></errors>");
+    assert_eq!((code.as_deref(), line.as_str()), (Some("forbidden"), "forbidden Calendar of …"));
+    assert_eq!(reason("").0, None);
+}

@@ -41,6 +41,10 @@ impl Calendars {
         let m = if content.is_some() { "PUT" } else { "DELETE" };
         let i: Vec<_> = condition.iter().copied().chain([("content-type", "text/calendar; charset=utf-8")]).collect();
         let r = self.ask(m, u, Some(&self.sign_in(f).await?), &i, content).await?;
+        let (code, line) = if r.state.is_success() { Default::default() } else { reason(&r.text) };
+        if !r.state.is_success() {
+            tracing::warn!(state = r.state.as_u16(), kind = %f.kind, method = m, reason = %line, "modifica rifiutata dal calendario");
+        }
         if f.kind == "google"
             && let Some(e) = google_refusal(&r)
         {
@@ -50,6 +54,18 @@ impl Calendars {
             200..=299 => Ok(()),
             412 => Err(AppError::Code(409, tr!("L'evento è cambiato nel frattempo: ricarica e riprova"))),
             404 | 410 => Err(AppError::Missing(tr!("L'evento non c'è più"))),
+            // Google also says 403 when the calendar can be changed: only its own code tells why.
+            403 if f.kind == "google" => Err(AppError::Code(
+                403,
+                tr!("il calendario non ha accettato la modifica ({0})", code.unwrap_or_else(|| "403".into())),
+            )),
+            429 => Err(AppError::Code(
+                429,
+                tr!(
+                    "Troppe richieste a {0} in poco tempo: per ora non risponde. Riprova fra qualche minuto",
+                    r.url.host_str().unwrap_or("")
+                ),
+            )),
             403 => no(&tr!("Il servizio non permette di cambiare questo calendario")),
             s => Err(AppError::Server(tr!("il calendario non ha accettato la modifica ({0})", s))),
         }

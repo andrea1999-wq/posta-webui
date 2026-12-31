@@ -555,6 +555,14 @@
     "The service doesn’t allow changes to this calendar",
     "Der Dienst erlaubt keine Änderungen an diesem Kalender"
   ],
+  "Troppe richieste a {0} in poco tempo: per ora non risponde. Riprova fra qualche minuto": [
+    "Too many requests to {0} in a short time: it isn’t responding for now. Try again in a few minutes",
+    "Zu viele Anfragen an {0} in kurzer Zeit: Es antwortet vorerst nicht. Versuch es in ein paar Minuten noch einmal"
+  ],
+  "{0} eventi su {1} sono a posto, gli altri no: {2}. Se riprovi si aggiungono solo quelli che mancano.": [
+    "{0} of {1} events are in place, the others aren’t: {2}. If you try again, only the missing ones are added.",
+    "{0} von {1} Terminen sind eingetragen, die anderen nicht: {2}. Beim nächsten Versuch werden nur die fehlenden hinzugefügt."
+  ],
   "il calendario non ha accettato la modifica ({0})": [
     "the calendar didn’t accept the change ({0})",
     "der Kalender hat die Änderung nicht angenommen ({0})"

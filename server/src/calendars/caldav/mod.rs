@@ -9,12 +9,13 @@ use crate::{
     oauth::{self, Client, Provider, Purpose},
 };
 use futures::StreamExt;
+use regex::Regex;
 use reqwest::{Method, StatusCode, header};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
 use url::Url;
@@ -149,10 +150,32 @@ fn google_refusal(r: &ApiResult) -> Option<AppError> {
             "accessNotConfigured"
         )));
     }
-    if r.state == 429 || r.state.is_server_error() || c(&["ateLimitExceeded", "quotaExceeded"]) {
+    // The same limit is written "rateLimitExceeded", "User Rate Limit Exceeded" or "Calendar usage limits exceeded".
+    let low = r.text.to_lowercase().replace(' ', "");
+    if r.state == 429 || ["limitexceeded", "limitsexceeded", "quotaexceeded"].iter().any(|x| low.contains(x)) {
+        return Some(AppError::Code(
+            429,
+            tr!("Troppe richieste a {0} in poco tempo: per ora non risponde. Riprova fra qualche minuto", "Google"),
+        ));
+    }
+    if r.state.is_server_error() {
         return Some(AppError::Network(tr!("{0} in questo momento non risponde", "Google")));
     }
     None
+}
+/// Why the service refused, in its own words: a short code to show, and a line for the log without addresses.
+fn reason(text: &str) -> (Option<String>, String) {
+    static CODE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?:"reason"\s*:\s*"|<(?:\w+:)?(?:code|reason)>\s*)([A-Za-z]{3,40})\b"#).expect("regex")
+    });
+    static TAGS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<style.*?</style>|<[^>]*>").expect("regex"));
+    let line = TAGS
+        .replace_all(text, " ")
+        .split_whitespace()
+        .map(|w| if w.contains('@') || w.contains("%40") { "…" } else { w })
+        .collect::<Vec<_>>()
+        .join(" ");
+    (CODE.captures(text).map(|c| c[1].to_string()), line.chars().take(300).collect())
 }
 fn color(s: &str) -> Option<String> {
     s.trim()

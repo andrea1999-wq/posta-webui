@@ -170,3 +170,6 @@ Chiesto dall'utente il 31/12/2026.
 - **Dove si apre**: Windows e Linux con il programma predefinito (scheda in "Questo computer"), Android con "Apri con", solo per indirizzi
   `content:`; la pagina con il pulsante accanto a "Calendari" (anche iPhone) e, installata con Chrome o Edge, dal sistema (`file_handlers`).
 - Restano i limiti degli inviti: 2 MB e 50 eventi per file.
+- **Un evento rifiutato non ferma gli altri** (server 1.38.1): si dice quanti sono a posto e perché gli altri no. Google risponde 403 anche a
+  chi scrive troppo in fretta: si aspetta e si riprova (`WAITS` in `caldav/invitations.rs`), e quelli già uguali non si riscrivono. Il motivo del
+  rifiuto finisce nel registro, senza indirizzi.

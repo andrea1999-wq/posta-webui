@@ -30,6 +30,8 @@ const item = (id: string, summary: string, accessRole: string, other = {}): Even
 let listing: EventEntry[] = [];
 /** What Google answers when something goes wrong. */
 let broken: { code: number; body: string; where?: string } | null = null;
+/** What it answers to the changes: to some of them, or for a while. */
+let refusal: { body: string; times: number; name?: string } | null = null;
 let [good, revoked, who, scope] = ['gettone-1', false, GINA, PERMISSIONS];
 const requests: {
   method: string;
@@ -122,6 +124,10 @@ function caldav(req: http.IncomingMessage, res: http.ServerResponse, where: stri
   const e = events.get(where);
   if (req.method === 'PUT') {
     if (listing.find((x) => x.id === cal)!.accessRole === 'reader') return res.writeHead(403).end();
+    if (refusal && refusal.times > 0 && where.includes(refusal.name ?? '')) {
+      refusal.times--;
+      return res.writeHead(403).end(refusal.body);
+    }
     if (req.headers['if-match'] && req.headers['if-match'] !== e?.etag) return res.writeHead(412).end();
     events.set(where, { etag: `"${++n}"`, text: body });
     return res.writeHead(e ? 204 : 201).end();
@@ -284,6 +290,34 @@ describe('calendari di Google', () => {
       ).status,
     ).toBe(400);
   });
+  it('un file con molti eventi: aspetta se Google lo chiede, e uno rifiutato non ferma gli altri', async () => {
+    const days = [1, 2, 3, 4];
+    const content = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\n${days
+      .map(
+        (d) =>
+          `BEGIN:VEVENT\r\nUID:molti-${d}@example.com\r\nDTSTAMP:20260101T000000Z\r\nSUMMARY:Molti ${d}\r\nDTSTART;VALUE=DATE:2026060${d}\r\nDTEND;VALUE=DATE:2026060${d + 1}\r\nEND:VEVENT\r\n`,
+      )
+      .join('')}END:VCALENDAR\r\n`;
+    const keep = () => api('POST', '/api/invite/file/keep', { content, tz: TZ, calendarId: own });
+    const inside = () => [...events.keys()].filter((h) => h.includes('molti-')).length;
+    const changes = () => requests.filter((x) => x.method === 'PUT').length;
+    refusal = { body: '<error><code>forbidden</code><m>di gina@example.com</m></error>', times: 99, name: 'molti-2' };
+    const r = await keep();
+    expect(r.status).toBe(502);
+    expect(r.json.error).toContain('3 eventi su 4 sono a posto');
+    expect(r.json.error).toContain('forbidden');
+    expect(inside()).toBe(3);
+    // Why is in the log, without addresses.
+    expect(ctx.journal).toMatch(/modifica rifiutata dal calendario.*forbidden di …/);
+    // Again: only the missing one is written, after the pause Google wants.
+    refusal = { body: 'Calendar usage limits exceeded.', times: 1 };
+    const before = changes();
+    expect((await keep()).json).toEqual({ added: 1, updated: 3, removed: 0 });
+    expect(changes() - before).toBe(2);
+    expect(inside()).toBe(4);
+    refusal = null;
+    for (const h of [...events.keys()]) if (h.includes('molti-')) events.delete(h);
+  }, 40_000);
   it('il gettone di rinnovo sul disco è cifrato, e dopo un riavvio i calendari ci sono ancora', async () => {
     const [r] = ctx.rows('SELECT kind, username, hex(password) p FROM calendar_sources');
     expect(r).toMatchObject({ kind: 'google', username: GINA });
