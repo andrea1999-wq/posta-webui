@@ -260,13 +260,18 @@ pub fn sheets(html: &str) -> Vec<&str> {
 }
 
 /// `<body>` can't go inside our page: it becomes a block, so its colours still wrap the message.
+/// Some services put their pixel before everything else, and newsletters often carry `img + div { display: none }` against a
+/// button Gmail adds: right after that picture our block would vanish with the whole message, so something goes in between.
 fn body_as_block(html: &str) -> Cow<'_, str> {
     static BODY: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"(?i)<body\b((?:"[^"]*"|'[^']*'|[^"'>])*)>"#).unwrap());
     static TINT: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"(?i)(?:^|\s)(bgcolor|text)\s*=\s*["']?\s*(#?[a-z0-9]{3,20})\b"#).unwrap());
     static STYLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)(^|\s)style\s*=\s*(["'])"#).unwrap());
+    let first_picture = html.to_ascii_lowercase().find("<img");
     BODY.replace_all(html, |c: &regex::Captures| {
+        let after_picture = first_picture.is_some_and(|p| p < c.get(0).map_or(0, |m| m.start()));
+        let apart = if after_picture { "<span></span>" } else { "" };
         // On a block these attributes mean nothing: as style they do. What the message's own style says comes after and wins.
         let tints: String = TINT
             .captures_iter(&c[1])
@@ -281,7 +286,7 @@ fn body_as_block(html: &str) -> Cow<'_, str> {
         } else {
             format!("{} style=\"{tints}\"", c[1].trim_end_matches('/'))
         };
-        format!("<div{attributes}>")
+        format!("{apart}<div{attributes}>")
     })
 }
 

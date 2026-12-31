@@ -295,6 +295,8 @@ export function MessageList(p: Props) {
     );
   };
 
+  // Search results are never split into groups: there the choice would change nothing on screen.
+  const smartOffered = p.smartPossible && !p.query;
   const search = (
     <SearchBox
       query={p.query}
@@ -343,14 +345,14 @@ export function MessageList(p: Props) {
                 <div className="menu">
                   <button
                     onClick={view(
-                      () => (p.unreadOnly && p.onUnreadOnly(false), p.smartPossible && p.smartOn && p.onSmart(false)),
+                      () => (p.unreadOnly && p.onUnreadOnly(false), smartOffered && p.smartOn && p.onSmart(false)),
                     )}
                   >
                     <Mail size={19} />{' '}
                     <span className="grow">{p.smartPossible ? tr`Elenco semplice` : tr`Tutti i messaggi`}</span>{' '}
-                    {!p.unreadOnly && !(p.smartPossible && p.smartOn) && <Check size={18} />}
+                    {!p.unreadOnly && !(smartOffered && p.smartOn) && <Check size={18} />}
                   </button>
-                  {p.smartPossible && (
+                  {smartOffered && (
                     <button
                       onClick={view(() => (p.unreadOnly && p.onUnreadOnly(false), !p.smartOn && p.onSmart(true)))}
                     >

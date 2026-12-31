@@ -136,6 +136,19 @@ fn background_of_the_body() {
         "{o}"
     );
 }
+/// Amazon's mail service writes its pixel even before the doctype.
+#[test]
+fn picture_before_the_body() {
+    let message = |start: &str| {
+        let html = format!(
+            "{start}<!DOCTYPE html><html><head><style>img + div {{ display: none !important }}</style></head><body><p>Ciao</p></body></html>"
+        );
+        walk(&html, false, None).html
+    };
+    let o = message(r#"<img alt="" src="https://img.example.com/a.png" style="display: none">"#);
+    assert!(o.contains("<span></span><div><p>Ciao</p>"), "{o}");
+    assert!(message("").starts_with("<div>"));
+}
 #[test]
 fn images() {
     for bad in [
