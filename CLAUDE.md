@@ -98,8 +98,11 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 
 ## Nomi rimasti in italiano apposta
 
-- Li usano server accesi, app installate, Google o Microsoft: variabili `POSTA_*`, comandi del programma (`copia`, `verifica`,
-  `ripristina`…), indirizzi `/api`, `/auth`, `/informazioni`, `/privacy`, cartelle `/dati` e `segreti`, SQL delle migrazioni.
+- Li usano server accesi, app installate, Google o Microsoft: indirizzi `/api`, `/auth`, `/informazioni`, `/privacy`, cartelle `/dati` e `segreti`, SQL delle
+  migrazioni.
+- Le variabili `POSTA_*`, i loro valori e i comandi (`copy`, `verify`, `restore`, `reset`) sono in inglese dalla 1.35. I nomi di prima valgono
+  ancora (`OLD_NAMES` in `config.rs`, `command_of_today` in `main.rs`, `compose.yml`): non toglierli, li usano i server già installati e
+  quello di `vinciraia99`. `switch.sh` li traduce quando si passa da lui.
 - Aggiornamento del server: `posta-aggiorna`, `ultima.txt`, `aggiorna.sh` nel pacchetto e `dentro.sh` sull'host Proxmox.
 - Parole che il programma scambia o salva: valori delle impostazioni (`"mese"`, `"archivia"`), classi CSS e attributi `data-*`, messaggi fra
   la pagina di scrittura e le app. Cambiarle romperebbe dati e app già installate.

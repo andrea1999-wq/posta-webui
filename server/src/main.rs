@@ -129,7 +129,7 @@ const LANES: usize = 8;
 
 /// `mail copy <file>`: full copy of the database, even with the server running.
 fn copy(target: &str) -> Result<(), String> {
-    let data = std::path::PathBuf::from(std::env::var("POSTA_DATI").unwrap_or("./dati".into()));
+    let data = std::path::PathBuf::from(config::setting("POSTA_DATA").unwrap_or("./dati".into()));
     db::copy(&data.join("posta.db"), std::path::Path::new(target))?;
     println!("Copia pronta: {target}\nDa sola non basta a leggere le password: conserva la chiave in un altro posto.");
     Ok(())
@@ -243,19 +243,35 @@ async fn serve() -> Result<(), String> {
     let _ = finished.await;
     Ok(())
 }
+/// The commands had Italian names up to 1.34: whoever has them in a script of their own changes nothing.
+fn command_of_today(c: &str) -> &str {
+    match c {
+        "reimposta" => "reset",
+        "copia" => "copy",
+        "verifica" => "verify",
+        "ripristina" => "restore",
+        "pulisci" => "clean",
+        "esamina" => "examine",
+        "regole" => "rules",
+        c => c,
+    }
+}
 fn main() -> ExitCode {
     // The log goes to stderr: in the sanitizing process stdout carries only the result, and one extra line breaks it.
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_target(false)
         .with_ansi(false)
-        .with_max_level(if std::env::var("POSTA_DIARIO").is_ok_and(|v| v == "debug") {
+        .with_max_level(if config::setting("POSTA_LOG").is_some_and(|v| v == "debug") {
             tracing::Level::DEBUG
         } else {
             tracing::Level::INFO
         })
         .init();
-    let a: Vec<String> = std::env::args().skip(1).collect();
+    let mut a: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(c) = a.first_mut() {
+        *c = command_of_today(c).into()
+    }
     let r = match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => tokio::runtime::Builder::new_multi_thread()
             .worker_threads(LANES)
@@ -264,19 +280,16 @@ fn main() -> ExitCode {
             .map_err(|e| e.to_string())
             .and_then(|r| r.block_on(serve())),
         // Internal use: see sanitize/.
-        ["pulisci"] => sanitize::child(),
+        ["clean"] => sanitize::child(),
         // The same for virus.rs.
-        ["esamina", dir] => virus::child(dir),
-        ["regole", source, ready] => virus::prepare(source, ready),
-        ["reimposta", name] => reset(name),
-        ["copia", target] => copy(target),
-        ["copia", target, "vinciraia99"] => copy_for_user(target),
-        ["verifica", file] => verify(file),
-        ["ripristina", file] => restore(file),
-        _ => {
-            Err("uso: posta [reimposta <utente> | copia <file> [vinciraia99] | verifica <file> | ripristina <file>]"
-                .into())
-        }
+        ["examine", dir] => virus::child(dir),
+        ["rules", source, ready] => virus::prepare(source, ready),
+        ["reset", name] => reset(name),
+        ["copy", target] => copy(target),
+        ["copy", target, "vinciraia99"] => copy_for_user(target),
+        ["verify", file] => verify(file),
+        ["restore", file] => restore(file),
+        _ => Err("uso: posta [reset <utente> | copy <file> [vinciraia99] | verify <file> | restore <file>]".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

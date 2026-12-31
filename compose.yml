@@ -5,15 +5,15 @@ services:
     build: . # only with --build, from this code
     restart: unless-stopped
     stop_grace_period: 30s # finishes the sends in progress before stopping
-    environment:
-      POSTA_INDIRIZZO: ${POSTA_INDIRIZZO:?manca in .env, per esempio https://posta.example.com}
-      POSTA_REGISTRAZIONE: ${POSTA_REGISTRAZIONE:-primo} # closes by itself after the first user
-      POSTA_HOST_INTERNI: ${POSTA_HOST_INTERNI:-}
+    environment: # after ":-" the names these settings had up to 1.34, for an .env written then
+      POSTA_ADDRESS: ${POSTA_ADDRESS:-${POSTA_INDIRIZZO:-missing in .env}} # without it Posta doesn't start and says so in its log
+      POSTA_REGISTRATION: ${POSTA_REGISTRATION:-${POSTA_REGISTRAZIONE:-first}} # closes by itself after the first user
+      POSTA_INTERNAL_HOSTS: ${POSTA_INTERNAL_HOSTS:-${POSTA_HOST_INTERNI:-}}
       POSTA_CACHE_MB: ${POSTA_CACHE_MB:-150} # room for opened and just arrived mail, in MB; 0 is off
       POSTA_VIRUS: ${POSTA_VIRUS:-0} # 1 turns on the built-in antivirus, which downloads its lists once a day
-      POSTA_ABUSE_CHIAVE: ${POSTA_ABUSE_CHIAVE:-} # free key of auth.abuse.ch: known viruses and the sites that spread them
+      POSTA_ABUSE_KEY: ${POSTA_ABUSE_KEY:-${POSTA_ABUSE_CHIAVE:-}} # free key of auth.abuse.ch: known viruses and the sites that spread them
       POSTA_PROXY: "1" # there is a single proxy in front, which writes X-Forwarded-For
-    ports: ["127.0.0.1:${POSTA_PORTA:-8090}:8080"] # only for the proxy on the same machine
+    ports: ["127.0.0.1:${POSTA_PORT:-${POSTA_PORTA:-8090}}:8080"] # only for the proxy on the same machine
     volumes: ["./dati:/dati", "./segreti/chiave:/run/secrets/posta_chiave:ro"]
     read_only: true
     cap_drop: [ALL]

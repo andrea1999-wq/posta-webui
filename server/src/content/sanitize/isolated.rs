@@ -71,7 +71,7 @@ impl Nursery {
         let (control, theirs) = UnixStream::pair()?;
         // /proc/self/exe stays valid even if the program is updated while running.
         let process = Command::new("/proc/self/exe")
-            .arg("pulisci")
+            .arg("clean")
             .env_clear()
             .current_dir("/")
             .stdin(Stdio::from(OwnedFd::from(theirs)))

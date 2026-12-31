@@ -90,7 +90,7 @@ const imap = async <T>(user: string, f: (c: ImapFlow) => Promise<T>) => {
 };
 
 beforeAll(async () => {
-  ctx = new Engine({ POSTA_SVILUPPO: '0', POSTA_REGISTRAZIONE: 'primo' });
+  ctx = new Engine({ POSTA_DEVELOPMENT: '0', POSTA_REGISTRATION: 'first' });
   await ctx.startUp();
   const code = /primo utente: (\S+)/.exec(ctx.journal)![1]!;
   const r = await ctx.inject({

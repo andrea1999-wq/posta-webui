@@ -7,7 +7,7 @@ import { Engine } from './engine.js';
 
 /** Categories: what arrives is put in the right one, the user can change everything and is remembered, also after a restart. */
 const gm = inject('greenmail');
-const ctx = new Engine({ POSTA_PROVA_CATEGORIE: '1' });
+const ctx = new Engine({ POSTA_TEST_CATEGORIES: '1' });
 const H = { 'x-posta': '1', 'content-type': 'application/json' };
 const email = 'categorie@example.com';
 let cookie = '';

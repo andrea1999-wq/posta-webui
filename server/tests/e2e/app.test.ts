@@ -118,7 +118,7 @@ beforeAll(async () => {
     else res.writeHead(x ? 200 : 404).end(x ?? '');
   });
   await new Promise<void>((ok) => archive.listen(0, '127.0.0.1', ok));
-  ctx = new Engine({ POSTA_PROVA_RICERCA: `http://127.0.0.1:${(archive.address() as AddressInfo).port}/` });
+  ctx = new Engine({ POSTA_TEST_SEARCH: `http://127.0.0.1:${(archive.address() as AddressInfo).port}/` });
   await ctx.startUp();
   cookie = await ctx.enter();
   await api('PUT', '/api/preferences', { notificationContent: 'full' });

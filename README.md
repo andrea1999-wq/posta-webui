@@ -48,7 +48,7 @@ Yahoo, your own domain. Your mail stays where it is; Posta reads it, sorts it an
 
     mkdir posta && cd posta
     curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/compose.yml
-    printf 'POSTA_INDIRIZZO=http://localhost:8090\n' > .env
+    printf 'POSTA_ADDRESS=http://localhost:8090\n' > .env
     mkdir -p dati segreti && head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti && sudo chmod 700 dati segreti && sudo chmod 400 segreti/chiave
     sudo docker compose up -d --wait; sleep 3
@@ -172,7 +172,7 @@ HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends 
 
     mkdir posta && cd posta
     curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/compose.yml
-    curl -fL -o .env https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/.env.example   # then write your own address in POSTA_INDIRIZZO
+    curl -fL -o .env https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/.env.example   # then write your own address in POSTA_ADDRESS
     mkdir -p dati segreti
     head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti
@@ -201,19 +201,19 @@ HTTPS proxy. Your mailbox stays where it is: Posta reads it over IMAP and sends 
 can't be opened any more; anyone who has both can read everything. This makes a complete copy while Posta is running (the file
 must not exist yet) and checks that it really opens with the current key:
 
-    sudo docker compose exec posta /posta copia /dati/copia.db
-    sudo docker compose exec posta /posta verifica /dati/copia.db
+    sudo docker compose exec posta /posta copy /dati/copia.db
+    sudo docker compose exec posta /posta verify /dati/copia.db
 
 To restore it, with Posta stopped (the previous data stay next to it, as `posta.db.prima-…`). Messages that were waiting to be
 sent may have left after the copy was made, so they don't leave again on their own: you find them in the outbox.
 
     sudo docker compose stop
-    sudo docker compose run --rm posta ripristina /dati/copia.db
+    sudo docker compose run --rm posta restore /dati/copia.db
     sudo docker compose up -d
 
 **Updating**: `sudo docker compose pull && sudo docker compose up -d`, after making a backup.
 
-To try it on your own PC without a proxy, set `POSTA_INDIRIZZO=http://localhost:8090`.
+To try it on your own PC without a proxy, set `POSTA_ADDRESS=http://localhost:8090`.
 
 ### On Proxmox, without Docker
 
@@ -231,7 +231,7 @@ With Docker, in the folder with `compose.yml`:
     sudo bash switch.sh andrea1999-wq     # or: vinciraia99
 
 It sets aside data, key and `compose.yml`, changes the image and waits for an answer; if none comes, everything goes back as it was by itself. Address, users and passwords stay the same and the apps reconnect on their own.
-Without Docker: this server opens the other's data by itself. For the way back, `posta copia <file> vinciraia99` writes the data the way the other one reads it (from 1.28), and there `posta ripristina <file>` puts them in place, with the same key.
+Without Docker: this server opens the other's data by itself. For the way back, `posta copy <file> vinciraia99` writes the data the way the other one reads it (from 1.28), and there `posta ripristina <file>` puts them in place, with the same key.
 
 Good to know: the signatures for everybody don't exist there, so they stay out; the built-in antivirus is on there unless you turn it off, here it's the opposite (`POSTA_VIRUS`).
 Export and Import in the settings move something else, only the mail of a mailbox, and work with both servers.
@@ -337,25 +337,27 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `POSTA_INDIRIZZO` | public address, `https://…` | `http://localhost:port` |
-| `POSTA_CHIAVE_FILE` / `POSTA_CHIAVE` | master key, at least 32 random characters | required |
-| `POSTA_ASCOLTO` | listening address and port | `127.0.0.1:8080` |
-| `POSTA_DATI`, `POSTA_WEB` | data folder, interface folder | `./dati`, `./dist/web` |
-| `POSTA_REGISTRAZIONE` | `chiusa` (closed), `primo` (first user only, with a code), `aperta` (open) | `chiusa` |
+| `POSTA_ADDRESS` | public address, `https://…` | `http://localhost:port` |
+| `POSTA_KEY_FILE` / `POSTA_KEY` | master key, at least 32 random characters | required |
+| `POSTA_LISTEN` | listening address and port | `127.0.0.1:8080` |
+| `POSTA_DATA`, `POSTA_WEB` | data folder, interface folder | `./dati`, `./dist/web` |
+| `POSTA_REGISTRATION` | `closed`, `first` (first user only, with a code), `open` | `closed` |
 | `POSTA_PROXY` | `1` if there is exactly one trusted proxy in front | no |
-| `POSTA_HOST_INTERNI` | `1` to allow mail servers on the internal network | no |
+| `POSTA_INTERNAL_HOSTS` | `1` to allow mail servers on the internal network | no |
 | `POSTA_ANTIVIRUS` | `clamd` socket | none |
 | `POSTA_VIRUS` | optional local YARA scanner | 0 |
-| `POSTA_ABUSE_CHIAVE` | free key of auth.abuse.ch: known viruses and the sites that spread them | none |
-| `POSTA_LUOGHI` | where places are searched for the calendar; `0`: nowhere | Photon, on OpenStreetMap |
+| `POSTA_ABUSE_KEY` | free key of auth.abuse.ch: known viruses and the sites that spread them | none |
+| `POSTA_PLACES` | where places are searched for the calendar; `0`: nowhere | Photon, on OpenStreetMap |
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | turn on [sign-in with Google and Microsoft](#google-and-microsoft-sign-in-optional) | off |
-| `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | maximum sizes of messages and attachments | 50, 25 |
+| `POSTA_MAX_MESSAGE_MB`, `POSTA_MAX_ATTACHMENTS_MB` | maximum sizes of messages and attachments | 50, 25 |
 | `POSTA_CACHE_MB` | encrypted copy of the latest messages on disk; 0: none | 150 |
-| `POSTA_PUSH_CONTATTO` | contact given to the browsers' push services, `https://…` or `mailto:…` | the public address |
-| `POSTA_DIARIO` | `debug` for a more detailed log | normal |
+| `POSTA_PUSH_CONTACT` | contact given to the browsers' push services, `https://…` or `mailto:…` | the public address |
+| `POSTA_LOG` | `debug` for a more detailed log | normal |
 
-`posta reimposta <user>` creates a new password and removes the second factor and passkeys for someone who is locked out;
-`posta copia <file>` copies the database, `posta verifica <file>` checks a copy, `posta ripristina <file>` puts it back.
+Up to 1.34 these names, their values and the commands below were in Italian (`POSTA_INDIRIZZO`, `primo`, `posta copia`…). They still work, so a server already set up needs no change; if both are written, the old name counts.
+
+`posta reset <user>` creates a new password and removes the second factor and passkeys for someone who is locked out;
+`posta copy <file>` copies the database, `posta verify <file>` checks a copy, `posta restore <file>` puts it back.
 
 ## More people on the same server
 
@@ -621,7 +623,7 @@ HTTPS. La casella resta dov'è: Posta la legge via IMAP e spedisce via SMTP, non
 
     mkdir posta && cd posta
     curl -fLO https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/compose.yml
-    curl -fL -o .env https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/.env.example   # e si scrive il proprio indirizzo in POSTA_INDIRIZZO
+    curl -fL -o .env https://raw.githubusercontent.com/andrea1999-wq/posta-webui/main/.env.example   # e si scrive il proprio indirizzo in POSTA_ADDRESS
     mkdir -p dati segreti
     head -c 48 /dev/urandom | base64 > segreti/chiave
     sudo chown -R 10001:10001 dati segreti
@@ -650,19 +652,19 @@ Bastano 384 MB di RAM. L'immagine la costruisce GitHub da questo codice; per com
 non si aprono più; chi ha entrambi può leggere tutto. Questi comandi fanno una copia completa mentre Posta è in funzione (il file
 non deve esistere già) e controllano che si apra davvero con la chiave di adesso:
 
-    sudo docker compose exec posta /posta copia /dati/copia.db
-    sudo docker compose exec posta /posta verifica /dati/copia.db
+    sudo docker compose exec posta /posta copy /dati/copia.db
+    sudo docker compose exec posta /posta verify /dati/copia.db
 
 Per ripristinarla, a Posta ferma (i dati di prima restano accanto, come `posta.db.prima-…`). I messaggi che aspettavano di
 partire possono essere partiti dopo la copia, quindi non ripartono da soli: si trovano in "In uscita".
 
     sudo docker compose stop
-    sudo docker compose run --rm posta ripristina /dati/copia.db
+    sudo docker compose run --rm posta restore /dati/copia.db
     sudo docker compose up -d
 
 **Aggiornare**: `sudo docker compose pull && sudo docker compose up -d`, dopo aver fatto una copia.
 
-Per provarla sul proprio PC senza proxy si mette `POSTA_INDIRIZZO=http://localhost:8090`.
+Per provarla sul proprio PC senza proxy si mette `POSTA_ADDRESS=http://localhost:8090`.
 
 ### Su Proxmox, senza Docker
 
@@ -680,7 +682,7 @@ Con Docker, nella cartella con `compose.yml`:
     sudo bash switch.sh andrea1999-wq     # oppure: vinciraia99
 
 Mette da parte dati, chiave e `compose.yml`, cambia l'immagine e aspetta che risponda; se non risponde, rimette da solo tutto com'era. Indirizzo, utenti e password restano gli stessi e le app si ricollegano da sole.
-Senza Docker: questo server apre da solo i dati dell'altro. Per tornare, `posta copia <file> vinciraia99` scrive i dati come li legge lui (dalla 1.28), e là `posta ripristina <file>` li mette al loro posto, con la stessa chiave.
+Senza Docker: questo server apre da solo i dati dell'altro. Per tornare, `posta copy <file> vinciraia99` scrive i dati come li legge lui (dalla 1.28), e là `posta ripristina <file>` li mette al loro posto, con la stessa chiave.
 
 Da sapere: le firme per tutti da lui non ci sono, quindi restano fuori; l'antivirus integrato da lui è acceso finché non si spegne, qui è il contrario (`POSTA_VIRUS`).
 Esporta e Importa nelle impostazioni spostano un'altra cosa, solo la posta di una casella, e funzionano con tutti e due i server.
@@ -786,25 +788,27 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 
 | Variabile | Significato | Di serie |
 |---|---|---|
-| `POSTA_INDIRIZZO` | indirizzo pubblico, `https://…` | `http://localhost:porta` |
-| `POSTA_CHIAVE_FILE` / `POSTA_CHIAVE` | chiave principale, almeno 32 caratteri casuali | obbligatoria |
-| `POSTA_ASCOLTO` | indirizzo e porta di ascolto | `127.0.0.1:8080` |
-| `POSTA_DATI`, `POSTA_WEB` | cartella dei dati, cartella dell'interfaccia | `./dati`, `./dist/web` |
-| `POSTA_REGISTRAZIONE` | `chiusa`, `primo` (solo il primo utente, con codice), `aperta` | `chiusa` |
+| `POSTA_ADDRESS` | indirizzo pubblico, `https://…` | `http://localhost:porta` |
+| `POSTA_KEY_FILE` / `POSTA_KEY` | chiave principale, almeno 32 caratteri casuali | obbligatoria |
+| `POSTA_LISTEN` | indirizzo e porta di ascolto | `127.0.0.1:8080` |
+| `POSTA_DATA`, `POSTA_WEB` | cartella dei dati, cartella dell'interfaccia | `./dati`, `./dist/web` |
+| `POSTA_REGISTRATION` | `closed` (chiusa), `first` (solo il primo utente, con codice), `open` (aperta) | `closed` |
 | `POSTA_PROXY` | `1` se davanti c'è un solo proxy fidato | no |
-| `POSTA_HOST_INTERNI` | `1` per permettere server di posta nella rete interna | no |
+| `POSTA_INTERNAL_HOSTS` | `1` per permettere server di posta nella rete interna | no |
 | `POSTA_ANTIVIRUS` | socket di `clamd` | nessuno |
 | `POSTA_VIRUS` | motore YARA locale facoltativo | 0 |
-| `POSTA_ABUSE_CHIAVE` | chiave gratuita di auth.abuse.ch: virus noti e siti che li diffondono | nessuna |
-| `POSTA_LUOGHI` | dove si cercano i luoghi per il calendario; `0`: da nessuna parte | Photon, su OpenStreetMap |
+| `POSTA_ABUSE_KEY` | chiave gratuita di auth.abuse.ch: virus noti e siti che li diffondono | nessuna |
+| `POSTA_PLACES` | dove si cercano i luoghi per il calendario; `0`: da nessuna parte | Photon, su OpenStreetMap |
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | accendono [l'accesso con Google e Microsoft](#accesso-con-google-e-microsoft-facoltativo) | spento |
-| `POSTA_MAX_MESSAGGIO_MB`, `POSTA_MAX_ALLEGATI_MB` | misure massime | 50, 25 |
+| `POSTA_MAX_MESSAGE_MB`, `POSTA_MAX_ATTACHMENTS_MB` | misure massime | 50, 25 |
 | `POSTA_CACHE_MB` | copia cifrata degli ultimi messaggi su disco; 0: nessuna | 150 |
-| `POSTA_PUSH_CONTATTO` | contatto dato ai servizi di notifica dei browser, `https://…` o `mailto:…` | l'indirizzo pubblico |
-| `POSTA_DIARIO` | `debug` per un registro più dettagliato | normale |
+| `POSTA_PUSH_CONTACT` | contatto dato ai servizi di notifica dei browser, `https://…` o `mailto:…` | l'indirizzo pubblico |
+| `POSTA_LOG` | `debug` per un registro più dettagliato | normale |
 
-`posta reimposta <utente>` crea una nuova password e toglie secondo fattore e passkey a chi resta chiuso fuori;
-`posta copia <file>` copia il database, `posta verifica <file>` controlla una copia, `posta ripristina <file>` la rimette.
+Fino alla 1.34 questi nomi, i loro valori e i comandi qui sotto erano in italiano (`POSTA_INDIRIZZO`, `primo`, `posta copia`…). Funzionano ancora, quindi su un server già installato non c'è niente da cambiare; se ci sono tutti e due, vale il nome vecchio.
+
+`posta reset <utente>` crea una nuova password e toglie secondo fattore e passkey a chi resta chiuso fuori;
+`posta copy <file>` copia il database, `posta verify <file>` controlla una copia, `posta restore <file>` la rimette.
 
 ## Più persone sullo stesso server
 

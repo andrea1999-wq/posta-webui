@@ -96,16 +96,16 @@ export class Engine {
     this.base = `http://localhost:${port}`;
     this.processOf = spawn(process.env.POSTA_BIN!, [], {
       env: {
-        POSTA_ASCOLTO: `127.0.0.1:${port}`,
-        POSTA_INDIRIZZO: this.base,
-        POSTA_CHIAVE: this.key,
-        POSTA_DATI: this.data,
+        POSTA_LISTEN: `127.0.0.1:${port}`,
+        POSTA_ADDRESS: this.base,
+        POSTA_KEY: this.key,
+        POSTA_DATA: this.data,
         POSTA_WEB: '/nessuna',
-        POSTA_HOST_INTERNI: '1',
-        POSTA_SVILUPPO: '1',
-        POSTA_PROVA_IMMAGINI: `${f}/immagini`,
-        POSTA_PROVA_PUSH: `${f}/push`,
-        POSTA_PROVA_DISDETTE: `${f}/disdette`,
+        POSTA_INTERNAL_HOSTS: '1',
+        POSTA_DEVELOPMENT: '1',
+        POSTA_TEST_IMAGES: `${f}/immagini`,
+        POSTA_TEST_PUSH: `${f}/push`,
+        POSTA_TEST_UNSUBSCRIBE: `${f}/disdette`,
         ...this.env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -139,17 +139,17 @@ export class Engine {
       });
     }
   }
-  /** A program command (`copia`, `verifica`, `ripristina`…) on the same data. */
+  /** A program command (`copy`, `verify`, `restore`…) on the same data. */
   command(args: string[], env: Record<string, string> = {}): { code: number | null; text: string } {
     const r = spawnSync(process.env.POSTA_BIN!, args, {
-      env: { POSTA_CHIAVE: this.key, POSTA_DATI: this.data, ...env },
+      env: { POSTA_KEY: this.key, POSTA_DATA: this.data, ...env },
       encoding: 'utf8',
     });
     return { code: r.status, text: r.stdout + r.stderr };
   }
   /** Stops and deletes everything. */
   async close() {
-    if (process.env.POSTA_DIARIO_PROVE) console.log(this.journal);
+    if (process.env.POSTA_TEST_LOG) console.log(this.journal);
     await this.stop();
     this.fake?.closeAllConnections();
     this.fake?.close();

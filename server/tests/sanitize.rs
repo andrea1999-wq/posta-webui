@@ -34,7 +34,7 @@ fn answer_to(control: &UnixStream, job: &serde_json::Value) -> Vec<u8> {
 fn a_badly_written_table_does_not_dirty_the_result() {
     let (control, theirs) = UnixStream::pair().unwrap();
     let mut process = Command::new(env!("CARGO_BIN_EXE_posta"))
-        .arg("pulisci")
+        .arg("clean")
         .env_clear()
         .stdin(Stdio::from(OwnedFd::from(theirs)))
         .stdout(Stdio::null())

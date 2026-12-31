@@ -38,7 +38,7 @@ describe.skipIf(!RADICALE)('promemoria, ricerca e luoghi', () => {
         }),
       );
     });
-    ctx = new Engine({ POSTA_LUOGHI: `http://127.0.0.1:${await listen(map)}/api/` });
+    ctx = new Engine({ POSTA_PLACES: `http://127.0.0.1:${await listen(map)}/api/` });
     await ctx.startUp();
     cookie = await ctx.enter('anna');
     ({ api, events } = caller(ctx, cookie));

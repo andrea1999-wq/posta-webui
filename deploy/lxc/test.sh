@@ -3,12 +3,12 @@
 # Without arguments it tests what is installed; with a folder, the program and posta.service in it, before installing them.
 P=${1:-/opt/posta}; S=/etc/systemd/system/posta.service; [ -z "$1" ] || S=$P/posta.service
 cd /run; U=/run/systemd/system; A=https://127.0.0.1:8444
-fine() { systemctl stop posta-prova posta-pulisci 2>/dev/null; rm -rf $U/posta-prova.service $U/posta-pulisci.service /etc/nginx/conf.d/prova.conf /var/lib/private/posta-prova /var/lib/posta-prova /run/prova; systemctl daemon-reload; systemctl reload nginx; }
-trap fine EXIT
-mkdir -p /run/prova $U; printf "POSTA_INDIRIZZO=$A\nPOSTA_REGISTRAZIONE=aperta\n" > /run/prova/ambiente; head -c 48 /dev/urandom | base64 > /run/prova/chiave
+cleanup() { systemctl stop posta-prova posta-pulisci 2>/dev/null; rm -rf $U/posta-prova.service $U/posta-pulisci.service /etc/nginx/conf.d/prova.conf /var/lib/private/posta-prova /var/lib/posta-prova /run/prova; systemctl daemon-reload; systemctl reload nginx; }
+trap cleanup EXIT
+mkdir -p /run/prova $U; printf "POSTA_ADDRESS=$A\nPOSTA_REGISTRATION=open\n" > /run/prova/ambiente; head -c 48 /dev/urandom | base64 > /run/prova/chiave
 sed -e "s#/opt/posta/posta#$P/posta#" -e 's#127.0.0.1:8080#127.0.0.1:8081#; s#/var/lib/posta#/var/lib/posta-prova#; s#^StateDirectory=posta#StateDirectory=posta-prova#; s#/etc/posta/#/run/prova/#g' $S > $U/posta-prova.service
 echo '{"Arrivo":{"html":"<p onclick=\"x()\">Ciao <b>Anna</b><script>alert(1)</script></p>","fonti":{"remote":false,"scaricate":{},"cid":{}}}}' > /run/prova/in.json; chmod -R a+rX /run/prova
-sed -e 's#^ExecStart=.*#ExecStart='"$P"'/posta pulisci\nStandardInput=file:/run/prova/in.json\nType=oneshot#; /^Restart/d; s#^StateDirectory=posta#StateDirectory=posta-prova#; s#/etc/posta/#/run/prova/#g' $S > $U/posta-pulisci.service
+sed -e 's#^ExecStart=.*#ExecStart='"$P"'/posta clean\nStandardInput=file:/run/prova/in.json\nType=oneshot#; /^Restart/d; s#^StateDirectory=posta#StateDirectory=posta-prova#; s#/etc/posta/#/run/prova/#g' $S > $U/posta-pulisci.service
 sed -e 's#listen 443 ssl default_server#listen 127.0.0.1:8444 ssl#; s#8080#8081#; s#\$collegamento#$collegamento2#g' /etc/nginx/sites-available/posta > /etc/nginx/conf.d/prova.conf
 systemctl daemon-reload; systemctl reload nginx; systemctl start posta-prova; sleep 3
 echo "== pulizia"; systemctl start posta-pulisci; journalctl -u posta-pulisci -n 6 -o cat --no-pager

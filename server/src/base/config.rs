@@ -1,4 +1,4 @@
-//! Configuration from environment variables. Without `POSTA_SVILUPPO=1` the strict rules always apply.
+//! Configuration from environment variables. Without `POSTA_DEVELOPMENT=1` the strict rules always apply.
 use crate::oauth::{Client, Provider};
 use std::{collections::HashMap, net::SocketAddr, path::PathBuf};
 use url::Url;
@@ -55,41 +55,69 @@ pub struct Config {
     pub oauth: HashMap<Provider, Client>,
 }
 
+/// The names the settings had up to 1.34, in Italian. Servers already set up have them written, and go on working as they are.
+const OLD_NAMES: [(&str, &str); 14] = [
+    ("POSTA_ADDRESS", "POSTA_INDIRIZZO"),
+    ("POSTA_KEY", "POSTA_CHIAVE"),
+    ("POSTA_KEY_FILE", "POSTA_CHIAVE_FILE"),
+    ("POSTA_LISTEN", "POSTA_ASCOLTO"),
+    ("POSTA_DATA", "POSTA_DATI"),
+    ("POSTA_REGISTRATION", "POSTA_REGISTRAZIONE"),
+    ("POSTA_INTERNAL_HOSTS", "POSTA_HOST_INTERNI"),
+    ("POSTA_ABUSE_KEY", "POSTA_ABUSE_CHIAVE"),
+    ("POSTA_PLACES", "POSTA_LUOGHI"),
+    ("POSTA_MAX_MESSAGE_MB", "POSTA_MAX_MESSAGGIO_MB"),
+    ("POSTA_MAX_ATTACHMENTS_MB", "POSTA_MAX_ALLEGATI_MB"),
+    ("POSTA_PUSH_CONTACT", "POSTA_PUSH_CONTATTO"),
+    ("POSTA_LOG", "POSTA_DIARIO"),
+    ("POSTA_DEVELOPMENT", "POSTA_SVILUPPO"),
+];
+/// A setting, by its name of today. An old name counts more: somebody wrote it, while the new one may be only what the image or
+/// the service bring with them.
+fn written(read: &impl Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    let filled = |n: &str| read(n).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let old = OLD_NAMES.iter().find(|x| x.0 == name).and_then(|x| filled(x.1));
+    old.or_else(|| filled(name))
+}
+pub fn setting(name: &str) -> Option<String> {
+    written(&|n| std::env::var(n).ok(), name)
+}
+
 impl Config {
     pub fn from_environment(read: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
-        let v = |n: &str| read(n).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let v = |n: &str| written(&read, n);
         let yes =
             |n: &str| v(n).is_some_and(|s| ["1", "si", "sì", "true", "yes", "on"].contains(&s.to_lowercase().as_str()));
         let mb = |n: &str, d: usize| -> Result<usize, String> {
             v(n).map_or(Ok(d), |s| s.parse().map_err(|_| format!("{n} deve essere un numero"))).map(|m| m * 1024 * 1024)
         };
-        let development = yes("POSTA_SVILUPPO");
-        let listening: SocketAddr = v("POSTA_ASCOLTO")
+        let development = yes("POSTA_DEVELOPMENT");
+        let listening: SocketAddr = v("POSTA_LISTEN")
             .unwrap_or("127.0.0.1:8080".into())
             .parse()
-            .map_err(|_| "POSTA_ASCOLTO deve essere indirizzo:porta")?;
+            .map_err(|_| "POSTA_LISTEN deve essere indirizzo:porta")?;
         // The key can be in a file (Docker/systemd secrets), so it doesn't show up in the environment.
-        let key = match v("POSTA_CHIAVE_FILE") {
-            Some(f) => std::fs::read_to_string(&f).map_err(|e| format!("POSTA_CHIAVE_FILE: {e}"))?.trim().to_string(),
-            None => v("POSTA_CHIAVE").unwrap_or_default(),
+        let key = match v("POSTA_KEY_FILE") {
+            Some(f) => std::fs::read_to_string(&f).map_err(|e| format!("POSTA_KEY_FILE: {e}"))?.trim().to_string(),
+            None => v("POSTA_KEY").unwrap_or_default(),
         };
         if key.len() < 32 {
-            return Err("POSTA_CHIAVE (o POSTA_CHIAVE_FILE) deve contenere almeno 32 caratteri casuali".into());
+            return Err("POSTA_KEY (o POSTA_KEY_FILE) deve contenere almeno 32 caratteri casuali".into());
         }
-        let base = Url::parse(&v("POSTA_INDIRIZZO").unwrap_or(format!("http://localhost:{}", listening.port())))
-            .map_err(|_| "POSTA_INDIRIZZO non è un indirizzo valido")?;
-        let host = base.host_str().ok_or("POSTA_INDIRIZZO non ha un nome host")?.to_string();
+        let base = Url::parse(&v("POSTA_ADDRESS").unwrap_or(format!("http://localhost:{}", listening.port())))
+            .map_err(|_| "POSTA_ADDRESS non è un indirizzo valido")?;
+        let host = base.host_str().ok_or("POSTA_ADDRESS non ha un nome host")?.to_string();
         if base.scheme() != "https" && !development && !["localhost", "127.0.0.1"].contains(&host.as_str()) {
-            return Err("POSTA_INDIRIZZO deve essere https: senza, password e posta viaggerebbero in chiaro".into());
+            return Err("POSTA_ADDRESS deve essere https: senza, password e posta viaggerebbero in chiaro".into());
         }
         if development && (!listening.ip().is_loopback() || !["localhost", "127.0.0.1"].contains(&host.as_str())) {
-            return Err("POSTA_SVILUPPO lascia entrare senza password: funziona solo su localhost".into());
+            return Err("POSTA_DEVELOPMENT lascia entrare senza password: funziona solo su localhost".into());
         }
-        let registration = match v("POSTA_REGISTRAZIONE").unwrap_or("chiusa".into()).as_str() {
-            "aperta" => Registration::Open,
-            "primo" => Registration::First,
-            "chiusa" => Registration::Closed,
-            _ => return Err("POSTA_REGISTRAZIONE deve essere aperta, primo o chiusa".into()),
+        let registration = match v("POSTA_REGISTRATION").unwrap_or("closed".into()).as_str() {
+            "open" | "aperta" => Registration::Open,
+            "first" | "primo" => Registration::First,
+            "closed" | "chiusa" => Registration::Closed,
+            _ => return Err("POSTA_REGISTRATION deve essere open, first o closed".into()),
         };
         let fake = |n: &str| v(n).filter(|_| development).and_then(|s| Url::parse(&s).ok());
         let mut oauth = HashMap::new();
@@ -117,49 +145,48 @@ impl Config {
             if !Provider::Google.validate(id, secret) {
                 return Err("POSTA_GOOGLE_FILE deve essere il file JSON di un client \"Applicazione web\" scaricato da Google, con il segreto".into());
             }
-            app(Provider::Google, id, secret, "POSTA_PROVA_GOOGLE");
+            app(Provider::Google, id, secret, "POSTA_TEST_GOOGLE");
         }
         if let Some(id) = v("POSTA_MICROSOFT_ID") {
             if !Provider::Microsoft.validate(&id, "") {
                 return Err("POSTA_MICROSOFT_ID ha questa forma: 00000000-0000-0000-0000-000000000000".into());
             }
-            app(Provider::Microsoft, &id.to_lowercase(), "", "POSTA_PROVA_MICROSOFT");
+            app(Provider::Microsoft, &id.to_lowercase(), "", "POSTA_TEST_MICROSOFT");
         }
         Ok(Config {
             listening,
             key,
-            data: v("POSTA_DATI").unwrap_or("./dati".into()).into(),
+            data: v("POSTA_DATA").unwrap_or("./dati".into()).into(),
             web: v("POSTA_WEB").unwrap_or("./dist/web".into()).into(),
             proxy: yes("POSTA_PROXY"),
             registration,
-            internal_hosts: yes("POSTA_HOST_INTERNI"),
-            max_message: mb("POSTA_MAX_MESSAGGIO_MB", 50)?,
+            internal_hosts: yes("POSTA_INTERNAL_HOSTS"),
+            max_message: mb("POSTA_MAX_MESSAGE_MB", 50)?,
             cache_mb: mb("POSTA_CACHE_MB", 150)? / 1024 / 1024,
-            categories_after: v("POSTA_PROVA_CATEGORIE")
+            categories_after: v("POSTA_TEST_CATEGORIES")
                 .filter(|_| development)
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(90),
-            max_attachments: mb("POSTA_MAX_ALLEGATI_MB", 25)?,
-            vapid_contact: v("POSTA_PUSH_CONTATTO").unwrap_or(if base.scheme() == "https" {
+            max_attachments: mb("POSTA_MAX_ATTACHMENTS_MB", 25)?,
+            vapid_contact: v("POSTA_PUSH_CONTACT").unwrap_or(if base.scheme() == "https" {
                 base.origin().ascii_serialization()
             } else {
                 format!("mailto:postmaster@{host}")
             }),
             antivirus: v("POSTA_ANTIVIRUS").map(PathBuf::from),
             // While developing nothing is downloaded, unless there are rules made for that.
-            virus: if development { v("POSTA_PROVA_VIRUS").is_some() } else { yes("POSTA_VIRUS") },
-            abuse_key: v("POSTA_ABUSE_CHIAVE")
-                .filter(|k| k.len() <= 200 && k.chars().all(|c| c.is_ascii_alphanumeric())),
-            fake_rules: v("POSTA_PROVA_VIRUS").filter(|_| development).map(PathBuf::from),
-            fake_images: fake("POSTA_PROVA_IMMAGINI"),
-            fake_unsubscriptions: fake("POSTA_PROVA_DISDETTE"),
-            fake_push: fake("POSTA_PROVA_PUSH"),
-            fake_search: fake("POSTA_PROVA_RICERCA"),
-            fake_versions: fake("POSTA_PROVA_VERSIONI"),
-            places: match v("POSTA_LUOGHI").as_deref() {
+            virus: if development { v("POSTA_TEST_VIRUS").is_some() } else { yes("POSTA_VIRUS") },
+            abuse_key: v("POSTA_ABUSE_KEY").filter(|k| k.len() <= 200 && k.chars().all(|c| c.is_ascii_alphanumeric())),
+            fake_rules: v("POSTA_TEST_VIRUS").filter(|_| development).map(PathBuf::from),
+            fake_images: fake("POSTA_TEST_IMAGES"),
+            fake_unsubscriptions: fake("POSTA_TEST_UNSUBSCRIBE"),
+            fake_push: fake("POSTA_TEST_PUSH"),
+            fake_search: fake("POSTA_TEST_SEARCH"),
+            fake_versions: fake("POSTA_TEST_VERSIONS"),
+            places: match v("POSTA_PLACES").as_deref() {
                 Some("0" | "no") => None,
                 Some(u) => Some(Url::parse(u).ok().filter(|u| development || u.scheme() == "https").ok_or(
-                    "POSTA_LUOGHI deve essere un indirizzo https, oppure 0 per spegnere la ricerca dei luoghi",
+                    "POSTA_PLACES deve essere un indirizzo https, oppure 0 per spegnere la ricerca dei luoghi",
                 )?),
                 None => Some(Url::parse("https://photon.komoot.io/api/").expect("indirizzo dei luoghi")),
             },
@@ -176,21 +203,21 @@ mod tests {
     fn with(v: &[(&str, &str)]) -> Result<Config, String> {
         Config::from_environment(|n| v.iter().find(|x| x.0 == n).map(|x| x.1.to_string()))
     }
-    const K: (&str, &str) = ("POSTA_CHIAVE", "0123456789012345678901234567890123");
+    const K: (&str, &str) = ("POSTA_KEY", "0123456789012345678901234567890123");
     #[test]
     fn strict_by_default() {
         assert!(with(&[]).is_err());
         let c = with(&[K]).unwrap();
         assert!(c.registration == Registration::Closed && !c.internal_hosts && !c.development && !c.proxy);
-        assert!(with(&[K, ("POSTA_INDIRIZZO", "http://posta.example.com")]).is_err());
-        assert!(with(&[K, ("POSTA_INDIRIZZO", "https://posta.example.com")]).is_ok());
-        for x in [("POSTA_INDIRIZZO", "https://posta.example.com"), ("POSTA_ASCOLTO", "0.0.0.0:8080")] {
-            assert!(with(&[K, ("POSTA_SVILUPPO", "1"), x]).is_err())
+        assert!(with(&[K, ("POSTA_ADDRESS", "http://posta.example.com")]).is_err());
+        assert!(with(&[K, ("POSTA_ADDRESS", "https://posta.example.com")]).is_ok());
+        for x in [("POSTA_ADDRESS", "https://posta.example.com"), ("POSTA_LISTEN", "0.0.0.0:8080")] {
+            assert!(with(&[K, ("POSTA_DEVELOPMENT", "1"), x]).is_err())
         }
         let c = with(&[
             K,
-            ("POSTA_PROVA_IMMAGINI", "http://127.0.0.1:1"),
-            ("POSTA_PROVA_MICROSOFT", "http://127.0.0.1:1"),
+            ("POSTA_TEST_IMAGES", "http://127.0.0.1:1"),
+            ("POSTA_TEST_MICROSOFT", "http://127.0.0.1:1"),
             ("POSTA_MICROSOFT_ID", "AAAAAAAA-2222-3333-4444-555555555555"),
         ])
         .unwrap();
@@ -200,6 +227,35 @@ mod tests {
                 && c.oauth[&Provider::Microsoft].fake.is_none()
                 && c.oauth[&Provider::Microsoft].id.starts_with("aaaaaaaa-")
         );
+    }
+    /// A server set up before 1.35 starts the same, with nothing to change.
+    #[test]
+    fn the_old_names_still_count() {
+        let c = with(&[
+            ("POSTA_CHIAVE", K.1),
+            ("POSTA_INDIRIZZO", "https://posta.example.com"),
+            ("POSTA_REGISTRAZIONE", "primo"),
+            ("POSTA_HOST_INTERNI", "1"),
+            ("POSTA_MAX_ALLEGATI_MB", "7"),
+            // What the image brings, next to what was written by hand; an empty one is as if it weren't there.
+            ("POSTA_DATI", "/altrove"),
+            ("POSTA_DATA", "/dati"),
+            ("POSTA_ASCOLTO", ""),
+            ("POSTA_LISTEN", "0.0.0.0:8080"),
+        ])
+        .unwrap();
+        assert!(c.registration == Registration::First && c.internal_hosts && c.key == K.1);
+        assert_eq!(c.base.as_str(), "https://posta.example.com/");
+        assert_eq!((c.max_attachments, c.listening.port()), (7 * 1024 * 1024, 8080));
+        assert_eq!(c.data, PathBuf::from("/altrove"));
+        for (new, before) in [("open", "aperta"), ("first", "primo"), ("closed", "chiusa")] {
+            let say = |v| with(&[K, ("POSTA_REGISTRATION", v)]).unwrap().registration;
+            assert_eq!(say(new), say(before))
+        }
+        for (name, before) in OLD_NAMES {
+            assert_eq!(written(&|n| (n == before).then(|| "x".into()), name).as_deref(), Some("x"), "{before}");
+            assert_eq!(written(&|n| (n == name).then(|| "x".into()), name).as_deref(), Some("x"), "{name}");
+        }
     }
     #[test]
     fn google_and_microsoft_apps() {

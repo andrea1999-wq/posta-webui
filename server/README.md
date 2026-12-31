@@ -7,8 +7,8 @@ interface, and keeps its data in a single SQLite database. A second one, `cache.
 
     cargo test --locked                        # unit tests, next to the code
     cargo build --release --locked             # target/release/posta
-    posta copia|verifica|ripristina <file>     # copy the database, check a copy, put it back
-    posta reimposta <user>                     # new password for someone locked out
+    posta copy|verify|restore <file>           # copy the database, check a copy, put it back
+    posta reset <user>                         # new password for someone locked out
 
 ## Where things are
 

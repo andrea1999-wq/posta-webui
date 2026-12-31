@@ -106,7 +106,7 @@ async function arrived(subject: string, user = BRUNO): Promise<string> {
 }
 
 beforeAll(async () => {
-  ctx = new Engine({ POSTA_SVILUPPO: '0', POSTA_REGISTRAZIONE: 'primo' });
+  ctx = new Engine({ POSTA_DEVELOPMENT: '0', POSTA_REGISTRATION: 'first' });
   await ctx.startUp();
   owner = await enter('titolare', /primo utente: (\S+)/.exec(ctx.journal)![1]!);
   for (const email of [ANNA, PRIVATE]) {

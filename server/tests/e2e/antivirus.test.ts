@@ -75,7 +75,7 @@ describe('antivirus integrato', () => {
       f,
       'import "pe"\nrule Finto_Virus { meta: score = 90 strings: $a = "FINTO-VIRUS" condition: $a }\nrule Rotta { condition: niente }\nrule SUSP_Strano { strings: $a = "FORSE-STRANO" condition: $a and not pe.is_pe }\n',
     );
-    ctx = new Engine({ POSTA_PROVA_VIRUS: f });
+    ctx = new Engine({ POSTA_TEST_VIRUS: f });
     await ctx.startUp();
     cookie = await ctx.enter('ivo');
     const server = (port: number) => ({ host: gm.host, port, tls: 'none', user: IVO, password: 'x' });

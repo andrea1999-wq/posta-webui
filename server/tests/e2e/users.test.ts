@@ -36,7 +36,7 @@ const id = async (name: string) => (await users()).users.find((u) => u.name === 
 
 describe('più utenti sullo stesso server', () => {
   beforeAll(async () => {
-    ctx = new Engine({ POSTA_SVILUPPO: '0', POSTA_REGISTRAZIONE: 'primo', POSTA_PROXY: '1' });
+    ctx = new Engine({ POSTA_DEVELOPMENT: '0', POSTA_REGISTRATION: 'first', POSTA_PROXY: '1' });
     await ctx.startUp();
     const code = /primo utente: (\S+)/.exec(ctx.journal)![1]!;
     owner = (await api('POST', '/auth/password/register', { username: 'capo', password: PW, code })).cookie;

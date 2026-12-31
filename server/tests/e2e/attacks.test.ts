@@ -33,7 +33,7 @@ const count = (l: { status: number }[], s: number) => l.filter((r) => r.status =
 
 describe('indovinare la password', () => {
   beforeAll(async () => {
-    ctx = new Engine({ POSTA_SVILUPPO: '0', POSTA_REGISTRAZIONE: 'aperta', POSTA_PROXY: '1' });
+    ctx = new Engine({ POSTA_DEVELOPMENT: '0', POSTA_REGISTRATION: 'open', POSTA_PROXY: '1' });
     await ctx.startUp();
     expect(
       (
@@ -311,13 +311,13 @@ describe('contro il server', () => {
 
 describe('avvio', () => {
   it('dietro https impone al browser connessioni sempre cifrate', async () => {
-    ctx = new Engine({ POSTA_SVILUPPO: '0', POSTA_INDIRIZZO: 'https://posta.example.com' });
+    ctx = new Engine({ POSTA_DEVELOPMENT: '0', POSTA_ADDRESS: 'https://posta.example.com' });
     await ctx.startUp();
     expect((await api('GET', '/api/me')).headers['strict-transport-security']).toMatch(/max-age=\d{8}/);
     await ctx.close();
   });
   it('la modalità di sviluppo non parte fuori da questo computer', async () => {
-    for (const env of [{ POSTA_INDIRIZZO: 'https://posta.example.com' }, { POSTA_ASCOLTO: '0.0.0.0:0' }]) {
+    for (const env of [{ POSTA_ADDRESS: 'https://posta.example.com' }, { POSTA_LISTEN: '0.0.0.0:0' }]) {
       const m = new Engine(env);
       await expect(m.startUp()).rejects.toThrow(/solo su localhost/);
       await m.close();

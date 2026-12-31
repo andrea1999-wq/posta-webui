@@ -188,8 +188,8 @@ export const access = [
           redirect: true,
           err: [403, 404],
           why: t(
-            'Esiste solo con `POSTA_SVILUPPO`: su un server vero risponde 404.',
-            'It only exists with `POSTA_SVILUPPO`: on a real server it answers 404.',
+            'Esiste solo con `POSTA_DEVELOPMENT`: su un server vero risponde 404.',
+            'It only exists with `POSTA_DEVELOPMENT`: on a real server it answers 404.',
           ),
         },
       ],

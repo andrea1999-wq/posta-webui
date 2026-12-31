@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 ExecStart=/opt/posta/posta
-Environment=POSTA_ASCOLTO=127.0.0.1:8080 POSTA_PROXY=1 POSTA_DATI=/var/lib/posta POSTA_WEB=/opt/posta/web POSTA_CHIAVE_FILE=%d/chiave
+Environment=POSTA_LISTEN=127.0.0.1:8080 POSTA_PROXY=1 POSTA_DATA=/var/lib/posta POSTA_WEB=/opt/posta/web POSTA_KEY_FILE=%d/chiave
 EnvironmentFile=/etc/posta/ambiente
 LoadCredential=chiave:/etc/posta/chiave
 User=posta

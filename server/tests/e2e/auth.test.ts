@@ -112,7 +112,7 @@ class Device {
 
 describe('server pronto per Internet', () => {
   beforeAll(async () => {
-    ctx = new Engine({ POSTA_SVILUPPO: '0', POSTA_REGISTRAZIONE: 'primo', POSTA_PROXY: '1' });
+    ctx = new Engine({ POSTA_DEVELOPMENT: '0', POSTA_REGISTRATION: 'first', POSTA_PROXY: '1' });
     await ctx.startUp();
   });
   afterAll(() => ctx.close());
@@ -486,7 +486,7 @@ describe('attività e avvisi', () => {
   const titles = () => ctx.pushes.map((s) => JSON.stringify(s));
   // In development, because only there notifications go to the fake service.
   beforeAll(async () => {
-    ctx = new Engine({ POSTA_REGISTRAZIONE: 'aperta', POSTA_PROXY: '1' });
+    ctx = new Engine({ POSTA_REGISTRATION: 'open', POSTA_PROXY: '1' });
     await ctx.startUp();
   });
   afterAll(() => ctx.close());
@@ -571,9 +571,9 @@ describe('attività e avvisi', () => {
 describe('dietro https', () => {
   it('usa un cookie __Host- valido solo su connessioni cifrate', async () => {
     ctx = new Engine({
-      POSTA_SVILUPPO: '0',
-      POSTA_REGISTRAZIONE: 'aperta',
-      POSTA_INDIRIZZO: 'https://posta.example.com',
+      POSTA_DEVELOPMENT: '0',
+      POSTA_REGISTRATION: 'open',
+      POSTA_ADDRESS: 'https://posta.example.com',
     });
     await ctx.startUp();
     const r = await api('POST', '/auth/password/register', { username: 'anna', password: PW });
@@ -583,10 +583,7 @@ describe('dietro https', () => {
     await ctx.close();
   });
   it('rifiuta di partire con un indirizzo http pubblico o una chiave corta', async () => {
-    for (const env of [
-      { POSTA_INDIRIZZO: 'http://posta.example.com', POSTA_SVILUPPO: '0' },
-      { POSTA_CHIAVE: 'corta' },
-    ]) {
+    for (const env of [{ POSTA_ADDRESS: 'http://posta.example.com', POSTA_DEVELOPMENT: '0' }, { POSTA_KEY: 'corta' }]) {
       const m = new Engine(env);
       await expect(m.startUp()).rejects.toThrow(/non parte/);
       await m.close();

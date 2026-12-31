@@ -34,7 +34,7 @@ nano .env
 In `.env` write your address, with `https://`:
 
 ```
-POSTA_INDIRIZZO=https://posta.example.com
+POSTA_ADDRESS=https://posta.example.com
 ```
 
 Now create the data folder and the key that encrypts the passwords of your mailboxes. **Do this only once**: with another key
@@ -146,8 +146,8 @@ If you want the "Continue with Google" and "Continue with Microsoft" buttons, fo
 You need two things, **kept in two different places**: a copy of the database and the key from step 2. Whoever has both can read everything.
 
 ```sh
-sudo docker compose exec posta /posta copia /dati/copy-1.db
-sudo docker compose exec posta /posta verifica /dati/copy-1.db
+sudo docker compose exec posta /posta copy /dati/copy-1.db
+sudo docker compose exec posta /posta verify /dati/copy-1.db
 ```
 
 The first command makes the copy while Posta is running, the second checks that it opens. You find it in `dati/copy-1.db`: take it off the server.
@@ -157,7 +157,7 @@ Use a new name each time, because existing files are not overwritten.
 
 ```sh
 sudo docker compose stop
-sudo docker compose run --rm posta ripristina /dati/copy-1.db
+sudo docker compose run --rm posta restore /dati/copy-1.db
 sudo docker compose up -d
 ```
 
@@ -179,15 +179,15 @@ Start from the log: `sudo docker compose logs --tail 50 posta`
 
 | What you see | What to do |
 |---|---|
-| `POSTA_INDIRIZZO deve essere https` | the address in `.env` must start with `https://` |
-| `POSTA_CHIAVE … almeno 32 caratteri` | `segreti/chiave` is empty: create it as in step 2 |
-| `POSTA_CHIAVE_FILE: … denied` | the permissions are wrong: repeat the `chown` and `chmod` of step 2 |
-| `POSTA_CHIAVE_FILE: … directory` | Posta was started before creating the key and Docker made a folder: `sudo docker compose down`, `sudo rmdir segreti/chiave`, then step 2 |
+| `POSTA_ADDRESS deve essere https` | the address in `.env` must start with `https://` |
+| `POSTA_KEY … almeno 32 caratteri` | `segreti/chiave` is empty: create it as in step 2 |
+| `POSTA_KEY_FILE: … denied` | the permissions are wrong: repeat the `chown` and `chmod` of step 2 |
+| `POSTA_KEY_FILE: … directory` | Posta was started before creating the key and Docker made a folder: `sudo docker compose down`, `sudo rmdir segreti/chiave`, then step 2 |
 | the browser says 502 | Posta isn't running, or the proxy doesn't point to `127.0.0.1:8090` |
 | new mail only shows after reloading | the proxy doesn't forward WebSockets: compare it with step 4 |
-| the start code isn't there | there is already a user, or `POSTA_REGISTRAZIONE` is not `primo` |
-| a mail server on your own network is refused | write `POSTA_HOST_INTERNI=1` in `.env` and run `sudo docker compose up -d` |
-| you can't sign in any more | `sudo docker compose exec posta /posta reimposta USERNAME` prints a new password and removes two-step verification and passkeys |
+| the start code isn't there | there is already a user, or `POSTA_REGISTRATION` is not `first` |
+| a mail server on your own network is refused | write `POSTA_INTERNAL_HOSTS=1` in `.env` and run `sudo docker compose up -d` |
+| you can't sign in any more | `sudo docker compose exec posta /posta reset USERNAME` prints a new password and removes two-step verification and passkeys |
 
 All the settings are [in the README](README.md#settings). For Proxmox without Docker see [`deploy/`](deploy/README.md).
 
@@ -229,7 +229,7 @@ nano .env
 In `.env` scrivi il tuo indirizzo, con `https://`:
 
 ```
-POSTA_INDIRIZZO=https://posta.example.com
+POSTA_ADDRESS=https://posta.example.com
 ```
 
 Ora crea la cartella dei dati e la chiave che cifra le password delle caselle. **Si fa una volta sola**: con un'altra chiave le password
@@ -341,8 +341,8 @@ Se vuoi i pulsanti "Continua con Google" e "Continua con Microsoft", segui
 Servono due cose, **tenute in due posti diversi**: una copia del database e la chiave del passo 2. Chi le ha entrambe può leggere tutto.
 
 ```sh
-sudo docker compose exec posta /posta copia /dati/copia-1.db
-sudo docker compose exec posta /posta verifica /dati/copia-1.db
+sudo docker compose exec posta /posta copy /dati/copia-1.db
+sudo docker compose exec posta /posta verify /dati/copia-1.db
 ```
 
 Il primo comando fa la copia mentre Posta è accesa, il secondo controlla che si apra. La trovi in `dati/copia-1.db`: portala fuori dal server.
@@ -352,7 +352,7 @@ Usa ogni volta un nome nuovo, perché i file che ci sono già non vengono sovras
 
 ```sh
 sudo docker compose stop
-sudo docker compose run --rm posta ripristina /dati/copia-1.db
+sudo docker compose run --rm posta restore /dati/copia-1.db
 sudo docker compose up -d
 ```
 
@@ -374,14 +374,14 @@ Parti dal registro: `sudo docker compose logs --tail 50 posta`
 
 | Cosa vedi | Cosa fare |
 |---|---|
-| `POSTA_INDIRIZZO deve essere https` | l'indirizzo in `.env` deve cominciare con `https://` |
-| `POSTA_CHIAVE … almeno 32 caratteri` | `segreti/chiave` è vuoto: crealo come al passo 2 |
-| `POSTA_CHIAVE_FILE: … denied` | i permessi sono sbagliati: ripeti `chown` e `chmod` del passo 2 |
-| `POSTA_CHIAVE_FILE: … directory` | Posta è partita prima di creare la chiave e Docker ha fatto una cartella: `sudo docker compose down`, `sudo rmdir segreti/chiave`, poi il passo 2 |
+| `POSTA_ADDRESS deve essere https` | l'indirizzo in `.env` deve cominciare con `https://` |
+| `POSTA_KEY … almeno 32 caratteri` | `segreti/chiave` è vuoto: crealo come al passo 2 |
+| `POSTA_KEY_FILE: … denied` | i permessi sono sbagliati: ripeti `chown` e `chmod` del passo 2 |
+| `POSTA_KEY_FILE: … directory` | Posta è partita prima di creare la chiave e Docker ha fatto una cartella: `sudo docker compose down`, `sudo rmdir segreti/chiave`, poi il passo 2 |
 | il browser dice 502 | Posta è spenta, o il proxy non punta a `127.0.0.1:8090` |
 | la posta nuova si vede solo ricaricando | il proxy non fa passare i WebSocket: confrontalo col passo 4 |
-| il codice di avvio non c'è | c'è già un utente, o `POSTA_REGISTRAZIONE` non è `primo` |
-| un server di posta della tua rete viene rifiutato | scrivi `POSTA_HOST_INTERNI=1` in `.env` e dai `sudo docker compose up -d` |
-| non riesci più a entrare | `sudo docker compose exec posta /posta reimposta NOMEUTENTE` scrive una password nuova e toglie verifica in due passaggi e passkey |
+| il codice di avvio non c'è | c'è già un utente, o `POSTA_REGISTRATION` non è `first` |
+| un server di posta della tua rete viene rifiutato | scrivi `POSTA_INTERNAL_HOSTS=1` in `.env` e dai `sudo docker compose up -d` |
+| non riesci più a entrare | `sudo docker compose exec posta /posta reset NOMEUTENTE` scrive una password nuova e toglie verifica in due passaggi e passkey |
 
 Tutte le impostazioni sono [nel README](README.md#impostazioni). Per Proxmox senza Docker vedi [`deploy/`](deploy/README.md).

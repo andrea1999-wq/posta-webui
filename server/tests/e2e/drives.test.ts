@@ -149,9 +149,9 @@ beforeAll(async () => {
   fs.writeFileSync(file, JSON.stringify({ web: { client_id: GOOGLE, client_secret: 'segreto-dell-app' } }));
   ctx = new Engine({
     POSTA_GOOGLE_FILE: file,
-    POSTA_PROVA_GOOGLE: base,
+    POSTA_TEST_GOOGLE: base,
     POSTA_MICROSOFT_ID: MICROSOFT,
-    POSTA_PROVA_MICROSOFT: base,
+    POSTA_TEST_MICROSOFT: base,
   });
   await ctx.startUp();
   cookie = await ctx.enter('gina');

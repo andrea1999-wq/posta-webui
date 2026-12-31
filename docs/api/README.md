@@ -242,7 +242,7 @@ No sign-in needed.
 
 `GET /auth/dev-login`
 
-It only exists with `POSTA_SVILUPPO`: on a real server it answers 404.
+It only exists with `POSTA_DEVELOPMENT`: on a real server it answers 404.
 
 No sign-in needed.
 

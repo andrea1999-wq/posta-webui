@@ -118,7 +118,7 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" -n image; docker load -i image.tgz
           V=$(node -p 'require("./package.json").version'); docker tag "posta-webui:${V%.*}" "$(sed -n 's/^ *image: \([^ ]*\).*/\1/p' compose.yml)"
-          sed "s#^POSTA_INDIRIZZO=.*#POSTA_INDIRIZZO=https://posta.example.com#" .env.example > .env
+          sed "s#^POSTA_ADDRESS=.*#POSTA_ADDRESS=https://posta.example.com#" .env.example > .env
           mkdir -p dati segreti
           head -c 48 /dev/urandom | base64 > segreti/chiave
           sudo chown -R 10001:10001 dati segreti
@@ -132,12 +132,12 @@ jobs:
           sudo docker compose logs posta | grep -c 'codice di avvio'
           # The isolated process that reads messages must start here too, and the data copy must succeed.
           if sudo docker compose logs posta | grep 'processo isolato'; then exit 1; fi
-          sudo docker compose exec -T posta /posta copia /dati/copia.db && sudo test -s dati/copia.db
-          sudo docker compose exec -T posta /posta verifica /dati/copia.db
+          sudo docker compose exec -T posta /posta copy /dati/copia.db && sudo test -s dati/copia.db
+          sudo docker compose exec -T posta /posta verify /dati/copia.db
           # With Posta running it must refuse; once stopped the data comes back and it starts again.
-          if sudo docker compose exec -T posta /posta ripristina /dati/copia.db; then exit 1; fi
+          if sudo docker compose exec -T posta /posta restore /dati/copia.db; then exit 1; fi
           sudo docker compose stop
-          sudo docker compose run --rm -T posta ripristina /dati/copia.db
+          sudo docker compose run --rm -T posta restore /dati/copia.db
           sudo docker compose up -d
           ready
       - name: Google and Microsoft turn on as the README says
@@ -147,7 +147,7 @@ jobs:
           sed -n '/# compose.override.yml/,/```/p' README.md | sed '/```/,$d; s/^   //' > compose.override.yml
           sudo docker compose up -d
           for _ in $(seq 30); do curl -sf http://127.0.0.1:8090/healthz && break; sleep 1; done
-          sudo docker compose exec -T posta /posta verifica /dati/copia.db
+          sudo docker compose exec -T posta /posta verify /dati/copia.db
           sudo docker inspect "$(sudo docker compose ps -q posta)" | grep -c 'POSTA_GOOGLE_FILE=/run/secrets/posta_google'
           curl -sf http://127.0.0.1:8090/healthz | grep -q '"ok":true'
       - if: failure()
@@ -175,7 +175,9 @@ jobs:
           gh run download "$GITHUB_RUN_ID" -n image; docker load -i image.tgz
           V=$(node -p 'require("./package.json").version'); docker tag "posta-webui:${V%.*}" "ghcr.io/andrea1999-wq/posta-webui:latest"
           docker pull -q "ghcr.io/vinciraia99/posta-webui:$THEIRS"
-          sed "s#^POSTA_INDIRIZZO=.*#POSTA_INDIRIZZO=https://posta.example.com#" .env.example > .env
+          # Its own compose.yml, with the settings by their old names, as anybody who installed it has them.
+          echo 'POSTA_INDIRIZZO=https://posta.example.com' > .env
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o compose.yml "https://raw.githubusercontent.com/vinciraia99/posta-webui/v$THEIRS/compose.yml"
           sed -i -E "s#^( *image: *)ghcr\.io/[^ ]*#\1ghcr.io/vinciraia99/posta-webui:$THEIRS#" compose.yml
           mkdir -p dati segreti; head -c 48 /dev/urandom | base64 > segreti/chiave
           sudo chown -R 10001:10001 dati segreti; sudo chmod 700 dati segreti; sudo chmod 400 segreti/chiave
@@ -191,18 +193,25 @@ jobs:
           [ "$(./ask.sh register "$CODE")" = 200 ] || { cat answer.json; sudo docker compose logs posta | tail -20; exit 1; }
       - name: From there to here
         run: |
-          sudo POSTA_SENZA_SCARICARE=1 deploy/switch.sh andrea1999-wq
+          sudo POSTA_SKIP_PULL=1 deploy/switch.sh andrea1999-wq
           grep -q 'image: ghcr.io/andrea1999-wq/posta-webui:latest' compose.yml
+          [ "$(./ask.sh login)" = 200 ] || { cat answer.json; exit 1; }
+      - name: Our own compose.yml, with the .env written before the names were in English
+        run: |
+          rm -f compose.yml; git checkout compose.yml; sudo docker compose up -d --pull never --no-build
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8090/healthz && break; sleep 1; done
+          sudo docker inspect "$(sudo docker compose ps -q posta)" | grep -q 'POSTA_ADDRESS=https://posta.example.com'
           [ "$(./ask.sh login)" = 200 ] || { cat answer.json; exit 1; }
       - name: And back
         run: |
           sudo deploy/switch.sh vinciraia99 "$THEIRS"
           grep -q "image: ghcr.io/vinciraia99/posta-webui:$THEIRS" compose.yml
+          grep -q '^ *POSTA_REGISTRAZIONE: primo$' compose.yml; grep -q '^ *POSTA_INDIRIZZO: ' compose.yml
           [ "$(./ask.sh login)" = 200 ] || { cat answer.json; exit 1; }
       - name: A server that doesn't start leaves everything as it was
         run: |
           printf 'FROM scratch\nCOPY LICENSE /posta\nENTRYPOINT ["/posta"]\n' > broken; docker build -q -t ghcr.io/andrea1999-wq/posta-webui:broken -f broken .
-          if sudo POSTA_SENZA_SCARICARE=1 deploy/switch.sh andrea1999-wq broken; then exit 1; fi
+          if sudo POSTA_SKIP_PULL=1 deploy/switch.sh andrea1999-wq broken; then exit 1; fi
           grep -q "image: ghcr.io/vinciraia99/posta-webui:$THEIRS" compose.yml
           [ "$(./ask.sh login)" = 200 ] || { cat answer.json; exit 1; }
       - if: failure()

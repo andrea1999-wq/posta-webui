@@ -141,7 +141,7 @@ impl Lists {
         }
         // Elsewhere, and with little priority: it takes memory, which goes away with that process.
         let s = tokio::process::Command::new("/proc/self/exe")
-            .arg("regole")
+            .arg("rules")
             .arg(&source)
             .arg(&ready)
             .env_clear()
@@ -171,7 +171,7 @@ impl Lists {
             return Ok(vec![]);
         }
         let mut p = tokio::process::Command::new("/proc/self/exe")
-            .arg("esamina")
+            .arg("examine")
             .arg(&self.dir)
             .env_clear()
             .current_dir("/")

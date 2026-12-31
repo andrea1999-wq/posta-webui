@@ -88,7 +88,7 @@ beforeAll(async () => {
   fs.writeFileSync(file, JSON.stringify({ web: { client_id: ID, client_secret: SECRET, redirect_uris: [] } }));
   ctx = new Engine({
     POSTA_GOOGLE_FILE: file,
-    POSTA_PROVA_GOOGLE: `http://127.0.0.1:${(google.address() as AddressInfo).port}/?imap=${ports.imap}&smtp=${ports.smtp}`,
+    POSTA_TEST_GOOGLE: `http://127.0.0.1:${(google.address() as AddressInfo).port}/?imap=${ports.imap}&smtp=${ports.smtp}`,
   });
   await ctx.startUp();
   cookie = await ctx.enter('gina');

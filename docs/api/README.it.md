@@ -242,7 +242,7 @@ Senza accesso.
 
 `GET /auth/dev-login`
 
-Esiste solo con `POSTA_SVILUPPO`: su un server vero risponde 404.
+Esiste solo con `POSTA_DEVELOPMENT`: su un server vero risponde 404.
 
 Senza accesso.
 

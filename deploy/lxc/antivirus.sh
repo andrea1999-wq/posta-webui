@@ -6,12 +6,12 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 apt-get update -q >/dev/null; apt-get -y -q install --no-install-recommends clamav-daemon clamav-freshclam >/dev/null; apt-get clean
 C=/etc/clamav/clamd.conf
-metti() { sed -i "/^$1 /d" "$C"; echo "$1 $2" >> "$C"; }
+put() { sed -i "/^$1 /d" "$C"; echo "$1 $2" >> "$C"; }
 # A message can be up to 50 MB. What can't be inspected must be reported, not kept quiet.
-metti StreamMaxLength 60M; metti MaxFileSize 60M; metti MaxScanSize 200M; metti MaxScanTime 45000
-metti AlertExceedsMax yes; metti AlertEncrypted yes; metti AlertOLE2Macros yes; metti DetectPUA no
+put StreamMaxLength 60M; put MaxFileSize 60M; put MaxScanSize 200M; put MaxScanTime 45000
+put AlertExceedsMax yes; put AlertEncrypted yes; put AlertOLE2Macros yes; put DetectPUA no
 # While the list updates, don't keep two copies in memory. systemd keeps the log.
-metti ConcurrentDatabaseReload no; metti MaxThreads 2; sed -i '/^LogFile /d;/^LogSyslog /d' "$C"
+put ConcurrentDatabaseReload no; put MaxThreads 2; sed -i '/^LogFile /d;/^LogSyslog /d' "$C"
 mkdir -p /etc/systemd/system/clamav-daemon.{service,socket}.d
 # It reads files written by strangers: no network, no privileges, writes only in its own folders.
 cat > /etc/systemd/system/clamav-daemon.service.d/posta.conf <<'F'

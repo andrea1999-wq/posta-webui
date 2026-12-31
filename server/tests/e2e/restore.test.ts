@@ -109,7 +109,7 @@ describe('copia e ripristino', () => {
   let p: UserCard;
   let copy: string;
   beforeAll(async () => {
-    m = new Engine({ POSTA_REGISTRAZIONE: 'aperta' });
+    m = new Engine({ POSTA_REGISTRATION: 'open' });
     await m.startUp();
     p = new UserCard(m, 'copie@example.com');
     const r = await p.api('POST', '/auth/password/register', { username: 'anna', password: PASSWORD });
@@ -119,14 +119,14 @@ describe('copia e ripristino', () => {
     await p.send('Per domani', { sendAt: TOMORROW() });
     expect((await p.api('PUT', '/api/autosaves/salvataggio-1', halfDone(p.mailbox))).status).toBe(200);
     copy = path.join(m.data, 'copia.db');
-    expect(m.command(['copia', copy]).code).toBe(0);
+    expect(m.command(['copy', copy]).code).toBe(0);
   });
   afterAll(() => m.close());
 
   it("verifica: dice che cosa c'è, e non tocca niente", () => {
     const before = fs.readdirSync(m.data).sort();
     const fingerprint = fs.readFileSync(copy);
-    const r = m.command(['verifica', copy]);
+    const r = m.command(['verify', copy]);
     expect(r.text).toMatch(
       /La copia è buona.*1 utente, 1 casella, 0 calendari collegati, 1 messaggio in uscita, 1 a metà/,
     );
@@ -145,9 +145,9 @@ describe('copia e ripristino', () => {
     fs.writeFileSync(empty, '');
     await m.stop();
     const data = fs.readFileSync(path.join(m.data, 'posta.db'));
-    for (const c of ['verifica', 'ripristina']) {
+    for (const c of ['verify', 'restore']) {
       for (const [file, env, says] of [
-        [copy, { POSTA_CHIAVE: 'x'.repeat(40) }, /non si legge con questa chiave/],
+        [copy, { POSTA_KEY: 'x'.repeat(40) }, /non si legge con questa chiave/],
         [cut, {}, /rovinata/],
         [empty, {}, /vuota/],
         [stranger, {}, /non è una copia di Posta/],
@@ -163,7 +163,7 @@ describe('copia e ripristino', () => {
     await m.startUp();
   });
   it('con Posta accesa non si ripristina', async () => {
-    const r = m.command(['ripristina', copy]);
+    const r = m.command(['restore', copy]);
     expect(r.text).toMatch(/fermala/);
     expect(r.code).not.toBe(0);
     expect((await p.api('GET', '/api/me')).status).toBe(200);
@@ -172,7 +172,7 @@ describe('copia e ripristino', () => {
     await p.api('DELETE', '/api/autosaves/salvataggio-1');
     await p.send('Scritto dopo la copia', { sendAt: TOMORROW() });
     await m.stop();
-    const r = m.command(['ripristina', copy]);
+    const r = m.command(['restore', copy]);
     expect(r.text).toMatch(/Dati ripristinati/);
     expect(r.code).toBe(0);
     const before = fs.readdirSync(m.data).find((f) => /^posta\.db\.prima-\d+$/.test(f))!;
@@ -197,12 +197,12 @@ describe('copia e ripristino', () => {
       },
     ]);
     // The previous data is still good too.
-    expect(m.command(['verifica', path.join(m.data, before)]).text).toMatch(/2 messaggi in uscita/);
+    expect(m.command(['verify', path.join(m.data, before)]).text).toMatch(/2 messaggi in uscita/);
   });
   it('un database rovinato si può sostituire', async () => {
     await m.stop();
     fs.writeFileSync(path.join(m.data, 'posta.db'), 'non sono più un database');
-    expect(m.command(['ripristina', copy]).code).toBe(0);
+    expect(m.command(['restore', copy]).code).toBe(0);
     await m.startUp();
     expect(
       (await p.api('POST', '/auth/password/login', { username: 'anna', password: PASSWORD, code: '' })).status,
@@ -355,19 +355,19 @@ esac
       .replaceAll('/opt/posta', `${T}/opt/posta`)
       .replaceAll('/root/', `${T}/`)
       .replaceAll(':8080', `:${port}`)
-      .replace('chown -R root:root "$N"', 'true');
+      .replace('chown -R root:root "$FRESH"', 'true');
     expect(script).not.toMatch(/ \/(opt|root|var)/);
     write(`${T}/dentro.sh`, script);
     const env = {
       ...process.env,
       PATH: `${T}/bin:${process.env.PATH}`,
-      POSTA_ASCOLTO: `127.0.0.1:${port}`,
-      POSTA_INDIRIZZO: m.base,
-      POSTA_CHIAVE: m.key,
-      POSTA_DATI: m.data,
+      POSTA_LISTEN: `127.0.0.1:${port}`,
+      POSTA_ADDRESS: m.base,
+      POSTA_KEY: m.key,
+      POSTA_DATA: m.data,
       POSTA_WEB: '/nessuna',
-      POSTA_HOST_INTERNI: '1',
-      POSTA_SVILUPPO: '1',
+      POSTA_INTERNAL_HOSTS: '1',
+      POSTA_DEVELOPMENT: '1',
     };
     const outputOf = (cmd: string, args: string[]) =>
       new Promise<{ code: number | null; text: string }>((ok) => {

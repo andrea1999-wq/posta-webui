@@ -1115,7 +1115,7 @@
     ],
     "operationId": "getAuthDevLogin",
     "summary": "Sign in without a password (development only)",
-    "description": "It only exists with `POSTA_SVILUPPO`: on a real server it answers 404.",
+    "description": "It only exists with `POSTA_DEVELOPMENT`: on a real server it answers 404.",
     "parameters": [
      {
       "name": "user",

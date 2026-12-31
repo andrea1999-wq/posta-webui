@@ -9,7 +9,7 @@ import { Engine } from './engine.js';
 /** Thousands of messages to sort at full speed, without the pauses of the real server, while someone reads the mail. */
 const HOW_MANY = 4000;
 const gm = inject('greenmail');
-const ctx = new Engine({ POSTA_PROVA_CATEGORIE: '1' });
+const ctx = new Engine({ POSTA_TEST_CATEGORIES: '1' });
 const H = { 'x-posta': '1', 'content-type': 'application/json' };
 const email = 'carico@example.com';
 let cookie = '';

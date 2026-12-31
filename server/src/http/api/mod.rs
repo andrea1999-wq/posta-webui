@@ -97,7 +97,7 @@ pub fn state(c: Arc<Hub>) -> Outcome<App> {
         tracing::warn!("codice di avvio per creare il primo utente: {x}")
     }
     if c.cfg.development {
-        tracing::warn!("POSTA_SVILUPPO attivo: chiunque può entrare senza password. Mai su un server vero.")
+        tracing::warn!("POSTA_DEVELOPMENT attivo: chiunque può entrare senza password. Mai su un server vero.")
     }
     let transfers = crate::transfer::Transfers::at_startup(&c.cfg.data);
     Ok(Arc::new(AppState {

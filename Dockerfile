@@ -24,6 +24,6 @@ COPY --from=web /s/dist/web /web
 COPY --chmod=0444 LICENSE /LICENSE
 LABEL org.opencontainers.image.source="https://github.com/andrea1999-wq/posta-webui" org.opencontainers.image.description="Posta: webmail for your own mailboxes" org.opencontainers.image.licenses="AGPL-3.0-only"
 USER 10001:10001
-ENV POSTA_ASCOLTO=0.0.0.0:8080 POSTA_DATI=/dati POSTA_WEB=/web POSTA_CHIAVE_FILE=/run/secrets/posta_chiave
+ENV POSTA_LISTEN=0.0.0.0:8080 POSTA_DATA=/dati POSTA_WEB=/web POSTA_KEY_FILE=/run/secrets/posta_chiave
 EXPOSE 8080
 ENTRYPOINT ["/posta"]

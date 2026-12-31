@@ -24,7 +24,7 @@ const api = async (method: string, url: string, body?: unknown, cookie = owner) 
 };
 beforeAll(async () => {
   await new Promise<void>((ok) => github.listen(0, '127.0.0.1', ok));
-  ctx = new Engine({ POSTA_PROVA_VERSIONI: `http://127.0.0.1:${(github.address() as AddressInfo).port}/` });
+  ctx = new Engine({ POSTA_TEST_VERSIONS: `http://127.0.0.1:${(github.address() as AddressInfo).port}/` });
   await ctx.startUp();
   owner = await ctx.enter('capo');
   other = await ctx.enter('altro');

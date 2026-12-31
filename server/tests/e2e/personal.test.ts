@@ -123,7 +123,7 @@ const received = (user: string) =>
 const awaited = async () => (await api<{ messages: Awaited[] }>('GET', '/api/awaited')).json.messages;
 
 beforeAll(async () => {
-  ctx = new Engine({ POSTA_SVILUPPO: '0', POSTA_REGISTRAZIONE: 'primo' });
+  ctx = new Engine({ POSTA_DEVELOPMENT: '0', POSTA_REGISTRATION: 'first' });
   await ctx.startUp();
   const r = await ctx.inject({
     method: 'POST',

@@ -77,7 +77,7 @@ beforeAll(async () => {
   await listen(microsoft);
   ctx = new Engine({
     POSTA_MICROSOFT_ID: ID,
-    POSTA_PROVA_MICROSOFT: `http://127.0.0.1:${(microsoft.address() as AddressInfo).port}/?imap=${i}&smtp=${s}`,
+    POSTA_TEST_MICROSOFT: `http://127.0.0.1:${(microsoft.address() as AddressInfo).port}/?imap=${i}&smtp=${s}`,
   });
   await ctx.startUp();
   cookie = await ctx.enter('gina');
@@ -121,8 +121,8 @@ describe('accesso con Microsoft', () => {
   });
   it('una copia dei dati con questa casella è buona, anche se il comando non sa nulla di Microsoft', () => {
     const copy = path.join(ctx.data, 'copia-oauth.db');
-    expect(ctx.command(['copia', copy]).code).toBe(0);
-    const r = ctx.command(['verifica', copy]);
+    expect(ctx.command(['copy', copy]).code).toBe(0);
+    const r = ctx.command(['verify', copy]);
     expect(r.text).toMatch(/La copia è buona.*1 casella/);
     expect(r.code).toBe(0);
   });

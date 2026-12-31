@@ -36,7 +36,7 @@ function b64uToBytes(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Whether a subscription was made with this server key (it changes with POSTA_CHIAVE). */
+/** Whether a subscription was made with this server key (it changes with POSTA_KEY). */
 export function sameServerKey(subscriptionKey: ArrayBuffer | null | undefined, serverKey: string): boolean {
   if (!subscriptionKey) return false;
   const a = new Uint8Array(subscriptionKey);

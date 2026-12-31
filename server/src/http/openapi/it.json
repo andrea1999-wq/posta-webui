@@ -1115,7 +1115,7 @@
     ],
     "operationId": "getAuthDevLogin",
     "summary": "Entra senza password (solo sviluppo)",
-    "description": "Esiste solo con `POSTA_SVILUPPO`: su un server vero risponde 404.",
+    "description": "Esiste solo con `POSTA_DEVELOPMENT`: su un server vero risponde 404.",
     "parameters": [
      {
       "name": "user",
