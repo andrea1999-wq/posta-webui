@@ -123,6 +123,11 @@ export function darken(color: string, usage: ColorUse, t: Tints): string {
 
 const PROPERTY =
   /(^|[;{\s])(color|-webkit-text-fill-color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?|text-decoration(?:-color)?)(\s*:)([^;{}]+)/gi;
+/**
+ * Shops multiply product photos into their light box, to hide the white border, and undo it only in their own dark
+ * rules, which are switched off here: on a dark background the photo would turn black.
+ */
+const DARKENING_BLEND = /(^|[;{\s])(mix-blend-mode\s*:)\s*(?:multiply|darken|color-burn)(?![\w-])/gi;
 const PIECES = /#[0-9a-f]{3,8}(?![\w-])|(?<![\w-])(?:rgb|hsl)a?\([^()]*\)|(?<![\w#.-])[a-z]+(?![\w(-])/gi;
 
 /**
@@ -161,6 +166,7 @@ export function darkenCss(css: string, t: Tints): string {
       const backdrop = usage === 'fondo' && value.includes('\u0000') ? ';background-blend-mode:multiply' : '';
       return before + name + points + value.replace(PIECES, (x) => darken(x, usage, t)) + backdrop;
     })
+    .replace(DARKENING_BLEND, '$1$2normal')
     .replace(/\u0000(\d+)\u0000/g, (_, n: string) => s.remove[Number(n)]!);
 }
 

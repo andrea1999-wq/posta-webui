@@ -1,19 +1,13 @@
-# Posta 1.38.1
+# Product photos visible in the dark theme
 
-- Adding an .ics file with many events no longer stops at the first one the calendar refuses: the others go in, and Posta says how many are in place and why the rest aren't.
-- When Google asks to slow down, Posta waits and tries again by itself.
-- Trying again only writes the events that are missing.
-- The reason of a refusal is shown and kept in the server log, without addresses.
+- In the dark theme the product photos of some shops, Amazon among them, turned black on black and could not be seen. Now they show as they are.
 
 No function was removed.
 
 ---
 
-# Posta 1.38.1
+# Le foto dei prodotti si vedono nel tema scuro
 
-- Un file .ics con molti eventi non si ferma più al primo rifiutato dal calendario: gli altri entrano, e Posta dice quanti sono a posto e perché gli altri no.
-- Se Google chiede di rallentare, Posta aspetta e riprova da sola.
-- Riprovando si scrivono solo gli eventi che mancano.
-- Il motivo del rifiuto si vede e resta nel registro del server, senza indirizzi.
+- Nel tema scuro le foto dei prodotti di alcuni negozi, tra cui Amazon, diventavano nere su nero e non si vedevano. Ora si vedono come sono.
 
 Nessuna funzione è stata tolta.

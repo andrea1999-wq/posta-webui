@@ -70,6 +70,15 @@ describe('messaggi impaginati con il tema scuro', () => {
     expect(darkenCss('border:1px solid #dadce0', t)).toMatch(/^border:1px solid #[0-9a-f]{6}$/);
   });
 
+  it('la foto di un prodotto non si fonde con il fondo scuro', () => {
+    expect(darkenHtml('<img style="width:90px;mix-blend-mode: multiply">', t)).toBe(
+      '<img style="width:90px;mix-blend-mode:normal">',
+    );
+    expect(darkenCss('.a{mix-blend-mode:multiply!important}.b{mix-blend-mode:screen}', t)).toBe(
+      '.a{mix-blend-mode:normal!important}.b{mix-blend-mode:screen}',
+    );
+  });
+
   it("nell'HTML tocca solo gli attributi dei colori", () => {
     const o = darkenHtml(
       '<table bgcolor="ffffff" width="600"><tr><td style="color: #000" title="color:#000 style="><font color="black">scrivi style="color:#000"</font></td></tr></table>',
@@ -101,6 +110,7 @@ describe('messaggi impaginati con il tema scuro', () => {
       ['url con virgolette', () => darkenCss('background:url("'.repeat(20_000), t)],
       ['url con spazi', () => darkenCss('background:url(' + ' '.repeat(100_000), t)],
       ['rgb mai chiusi', () => darkenCss('color:' + 'rgb('.repeat(50_000), t)],
+      ['fusione mai finita', () => darkenCss('mix-blend-mode' + ' '.repeat(100_000) + 'x', t)],
       ['valore lungo', () => darkenCss('color:' + 'a'.repeat(300_000), t)],
       ['nomi lunghi', () => darkenHtml('<a' + (' ' + 'x'.repeat(50)).repeat(20_000), t)],
       ['spazi dopo il nome', () => darkenCss('color' + ' '.repeat(100_000) + 'x', t)],
