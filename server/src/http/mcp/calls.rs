@@ -216,6 +216,9 @@ pub(super) async fn call(a: &App, who: &Caller, name: &str, x: Value) -> Outcome
                 "subject": m["subject"],
                 "text": t,
                 "truncated": was_cut,
+                "kind": m["category"],
+                // How, and on whose site: the address itself is for the reader to open, not for an assistant.
+                "unsubscribe": m.get("unsubscribe").map(|d| json!({ "how": d["kind"], "host": d["host"] })),
                 "attachments": m["attachments"].as_array().into_iter().flatten().map(|f| json!({
                     "name": f["filename"],
                     "type": f["mimeType"],

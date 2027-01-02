@@ -98,7 +98,7 @@ pub(super) fn tools() -> Vec<(&'static str, Value)> {
                 "mail:read",
                 "read_message",
                 &tr!("Leggi un messaggio"),
-                "Il testo di un messaggio e i nomi degli allegati. Non lo segna come letto.",
+                "Il testo di un messaggio e i nomi degli allegati; kind dice se è di una persona, un avviso o una newsletter, unsubscribe se c'è modo di disiscriversi. Non lo segna come letto.",
                 json!({
                     "id": t("id preso da search_messages"),
                 }),

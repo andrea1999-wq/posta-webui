@@ -1402,10 +1402,10 @@ describe('disiscrizione', () => {
     }
     expect(ctx.unsubscriptions).toHaveLength(before);
   });
-  it('senza intestazione si prende il link scritto in fondo, e solo per le newsletter', async () => {
+  it('senza intestazione si prende il link scritto in fondo, che dice anche che è una newsletter', async () => {
     const html =
       '<p>Novità</p><p>Puoi annullare l’iscrizione alla newsletter <a href="http://negozio.example/fondo">qui</a>.</p>';
-    const read = async (id: string, from: string, body: string) => {
+    const read = async (id: string, from: string, body: string, subject = `Fondo ${id}`) => {
       const c = imapClient(ALICE);
       await c.connect();
       await c.append(
@@ -1413,7 +1413,7 @@ describe('disiscrizione', () => {
         [
           `From: ${from}`,
           `To: ${ALICE}`,
-          `Subject: Fondo ${id}`,
+          `Subject: ${subject}`,
           `Date: ${new Date().toUTCString()}`,
           `Message-ID: <fondo-${id}@negozio.example>`,
           'MIME-Version: 1.0',
@@ -1436,7 +1436,24 @@ describe('disiscrizione', () => {
       category: 'newsletter',
       how: undefined,
     });
-    expect(await read('persona', 'anna@negozio.example', html)).toEqual({ category: 'person', how: undefined });
+    // The headers say nothing: the way out written in the text does.
+    const found = { kind: 'pagina', url: 'http://negozio.example/fondo', host: 'negozio.example' };
+    expect(await read('muto', 'noreply@negozio.example', html)).toEqual({ category: 'newsletter', how: found });
+    expect(await read('bottega', 'ciao@negozio.example', html)).toEqual({ category: 'newsletter', how: found });
+    // Not in an answer, which may quote one, nor from who sends notices or writes about an account.
+    expect(await read('risposta', 'anna@negozio.example', html, 'Re: Fondo risposta')).toEqual({
+      category: 'person',
+      how: undefined,
+    });
+    expect(await read('avviso', 'alerts@negozio.example', html)).toEqual({ category: 'notification', how: undefined });
+    expect(await read('conto', 'noreply@negozio.example', html, 'Fondo conto: la tua fattura')).toEqual({
+      category: 'notification',
+      how: undefined,
+    });
+    expect(await read('senza', 'noreply@negozio.example', '<p>Novità</p>')).toEqual({
+      category: 'notification',
+      how: undefined,
+    });
   });
   it('con un mittente forse falso lo dice, e chiede solo a chi lo sa', async () => {
     const before = ctx.unsubscriptions.length;

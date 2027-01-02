@@ -12,7 +12,7 @@ static LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?is)<a\b[^>]*?\shref="(https?:[^"]*)"[^>]*>(.*?)</a>"#).unwrap());
 /// Leaving a list, in our three languages. Not ending a paid subscription, which is another matter.
 static LEAVING: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\bdisiscri|\b(cancell|annull|revoc|disdi)\p{L}*\s+((la|tua|dalla|dalle|alla|nostra|nostre)\s+|(l|dall)['’]\s?){0,3}(iscrizion[ei]|newsletter|mailing)|\bnon\s+\p{L}+\s+(più\s+)?ricevere\b|\bunsubscri|\bstop receiving\b|\b(no longer|don['’]t|not)\s+(want |wish |like )?to receive\b|\b(newsletter|e-?mails?)\s+(hier\s+)?ab(zu)?(melden|bestellen)|\babmelde(link|n)\b|\babzumelden\b|\babbestell|\bkeine\s+(weiteren\s+)?(newsletter|e-?mails?|nachrichten)\b").unwrap()
+    Regex::new(r"(?i)\bdisiscri|\b(cancell|annull|revoc|disdi|rimuov)\p{L}*\s+((la|tua|dalla|dalle|alla|nostra|nostre)\s+|(l|dall)['’]\s?){0,3}(iscrizion[ei]|newsletter|mailing)|\bnon\s+\p{L}+\s+(più\s+)?ricevere\b|\bunsubscri|\bopt(ing)?[ -]?out\b|\bstop receiving\b|\b(no longer|don['’]t|not)\s+(want |wish |like )?to receive\b|\b(newsletter|e-?mails?)\s+(hier\s+)?ab(zu)?(melden|bestellen)|\babmeld(e|en|ung|elink)\b|\babzumelden\b|\bab(zu)?bestell|\bnicht\s+mehr\s+(erhalten|empfangen|bekommen)\b|\bkeine\s+(weiteren\s+)?(newsletter|e-?mails?|nachrichten)\b").unwrap()
 });
 /// Links that say nothing by themselves: what they do is in the sentence around them.
 static HERE: LazyLock<Regex> = LazyLock::new(|| {
@@ -30,13 +30,14 @@ fn words(html: &str) -> String {
 }
 /// The sentence that ends where `html` ends.
 fn sentence_before(html: &str) -> String {
-    let t = words(BLOCK.split(html).last().unwrap_or(""));
+    // A link alone on its line belongs to the words right above it.
+    let t = BLOCK.split(html).map(words).filter(|t| !t.is_empty()).last().unwrap_or_default();
     let t = STOP.split(&t).last().unwrap_or("");
     t.chars().skip(t.chars().count().saturating_sub(AROUND)).collect()
 }
 /// The rest of the sentence `html` begins with.
 fn sentence_after(html: &str) -> String {
-    let t = words(BLOCK.split(html).next().unwrap_or(""));
+    let t = BLOCK.split(html).map(words).find(|t| !t.is_empty()).unwrap_or_default();
     STOP.split(&t).next().unwrap_or("").chars().take(AROUND).collect()
 }
 fn page(href: &str) -> Option<Unsubscribe> {

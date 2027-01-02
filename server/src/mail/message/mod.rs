@@ -88,7 +88,7 @@ static NEWS: LazyLock<Regex> = LazyLock::new(|| {
 /// Real discussion lists say so with List-Id and `Precedence: list`.
 fn of_service(m: &Message, from: &str) -> bool {
     static SERVICE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)^(help|help-?desk|support|supporto|assistenza|accounts?|acct|verify|verification|login|sign-?in)([._+-][^@]*)?@|@(accounts?|acct)\.[^.@]+\.").unwrap()
+        Regex::new(r"(?i)^(help|help-?desk|support|supporto|assistenza|kundenservice|kundendienst|customer-?(service|care)|servizio-?clienti|accounts?|acct|verify|verification|login|sign-?in)([._+-][^@]*)?@|@(accounts?|acct)\.[^.@]+\.").unwrap()
     });
     let discussion = m.headers().contains(HeaderName::from("List-Id"))
         && raw_header(m, "Precedence").is_some_and(|p| p.eq_ignore_ascii_case("list"));
@@ -99,7 +99,7 @@ fn of_service(m: &Message, from: &str) -> bool {
 /// not, they aren't a newsletter; unless they are selling something.
 fn of_account(subject: &str) -> bool {
     static ACCOUNT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(fattur\w+|ricevut[ae]|invoice|receipt|rechnung|quittung|ordine|(your|tuo) order|order (confirm\w*|#?\d+|n)|bestellung|spedi(to|zione)|shipped|shipment|deliver(y|ed)|consegna(to)?|versand\w*|pagament[oi]|payment|zahlung|rinnov\w+|renew(al|ed|s)?|verlänger\w+|scad(e|enza|uto|rà)|expir\w+|läuft ab|password|passwort|verif\w+|bestätig\w+|avviso di sicurezza|security alert|new (login|sign-?in)|nuovo accesso|prenotazione|booking|reservation|buchung|codice|otp)\b").unwrap()
+        Regex::new(r"(?i)\b(fattur\w+|ricevut[ae]|invoice|receipt|rechnung|quittung|ordine|(your|tuo) order|order (confirm\w*|#?\d+|n)|bestellung|spedi(to|zione)|shipped|shipment|deliver(y|ed)|consegna(to)?|versand\w*|pagament[oi]|payment|zahlung|rinnov\w+|renew(al|ed|s)?|verlänger\w+|scad(e|enza|uto|rà)|expir\w+|läuft ab|password|passwort|verif\w+|bestätig\w+|avviso di sicurezza|security alert|new (login|sign-?in)|nuovo accesso|prenotazione|booking|reservation|buchung|codice|otp|(neue|new|nuovo) (nachricht|message|messaggio)|terminerinnerung|terminbestätigung|(ihr|dein) termin|appuntament[oi]|appointment|kontoauszug|monatsauszug|estratto conto|statement|identifizier\w+|identificazione)\b").unwrap()
     });
     static SALE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\d ?%|\b(scont[oi]|offert[ae]|saldi|sale|gratis|deals?|save|rabatt\w*|angebote?|coupon|promo\w*|newsletter|black friday)\b").unwrap()
@@ -107,35 +107,69 @@ fn of_account(subject: &str) -> bool {
     ACCOUNT.is_match(subject) && !SALE.is_match(subject)
 }
 
-/// People, notifications or newsletters: decided from the headers automatic senders must add, from the
-/// address and from the subject. An address of a program (`updates@`, `no-reply@`) is never a newsletter just for its headers.
-fn category(m: &Message, from: Option<&MailAddress>) -> Category {
-    static ROBOT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)(^|[._+-])(no-?_?reply|do-?_?not-?_?reply|non-?rispondere|nicht-?antworten|notifications?|notify|notifiche|alerts?|mailer-daemon|postmaster|bounces?|automated|system|service|security|billing|account-?update|updates?|info-?noreply)([._+-]|@|$)").unwrap()
-    });
+/// Addresses of a program that say what they send: notices, alerts, bills. With the headers of a list or without, it's
+/// never a newsletter.
+static FUNCTION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(^|[._+-])(notifications?|notify|notifiche|alerts?|mailer-daemon|postmaster|bounces?|automated|system|security|billing|account-?update|updates?)([._+-]|@|$)|@(notifications?|notify|alerts?)\.").unwrap()
+});
+/// Addresses nobody reads (`no-reply@`, `service@`). They say nothing about what they send: shops write their
+/// newsletters from there as much as banks their notices, so the headers and the subject decide.
+static SILENT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(^|[._+-])(no-?_?reply|do-?_?not-?_?reply|non-?rispondere|nicht-?antworten|service|info-?noreply)([._+-]|@|$)").unwrap()
+});
+/// An answer or a forward: what is quoted in it isn't what the sender writes.
+static ANSWER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*(re|r|fwd?|fw|i|wg|aw|tr|rif)\s*:").unwrap());
+
+struct Signs {
+    list: bool,
+    discussion: bool,
+    auto: bool,
+    bulk: bool,
+}
+fn signs(m: &Message) -> Signs {
     let has = |n: &str| m.headers().contains(HeaderName::from(n));
     let precedence = raw_header(m, "Precedence").unwrap_or_default().to_lowercase();
-    let auto = raw_header(m, "Auto-Submitted").is_some_and(|v| !v.to_lowercase().starts_with("no"));
+    Signs {
+        list: has("List-Unsubscribe") || ["bulk", "list"].contains(&precedence.as_str()) && has("List-Id"),
+        discussion: precedence == "list" && has("List-Id"),
+        auto: raw_header(m, "Auto-Submitted").is_some_and(|v| !v.to_lowercase().starts_with("no")),
+        bulk: has("List-Unsubscribe") || ["bulk", "junk", "auto_reply"].contains(&precedence.as_str()),
+    }
+}
+
+/// People, notifications or newsletters: decided from the headers automatic senders must add, from the
+/// address and from the subject. An address that says it sends notices (`updates@`, `alerts@`) is never a newsletter
+/// just for its headers; one that only says nobody reads it (`no-reply@`) is, unless the subject is about an account.
+fn category(m: &Message, from: Option<&MailAddress>) -> Category {
+    let s = signs(m);
     let from = from.map_or("", |a| a.address.as_str());
-    let list = has("List-Unsubscribe") || ["bulk", "list"].contains(&precedence.as_str()) && has("List-Id");
-    let discussion = precedence == "list" && has("List-Id");
     if NEWS.is_match(from)
-        || list
-            && !auto
-            && !ROBOT.is_match(from)
+        || s.list
+            && !s.auto
+            && !FUNCTION.is_match(from)
             && !of_service(m, from)
-            && (discussion || !of_account(m.subject().unwrap_or("")))
+            && (s.discussion || !of_account(m.subject().unwrap_or("")))
     {
         Category::Newsletter
-    } else if auto
-        || ROBOT.is_match(from)
-        || has("List-Unsubscribe")
-        || ["bulk", "junk", "auto_reply"].contains(&precedence.as_str())
-    {
+    } else if s.auto || FUNCTION.is_match(from) || SILENT.is_match(from) || s.bulk {
         Category::Notification
     } else {
         Category::Person
     }
+}
+
+/// True if a way out written in the text would make it a newsletter: the headers don't say it is one, but nothing says
+/// it's an answer, a notice or account mail either.
+fn undecided(m: &Message, from: Option<&MailAddress>) -> bool {
+    let from = from.map_or("", |a| a.address.as_str());
+    let t = thread(m);
+    !signs(m).auto
+        && !FUNCTION.is_match(from)
+        && !of_service(m, from)
+        && !of_account(m.subject().unwrap_or(""))
+        && !ANSWER.is_match(m.subject().unwrap_or(""))
+        && t.in_reply_to.is_none()
+        && t.references.is_empty()
 }
 
 /// List entry from the headers alone (without flags or preview).
@@ -214,6 +248,8 @@ pub struct Read {
     pub unsubscription: Option<Unsubscribe>,
     pub pec: Option<Pec>,
     pub category: Category,
+    /// The text may still say it's a newsletter (see `undecided`).
+    pub undecided: bool,
 }
 
 /// How to stop receiving a newsletter, according to the headers its sender added.
@@ -325,12 +361,14 @@ pub fn read(raw: &[u8]) -> Read {
             unsubscription: None,
             pec: None,
             category: Category::Person,
+            undecided: false,
         };
     };
     let mut attachments = vec![];
     let (html, text) = body(&m.root_part(), 0, &mut attachments);
     Read {
         category: category(&m, addresses(m.from()).first()),
+        undecided: undecided(&m, addresses(m.from()).first()),
         thread: thread(&m),
         subject: m.subject().unwrap_or("").into(),
         from: addresses(m.from()),

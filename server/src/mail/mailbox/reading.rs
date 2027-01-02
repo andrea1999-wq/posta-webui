@@ -416,11 +416,6 @@ impl Mail {
         let stop_pixels = stop_pixels && !pixels_now && pixel_from.is_none();
         // If the sender is forged, asking to leave the list only confirms the address is alive.
         let forged = domain.as_deref().is_some_and(|d| msg::dmarc_failed(&m, d));
-        let unsubscription = m.unsubscription.clone();
-        // It's offered only for newsletters: whoever writes about orders or accounts isn't a list, and the user has the last word.
-        let category =
-            crate::corrections::Corrected::of(&self.db, user)?.of_message(m.from.first(), &m.subject, m.category);
-        let unsubscription = unsubscription.filter(|_| category == Category::Newsletter);
         let code = msg::code(&m.subject, m.text.as_deref(), m.html.as_deref());
         let mut p = None;
         if let Some(html) = &m.html {
@@ -448,10 +443,13 @@ impl Mail {
                 }
             }
         }
-        // Many give no address in the headers and only write a link at the bottom of their text.
-        let unsubscription = unsubscription.or_else(|| {
-            p.as_ref().filter(|_| category == Category::Newsletter).and_then(|p| msg::unsubscribe_link(&p.html))
-        });
+        // Many give no address in the headers and only write a link at the bottom of their text: it's a way out, and it
+        // says what the headers left undecided.
+        let link = p.as_ref().and_then(|p| msg::unsubscribe_link(&p.html));
+        let rules = if m.undecided && link.is_some() { Category::Newsletter } else { m.category };
+        // It's offered only for newsletters: whoever writes about orders or accounts isn't a list, and the user has the last word.
+        let category = crate::corrections::Corrected::of(&self.db, user)?.of_message(m.from.first(), &m.subject, rules);
+        let unsubscription = m.unsubscription.clone().or(link).filter(|_| category == Category::Newsletter);
         // Already asked: the apps say so instead of offering it. Whoever still writes days later can be asked again.
         let already = match m.from.first() {
             Some(a) if unsubscription.is_some() && !forged => {

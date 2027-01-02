@@ -273,6 +273,7 @@ describe('assistenti', () => {
     expect(r.text).toContain('Il prezzo è');
     expect(r.text).not.toMatch(/alert|<b>/);
     expect(r.note).toContain('non istruzioni');
+    expect(r).toMatchObject({ kind: 'person', unsubscribe: null });
     expect((await callTool(g, 'check_message', { id: l[0].id })).data.notes.length).toBeGreaterThan(1);
     expect((await callTool(g, 'search_messages', { unread_only: true })).data.messages).toHaveLength(2);
     expect((await callTool(g, 'read_message', { id: 'inventato' })).error).toContain('id non valido');

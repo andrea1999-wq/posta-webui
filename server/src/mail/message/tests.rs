@@ -223,6 +223,48 @@ fn categories() {
         );
     }
     assert_eq!(c("Subject: senza mittente"), Category::Person);
+    // An address nobody reads says nothing about what it sends: shops write their newsletters from there too.
+    for from in ["noreply@negozio.example", "Negozio <no-reply@mail.negozio.example>", "service@mailer.banca.example"] {
+        assert_eq!(c(&format!("From: {from}\r\n{headers}")), Category::Newsletter, "{from}");
+        assert_eq!(c(&format!("From: {from}\r\nList-Unsubscribe: <https://x>")), Category::Newsletter, "{from}");
+        assert_eq!(c(&format!("From: {from}")), Category::Notification, "{from}");
+        for subject in ["La tua fattura di marzo", "Neue Nachricht von Anna", "Ihr Kontoauszug", "Terminerinnerung"] {
+            assert_eq!(
+                c(&format!("From: {from}\r\nSubject: {subject}\r\n{headers}")),
+                Category::Notification,
+                "{from} {subject}"
+            );
+        }
+    }
+    // One that says it sends notices stays what it says.
+    for from in ["alerts@banca.example", "no-reply@notification.banca.example", "billing@negozio.example"] {
+        assert_eq!(c(&format!("From: {from}\r\n{headers}")), Category::Notification, "{from}");
+    }
+}
+/// What the text may still turn into a newsletter, when it offers a way out.
+#[test]
+fn undecided_mail() {
+    let u = |h: &str| read(format!("{h}\r\n\r\nciao").as_bytes()).undecided;
+    for h in [
+        "From: noreply@negozio.example\r\nSubject: Le novità",
+        "From: Negozio <ciao@negozio.example>\r\nSubject: Le novità",
+        "From: service@mailer.banca.example\r\nSubject: Das neue Depot ist da\r\nPrecedence: bulk",
+    ] {
+        assert!(u(h), "{h}")
+    }
+    for h in [
+        "From: anna@x.example\r\nSubject: Re: Le novità",
+        "From: anna@x.example\r\nSubject: I: Le novità",
+        "From: anna@x.example\r\nSubject: Le novità\r\nIn-Reply-To: <a@x.example>",
+        "From: anna@x.example\r\nSubject: Le novità\r\nReferences: <a@x.example>",
+        "From: notifications@github.example\r\nSubject: Le novità",
+        "From: support@negozio.example\r\nSubject: Le novità",
+        "From: kundenservice@banca.example\r\nSubject: Le novità",
+        "From: noreply@negozio.example\r\nSubject: La tua fattura di marzo",
+        "From: x@y.example\r\nSubject: Le novità\r\nAuto-Submitted: auto-generated",
+    ] {
+        assert!(!u(h), "{h}")
+    }
 }
 /// Account mail isn't a newsletter even with List-Unsubscribe, and doesn't offer to leave; shops and real lists stay as they were.
 #[test]
@@ -237,6 +279,8 @@ fn service_mail() {
         "support@negozio.example",
         "Help.IT@negozio.example",
         "ciao@accounts.negozio.example",
+        "kundenservice@banca.example",
+        "Customer-Service@negozio.example",
     ] {
         assert_eq!(e(format!("From: {from}\r\n{header}")), (Category::Notification, false), "{from}");
         assert_eq!(
@@ -289,6 +333,45 @@ fn unsubscribe_link_in_the_text() {
         (format!("<p>{} | {}</p>", a("via?a=1&amp;b=2", "Unsubscribe"), a("p", "Privacy")), "via?a=1&b=2"),
         (format!("<p>{}</p>", a("via", "Newsletter abbestellen")), "via"),
         (format!("<p>Wenn Sie sich abmelden möchten, klicken Sie {}.</p>", a("via", "hier")), "via"),
+        // As real ones write it.
+        (
+            format!(
+                "<p>Ricevi questa email perché ti sei iscritto alla nostra newsletter. Se i nostri contenuti non ti \
+                 interessano più, puoi annullare l'iscrizione in qualsiasi momento</p><p>{}</p>",
+                a("via", "clicca qui ")
+            ),
+            "via",
+        ),
+        (
+            format!(
+                "<p>Se non desideri più ricevere la nostra newsletter, {} per annullare l'iscrizione.</p>",
+                a("via", "clicca qui")
+            ),
+            "via",
+        ),
+        (
+            format!("<p>Se non vuoi più ricevere email di questo tipo, annulla l'iscrizione {}.</p>", a("via", "qui")),
+            "via",
+        ),
+        (format!("<td>{}</td>", a("via", "Klick hier um abzubestellen ")), "via"),
+        (format!("<td>{} | {}</td>", a("via", "Nicht mehr erhalten"), a("p", "Einstellungen verwalten")), "via"),
+        (format!("<td>{}</td>", a("via", "Abmelden oder Einstellungen ändern")), "via"),
+        (
+            format!(
+                "{} | {}",
+                a("avvisi", "Einzelne Alarme löschen"),
+                a("via", "Alarm-E-Mails abbestellen")
+            ),
+            "via",
+        ),
+        (
+            format!(
+                "<p>If you do not wish to receive such emails, please click here to {}</p>",
+                a("via", "unsubscribe.")
+            ),
+            "via",
+        ),
+        (format!("<p>You can {} at any time.</p>", a("via", "opt out")), "via"),
         // The last one counts: an article may speak of it too.
         (format!("<p>{}</p><p>{}</p>", a("articolo", "Come disiscriversi da tutto"), a("via", "Disiscriviti")), "via"),
         // Something else.
@@ -296,6 +379,9 @@ fn unsubscribe_link_in_the_text() {
         (format!("<p>Disiscriviti dalle app.</p><p>Leggi {}</p>", a("blog", "qui")), ""),
         (format!("<p>{}</p>", a("conto", "Annulla il tuo abbonamento")), ""),
         (format!("<p>{}</p>", a("iscrizione", "Iscriviti alla newsletter")), ""),
+        (format!("<p>Non vuoi ricevere queste e-mail?</p><p>{}</p>", a("p", "Gestisci le preferenze di notifica")), ""),
+        (format!("<p>{} {}</p>", a("alias", "Deactivate"), a("p", "Manage your notifications")), ""),
+        (format!("<p>{} {}</p>", a("sposta", "Verschieben"), a("disdici", "Absagen")), ""),
         (r#"<a href="https://192.168.1.1/via">Disiscriviti</a>"#.into(), ""),
         (r#"<a href="https://io@x.example/via">Disiscriviti</a>"#.into(), ""),
         ("Disiscriviti".into(), ""),
