@@ -32,6 +32,7 @@ The same description, in OpenAPI format: [`en.json`](../../server/src/openapi/en
 - [Assistants (MCP)](#assistants-mcp): Claude, ChatGPT and other programs that use Posta with a token: a key created by hand, or the permission they ask for by themselves (OAuth).
 - [Managing the server](#managing-the-server): Users, invitations, limits, Google and Microsoft sign-in, version. Only for whoever manages it.
 - [Other](#other): Health, this description and public pages.
+- [Assistants that connect by themselves](#assistants-that-connect-by-themselves): ChatGPT, Claude and the others ask for the permission with OAuth 2.1, as the MCP specification wants: they register, send the user to Posta to say yes, and collect a token for `/mcp`.
 - [Data shapes](#data-shapes)
 
 ## Sign-in
@@ -2543,117 +2544,6 @@ Model Context Protocol over HTTP (JSON-RPC 2.0), with `Authorization: Bearer <to
 
 **Errors**: 401
 
-### Who is asking to connect
-
-`GET /api/assistants/request`
-
-What an assistant writes in the `/oauth/authorize` address it sends the user to (OAuth 2.1 with PKCE). The page shows it before asking for the permission.
-
-**Parameters**
-
-| Field | Type | What it is |
-|---|---|---|
-| `client_id` | string |  |
-| `redirect_uri` | string |  |
-| `response_type` | `code` |  |
-| `code_challenge` | string |  |
-| `code_challenge_method` | `S256` |  |
-| `state` (optional) | string |  |
-| `scope` (optional) | string |  |
-| `resource` (optional) | string |  |
-
-**Get**: [AssistantRequest](#assistantrequest)
-
-**Errors**: 400, 401
-
-### Allow an assistant
-
-`POST /api/assistants/grant`
-
-**Send**
-
-| Field | Type | What it is |
-|---|---|---|
-| `request` | object | The same fields as /api/assistants/request. |
-| `scopes` | list of [AssistantScope](#assistantscope) |  |
-| `accounts` (optional) | list of string or null | null: every mailbox. |
-| `days` (optional) | integer or null | null: no expiry. |
-| `password` | string |  |
-
-**Get**: { redirect: string }
-
-**Errors**: 400, 401, 403, 404, 429
-
-### Where to ask for the permission for /mcp
-
-`GET /.well-known/oauth-protected-resource`
-
-For assistants that connect by themselves (RFC 9728). The same address is in the refusal of /mcp.
-
-No sign-in needed.
-
-**Get**: { resource: string; authorization_servers: list of string; scopes_supported: list of string }
-
-### The same, where those starting from /mcp look for it
-
-`GET /.well-known/oauth-protected-resource/mcp`
-
-No sign-in needed.
-
-**Get**: { resource: string; authorization_servers: list of string; scopes_supported: list of string }
-
-### How to ask for the permission
-
-`GET /.well-known/oauth-authorization-server`
-
-OAuth 2.1 (RFC 8414): only code with PKCE S256, no secrets. The user says yes on `/oauth/authorize`, a page of Posta.
-
-No sign-in needed.
-
-**Get**: { issuer: string; authorization_endpoint: string; token_endpoint: string; registration_endpoint: string; code_challenge_methods_supported: list of string }
-
-### An assistant registers
-
-`POST /oauth/register`
-
-Dynamic registration (RFC 7591), answers 201. Return addresses must be https, or http on localhost. It gives access to nothing: the user’s yes is needed.
-
-No sign-in needed.
-
-**Send**
-
-| Field | Type | What it is |
-|---|---|---|
-| `client_name` (optional) | string |  |
-| `redirect_uris` | list of string |  |
-
-**Get**: { client_id: string; client_name: string; redirect_uris: list of string }
-
-**Errors**: 400, 429
-
-### An assistant collects or renews its token
-
-`POST /oauth/token`
-
-The token lasts an hour; the one that renews it changes at every use, and the previous one is good for two more minutes.
-
-No sign-in needed.
-
-**Send**
-
-| Field | Type | What it is |
-|---|---|---|
-| `grant_type` | `authorization_code`, `refresh_token` |  |
-| `client_id` | string |  |
-| `code` (optional) | string |  |
-| `code_verifier` (optional) | string |  |
-| `redirect_uri` (optional) | string |  |
-| `refresh_token` (optional) | string |  |
-
-**Get**: { access_token: string; token_type: string; expires_in: integer; refresh_token: string; scope: string }
-
-**Errors**: 401, 429
-
 ### Ask for help writing, or a summary
 
 `POST /api/writing-help`
@@ -3016,6 +2906,121 @@ No sign-in needed.
 No sign-in needed.
 
 **Get**: `text/html`
+
+## Assistants that connect by themselves
+
+ChatGPT, Claude and the others ask for the permission with OAuth 2.1, as the MCP specification wants: they register, send the user to Posta to say yes, and collect a token for `/mcp`.
+
+### Who is asking to connect
+
+`GET /api/assistants/request`
+
+What an assistant writes in the `/oauth/authorize` address it sends the user to (OAuth 2.1 with PKCE). The page shows it before asking for the permission.
+
+**Parameters**
+
+| Field | Type | What it is |
+|---|---|---|
+| `client_id` | string |  |
+| `redirect_uri` | string |  |
+| `response_type` | `code` |  |
+| `code_challenge` | string |  |
+| `code_challenge_method` | `S256` |  |
+| `state` (optional) | string |  |
+| `scope` (optional) | string |  |
+| `resource` (optional) | string |  |
+
+**Get**: [AssistantRequest](#assistantrequest)
+
+**Errors**: 400, 401
+
+### Allow an assistant
+
+`POST /api/assistants/grant`
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `request` | object | The same fields as /api/assistants/request. |
+| `scopes` | list of [AssistantScope](#assistantscope) |  |
+| `accounts` (optional) | list of string or null | null: every mailbox. |
+| `days` (optional) | integer or null | null: no expiry. |
+| `password` | string |  |
+
+**Get**: { redirect: string }
+
+**Errors**: 400, 401, 403, 404, 429
+
+### Where to ask for the permission for /mcp
+
+`GET /.well-known/oauth-protected-resource`
+
+For assistants that connect by themselves (RFC 9728). The same address is in the refusal of /mcp.
+
+No sign-in needed.
+
+**Get**: { resource: string; authorization_servers: list of string; scopes_supported: list of string }
+
+### The same, where those starting from /mcp look for it
+
+`GET /.well-known/oauth-protected-resource/mcp`
+
+No sign-in needed.
+
+**Get**: { resource: string; authorization_servers: list of string; scopes_supported: list of string }
+
+### How to ask for the permission
+
+`GET /.well-known/oauth-authorization-server`
+
+OAuth 2.1 (RFC 8414): only code with PKCE S256, no secrets. The user says yes on `/oauth/authorize`, a page of Posta.
+
+No sign-in needed.
+
+**Get**: { issuer: string; authorization_endpoint: string; token_endpoint: string; registration_endpoint: string; code_challenge_methods_supported: list of string }
+
+### An assistant registers
+
+`POST /oauth/register`
+
+Dynamic registration (RFC 7591), answers 201. Return addresses must be https, or http on localhost. It gives access to nothing: the user’s yes is needed.
+
+No sign-in needed.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `client_name` (optional) | string |  |
+| `redirect_uris` | list of string |  |
+
+**Get**: { client_id: string; client_name: string; redirect_uris: list of string }
+
+**Errors**: 400, 429
+
+### An assistant collects or renews its token
+
+`POST /oauth/token`
+
+The token lasts an hour; the one that renews it changes at every use, and the previous one is good for two more minutes.
+
+No sign-in needed.
+
+**Send**
+
+| Field | Type | What it is |
+|---|---|---|
+| `grant_type` | `authorization_code`, `refresh_token` |  |
+| `client_id` | string |  |
+| `code` (optional) | string |  |
+| `code_verifier` (optional) | string |  |
+| `redirect_uri` (optional) | string |  |
+| `refresh_token` (optional) | string |  |
+
+**Get**: { access_token: string; token_type: string; expires_in: integer; refresh_token: string; scope: string }
+
+**Errors**: 401, 429
 
 ## Data shapes
 

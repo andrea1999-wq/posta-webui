@@ -94,7 +94,7 @@ impl Database {
         let r: Option<(String, String, String, Option<String>, Option<i64>, String)> = self
             .db()
             .one(
-                "SELECT id, user_id, scopes, accounts, last_used, name FROM mcp_tokens WHERE token_hash = ?1 AND (expires_at IS NULL OR expires_at > ?2) AND (access_until IS NULL OR access_until > ?2)",
+                "SELECT t.id, t.user_id, t.scopes, t.accounts, t.last_used, t.name FROM mcp_tokens t LEFT JOIN mcp_grants g ON g.token_id = t.id WHERE t.token_hash = ?1 AND (t.expires_at IS NULL OR t.expires_at > ?2) AND (g.access_until IS NULL OR g.access_until > ?2)",
                 params![crypto::sha256(g.as_bytes()), now],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
             )
@@ -117,56 +117,45 @@ impl Database {
         client: &[u8],
         site: &str,
     ) -> Outcome<(String, String)> {
-        let (access, renewal) = new_pair();
-        let now = right_now();
-        self.execute(
-            "INSERT INTO mcp_tokens (id, user_id, token_hash, name, scopes, accounts, created_at, expires_at, access_until, refresh_hash, client, site) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            params![
-                crypto::new_id(),
-                user,
-                crypto::sha256(access.as_bytes()),
-                name,
-                permissions,
-                mailboxes,
-                now,
-                expires,
-                now + ACCESS_LIFETIME,
-                crypto::sha256(renewal.as_bytes()),
-                client,
-                site
-            ],
+        let ((access, renewal), id, now) = (new_pair(), crypto::new_id(), right_now());
+        let mut db = self.db();
+        let t = db.transaction()?;
+        t.execute(
+            "INSERT INTO mcp_tokens (id, user_id, token_hash, name, scopes, accounts, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)",
+            params![id, user, crypto::sha256(access.as_bytes()), name, permissions, mailboxes, now, expires],
         )?;
+        t.execute(
+            "INSERT INTO mcp_grants (token_id, access_until, refresh_hash, client, site) VALUES (?,?,?,?,?)",
+            params![id, now + ACCESS_LIFETIME, crypto::sha256(renewal.as_bytes()), client, site],
+        )?;
+        t.commit()?;
         Ok((access, renewal))
     }
     /// New tokens for the one that renews, if it's still good: (to use, to renew, permissions). The one just spent stays
     /// good for two minutes: an answer lost on the way must not disconnect the assistant.
     pub fn renew_grant(&self, renewal: &str, client: &[u8]) -> Outcome<Option<(String, String, String)>> {
         let (now, spent) = (right_now(), crypto::sha256(renewal.as_bytes()));
-        let found: Option<(String, String)> = self
-            .db()
-            .one(
-                "SELECT id, scopes FROM mcp_tokens WHERE client = ?2 AND (expires_at IS NULL OR expires_at > ?3) AND (refresh_hash = ?1 OR old_refresh = ?1 AND old_until > ?3)",
+        let mut db = self.db();
+        let t = db.transaction()?;
+        let found: Option<(String, String)> = t
+            .query_row(
+                "SELECT t.id, t.scopes FROM mcp_grants g JOIN mcp_tokens t ON t.id = g.token_id WHERE g.client = ?2 AND (t.expires_at IS NULL OR t.expires_at > ?3) AND (g.refresh_hash = ?1 OR g.old_refresh = ?1 AND g.old_until > ?3)",
                 params![spent, client, now],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
         let Some((id, permissions)) = found else { return Ok(None) };
         let (access, next) = new_pair();
-        self.execute(
-            "UPDATE mcp_tokens SET token_hash = ?, access_until = ?, refresh_hash = ?, old_refresh = ?, old_until = ? WHERE id = ?",
-            params![
-                crypto::sha256(access.as_bytes()),
-                now + ACCESS_LIFETIME,
-                crypto::sha256(next.as_bytes()),
-                spent,
-                now + 120_000,
-                id
-            ],
+        t.execute("UPDATE mcp_tokens SET token_hash = ? WHERE id = ?", params![crypto::sha256(access.as_bytes()), id])?;
+        t.execute(
+            "UPDATE mcp_grants SET access_until = ?, refresh_hash = ?, old_refresh = ?, old_until = ? WHERE token_id = ?",
+            params![now + ACCESS_LIFETIME, crypto::sha256(next.as_bytes()), spent, now + 120_000, id],
         )?;
+        t.commit()?;
         Ok(Some((access, next, permissions)))
     }
     pub fn tokens(&self, user: &str) -> Outcome<Vec<serde_json::Value>> {
-        self.listing("SELECT id, name, scopes, accounts, created_at, expires_at, last_used, last_ip, site FROM mcp_tokens WHERE user_id = ? ORDER BY created_at DESC", [user], |r| {
+        self.listing("SELECT t.id, t.name, t.scopes, t.accounts, t.created_at, t.expires_at, t.last_used, t.last_ip, g.site FROM mcp_tokens t LEFT JOIN mcp_grants g ON g.token_id = t.id WHERE t.user_id = ? ORDER BY t.created_at DESC", [user], |r| {
             Ok(serde_json::json!({
                 "id": r.get::<_,
                 String>(0)?,

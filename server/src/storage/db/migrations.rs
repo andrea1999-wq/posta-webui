@@ -218,13 +218,9 @@ CREATE TABLE away_told (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELE
 CREATE TABLE office_links (token TEXT PRIMARY KEY, signature TEXT NOT NULL, url TEXT NOT NULL, UNIQUE (signature, url));
 CREATE TABLE office_counts (what TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (what, day)) WITHOUT ROWID;
 ", "
--- Assistants that connect by themselves (OAuth): the token lasts until access_until and the second one renews it; the
--- one before stays good for a moment, for whoever asks twice. client is the fingerprint of who registered, site where the yes went.
-ALTER TABLE mcp_tokens ADD COLUMN access_until INTEGER;
-ALTER TABLE mcp_tokens ADD COLUMN refresh_hash BLOB;
-ALTER TABLE mcp_tokens ADD COLUMN old_refresh BLOB;
-ALTER TABLE mcp_tokens ADD COLUMN old_until INTEGER;
-ALTER TABLE mcp_tokens ADD COLUMN client BLOB;
-ALTER TABLE mcp_tokens ADD COLUMN site TEXT;
-CREATE INDEX mcp_tokens_refresh ON mcp_tokens(refresh_hash) WHERE refresh_hash IS NOT NULL;
+-- Assistants that connect by themselves (OAuth): the token of mcp_tokens lasts until access_until and the second one
+-- renews it; the one before stays good for a moment, for whoever asks twice. client is the fingerprint of who registered,
+-- site where the yes went. A table apart, so that mcp_tokens keeps the shape every version knows.
+CREATE TABLE mcp_grants (token_id TEXT PRIMARY KEY REFERENCES mcp_tokens(id) ON DELETE CASCADE, access_until INTEGER NOT NULL,
+  refresh_hash BLOB NOT NULL UNIQUE, old_refresh BLOB, old_until INTEGER, client BLOB NOT NULL, site TEXT NOT NULL);
 "];

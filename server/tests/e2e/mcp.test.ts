@@ -332,7 +332,7 @@ describe('assistenti', () => {
     expect(twice.status).toBe(200);
     expect((await ask(twice.json.access_token, 'tools/list')).status).toBe(200);
     // A token past its hour doesn't open, until it is renewed.
-    ctx.write(`UPDATE mcp_tokens SET access_until = 1 WHERE id = '${listed.id}'`);
+    ctx.write(`UPDATE mcp_grants SET access_until = 1 WHERE token_id = '${listed.id}'`);
     expect((await ask(twice.json.access_token, 'tools/list')).status).toBe(401);
     const later = await renew(twice.json.refresh_token);
     expect((await ask(later.json.access_token, 'tools/list')).status).toBe(200);
