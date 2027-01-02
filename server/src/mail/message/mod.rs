@@ -16,10 +16,12 @@ mod parts;
 mod pec;
 #[cfg(test)]
 mod tests;
+mod unsubscribe;
 
 pub use domains::*;
 pub use parts::*;
 pub use pec::{Pec, on_behalf_of};
+pub use unsubscribe::unsubscribe_link;
 
 /// Past this size the message is opened in pieces: text first, attachments only if needed.
 pub const LIGHT: u64 = 2 * 1024 * 1024;

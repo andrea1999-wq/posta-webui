@@ -1,15 +1,15 @@
-# Certified mail from Poste Italiane among the services
+# Newsletters are always recognisable
 
-- **Poste PEC**: when adding a mailbox, `@postecert.it` and `@postecertifica.it` are recognised and their servers are already filled in. They are in the list of services too, with their logo.
-- **The right password**: the form says that the website's password isn't accepted, where to create the “password per client” and that it lasts 90 days.
+- **Newsletters without an unsubscribe address**: many senders don't put it in the headers and only write a link at the bottom of their text. Posta now finds that link and offers “Unsubscribe on the website”. It only opens the page: nothing is confirmed on your behalf.
+- **Always says so**: an open newsletter is called a newsletter even when there is no way to unsubscribe, with “Not a newsletter” to correct it.
 
 No function was removed.
 
 ---
 
-# La PEC di Poste Italiane fra i servizi
+# Le newsletter si riconoscono sempre
 
-- **PEC di Poste**: aggiungendo una casella, `@postecert.it` e `@postecertifica.it` vengono riconosciute e i server sono già scritti. Ci sono anche nell'elenco dei servizi, con il loro logo.
-- **La password giusta**: il modulo dice che quella del sito non va bene, dove si crea la “password per client” e che dura 90 giorni.
+- **Newsletter senza indirizzo per disiscriversi**: molti mittenti non lo mettono nelle intestazioni e scrivono solo un link in fondo al testo. Ora Posta trova quel link e propone «Disiscriviti sul sito». Apre soltanto la pagina: non conferma niente al posto tuo.
+- **Lo dice sempre**: una newsletter aperta viene indicata come tale anche quando non c'è modo di disiscriversi, con «Non è una newsletter» per correggere.
 
 Nessuna funzione è stata tolta.

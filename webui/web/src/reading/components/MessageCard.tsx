@@ -379,7 +379,7 @@ export function MessageCard({
             </div>
           )}
 
-          {d.unsubscribe && (
+          {(d.unsubscribe || d.category === 'newsletter') && (
             <Disiscrivi
               msgRef={msgRef}
               how={d.unsubscribe}

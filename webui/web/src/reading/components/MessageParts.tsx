@@ -85,7 +85,7 @@ export function Disiscrivi({
   onNotList,
 }: {
   msgRef: MessageRef;
-  how: Unsubscribe;
+  /** Missing if the sender gives no way to leave: then it only says what the message is. */ how?: Unsubscribe;
   /** The sender check failed: say so before asking. */ forged?: boolean;
   /** Already done, now or another time. */ already?: boolean;
   onDone?: () => void;
@@ -96,7 +96,7 @@ export function Disiscrivi({
   const ask = async () => {
     if (
       !(await confirm(
-        tr`Chiedere a ${how.kind === 'clic' ? how.host : ''} di non mandarti più questi messaggi?`,
+        tr`Chiedere a ${how?.kind === 'clic' ? how.host : ''} di non mandarti più questi messaggi?`,
         tr`Chiedi`,
         {
           text: forged
@@ -136,7 +136,7 @@ export function Disiscrivi({
             : tr`È una newsletter o una lista.`}
       </span>
       <span className="notice-tasti">
-        {how.kind === 'pagina' ? (
+        {!how ? null : how.kind === 'pagina' ? (
           <a
             className="btn"
             href={how.url}

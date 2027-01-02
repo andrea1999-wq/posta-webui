@@ -122,8 +122,8 @@ export const messages = {
   DomainName: o({ domain: { type: 'string', example: 'example.com' }, display: S }),
   Unsubscribe: d(
     o({ kind: single('clic', 'mail', 'pagina'), 'host?': S, 'mailto?': S, 'url?': S }),
-    '`clic`: la fa il server con /api/message/unsubscribe; `mail`: un messaggio da spedire; `pagina`: un sito da aprire.',
-    '`clic`: the server does it through /api/message/unsubscribe; `mail`: a message to send; `pagina`: a site to open.',
+    '`clic`: la fa il server con /api/message/unsubscribe; `mail`: un messaggio da spedire; `pagina`: un sito da aprire, anche preso dal testo.',
+    '`clic`: the server does it through /api/message/unsubscribe; `mail`: a message to send; `pagina`: a site to open, also taken from the text.',
   ),
   MessageDetail: more('MessageRef', {
     messageId: nul(S),

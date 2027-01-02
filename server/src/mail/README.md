@@ -29,6 +29,7 @@ Reading, searching, writing and sending. Received mail stays in the mailbox: her
 | `message/parts.rs` | the structure of a message and the text of its parts |
 | `message/domains.rs` | domains and senders, and whether they are who they say (DMARC) |
 | `message/pec.rs` | certified mail (PEC): envelopes and receipts |
+| `message/unsubscribe.rs` | the unsubscribe link written at the bottom of a newsletter |
 | `compose.rs` | composing and sending (SMTP) |
 | `signatures.rs` | signatures with a name: which goes where, and their plain text |
 | `office.rs` | signatures for everybody: whom they are for, their details, and putting them in |
@@ -76,6 +77,7 @@ Leggere, cercare, scrivere e inviare. La posta ricevuta resta nella casella: qui
 | `message/parts.rs` | la struttura di un messaggio e il testo delle sue parti |
 | `message/domains.rs` | domini e mittenti, e se sono chi dicono di essere (DMARC) |
 | `message/pec.rs` | posta certificata (PEC): buste e ricevute |
+| `message/unsubscribe.rs` | il link per disiscriversi scritto in fondo a una newsletter |
 | `compose.rs` | composizione e invio (SMTP) |
 | `signatures.rs` | firme con un nome: quale va dove, e il loro testo semplice |
 | `office.rs` | firme per tutti: per chi valgono, i dati di ognuno, e come entrano nel messaggio |

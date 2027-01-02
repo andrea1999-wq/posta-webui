@@ -379,6 +379,13 @@ describe('codice monouso e newsletter', () => {
     expect(view(createElement(Disiscrivi, { ...base, onNotList: () => {} }))).toContain('Non è una newsletter');
     expect(view(createElement(Disiscrivi, base))).not.toContain('Non è una newsletter');
   });
+  it('dice che è una newsletter anche se non c’è modo di disiscriversi', () => {
+    const html = render(detail({ category: 'newsletter' }));
+    expect(html).toContain('È una newsletter o una lista.');
+    expect(html).toContain('Non è una newsletter');
+    expect(html).not.toContain('Disiscriviti');
+    expect(render(detail({ category: 'notification' }))).not.toContain('È una newsletter');
+  });
   it('dopo la disiscrizione dice solo che è già stata fatta', () => {
     const html = view(
       createElement(Disiscrivi, {

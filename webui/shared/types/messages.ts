@@ -161,7 +161,7 @@ export type Pec =
 
 export interface MessageDetail {
   pec?: Pec;
-  /** How to unsubscribe; only for newsletters, and missing if the sender turns out to be forged. */
+  /** How to unsubscribe, from the headers or from the link in the text; only for newsletters, and missing if neither says it. */
   unsubscribe?: Unsubscribe;
   /** The sender check failed: warn before asking to unsubscribe. */
   unsubscribeForged?: true;

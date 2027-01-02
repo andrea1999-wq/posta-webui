@@ -261,6 +261,51 @@ fn service_mail() {
     // A person answering from the support address is still a person.
     assert_eq!(e("From: Anna <support@negozio.example>".into()), (Category::Person, false));
 }
+/// The link written at the bottom, when the headers don't give one.
+#[test]
+fn unsubscribe_link_in_the_text() {
+    let l = |h: &str| match unsubscribe_link(h) {
+        Some(Unsubscribe::Page { url, .. }) => url,
+        None => String::new(),
+        other => panic!("{other:?}"),
+    };
+    let a = |path: &str, label: &str| format!(r#"<a href="http://x.example/{path}" target="_blank">{label}</a>"#);
+    for (html, expected) in [
+        (format!("<p>{} {}</p>", a("shop", "Compra qui"), a("via", "<b>Disiscriviti</b>")), "via"),
+        (
+            format!(
+                "<p>{}</p><p>Puoi annullare l'iscrizione alla newsletter {}.</p>",
+                a("p", "Privacy"),
+                a("via", "qui")
+            ),
+            "via",
+        ),
+        (format!("<td>Se non desideri più ricevere le nostre email<br>{}</td>", a("via", "clicca qui")), "via"),
+        (
+            format!("<p>{} per disiscriverti. Per la privacy {}</p>", a("via", "Clicca qui"), a("p", "clicca qui")),
+            "via",
+        ),
+        (format!("<p>If you no longer wish to receive these emails, {}.</p>", a("via", "click here")), "via"),
+        (format!("<p>{} | {}</p>", a("via?a=1&amp;b=2", "Unsubscribe"), a("p", "Privacy")), "via?a=1&b=2"),
+        (format!("<p>{}</p>", a("via", "Newsletter abbestellen")), "via"),
+        (format!("<p>Wenn Sie sich abmelden möchten, klicken Sie {}.</p>", a("via", "hier")), "via"),
+        // The last one counts: an article may speak of it too.
+        (format!("<p>{}</p><p>{}</p>", a("articolo", "Come disiscriversi da tutto"), a("via", "Disiscriviti")), "via"),
+        // Something else.
+        (format!("<p>Scopri l'offerta {}</p>", a("shop", "qui")), ""),
+        (format!("<p>Disiscriviti dalle app.</p><p>Leggi {}</p>", a("blog", "qui")), ""),
+        (format!("<p>{}</p>", a("conto", "Annulla il tuo abbonamento")), ""),
+        (format!("<p>{}</p>", a("iscrizione", "Iscriviti alla newsletter")), ""),
+        (r#"<a href="https://192.168.1.1/via">Disiscriviti</a>"#.into(), ""),
+        (r#"<a href="https://io@x.example/via">Disiscriviti</a>"#.into(), ""),
+        ("Disiscriviti".into(), ""),
+    ] {
+        let expected = if expected.is_empty() { String::new() } else { format!("http://x.example/{expected}") };
+        assert_eq!(l(&html), expected, "{html}");
+    }
+    // Long messages are cut inside a letter without harm.
+    assert_eq!(l(&format!("{}{}", "è".repeat(300_001), a("via", "Disiscriviti"))), "http://x.example/via");
+}
 #[test]
 fn allowed_senders() {
     assert_eq!(normal_sender(" Ada@Example.COM ").as_deref(), Some("ada@example.com"));

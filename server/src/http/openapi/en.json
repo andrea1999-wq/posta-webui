@@ -17811,7 +17811,7 @@
       "type": "string"
      }
     },
-    "description": "`clic`: the server does it through /api/message/unsubscribe; `mail`: a message to send; `pagina`: a site to open."
+    "description": "`clic`: the server does it through /api/message/unsubscribe; `mail`: a message to send; `pagina`: a site to open, also taken from the text."
    },
    "MessageDetail": {
     "allOf": [

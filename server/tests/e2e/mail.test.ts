@@ -1402,6 +1402,42 @@ describe('disiscrizione', () => {
     }
     expect(ctx.unsubscriptions).toHaveLength(before);
   });
+  it('senza intestazione si prende il link scritto in fondo, e solo per le newsletter', async () => {
+    const html =
+      '<p>Novità</p><p>Puoi annullare l’iscrizione alla newsletter <a href="http://negozio.example/fondo">qui</a>.</p>';
+    const read = async (id: string, from: string, body: string) => {
+      const c = imapClient(ALICE);
+      await c.connect();
+      await c.append(
+        'INBOX',
+        [
+          `From: ${from}`,
+          `To: ${ALICE}`,
+          `Subject: Fondo ${id}`,
+          `Date: ${new Date().toUTCString()}`,
+          `Message-ID: <fondo-${id}@negozio.example>`,
+          'MIME-Version: 1.0',
+          'Content-Type: text/html; charset=utf-8',
+          '',
+          body,
+        ].join('\r\n'),
+      );
+      await c.logout();
+      const [m] = await listAll(`accountId=${accounts.alice!.id}&folder=INBOX&q=${encodeURIComponent(`Fondo ${id}`)}`);
+      const q = { accountId: m!.accountId, folder: m!.folder, uid: String(m!.uid), uidValidity: m!.uidValidity };
+      const d = (await api<MessageDetail>('GET', `/api/message?${new URLSearchParams(q)}`)).json;
+      return { category: d.category, how: d.unsubscribe };
+    };
+    expect(await read('link', 'noreply@news.negozio.example', html)).toEqual({
+      category: 'newsletter',
+      how: { kind: 'pagina', url: 'http://negozio.example/fondo', host: 'negozio.example' },
+    });
+    expect(await read('niente', 'noreply@news.negozio.example', '<p>Novità</p>')).toEqual({
+      category: 'newsletter',
+      how: undefined,
+    });
+    expect(await read('persona', 'anna@negozio.example', html)).toEqual({ category: 'person', how: undefined });
+  });
   it('con un mittente forse falso lo dice, e chiede solo a chi lo sa', async () => {
     const before = ctx.unsubscriptions.length;
     const { ref, how } = await put(

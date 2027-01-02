@@ -3296,7 +3296,7 @@ Where a message is: all four fields are always needed, taken from a list. If the
 
 ### Unsubscribe
 
-`clic`: the server does it through /api/message/unsubscribe; `mail`: a message to send; `pagina`: a site to open.
+`clic`: the server does it through /api/message/unsubscribe; `mail`: a message to send; `pagina`: a site to open, also taken from the text.
 
 | Field | Type | What it is |
 |---|---|---|

@@ -421,14 +421,6 @@ impl Mail {
         let category =
             crate::corrections::Corrected::of(&self.db, user)?.of_message(m.from.first(), &m.subject, m.category);
         let unsubscription = unsubscription.filter(|_| category == Category::Newsletter);
-        // Already asked: the apps say so instead of offering it. Whoever still writes days later can be asked again.
-        let already = match m.from.first() {
-            Some(a) if unsubscription.is_some() && !forged => {
-                self.db.unsubscriptions(user)?.get(&(r.account_id.clone(), a.address.to_lowercase())).copied()
-            }
-            _ => None,
-        }
-        .filter(|t| crate::subscriptions::has_stopped(Some(*t), arrival.or(m.date).unwrap_or(0)));
         let code = msg::code(&m.subject, m.text.as_deref(), m.html.as_deref());
         let mut p = None;
         if let Some(html) = &m.html {
@@ -456,6 +448,18 @@ impl Mail {
                 }
             }
         }
+        // Many give no address in the headers and only write a link at the bottom of their text.
+        let unsubscription = unsubscription.or_else(|| {
+            p.as_ref().filter(|_| category == Category::Newsletter).and_then(|p| msg::unsubscribe_link(&p.html))
+        });
+        // Already asked: the apps say so instead of offering it. Whoever still writes days later can be asked again.
+        let already = match m.from.first() {
+            Some(a) if unsubscription.is_some() && !forged => {
+                self.db.unsubscriptions(user)?.get(&(r.account_id.clone(), a.address.to_lowercase())).copied()
+            }
+            _ => None,
+        }
+        .filter(|t| crate::subscriptions::has_stopped(Some(*t), arrival.or(m.date).unwrap_or(0)));
         let attachments = msg::attachments(&m, parts.as_deref(), p.as_ref());
         // Without a readable version we say why, instead of showing an empty page.
         let text = m.text.or_else(|| {

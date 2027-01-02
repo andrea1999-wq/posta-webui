@@ -3296,7 +3296,7 @@ Dove sta un messaggio: servono sempre tutti e quattro i campi, presi da un elenc
 
 ### Unsubscribe
 
-`clic`: la fa il server con /api/message/unsubscribe; `mail`: un messaggio da spedire; `pagina`: un sito da aprire.
+`clic`: la fa il server con /api/message/unsubscribe; `mail`: un messaggio da spedire; `pagina`: un sito da aprire, anche preso dal testo.
 
 | Campo | Tipo | Che cos’è |
 |---|---|---|
