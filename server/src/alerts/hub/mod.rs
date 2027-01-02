@@ -10,7 +10,7 @@ use crate::{
     images::ImageStore,
     imap::Imap,
     language,
-    mailbox::{Filter, ListSource, Mail},
+    mailbox::{Filter, ListSource, Mail, Turns},
     message as msg, openings,
     places::Places,
     push::{Delivery, MAX_CONTENT, Push},
@@ -89,6 +89,8 @@ pub struct Hub {
     imported: Mutex<HashMap<String, imported::Imported>>,
     retry: Mutex<HashMap<String, (i64, i64)>>,
     to_prepare: Mutex<HashSet<String>>,
+    /// Held while a user's lists are being prepared, so the same ones are never read twice at the same time.
+    preparing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     to_warm: Mutex<HashSet<String>>,
     checks: Mutex<HashSet<(String, String)>>,
     rechecks: Mutex<HashSet<(String, String)>>,
@@ -179,6 +181,7 @@ impl Hub {
         };
         let mut mail = Mail::new(db.clone(), cfg.internal_hosts, cfg.max_message, openings::prefix(&cfg.base));
         mail.cache = cache.clone();
+        mail.turns = Turns::new(cfg.background_mailboxes);
         let mut images = ImageStore::new(
             cfg.fake_images.clone(),
             crate::icons::Icons::open(&cfg.data.join("icone.db"), &keys)
@@ -204,6 +207,7 @@ impl Hub {
             imported: Default::default(),
             retry: Default::default(),
             to_prepare: Default::default(),
+            preparing: Default::default(),
             to_warm: Default::default(),
             checks: Default::default(),
             rechecks: Default::default(),

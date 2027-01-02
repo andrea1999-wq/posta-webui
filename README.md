@@ -352,6 +352,7 @@ even if the mailbox is already connected. Calendars Google doesn't offer over Ca
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | turn on [sign-in with Google and Microsoft](#google-and-microsoft-sign-in-optional) | off |
 | `POSTA_MAX_MESSAGE_MB`, `POSTA_MAX_ATTACHMENTS_MB` | maximum sizes of messages and attachments | 50, 25 |
 | `POSTA_CACHE_MB` | encrypted copy of the latest messages on disk; 0: none | 150 |
+| `POSTA_BACKGROUND_MAILBOXES` | mailboxes read together while nobody is waiting: fewer is gentler on a small server; 0: all of them | 4 |
 | `POSTA_PUSH_CONTACT` | contact given to the browsers' push services, `https://…` or `mailto:…` | the public address |
 | `POSTA_LOG` | `debug` for a more detailed log | normal |
 
@@ -804,6 +805,7 @@ se la casella è già collegata. I calendari che Google non offre via CalDAV, co
 | `POSTA_GOOGLE_FILE`, `POSTA_MICROSOFT_ID` | accendono [l'accesso con Google e Microsoft](#accesso-con-google-e-microsoft-facoltativo) | spento |
 | `POSTA_MAX_MESSAGE_MB`, `POSTA_MAX_ATTACHMENTS_MB` | misure massime | 50, 25 |
 | `POSTA_CACHE_MB` | copia cifrata degli ultimi messaggi su disco; 0: nessuna | 150 |
+| `POSTA_BACKGROUND_MAILBOXES` | caselle lette insieme quando nessuno aspetta: con meno, un server piccolo fatica meno; 0: tutte insieme | 4 |
 | `POSTA_PUSH_CONTACT` | contatto dato ai servizi di notifica dei browser, `https://…` o `mailto:…` | l'indirizzo pubblico |
 | `POSTA_LOG` | `debug` per un registro più dettagliato | normale |
 

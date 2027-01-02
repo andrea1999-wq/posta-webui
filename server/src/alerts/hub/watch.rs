@@ -1,6 +1,9 @@
 //! Watching the mailboxes for new mail.
 use super::*;
 
+/// How long a preparation waits for the one before it.
+const PREPARING_LIMIT: Duration = Duration::from_secs(15 * 60);
+
 impl Hub {
     pub(super) fn with_push(&self, user: &str) -> bool {
         self.to_announce(user) > 0
@@ -45,6 +48,11 @@ impl Hub {
         let (c, u) = (self.clone(), user.to_string());
         tokio::spawn(async move {
             sleep(Duration::from_secs(2)).await;
+            // One running and at most one waiting, which will see everything that arrived meanwhile: after a restart every
+            // mailbox that connects asks for this, and one after the other they'd all start from scratch together.
+            let one_at_a_time = b(&c.preparing).entry(u.clone()).or_default().clone();
+            // Should that one get stuck, the lists don't stay old forever.
+            let running = tokio::time::timeout(PREPARING_LIMIT, one_at_a_time.lock()).await.ok();
             b(&c.to_prepare).remove(&u);
             let opened = b(&c.present).get(&u).is_some_and(|l| l.values().any(|p| !p.device));
             let (Ok(Some(me)), Ok(l)) = (c.db.user(&u), c.db.mailboxes(&u)) else { return };
@@ -53,10 +61,11 @@ impl Hub {
                 return;
             }
             let s: Vec<ListSource> = ids.iter().map(|c| ListSource::new(c, "INBOX")).collect();
+            let in_turns = Filter { in_turns: true, ..Default::default() };
             if !opened
                 && let Err(e) = c
                     .mail
-                    .list_all(&u, &s, None, me.preferences.page_size as usize, &Filter::default(), true, false)
+                    .list_all(&u, &s, None, me.preferences.page_size as usize, &in_turns, true, false)
                     .await
             {
                 tracing::info!(error = %e, "elenco non preparato")
@@ -74,6 +83,7 @@ impl Hub {
             if me.preferences.contact_photos {
                 c.images.prepare_photo(&u, c.mail.senders(&u)).await
             }
+            drop(running);
             // The other lists even with the page open, which only watches its own. One running and at most one waiting.
             static ROW: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
             if !b(&c.to_warm).insert(u.clone()) {

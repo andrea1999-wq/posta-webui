@@ -53,6 +53,7 @@ mod search;
 #[cfg(test)]
 mod tests;
 mod threads;
+mod turns;
 
 pub use answers::answers;
 use folders::*;
@@ -63,6 +64,7 @@ pub use reading::*;
 use rows::*;
 use search::*;
 pub use threads::*;
+pub use turns::Turns;
 
 type SharedLine = MutexA<Option<(Imap, Instant)>>;
 #[derive(Default)]
@@ -130,6 +132,8 @@ pub struct Filter {
     pub keep: bool,
     /** Read ahead (see `bring_forward`): nobody is looking at it yet. */
     pub advance: bool,
+    /** Nobody is waiting: the mailboxes take turns (see `turns.rs`). */
+    pub in_turns: bool,
 }
 impl Filter {
     /// Nobody is waiting for it.
@@ -276,6 +280,8 @@ pub struct Mail {
     marking: Mutex<HashMap<String, usize>>,
     /// The unified inbox as last written to the store, per user: written again only when different.
     saved: Mutex<HashMap<String, String>>,
+    /// Shared by all the lists read while nobody is waiting.
+    pub(crate) turns: Turns,
     /// Opened or just arrived, on disk.
     pub(crate) cache: Option<Arc<crate::cache::Cache>>,
     /// Seen on a list a moment ago: when, read, starred and arrival. Enough to open it without asking whether it still exists.
@@ -345,6 +351,7 @@ impl Mail {
             dates: Default::default(),
             topics: Default::default(),
             cache: None,
+            turns: Turns::new(0),
             views: Default::default(),
             ready: Default::default(),
             half_done: Default::default(),

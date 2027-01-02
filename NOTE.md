@@ -1,13 +1,17 @@
-# Product photos visible in the dark theme
+# Calmer on small servers, above all after a restart
 
-- In the dark theme the product photos of some shops, Amazon among them, turned black on black and could not be seen. Now they show as they are.
+- After a restart, every mailbox that connected made the lists start being prepared all over again, even with the previous round still going. With many mailboxes a small server stayed busy for half an hour. Now each user has one round at a time.
+- The lists nobody is waiting for are read a few folders at a time instead of all together. Opening a page is as quick as before.
+- New setting `POSTA_BACKGROUND_MAILBOXES`: how many are read together, 4 by default; 0 is all of them, as before.
 
 No function was removed.
 
 ---
 
-# Le foto dei prodotti si vedono nel tema scuro
+# Più leggera sui server piccoli, soprattutto dopo un riavvio
 
-- Nel tema scuro le foto dei prodotti di alcuni negozi, tra cui Amazon, diventavano nere su nero e non si vedevano. Ora si vedono come sono.
+- Dopo un riavvio ogni casella che si collegava faceva ricominciare da capo la preparazione degli elenchi, anche con il giro di prima ancora in corso. Con molte caselle un server piccolo restava occupato per mezz'ora. Ora ogni utente ha un giro alla volta.
+- Gli elenchi che nessuno aspetta si leggono poche cartelle alla volta, invece che tutte insieme. Aprire la pagina è veloce come prima.
+- Nuova impostazione `POSTA_BACKGROUND_MAILBOXES`: quante se ne leggono insieme, 4 di serie; 0 le legge tutte, come prima.
 
 Nessuna funzione è stata tolta.

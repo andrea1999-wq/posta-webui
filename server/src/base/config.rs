@@ -25,6 +25,8 @@ pub struct Config {
     pub max_message: usize,
     /// Room for what was just opened or arrived, in MB (0 = none).
     pub cache_mb: usize,
+    /// How many mailboxes are read together while nobody is waiting (0 = all of them).
+    pub background_mailboxes: usize,
     /// How long after starting it begins to sort the mail into categories.
     pub categories_after: u64,
     pub max_attachments: usize,
@@ -163,6 +165,11 @@ impl Config {
             internal_hosts: yes("POSTA_INTERNAL_HOSTS"),
             max_message: mb("POSTA_MAX_MESSAGE_MB", 50)?,
             cache_mb: mb("POSTA_CACHE_MB", 150)? / 1024 / 1024,
+            background_mailboxes: match v("POSTA_BACKGROUND_MAILBOXES") {
+                Some(s) => (s.parse::<usize>().ok().filter(|n| *n <= 1000))
+                    .ok_or("POSTA_BACKGROUND_MAILBOXES deve essere un numero da 0 a 1000")?,
+                None => 4,
+            },
             categories_after: v("POSTA_TEST_CATEGORIES")
                 .filter(|_| development)
                 .and_then(|s| s.parse().ok())
@@ -227,6 +234,17 @@ mod tests {
                 && c.oauth[&Provider::Microsoft].fake.is_none()
                 && c.oauth[&Provider::Microsoft].id.starts_with("aaaaaaaa-")
         );
+    }
+    #[test]
+    fn mailboxes_read_together_in_the_background() {
+        let say = |v: &str| with(&[K, ("POSTA_BACKGROUND_MAILBOXES", v)]).map(|c| c.background_mailboxes);
+        assert_eq!(with(&[K]).unwrap().background_mailboxes, 4);
+        for (written, n) in [("", 4), ("0", 0), ("1", 1), (" 12 ", 12)] {
+            assert_eq!(say(written).unwrap(), n, "{written}")
+        }
+        for wrong in ["-1", "poche", "1001", "99999999999999999999999"] {
+            assert!(say(wrong).is_err(), "{wrong}")
+        }
     }
     /// A server set up before 1.35 starts the same, with nothing to change.
     #[test]

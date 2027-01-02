@@ -158,9 +158,10 @@ impl Mail {
             if marks.as_ref().is_some_and(|m| self.still_the_same(&key, m)) {
                 continue;
             }
-            let f = Filter { unread_count, keep: true, ..Default::default() };
+            let f = Filter { unread_count, keep: true, in_turns: true, ..Default::default() };
             let started = Instant::now();
-            match timeout(Duration::from_secs(60), self.list_all(user, &s, None, limit, &f, false, false)).await {
+            let time_limit = self.turns.time_limit(s.len());
+            match timeout(time_limit, self.list_all(user, &s, None, limit, &f, false, false)).await {
                 // The marks are those from before reading: if something changed meanwhile, next time they'll differ.
                 // An incomplete answer isn't kept: the list still there would be the old one.
                 Ok(Ok(_)) => {
@@ -239,6 +240,8 @@ impl Mail {
         let wait = |n: usize| !search && late(n);
         // While some mailboxes are still searching only those are asked: the older results of the others can wait.
         let late_only = search && quick && (0..list_sources.len()).any(late);
+        // Nobody is looking: a few mailboxes at a time.
+        let turns = (filter.in_turns && self.turns.needed(list_sources.len())).then(|| self.turns.clone());
         let mut errors = vec![];
         let jobs = list_sources
             .iter()
@@ -247,10 +250,15 @@ impl Mail {
             .map(|(n, s)| {
                 let (me, u, s, c, f) =
                     (self.clone(), user.to_string(), s.clone(), before.get(&s.key()).cloned(), filter.clone());
+                let turns = turns.clone();
                 (
                     n,
                     wait(n),
                     crate::language::spawn(async move {
+                        let _turn = match &turns {
+                            Some(t) => Some(t.take().await),
+                            None => None,
+                        };
                         let now = Instant::now();
                         let e = retry!(me.page(&u, n, &s, c.as_ref(), limit, &f).await);
                         mark_slow(&s, "indice", now);
@@ -298,10 +306,15 @@ impl Mail {
             .map(|(n, items)| {
                 let (me, u, s, val, advance) =
                     (self.clone(), user.to_string(), list_sources[n].clone(), validity[&n].clone(), filter.at_bottom());
+                let turns = turns.clone();
                 (
                     n,
                     wait(n),
                     crate::language::spawn(async move {
+                        let _turn = match &turns {
+                            Some(t) => Some(t.take().await),
+                            None => None,
+                        };
                         let now = Instant::now();
                         let e = me.complete(&u, &s, &val, &items, threads_of_mail, advance).await;
                         mark_slow(&s, "messaggi", now);

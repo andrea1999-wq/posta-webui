@@ -10,6 +10,7 @@ services:
       POSTA_REGISTRATION: ${POSTA_REGISTRATION:-${POSTA_REGISTRAZIONE:-first}} # closes by itself after the first user
       POSTA_INTERNAL_HOSTS: ${POSTA_INTERNAL_HOSTS:-${POSTA_HOST_INTERNI:-}}
       POSTA_CACHE_MB: ${POSTA_CACHE_MB:-150} # room for opened and just arrived mail, in MB; 0 is off
+      POSTA_BACKGROUND_MAILBOXES: ${POSTA_BACKGROUND_MAILBOXES:-4} # mailboxes read together while nobody is waiting; 0 is all of them
       POSTA_VIRUS: ${POSTA_VIRUS:-0} # 1 turns on the built-in antivirus, which downloads its lists once a day
       POSTA_ABUSE_KEY: ${POSTA_ABUSE_KEY:-${POSTA_ABUSE_CHIAVE:-}} # free key of auth.abuse.ch: known viruses and the sites that spread them
       POSTA_PROXY: "1" # there is a single proxy in front, which writes X-Forwarded-For
