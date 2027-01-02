@@ -1,7 +1,7 @@
 import type { AccountFolders, AccountView, MessageSummary } from '../../../shared/types';
 import type { MailboxSel } from '../core/api';
 import { categoryOf, uniqueUse } from '../core/routing';
-import { type Filter, without, valueAt } from '../list/filters';
+import { type Filter, dayOf, without, valueAt } from '../list/filters';
 
 export const when = (m: MessageSummary): number => Date.parse(m.date) || m.arrived;
 export interface Places {
@@ -11,18 +11,6 @@ export interface Places {
 const foldAccents = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const people = (l: { name: string; address: string }[]) =>
   foldAccents(l.map((a) => `${a.name} ${a.address}`).join(' '));
-/** 2026-12-01, 1/12/2026 or 1.12.26, as the server reads them (mail/query.rs). */
-export function dayOf(s: string | null): number | null {
-  const a = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s ?? ''),
-    b = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/.exec(s ?? '');
-  const [y, m, d] = a
-    ? [+a[1]!, +a[2]!, +a[3]!]
-    : b
-      ? [+b[3]! + (b[3]!.length === 2 ? 2000 : 0), +b[2]!, +b[1]!]
-      : [0, 0, 0];
-  const t = new Date(y, m - 1, d);
-  return y && t.getMonth() === m - 1 && t.getDate() === d ? t.getTime() : null;
-}
 const FILTERS: Filter[] = ['casella', 'da', 'a', 'oggetto', 'allegati', 'nonletti', 'stella', 'dopo', 'prima'];
 
 /** The rows of a view, newest first, and the rest of the conversations. `text`: a message's own words, for searching. */

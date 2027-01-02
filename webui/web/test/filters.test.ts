@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  datesReversed,
+  datesSwapped,
   mailboxesWith,
   including,
   withMailbox,
@@ -61,6 +63,21 @@ describe('filtri della ricerca', () => {
     expect(isTyping('pep')).toEqual({ text: 'pep', person: false });
     expect(withPerson('fattura to:pep', 'peppino@example.com')).toBe('fattura to:peppino@example.com');
     expect(withPerson('pep', 'peppino@example.com')).toBe('peppino@example.com');
+  });
+  it('si accorge delle date invertite e le scambia', () => {
+    for (const q of ['dopo:2027-01-02 prima:2027-01-01', 'before:1/1/2027 luce after:2.1.27'])
+      expect(datesReversed(q)).toBe(true);
+    for (const q of [
+      'dopo:2027-01-01 prima:2027-01-02',
+      'dopo:2027-01-01 prima:2027-01-01',
+      'dopo:2027-01-02',
+      'dopo:x prima:y',
+      '',
+    ])
+      expect(datesReversed(q)).toBe(false);
+    const swapped = datesSwapped('luce dopo:2027-01-02 prima:2027-01-01', 'it');
+    expect(swapped).toBe('luce dopo:2027-01-01 prima:2027-01-02');
+    expect(datesReversed(swapped)).toBe(false);
   });
   it('fra le recenti prima quelle che iniziano così, senza badare agli accenti', () => {
     const l = ['la città', 'Citta di mare', 'treno'];

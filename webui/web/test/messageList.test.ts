@@ -28,7 +28,7 @@ const row = (accountId: string, uid: number) => {
   };
   return { ...m, thread: [m] } as unknown as ConversationRow;
 };
-const show = (unified: boolean, messages = [row('g', 1), row('o', 2), row('x', 3)]) =>
+const show = (unified: boolean, messages = [row('g', 1), row('o', 2), row('x', 3)], query = '') =>
   renderToStaticMarkup(
     createElement(
       QueryClientProvider,
@@ -37,7 +37,7 @@ const show = (unified: boolean, messages = [row('g', 1), row('o', 2), row('x', 3
         title: '',
         folderTitle: '',
         accountTitle: '',
-        query: '',
+        query,
         unified,
         accounts: accounts,
         messages,
@@ -74,6 +74,15 @@ describe('elenco dei messaggi', () => {
     const html = show(false);
     expect(html).not.toContain('acct-logo');
     expect(html.split('class="acct-barra"')).toHaveLength(4);
+  });
+  it('con le date invertite lo dice, con il tasto per scambiarle, invece di "non trovato"', () => {
+    const wrong = show(true, [], 'dopo:2027-01-02 prima:2027-01-01');
+    expect(wrong).toContain('Le date sono invertite');
+    expect(wrong).toContain('Scambia le date');
+    expect(wrong).not.toContain('Nessun messaggio trovato');
+    const right = show(true, [], 'dopo:2027-01-01 prima:2027-01-02');
+    expect(right).toContain('Nessun messaggio trovato');
+    expect(right).not.toContain('Scambia le date');
   });
   it('i segni accanto a un messaggio dicono che cosa sono', () => {
     const signed = { ...row('g', 1), answered: true, hasAttachments: true, flagged: true } as ConversationRow;

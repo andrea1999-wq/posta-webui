@@ -11,7 +11,8 @@ import { answer, arrived, isAway, TIMES, whoAmI } from '../src/offline/connectio
 import { acted, list, rememberRows } from '../src/offline/lists';
 import { certified, lateMessages, message, rememberBody } from '../src/offline/messages';
 import { tooMuch, trim, usage } from '../src/offline/room';
-import { dayOf, pick } from '../src/offline/search';
+import { dayOf } from '../src/list/filters';
+import { pick } from '../src/offline/search';
 import { canKeep, offlineRoom, setRoom } from '../src/offline/settings';
 import { forget, keyOf, type Part, type Store, useStore } from '../src/offline/store';
 

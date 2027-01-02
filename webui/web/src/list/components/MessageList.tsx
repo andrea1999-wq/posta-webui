@@ -45,8 +45,9 @@ import { spamAction } from '../../sorting/spam';
 import { MoveMenu } from './MoveMenu';
 import { SnoozeMenu } from './SnoozeMenu';
 import { SearchBox } from './SearchBox';
+import { datesReversed, datesSwapped } from '../filters';
 import { SwipeRow } from './SwipeRow';
-import { tr, trn } from '../../core/language';
+import { CURRENT_LANGUAGE, tr, trn } from '../../core/language';
 
 interface Props {
   /** Which list it is. */
@@ -309,6 +310,7 @@ export function MessageList(p: Props) {
 
   // Search results are never split into groups: there the choice would change nothing on screen.
   const smartOffered = p.smartPossible && !p.query;
+  const reversed = datesReversed(p.query);
   const search = (
     <SearchBox
       query={p.query}
@@ -545,12 +547,21 @@ export function MessageList(p: Props) {
             <div>
               <MailCheck size={30} style={{ opacity: 0.5 }} />
               <div style={{ marginTop: 6 }}>
-                {p.query
-                  ? tr`Nessun messaggio trovato.`
-                  : p.unreadOnly
-                    ? tr`Hai letto tutto.`
-                    : tr`Qui non c’è niente.`}
+                {reversed
+                  ? tr`Le date sono invertite: il primo giorno viene dopo l’ultimo.`
+                  : p.query
+                    ? tr`Nessun messaggio trovato.`
+                    : p.unreadOnly
+                      ? tr`Hai letto tutto.`
+                      : tr`Qui non c’è niente.`}
               </div>
+              {reversed && (
+                <button
+                  className="btn"
+                  style={{ marginTop: 12 }}
+                  onClick={() => p.onQuery(datesSwapped(p.query, CURRENT_LANGUAGE))}
+                >{tr`Scambia le date`}</button>
+              )}
             </div>
           </div>
         )}

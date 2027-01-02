@@ -81,6 +81,31 @@ export function including(q: string, f: Filter, language: string, value = ''): s
   const rest = without(q.replace(HALF_DONE, '$1'), f);
   return `${rest}${rest && ' '}${written(f, language)}${v}`;
 }
+/** 2026-12-01, 1/12/2026 or 1.12.26, as the server reads them (mail/query.rs). */
+export function dayOf(s: string | null): number | null {
+  const a = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s ?? ''),
+    b = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/.exec(s ?? '');
+  const [y, m, d] = a
+    ? [+a[1]!, +a[2]!, +a[3]!]
+    : b
+      ? [+b[3]! + (b[3]!.length === 2 ? 2000 : 0), +b[2]!, +b[1]!]
+      : [0, 0, 0];
+  const t = new Date(y, m - 1, d);
+  return y && t.getMonth() === m - 1 && t.getDate() === d ? t.getTime() : null;
+}
+/** "dopo:" set to a day later than "prima:": no message can match. */
+export function datesReversed(q: string): boolean {
+  const [after, before] = [dayOf(valueAt(q, 'dopo')), dayOf(valueAt(q, 'prima'))];
+  return after !== null && before !== null && after > before;
+}
+/** The same search with the two days exchanged. */
+export const datesSwapped = (q: string, language: string): string =>
+  including(
+    including(q, 'dopo', language, valueAt(q, 'prima') ?? ''),
+    'prima',
+    language,
+    valueAt(q, 'dopo') ?? '',
+  );
 const PERSON = new RegExp(`(^|\\s)(${WORDS.da.keys}|${WORDS.a.keys}|cc)(\\s*:\\s*)"?([^\\s":]*)$`, 'iu');
 /** What one is typing, for the suggestions: the person after "da:", or everything. */
 export function isTyping(q: string): { text: string; person: boolean } {
