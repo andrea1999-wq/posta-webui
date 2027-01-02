@@ -76,6 +76,9 @@ Pagina web, in `webui/web/src/` (fuori restano solo `main.tsx` e `App.tsx`); la 
 
 ## Regole
 
+- **Changelog in due lingue** (regola dell'utente, 02/01/2027): ogni release ha le sue note in `NOTE.md`, prima in inglese, poi `---`, poi le stesse in italiano. Mai una lingua sola, mai note vecchie lasciate lì.
+- **L'installer di Windows si chiama `setup`**, mai `installa`: `Posta-<versione>-setup.exe` (repo `posta-windows`).
+- **I rami si cancellano appena finiti**: quando le modifiche sono su `main` e le prove sono verdi si elimina il ramo, su GitHub e in locale. Prima si controlla che non contenga lavoro che su `main` manca.
 - Ogni modifica vale per web, Windows, Linux, Android e iPhone (dalla pagina web), ed esce con le sue prove: Rust accanto al codice, web in
   `webui/web/test`, programma intero in `server/tests/e2e`.
 - I testi sono in italiano nel codice, dentro `tr`; inglese e tedesco in `webui/web/src/core/i18n`, `server/src/base/i18n.json` e nei testi delle
