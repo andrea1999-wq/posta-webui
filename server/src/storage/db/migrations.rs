@@ -217,4 +217,14 @@ CREATE TABLE away_told (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELE
 -- I collegamenti delle firme decise da chi gestisce, e quante volte al giorno si seguono: mai da chi. Le firme partite si contano allo stesso modo.
 CREATE TABLE office_links (token TEXT PRIMARY KEY, signature TEXT NOT NULL, url TEXT NOT NULL, UNIQUE (signature, url));
 CREATE TABLE office_counts (what TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (what, day)) WITHOUT ROWID;
+", "
+-- Assistants that connect by themselves (OAuth): the token lasts until access_until and the second one renews it; the
+-- one before stays good for a moment, for whoever asks twice. client is the fingerprint of who registered, site where the yes went.
+ALTER TABLE mcp_tokens ADD COLUMN access_until INTEGER;
+ALTER TABLE mcp_tokens ADD COLUMN refresh_hash BLOB;
+ALTER TABLE mcp_tokens ADD COLUMN old_refresh BLOB;
+ALTER TABLE mcp_tokens ADD COLUMN old_until INTEGER;
+ALTER TABLE mcp_tokens ADD COLUMN client BLOB;
+ALTER TABLE mcp_tokens ADD COLUMN site TEXT;
+CREATE INDEX mcp_tokens_refresh ON mcp_tokens(refresh_hash) WHERE refresh_hash IS NOT NULL;
 "];

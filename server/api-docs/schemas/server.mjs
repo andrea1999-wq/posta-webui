@@ -171,6 +171,18 @@ export const rest = {
     expiresAt: nul(TIME),
     lastUsed: nul(TIME),
     lastIp: nul(S),
+    site: d(
+      nul(S),
+      'Il sito da cui si è collegato da solo; null se usa una chiave.',
+      'The site it connected from by itself; null if it uses a key.',
+    ),
+  }),
+  AssistantRequest: o({
+    name: S,
+    site: d(S, 'Il sito che riceve il permesso.', 'The site that receives the permission.'),
+    known: d(B, 'False se non è uno degli assistenti più noti.', 'False if it isn’t one of the well-known assistants.'),
+    scopes: list(ref('AssistantScope')),
+    refuse: d(S, 'Dove andare per dirgli di no.', 'Where to go to tell it no.'),
   }),
   AssistantEvent: o({ id: I, at: TIME, assistant: S, tool: S, mailbox: S, detail: S, failed: B, times: I }),
 

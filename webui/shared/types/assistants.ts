@@ -12,6 +12,21 @@ export interface AssistantView {
   expiresAt: string | null;
   lastUsed: string | null;
   lastIp: string | null;
+  /** The site it connected from by itself (OAuth); null if it uses a key. */
+  site: string | null;
+}
+
+/** An assistant asking to be connected (GET /api/assistants/request). */
+export interface AssistantRequest {
+  name: string;
+  /** The site that receives the permission. */
+  site: string;
+  /** False for a site that isn't one of the well-known assistants. */
+  known: boolean;
+  /** The permissions it asks for, among ours. */
+  scopes: AssistantScope[];
+  /** Where to go to tell it no. */
+  refuse: string;
 }
 
 /** A line of the assistants' log (GET /api/assistants/activity). */

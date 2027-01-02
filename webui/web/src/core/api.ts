@@ -8,6 +8,7 @@ import type {
   AccountView,
   AssistantEvent,
   AssistantScope,
+  AssistantRequest,
   AssistantView,
   Autosave,
   AutosaveInfo,
@@ -438,6 +439,15 @@ export const api = {
     days: number | null;
     password: string;
   }) => request<{ token: string }>('POST', '/api/assistants', a),
+  /** `search`: what the assistant wrote in the address it sent the user to. */
+  assistantRequest: (search: string) => request<AssistantRequest>('GET', `/api/assistants/request?${search}`),
+  grantAssistant: (a: {
+    request: Record<string, string>;
+    scopes: AssistantScope[];
+    accounts: string[] | null;
+    days: number | null;
+    password: string;
+  }) => request<{ redirect: string }>('POST', '/api/assistants/grant', a),
   assistantActivity: () => request<AssistantEvent[]>('GET', '/api/assistants/activity'),
   deleteAssistant: (id: string) => request<{ ok: true }>('DELETE', `/api/assistants/${encodeURIComponent(id)}`),
 

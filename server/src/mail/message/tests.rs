@@ -356,14 +356,7 @@ fn unsubscribe_link_in_the_text() {
         (format!("<td>{}</td>", a("via", "Klick hier um abzubestellen ")), "via"),
         (format!("<td>{} | {}</td>", a("via", "Nicht mehr erhalten"), a("p", "Einstellungen verwalten")), "via"),
         (format!("<td>{}</td>", a("via", "Abmelden oder Einstellungen ändern")), "via"),
-        (
-            format!(
-                "{} | {}",
-                a("avvisi", "Einzelne Alarme löschen"),
-                a("via", "Alarm-E-Mails abbestellen")
-            ),
-            "via",
-        ),
+        (format!("{} | {}", a("avvisi", "Einzelne Alarme löschen"), a("via", "Alarm-E-Mails abbestellen")), "via"),
         (
             format!(
                 "<p>If you do not wish to receive such emails, please click here to {}</p>",

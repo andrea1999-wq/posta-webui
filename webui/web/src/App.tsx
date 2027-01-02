@@ -9,6 +9,7 @@ import { openFile, useOpenedFile } from './calendar/openedFile';
 import { forget } from './offline/store';
 import { useCopy } from './offline/useCopy';
 import { ConnectApp } from './sign-in/components/ConnectApp';
+import { ConnectAssistant } from './sign-in/components/ConnectAssistant';
 import type { ComposerInit } from './writing/components/Composer';
 import { Invite } from './sign-in/components/Invitation';
 import { Login } from './sign-in/components/Login';
@@ -49,6 +50,7 @@ import {
 import { removesFromList, swipeToAction } from './list/swipe';
 import { appVersion } from './core/devices';
 import { waitingApp } from './sign-in/connectApp';
+import { waitingAssistant } from './sign-in/connectAssistant';
 import { missing } from './mailboxes/accountForm';
 import { confirm } from './core/dialogs';
 import { InstallHint } from './core/components/InstallHint';
@@ -103,6 +105,7 @@ export function App() {
   }, [qc, loggedIn]);
 
   const [toConnect, setToConnect] = useState(() => waitingApp() !== null);
+  const [assistant, setAssistant] = useState(() => waitingAssistant() !== null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [composer, setComposer] = useState<ComposerInit | null>(null);
   /** Bumped for every new composer, so it starts fresh even if the previous one looked alike. */
@@ -396,6 +399,7 @@ export function App() {
   if (invite) return <Invite code={invite} inside={me.data.name} close={() => setInvite(null)} />;
 
   if (toConnect) return <ConnectApp name={me.data!.name} close={() => setToConnect(false)} />;
+  if (assistant) return <ConnectAssistant name={me.data!.name} close={() => setAssistant(false)} />;
 
   // Asked twice: it is one touch away from the settings, and getting back in takes the password.
   const logout = async () => {

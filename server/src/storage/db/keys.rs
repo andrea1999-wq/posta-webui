@@ -1,6 +1,14 @@
 //! Passkeys, and the tokens of assistants with their log.
 use super::*;
 
+/// How long the token of an assistant that connected by itself lasts before it must be renewed.
+pub const ACCESS_LIFETIME: i64 = 3_600_000;
+/// The token to use and the one that renews it.
+fn new_pair() -> (String, String) {
+    let new = |before: &str| format!("{before}{}", crypto::b64u(&crypto::random::<32>()));
+    (new("posta_"), new("postar_"))
+}
+
 impl Database {
     pub fn passkey(&self, user: &str) -> Outcome<Vec<serde_json::Value>> {
         self.listing(
@@ -86,7 +94,7 @@ impl Database {
         let r: Option<(String, String, String, Option<String>, Option<i64>, String)> = self
             .db()
             .one(
-                "SELECT id, user_id, scopes, accounts, last_used, name FROM mcp_tokens WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)",
+                "SELECT id, user_id, scopes, accounts, last_used, name FROM mcp_tokens WHERE token_hash = ?1 AND (expires_at IS NULL OR expires_at > ?2) AND (access_until IS NULL OR access_until > ?2)",
                 params![crypto::sha256(g.as_bytes()), now],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
             )
@@ -97,8 +105,68 @@ impl Database {
         }
         Ok(Some((id, u, p, c, name)))
     }
+    /// The two tokens of an assistant that connected by itself: the one to use, which lasts an hour, and the one to renew it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_grant(
+        &self,
+        user: &str,
+        name: &str,
+        permissions: &str,
+        mailboxes: Option<&str>,
+        expires: Option<i64>,
+        client: &[u8],
+        site: &str,
+    ) -> Outcome<(String, String)> {
+        let (access, renewal) = new_pair();
+        let now = right_now();
+        self.execute(
+            "INSERT INTO mcp_tokens (id, user_id, token_hash, name, scopes, accounts, created_at, expires_at, access_until, refresh_hash, client, site) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            params![
+                crypto::new_id(),
+                user,
+                crypto::sha256(access.as_bytes()),
+                name,
+                permissions,
+                mailboxes,
+                now,
+                expires,
+                now + ACCESS_LIFETIME,
+                crypto::sha256(renewal.as_bytes()),
+                client,
+                site
+            ],
+        )?;
+        Ok((access, renewal))
+    }
+    /// New tokens for the one that renews, if it's still good: (to use, to renew, permissions). The one just spent stays
+    /// good for two minutes: an answer lost on the way must not disconnect the assistant.
+    pub fn renew_grant(&self, renewal: &str, client: &[u8]) -> Outcome<Option<(String, String, String)>> {
+        let (now, spent) = (right_now(), crypto::sha256(renewal.as_bytes()));
+        let found: Option<(String, String)> = self
+            .db()
+            .one(
+                "SELECT id, scopes FROM mcp_tokens WHERE client = ?2 AND (expires_at IS NULL OR expires_at > ?3) AND (refresh_hash = ?1 OR old_refresh = ?1 AND old_until > ?3)",
+                params![spent, client, now],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((id, permissions)) = found else { return Ok(None) };
+        let (access, next) = new_pair();
+        self.execute(
+            "UPDATE mcp_tokens SET token_hash = ?, access_until = ?, refresh_hash = ?, old_refresh = ?, old_until = ? WHERE id = ?",
+            params![
+                crypto::sha256(access.as_bytes()),
+                now + ACCESS_LIFETIME,
+                crypto::sha256(next.as_bytes()),
+                spent,
+                now + 120_000,
+                id
+            ],
+        )?;
+        Ok(Some((access, next, permissions)))
+    }
     pub fn tokens(&self, user: &str) -> Outcome<Vec<serde_json::Value>> {
-        self.listing("SELECT id, name, scopes, accounts, created_at, expires_at, last_used, last_ip FROM mcp_tokens WHERE user_id = ? ORDER BY created_at DESC", [user], |r| {
+        self.listing("SELECT id, name, scopes, accounts, created_at, expires_at, last_used, last_ip, site FROM mcp_tokens WHERE user_id = ? ORDER BY created_at DESC", [user], |r| {
             Ok(serde_json::json!({
                 "id": r.get::<_,
                 String>(0)?,
@@ -115,6 +183,8 @@ impl Database {
                 Option<i64>>(6)?.map(iso),
                 "lastIp": r.get::<_,
                 Option<String>>(7)?,
+                "site": r.get::<_,
+                Option<String>>(8)?,
             }))
         })
     }

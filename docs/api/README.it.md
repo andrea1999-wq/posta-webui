@@ -29,7 +29,7 @@ La stessa descrizione, in formato OpenAPI: [`it.json`](../../server/src/openapi/
 - [Immagini e pixel spia](#immagini-e-pixel-spia): Di chi si mostrano le immagini e chi può sapere quando si apre un messaggio.
 - [Calendari](#calendari): CalDAV, indirizzi iCal in sola lettura e Google.
 - [Avvisi e tempo reale](#avvisi-e-tempo-reale): Notifiche del browser, canale delle app e WebSocket della pagina.
-- [Assistenti (MCP)](#assistenti-mcp): Claude e altri programmi che usano Posta con un gettone.
+- [Assistenti (MCP)](#assistenti-mcp): Claude, ChatGPT e altri programmi che usano Posta con un gettone: una chiave creata a mano, o il permesso chiesto da soli (OAuth).
 - [Gestione del server](#gestione-del-server): Utenti, inviti, limiti, accessi di Google e Microsoft, versione. Solo per chi gestisce.
 - [Altro](#altro): Stato, questa descrizione e pagine pubbliche.
 - [Forme dei dati](#forme-dei-dati)
@@ -2474,7 +2474,7 @@ Resta aperto (Server-Sent Events): prima `pronto` con l’ora del server, poi un
 
 ## Assistenti (MCP)
 
-Claude e altri programmi che usano Posta con un gettone.
+Claude, ChatGPT e altri programmi che usano Posta con un gettone: una chiave creata a mano, o il permesso chiesto da soli (OAuth).
 
 ### L’indirizzo per gli assistenti
 
@@ -2542,6 +2542,117 @@ Model Context Protocol via HTTP (JSON-RPC 2.0), con `Authorization: Bearer <gett
 **Riceve**: elenco di [AssistantEvent](#assistantevent)
 
 **Errori**: 401
+
+### Chi chiede di collegarsi
+
+`GET /api/assistants/request`
+
+Quello che un assistente scrive nell’indirizzo `/oauth/authorize` a cui manda l’utente (OAuth 2.1 con PKCE). La pagina lo mostra prima di chiedere il permesso.
+
+**Parametri**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `client_id` | string |  |
+| `redirect_uri` | string |  |
+| `response_type` | `code` |  |
+| `code_challenge` | string |  |
+| `code_challenge_method` | `S256` |  |
+| `state` (facoltativo) | string |  |
+| `scope` (facoltativo) | string |  |
+| `resource` (facoltativo) | string |  |
+
+**Riceve**: [AssistantRequest](#assistantrequest)
+
+**Errori**: 400, 401
+
+### Dai il permesso a un assistente
+
+`POST /api/assistants/grant`
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `request` | object | Gli stessi campi di /api/assistants/request. |
+| `scopes` | elenco di [AssistantScope](#assistantscope) |  |
+| `accounts` (facoltativo) | elenco di string oppure null | null: tutte le caselle. |
+| `days` (facoltativo) | integer oppure null | null: senza scadenza. |
+| `password` | string |  |
+
+**Riceve**: { redirect: string }
+
+**Errori**: 400, 401, 403, 404, 429
+
+### Dove si chiede il permesso per /mcp
+
+`GET /.well-known/oauth-protected-resource`
+
+Per gli assistenti che si collegano da soli (RFC 9728). Lo stesso indirizzo sta nel rifiuto di /mcp.
+
+Senza accesso.
+
+**Riceve**: { resource: string; authorization_servers: elenco di string; scopes_supported: elenco di string }
+
+### Lo stesso, dove lo cerca chi parte da /mcp
+
+`GET /.well-known/oauth-protected-resource/mcp`
+
+Senza accesso.
+
+**Riceve**: { resource: string; authorization_servers: elenco di string; scopes_supported: elenco di string }
+
+### Come si chiede il permesso
+
+`GET /.well-known/oauth-authorization-server`
+
+OAuth 2.1 (RFC 8414): solo codice con PKCE S256, senza segreti. L’utente dice sì su `/oauth/authorize`, una pagina di Posta.
+
+Senza accesso.
+
+**Riceve**: { issuer: string; authorization_endpoint: string; token_endpoint: string; registration_endpoint: string; code_challenge_methods_supported: elenco di string }
+
+### Un assistente si registra
+
+`POST /oauth/register`
+
+Registrazione dinamica (RFC 7591), risponde 201. Gli indirizzi di ritorno devono essere https, o http su localhost. Non dà accesso a niente: serve il sì dell’utente.
+
+Senza accesso.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `client_name` (facoltativo) | string |  |
+| `redirect_uris` | elenco di string |  |
+
+**Riceve**: { client_id: string; client_name: string; redirect_uris: elenco di string }
+
+**Errori**: 400, 429
+
+### Un assistente ritira o rinnova il gettone
+
+`POST /oauth/token`
+
+Il gettone dura un’ora; quello per rinnovarlo cambia a ogni uso, e il precedente vale ancora due minuti.
+
+Senza accesso.
+
+**Manda**
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `grant_type` | `authorization_code`, `refresh_token` |  |
+| `client_id` | string |  |
+| `code` (facoltativo) | string |  |
+| `code_verifier` (facoltativo) | string |  |
+| `redirect_uri` (facoltativo) | string |  |
+| `refresh_token` (facoltativo) | string |  |
+
+**Riceve**: { access_token: string; token_type: string; expires_in: integer; refresh_token: string; scope: string }
+
+**Errori**: 401, 429
 
 ### Chiedi aiuto per scrivere, o un riassunto
 
@@ -3682,6 +3793,17 @@ Quale evento: i valori vengono da GET /api/events.
 | `expiresAt` | string oppure null |  |
 | `lastUsed` | string oppure null |  |
 | `lastIp` | string oppure null |  |
+| `site` | string oppure null | Il sito da cui si è collegato da solo; null se usa una chiave. |
+
+### AssistantRequest
+
+| Campo | Tipo | Che cos’è |
+|---|---|---|
+| `name` | string |  |
+| `site` | string | Il sito che riceve il permesso. |
+| `known` | boolean | False se non è uno degli assistenti più noti. |
+| `scopes` | elenco di [AssistantScope](#assistantscope) |  |
+| `refuse` | string | Dove andare per dirgli di no. |
 
 ### AssistantEvent
 

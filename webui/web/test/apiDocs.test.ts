@@ -85,7 +85,12 @@ describe('documentazione delle API', () => {
     const without = operations(it_)
       .filter((x) => x.method !== 'get' && !(x.op.parameters ?? []).some((p: any) => p.$ref?.endsWith('/XPosta')))
       .map((x) => x.name);
-    expect(without.sort()).toEqual(['post /auth/{provider}/ritorno', 'post /mcp']);
+    expect(without.sort()).toEqual([
+      'post /auth/{provider}/ritorno',
+      'post /mcp',
+      'post /oauth/register',
+      'post /oauth/token',
+    ]);
   });
 });
 

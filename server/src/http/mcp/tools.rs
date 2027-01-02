@@ -3,7 +3,7 @@ use super::*;
 
 /// (permission, description). The order never changes: whoever reads them may remember them.
 pub(super) fn tools() -> Vec<(&'static str, Value)> {
-    let s = |permission,
+    let s = |permission: &'static str,
              name: &str,
              title: &str,
              explain: &str,
@@ -23,6 +23,8 @@ pub(super) fn tools() -> Vec<(&'static str, Value)> {
                     "additionalProperties": false,
                 },
                 "annotations": {"readOnlyHint": reads, "destructiveHint": destroys, "openWorldHint": outside},
+                // For the assistants that ask for the permission by themselves: which one this tool needs.
+                "securitySchemes": [{"type": "oauth2", "scopes": [permission]}],
             }),
         )
     };

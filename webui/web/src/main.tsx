@@ -5,6 +5,7 @@ import { followKeyboard } from './core/ios';
 import { prepareLanguage } from './core/language';
 import { PENDING_MAILTO_KEY, takeMailtoParam } from './writing/mailto';
 import { takeApp } from './sign-in/connectApp';
+import { takeAssistant } from './sign-in/connectAssistant';
 import { takeInvite } from './sign-in/invitation';
 import { followOpenedFiles } from './calendar/openedFile';
 import { applyWidths } from './appearance/paneWidths';
@@ -40,6 +41,8 @@ if (opened) {
 
 // Opened by the phone app (?app=…): the request stays in this tab until sign-in.
 takeApp();
+// Opened by an assistant asking to be connected (/oauth/authorize): the same.
+takeAssistant();
 // Opened from an invitation (#invito=…).
 takeInvite();
 // Opened by the system for an .ics file.

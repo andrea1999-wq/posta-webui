@@ -8,7 +8,7 @@ import { useAccounts } from '../../core/hooks';
 import { LANGUAGE } from '../../core/util';
 import { NOW, tr, trn } from '../../core/language';
 
-const PERMISSIONS: [AssistantScope, string, string][] = [
+export const PERMISSIONS: [AssistantScope, string, string][] = [
   ['mail:read', tr`Leggere la posta`, ''],
   ['mail:organize', tr`Riordinarla`, tr`segna, archivia, sposta, cestina; mai elimina per sempre`],
   ['mail:draft', tr`Preparare bozze`, tr`le rileggi e le spedisci tu`],
@@ -134,6 +134,91 @@ export function ToCopy({ text }: { text: string }) {
   );
 }
 
+/** What an assistant may do, on which mailboxes and for how long; and the password that confirms it. */
+export function AssistantChoices({
+  mailboxes,
+  permissions,
+  setPermissions,
+  choices,
+  setChoices,
+  days,
+  setDays,
+  password,
+  setPassword,
+}: {
+  mailboxes: { id: string; name: string }[];
+  permissions: Set<AssistantScope>;
+  setPermissions: (p: Set<AssistantScope>) => void;
+  /** null = all mailboxes, future ones included. */ choices: Set<string> | null;
+  setChoices: (c: Set<string> | null) => void;
+  days: string;
+  setDays: (d: string) => void;
+  password: string;
+  setPassword: (p: string) => void;
+}) {
+  const change = <T,>(s: Set<T>, x: T) => {
+    const n = new Set(s);
+    if (!n.delete(x)) n.add(x);
+    return n;
+  };
+  const sends = permissions.has('mail:send');
+  return (
+    <>
+      <span className="label">{tr`Può`}</span>
+      {PERMISSIONS.map(([p, title, note]) => (
+        <label className="check" key={p}>
+          <input type="checkbox" checked={permissions.has(p)} onChange={() => setPermissions(change(permissions, p))} />
+          <span>
+            {title}
+            {note && <span className="muted"> ({note})</span>}
+          </span>
+        </label>
+      ))}
+      {sends && (
+        <div className="error-text">{tr`Attenzione: una mail scritta apposta può provare a dare ordini all'assistente. Con questo permesso potrebbe spedire a tuo nome. Le bozze sono più sicure.`}</div>
+      )}
+      {mailboxes.length > 1 && (
+        <>
+          <span className="label">{tr`Caselle`}</span>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!choices}
+              onChange={() => setChoices(choices ? null : new Set(mailboxes.map((c) => c.id)))}
+            />{' '}
+            {tr`Tutte, anche quelle che aggiungerai`}
+          </label>
+          {choices &&
+            mailboxes.map((c) => (
+              <label className="check rientro" key={c.id}>
+                <input type="checkbox" checked={choices.has(c.id)} onChange={() => setChoices(change(choices, c.id))} />{' '}
+                {c.name}
+              </label>
+            ))}
+        </>
+      )}
+      <label className="label" htmlFor="durata-assistente">{tr`Vale per`}</label>
+      <select id="durata-assistente" className="select" value={days} onChange={(e) => setDays(e.target.value)}>
+        {DURATIONS.map(([v, n]) => (
+          <option key={v} value={v}>
+            {n}
+          </option>
+        ))}
+      </select>
+      <input
+        className="input"
+        type="password"
+        autoComplete="current-password"
+        required
+        placeholder={tr`La tua password di Posta`}
+        aria-label={tr`La tua password di Posta`}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+    </>
+  );
+}
+
 /** The assistants (Claude and others) that can use Posta, each with its own permissions. */
 export function AssistantSettings({
   direct,
@@ -156,11 +241,6 @@ export function AssistantSettings({
   const [token, setToken] = useState<string | null>(null);
   const [failure, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const change = <T,>(s: Set<T>, x: T) => {
-    const n = new Set(s);
-    if (!n.delete(x)) n.add(x);
-    return n;
-  };
   const perform = async (f: () => Promise<void>) => {
     setBusy(true);
     setError('');
@@ -173,7 +253,6 @@ export function AssistantSettings({
       setBusy(false);
     }
   };
-  const sends = permissions.has('mail:send');
 
   return (
     <>
@@ -205,6 +284,7 @@ export function AssistantSettings({
                     <span className="sub">
                       {t.scopes.map((s) => PERMISSIONS.find(([p]) => p === s)?.[1]).join(' · ')}
                     </span>
+                    {t.site && <span className="sub">{tr`collegato da ${t.site}`}</span>}
                     <span className="sub">
                       {t.accounts
                         ? t.accounts
@@ -263,64 +343,16 @@ export function AssistantSettings({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
-              <span className="label">{tr`Può`}</span>
-              {PERMISSIONS.map(([p, title, note]) => (
-                <label className="check" key={p}>
-                  <input
-                    type="checkbox"
-                    checked={permissions.has(p)}
-                    onChange={() => setPermissions(change(permissions, p))}
-                  />
-                  <span>
-                    {title}
-                    {note && <span className="muted"> ({note})</span>}
-                  </span>
-                </label>
-              ))}
-              {sends && (
-                <div className="error-text">{tr`Attenzione: una mail scritta apposta può provare a dare ordini all'assistente. Con questo permesso potrebbe spedire a tuo nome. Le bozze sono più sicure.`}</div>
-              )}
-              {mailboxes.length > 1 && (
-                <>
-                  <span className="label">{tr`Caselle`}</span>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={!choices}
-                      onChange={() => setChoices(choices ? null : new Set(mailboxes.map((c) => c.id)))}
-                    />{' '}
-                    {tr`Tutte, anche quelle che aggiungerai`}
-                  </label>
-                  {choices &&
-                    mailboxes.map((c) => (
-                      <label className="check rientro" key={c.id}>
-                        <input
-                          type="checkbox"
-                          checked={choices.has(c.id)}
-                          onChange={() => setChoices(change(choices, c.id))}
-                        />{' '}
-                        {c.name}
-                      </label>
-                    ))}
-                </>
-              )}
-              <label className="label" htmlFor="durata-assistente">{tr`Vale per`}</label>
-              <select id="durata-assistente" className="select" value={days} onChange={(e) => setDays(e.target.value)}>
-                {DURATIONS.map(([v, n]) => (
-                  <option key={v} value={v}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                required
-                placeholder={tr`La tua password di Posta`}
-                aria-label={tr`La tua password di Posta`}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+              <AssistantChoices
+                mailboxes={mailboxes}
+                permissions={permissions}
+                setPermissions={setPermissions}
+                choices={choices}
+                setChoices={setChoices}
+                days={days}
+                setDays={setDays}
+                password={password}
+                setPassword={setPassword}
               />
               <div className="form-actions">
                 <button type="button" className="btn ghost" onClick={() => setCreated(false)}>{tr`Annulla`}</button>
@@ -343,6 +375,13 @@ export function AssistantSettings({
                 {tr`Risposta diretta`}
               </label>
               <div className="hint">{tr`Il testo che chiedi all'assistente finisce subito nel messaggio, senza ripassare dalla sua chat; con “Annulla” torna il tuo. Spenta, Posta te lo propone e decidi tu. Non parte mai niente da solo.`}</div>
+            </div>
+          )}
+          {!created && state && (
+            <div>
+              <label className="label">{tr`Senza chiave`}</label>
+              <ToCopy text={state.url} />
+              <div className="hint">{tr`Per ChatGPT, Claude e gli altri assistenti che chiedono il permesso da soli: aggiungi questo indirizzo come connettore (MCP) e scegli OAuth. Ti portano qui a dire che cosa possono fare, senza copiare chiavi.`}</div>
             </div>
           )}
           {!created && <EventLog />}

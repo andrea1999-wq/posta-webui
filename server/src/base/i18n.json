@@ -1059,6 +1059,18 @@
     "At most 20 assistants",
     "Höchstens 20 Assistenten"
   ],
+  "Questo collegamento non è valido: riprova dall'assistente": [
+    "This link is not valid: try again from the assistant",
+    "Dieser Link ist ungültig: Versuch es noch einmal vom Assistenten aus"
+  ],
+  "L'assistente non chiede il permesso nel modo giusto (serve PKCE con S256)": [
+    "The assistant doesn't ask for permission the right way (PKCE with S256 is needed)",
+    "Der Assistent fragt nicht auf die richtige Weise um Erlaubnis (PKCE mit S256 ist nötig)"
+  ],
+  "L'assistente chiede il permesso per un altro indirizzo, non per questa Posta": [
+    "The assistant asks permission for another address, not for this Posta",
+    "Der Assistent fragt um Erlaubnis für eine andere Adresse, nicht für diese Posta"
+  ],
   "Assistente non trovato": [
     "Assistant not found",
     "Assistent nicht gefunden"

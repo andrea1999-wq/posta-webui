@@ -21,6 +21,7 @@ mod calendars;
 mod choices;
 mod copies;
 mod keys;
+pub use keys::ACCESS_LIFETIME;
 mod learning;
 mod migrations;
 mod moving;

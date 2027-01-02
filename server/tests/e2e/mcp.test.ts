@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ImapFlow } from 'imapflow';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { AccountView, AssistantView } from '../../../webui/shared/types.js';
@@ -191,6 +192,154 @@ describe('assistenti', () => {
     expect(
       (await ctx.inject({ method: 'GET', url: '/api/accounts', headers: { authorization: `Bearer ${g}` } })).statusCode,
     ).toBe(401);
+  });
+  it('un assistente si collega da solo: si registra, l’utente dice sì, e il gettone si rinnova', async () => {
+    const path = (u: string) => new URL(u).pathname;
+    const read = async (url: string) => JSON.parse((await ctx.inject({ method: 'GET', url })).body);
+    const send = async (url: string, type: string, payload: string) => {
+      const r = await ctx.inject({ method: 'POST', url, headers: { 'content-type': type }, payload });
+      return { status: r.statusCode, json: r.body ? JSON.parse(r.body) : null };
+    };
+    const form = (url: string, fields: Record<string, string>) =>
+      send(url, 'application/x-www-form-urlencoded', new URLSearchParams(fields).toString());
+    // The refusal says where to ask, and that page says who gives the permission.
+    const no = await ask(null, 'tools/list');
+    expect(no.status).toBe(401);
+    const where = /resource_metadata="([^"]+)"/.exec(String(no.headers['www-authenticate']))![1]!;
+    const door = await read(path(where));
+    expect(door.resource).toBe((await api('GET', '/api/assistants')).json.url);
+    expect(await read('/.well-known/oauth-protected-resource/mcp')).toEqual(door);
+    const how = await read('/.well-known/oauth-authorization-server');
+    expect(door.authorization_servers).toEqual([how.issuer]);
+    expect(how).toMatchObject({
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      authorization_response_iss_parameter_supported: true,
+    });
+    // It registers: only addresses reached with https, or on the same computer.
+    const back = 'https://chatgpt.com/connector/oauth/abc';
+    const register = (d: unknown) => send(path(how.registration_endpoint), 'application/json', JSON.stringify(d));
+    for (const l of [['http://ladro.example.com/x'], [], ['https://chatgpt.com/x#y'], ['posta://x']])
+      expect((await register({ client_name: 'X', redirect_uris: l })).status, String(l)).toBe(400);
+    const registered = await register({ client_name: 'ChatGPT', redirect_uris: [back], scope: 'mail:read' });
+    expect(registered.status).toBe(201);
+    const client = registered.json.client_id as string;
+    expect(ctx.rows('SELECT * FROM mcp_tokens WHERE name = ?', 'ChatGPT')).toHaveLength(0);
+    // The page asks who it is before showing anything.
+    const verifier = 'segreto-'.repeat(8);
+    const q = {
+      response_type: 'code',
+      client_id: client,
+      redirect_uri: back,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      state: 'stato 1',
+      scope: 'mail:read mail:send altro',
+      resource: door.resource,
+    };
+    const request = (other: Record<string, string> = {}) =>
+      api('GET', `/api/assistants/request?${new URLSearchParams({ ...q, ...other })}`);
+    const who = await request();
+    expect(who.json).toMatchObject({
+      name: 'ChatGPT',
+      site: 'chatgpt.com',
+      known: true,
+      scopes: ['mail:read', 'mail:send'],
+    });
+    const refused = new URL(who.json.refuse);
+    expect(refused.origin + refused.pathname).toBe(back);
+    expect(Object.fromEntries(refused.searchParams)).toEqual({
+      error: 'access_denied',
+      state: 'stato 1',
+      iss: how.issuer,
+    });
+    for (const other of [
+      { redirect_uri: 'https://ladro.example.com/x' },
+      { redirect_uri: `${back}/altro` },
+      { client_id: 'inventato' },
+      { code_challenge_method: 'plain' },
+      { code_challenge: 'corta' },
+      { response_type: 'token' },
+      { resource: 'https://altro.example.com/mcp' },
+    ])
+      expect((await request(other)).status, JSON.stringify(other)).toBe(400);
+    expect(
+      (await ctx.inject({ method: 'GET', url: `/api/assistants/request?${new URLSearchParams(q)}` })).statusCode,
+    ).toBe(401);
+    // The yes takes the password, and goes back only where the assistant said.
+    const grant = (other: Record<string, unknown> = {}) =>
+      api('POST', '/api/assistants/grant', {
+        request: q,
+        scopes: ['mail:read'],
+        accounts: [accounts[0]!.id],
+        days: 30,
+        password: PW,
+        ...other,
+      });
+    expect((await grant({ password: 'sbagliata' })).status).toBe(403);
+    expect((await grant({ scopes: [] })).status).toBe(400);
+    expect((await grant({ request: { ...q, redirect_uri: 'https://ladro.example.com/x' } })).status).toBe(400);
+    const yes = await grant();
+    expect(yes.status, JSON.stringify(yes.json)).toBe(200);
+    const returned = new URL(yes.json.redirect);
+    expect(returned.origin + returned.pathname).toBe(back);
+    expect(returned.searchParams.get('state')).toBe('stato 1');
+    expect(returned.searchParams.get('iss')).toBe(how.issuer);
+    const code = returned.searchParams.get('code')!;
+    // Only whoever knows the secret collects it, and only once.
+    const t = path(how.token_endpoint);
+    const collect = (other: Record<string, string> = {}) =>
+      form(t, {
+        grant_type: 'authorization_code',
+        client_id: client,
+        code,
+        code_verifier: verifier,
+        redirect_uri: back,
+        resource: door.resource,
+        ...other,
+      });
+    const another = (await register({ client_name: 'Altro', redirect_uris: [back] })).json.client_id as string;
+    expect(await collect({ code_verifier: 'x'.repeat(50) })).toMatchObject({
+      status: 400,
+      json: { error: 'invalid_grant' },
+    });
+    expect((await collect({ client_id: another })).json.error).toBe('invalid_grant');
+    expect((await collect({ client_id: 'inventato' })).status).toBe(401);
+    expect((await collect({ grant_type: 'password' })).json.error).toBe('unsupported_grant_type');
+    const got = await collect();
+    expect(got.status, JSON.stringify(got.json)).toBe(200);
+    expect(got.json).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'mail:read' });
+    expect((await collect()).json.error).toBe('invalid_grant');
+    // It's an assistant like the others: its permissions, its mailboxes, and the site it came from.
+    expect((await callTool(got.json.access_token, 'list_mailboxes')).data.mailboxes).toHaveLength(1);
+    expect((await ask(got.json.access_token, 'tools/list')).json.result.tools).toHaveLength(4);
+    const listed = ((await api('GET', '/api/assistants')).json.tokens as AssistantView[]).find(
+      (x) => x.name === 'ChatGPT',
+    )!;
+    expect(listed).toMatchObject({ site: 'chatgpt.com', scopes: ['mail:read'], accounts: [accounts[0]!.id] });
+    expect(JSON.stringify(ctx.rows('SELECT * FROM mcp_tokens'))).not.toContain(got.json.access_token);
+    // Renewing gives two new tokens; the old one to use is dead, the old one to renew is good for a moment more.
+    const renew = (token: string, by = client) =>
+      form(t, { grant_type: 'refresh_token', client_id: by, refresh_token: token });
+    expect((await renew(got.json.refresh_token, another)).json.error).toBe('invalid_grant');
+    expect((await renew(got.json.access_token)).json.error).toBe('invalid_grant');
+    const renewed = await renew(got.json.refresh_token);
+    expect(renewed.status).toBe(200);
+    expect(renewed.json.refresh_token).not.toBe(got.json.refresh_token);
+    expect((await ask(got.json.access_token, 'tools/list')).status).toBe(401);
+    expect((await ask(renewed.json.access_token, 'tools/list')).status).toBe(200);
+    const twice = await renew(got.json.refresh_token);
+    expect(twice.status).toBe(200);
+    expect((await ask(twice.json.access_token, 'tools/list')).status).toBe(200);
+    // A token past its hour doesn't open, until it is renewed.
+    ctx.write(`UPDATE mcp_tokens SET access_until = 1 WHERE id = '${listed.id}'`);
+    expect((await ask(twice.json.access_token, 'tools/list')).status).toBe(401);
+    const later = await renew(twice.json.refresh_token);
+    expect((await ask(later.json.access_token, 'tools/list')).status).toBe(200);
+    // Disconnected from the settings, nothing works any more.
+    expect((await api('DELETE', `/api/assistants/${listed.id}`)).status).toBe(200);
+    expect((await ask(later.json.access_token, 'tools/list')).status).toBe(401);
+    expect((await renew(later.json.refresh_token)).json.error).toBe('invalid_grant');
   });
   it('parla il protocollo attuale', async () => {
     const g = await created(['mail:read']);

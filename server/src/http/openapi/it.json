@@ -69,7 +69,7 @@
   },
   {
    "name": "Assistenti (MCP)",
-   "description": "Claude e altri programmi che usano Posta con un gettone."
+   "description": "Claude, ChatGPT e altri programmi che usano Posta con un gettone: una chiave creata a mano, o il permesso chiesto da soli (OAuth)."
   },
   {
    "name": "Gestione del server",
@@ -14565,6 +14565,599 @@
     "x-posta-try": true
    }
   },
+  "/api/assistants/request": {
+   "get": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "getApiAssistantsRequest",
+    "summary": "Chi chiede di collegarsi",
+    "description": "Quello che un assistente scrive nell’indirizzo `/oauth/authorize` a cui manda l’utente (OAuth 2.1 con PKCE). La pagina lo mostra prima di chiedere il permesso.",
+    "parameters": [
+     {
+      "name": "client_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "redirect_uri",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "response_type",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "code"
+       ]
+      }
+     },
+     {
+      "name": "code_challenge",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "code_challenge_method",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "S256"
+       ]
+      }
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "resource",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AssistantRequest"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/api/assistants/grant": {
+   "post": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "postApiAssistantsGrant",
+    "summary": "Dai il permesso a un assistente",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/XPosta"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "request",
+         "scopes",
+         "password"
+        ],
+        "properties": {
+         "request": {
+          "type": "object",
+          "description": "Gli stessi campi di /api/assistants/request."
+         },
+         "scopes": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/AssistantScope"
+          }
+         },
+         "accounts": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "nullable": true,
+          "description": "null: tutte le caselle."
+         },
+         "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650,
+          "nullable": true,
+          "description": "null: senza scadenza."
+         },
+         "password": {
+          "type": "string",
+          "format": "password"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "redirect"
+         ],
+         "properties": {
+          "redirect": {
+           "type": "string",
+           "description": "Dove tornare: dall’assistente, con il permesso."
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Non permesso, o manca `x-posta: 1`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Non esiste, o è di un altro utente.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Troppe richieste o tentativi.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-posta-try": false
+   }
+  },
+  "/.well-known/oauth-protected-resource": {
+   "get": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "getWellKnownOauthProtectedResource",
+    "summary": "Dove si chiede il permesso per /mcp",
+    "description": "Per gli assistenti che si collegano da soli (RFC 9728). Lo stesso indirizzo sta nel rifiuto di /mcp.",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "resource",
+          "authorization_servers",
+          "scopes_supported"
+         ],
+         "properties": {
+          "resource": {
+           "type": "string"
+          },
+          "authorization_servers": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "scopes_supported": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "x-posta-try": true
+   }
+  },
+  "/.well-known/oauth-protected-resource/mcp": {
+   "get": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "getWellKnownOauthProtectedResourceMcp",
+    "summary": "Lo stesso, dove lo cerca chi parte da /mcp",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "resource",
+          "authorization_servers",
+          "scopes_supported"
+         ],
+         "properties": {
+          "resource": {
+           "type": "string"
+          },
+          "authorization_servers": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "scopes_supported": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "x-posta-try": true
+   }
+  },
+  "/.well-known/oauth-authorization-server": {
+   "get": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "getWellKnownOauthAuthorizationServer",
+    "summary": "Come si chiede il permesso",
+    "description": "OAuth 2.1 (RFC 8414): solo codice con PKCE S256, senza segreti. L’utente dice sì su `/oauth/authorize`, una pagina di Posta.",
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "issuer",
+          "authorization_endpoint",
+          "token_endpoint",
+          "registration_endpoint",
+          "code_challenge_methods_supported"
+         ],
+         "properties": {
+          "issuer": {
+           "type": "string"
+          },
+          "authorization_endpoint": {
+           "type": "string"
+          },
+          "token_endpoint": {
+           "type": "string"
+          },
+          "registration_endpoint": {
+           "type": "string"
+          },
+          "code_challenge_methods_supported": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "x-posta-try": true
+   }
+  },
+  "/oauth/register": {
+   "post": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "postOauthRegister",
+    "summary": "Un assistente si registra",
+    "description": "Registrazione dinamica (RFC 7591), risponde 201. Gli indirizzi di ritorno devono essere https, o http su localhost. Non dà accesso a niente: serve il sì dell’utente.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "redirect_uris"
+        ],
+        "properties": {
+         "client_name": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "redirect_uris": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "client_id",
+          "client_name",
+          "redirect_uris"
+         ],
+         "properties": {
+          "client_id": {
+           "type": "string"
+          },
+          "client_name": {
+           "type": "string"
+          },
+          "redirect_uris": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Richiesta non valida.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Troppe richieste o tentativi.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "x-posta-try": false
+   }
+  },
+  "/oauth/token": {
+   "post": {
+    "tags": [
+     "Assistenti (MCP)"
+    ],
+    "operationId": "postOauthToken",
+    "summary": "Un assistente ritira o rinnova il gettone",
+    "description": "Il gettone dura un’ora; quello per rinnovarlo cambia a ogni uso, e il precedente vale ancora due minuti.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "grant_type",
+         "client_id"
+        ],
+        "properties": {
+         "grant_type": {
+          "type": "string",
+          "enum": [
+           "authorization_code",
+           "refresh_token"
+          ]
+         },
+         "client_id": {
+          "type": "string"
+         },
+         "code": {
+          "type": "string"
+         },
+         "code_verifier": {
+          "type": "string"
+         },
+         "redirect_uri": {
+          "type": "string"
+         },
+         "refresh_token": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Fatto.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "refresh_token",
+          "scope"
+         ],
+         "properties": {
+          "access_token": {
+           "type": "string"
+          },
+          "token_type": {
+           "type": "string"
+          },
+          "expires_in": {
+           "type": "integer"
+          },
+          "refresh_token": {
+           "type": "string"
+          },
+          "scope": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Accesso non effettuato, o credenziali sbagliate.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Troppe richieste o tentativi.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "x-posta-try": false
+   }
+  },
   "/api/writing-help": {
    "post": {
     "tags": [
@@ -19843,7 +20436,8 @@
      "createdAt",
      "expiresAt",
      "lastUsed",
-     "lastIp"
+     "lastIp",
+     "site"
     ],
     "properties": {
      "id": {
@@ -19886,6 +20480,44 @@
      "lastIp": {
       "type": "string",
       "nullable": true
+     },
+     "site": {
+      "type": "string",
+      "nullable": true,
+      "description": "Il sito da cui si è collegato da solo; null se usa una chiave."
+     }
+    }
+   },
+   "AssistantRequest": {
+    "type": "object",
+    "required": [
+     "name",
+     "site",
+     "known",
+     "scopes",
+     "refuse"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "site": {
+      "type": "string",
+      "description": "Il sito che riceve il permesso."
+     },
+     "known": {
+      "type": "boolean",
+      "description": "False se non è uno degli assistenti più noti."
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AssistantScope"
+      }
+     },
+     "refuse": {
+      "type": "string",
+      "description": "Dove andare per dirgli di no."
      }
     }
    },

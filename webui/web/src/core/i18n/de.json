@@ -1569,5 +1569,12 @@
   "Segnalazione ritirata.": "Meldung zurückgezogen.",
   "Apri un file .ics": "Eine .ics-Datei öffnen",
   "Questo file è troppo grande per essere un evento.": "Diese Datei ist zu groß für einen Termin.",
-  "Per aggiungerlo collega prima un calendario.": "Zum Hinzufügen zuerst einen Kalender verbinden."
+  "Per aggiungerlo collega prima un calendario.": "Zum Hinzufügen zuerst einen Kalender verbinden.",
+  "Collegare {0}?": "{0} verbinden?",
+  "Collegare un assistente?": "Einen Assistenten verbinden?",
+  "{0} chiede di usare la tua Posta come {1}. Il permesso va al sito {2}: continua solo se l'hai appena chiesto tu da lì.": "{0} möchte deine Posta als {1} nutzen. Die Erlaubnis geht an die Website {2}: Mach nur weiter, wenn du das gerade selbst von dort aus angefragt hast.",
+  "Attenzione: {0} non è fra i siti degli assistenti più noti. Se non sei sicuro, annulla.": "Achtung: {0} gehört nicht zu den Websites der bekanntesten Assistenten. Wenn du nicht sicher bist, brich ab.",
+  "collegato da {0}": "verbunden über {0}",
+  "Senza chiave": "Ohne Schlüssel",
+  "Per ChatGPT, Claude e gli altri assistenti che chiedono il permesso da soli: aggiungi questo indirizzo come connettore (MCP) e scegli OAuth. Ti portano qui a dire che cosa possono fare, senza copiare chiavi.": "Für ChatGPT, Claude und andere Assistenten, die selbst um Erlaubnis fragen: Füge diese Adresse als Connector (MCP) hinzu und wähle OAuth. Sie bringen dich hierher, damit du festlegst, was sie dürfen – ohne Schlüssel zu kopieren."
 }

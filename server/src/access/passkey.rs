@@ -43,7 +43,7 @@ pub fn routes() -> Router<App> {
 #[derive(Default)]
 pub struct Used(Mutex<HashMap<String, i64>>);
 impl Used {
-    fn consume(&self, challenge: &str, expires: i64) -> bool {
+    pub fn consume(&self, challenge: &str, expires: i64) -> bool {
         let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let now = right_now();
         m.retain(|_, t| *t > now);

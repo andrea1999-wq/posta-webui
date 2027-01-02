@@ -1,19 +1,17 @@
-# Newsletters from "no-reply" addresses
+# Assistants connect by themselves
 
-- **Recognised as newsletters**: shops and services often send their newsletters from a "no-reply" or "service" address. Posta used to file them all under notifications, so it never said they were newsletters and never offered to unsubscribe. Now they count as newsletters when they carry the headers of a mailing list, and they show up in Subscriptions too.
-- **The text counts**: when the headers say nothing, an unsubscribe link written at the bottom of an open message is enough to call it a newsletter and to offer "Unsubscribe on the website". Replies, forwards, alerts and mail about your account, orders or payments are left alone.
-- **More ways of saying it**: the unsubscribe link is found with more wordings in Italian, English and German, also when it is alone on its line under the sentence that explains it.
-- **Assistants**: when an assistant reads a message it is told whether it is a newsletter and whether there is a way to unsubscribe.
+- **ChatGPT, Claude and the others without a key**: add the address shown in Settings, Assistants as a connector (MCP) and choose OAuth. The assistant brings you to Posta, where you see which site is asking, choose what it may do and on which mailboxes, and confirm with your password. No key to copy.
+- **Still yours to decide**: the page warns when the site isn't one of the well-known assistants, sending by itself is never ticked in advance, and an assistant connected this way appears in the same list, with the site it came from, where you can disconnect it.
+- **Keys keep working**: assistants connected with a key are untouched.
 
 No function was removed.
 
 ---
 
-# Le newsletter dagli indirizzi «no-reply»
+# Gli assistenti si collegano da soli
 
-- **Riconosciute come newsletter**: negozi e servizi mandano spesso le newsletter da un indirizzo «no-reply» o «service». Posta le metteva tutte fra gli avvisi, quindi non diceva che erano newsletter e non proponeva di disiscriversi. Ora contano come newsletter quando hanno le intestazioni di una lista, e compaiono anche in Iscrizioni.
-- **Conta anche il testo**: quando le intestazioni non dicono niente, basta il link per disiscriversi scritto in fondo a un messaggio aperto per chiamarlo newsletter e proporre «Disiscriviti sul sito». Risposte, inoltri, avvisi e posta su conto, ordini o pagamenti restano come sono.
-- **Più modi di dirlo**: il link per disiscriversi si trova con più formule in italiano, inglese e tedesco, anche quando sta da solo sulla riga sotto la frase che lo spiega.
-- **Assistenti**: quando un assistente legge un messaggio sa se è una newsletter e se c'è modo di disiscriversi.
+- **ChatGPT, Claude e gli altri senza chiave**: aggiungi come connettore (MCP) l'indirizzo che trovi in Impostazioni, Assistenti e scegli OAuth. L'assistente ti porta su Posta, dove vedi quale sito lo chiede, scegli che cosa può fare e su quali caselle, e confermi con la password. Nessuna chiave da copiare.
+- **Decidi sempre tu**: la pagina avvisa se il sito non è uno degli assistenti più noti, «Spedire da solo» non è mai già spuntato, e un assistente collegato così compare nello stesso elenco, con il sito da cui è arrivato, da dove lo puoi scollegare.
+- **Le chiavi restano**: gli assistenti collegati con una chiave non cambiano.
 
 Nessuna funzione è stata tolta.
