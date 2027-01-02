@@ -12,6 +12,7 @@ const HOW: Record<string, string> = {
   microsoft: 'outlook',
   alice: 'tim',
   ionosde: 'ionos',
+  postecertifica: 'postecert',
   zohocom: 'zoho',
 };
 

@@ -1,6 +1,7 @@
 /**
  * The single-colour brands for the left menu: `[viewBox, path]`. They take the text colour, hence the theme's.
  * From Simple Icons (CC0) freenet, gmail, gmx, icloud, infomaniak, ionos, ovh, webde, zoho, aol, microsoft, outlook and yahoo;
+ * postecert is drawn by hand;
  * the others are traced from the files in logos/.
  */
 export const MONO_LOGOS: Record<string, readonly [string, string]> = {
@@ -63,6 +64,10 @@ export const MONO_LOGOS: Record<string, readonly [string, string]> = {
   ovh: [
     '0 0 24 24',
     'M19.881 10.095l2.563-4.45C23.434 7.389 24 9.404 24 11.555c0 2.88-1.017 5.523-2.71 7.594h-6.62l2.04-3.541h-2.696l3.176-5.513h2.691zm-2.32-5.243L9.333 19.14l.003.009H2.709C1.014 17.077 0 14.435 0 11.555c0-2.152.57-4.17 1.561-5.918L5.855 13.1 10.6 4.852h6.961z',
+  ],
+  postecert: [
+    '0 0 24 24',
+    'M5 1h14a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z M7.5 5.5v13h3.2v-4.2h2.6a4.4 4.4 0 0 0 0-8.8z M10.7 8.3v3.2h2.3a1.6 1.6 0 0 0 0-3.2z',
   ],
   posteo: [
     '69 82 349 349',

@@ -32,6 +32,9 @@ const tls = (host: string, port: number): Server => ({ host, port, tls: 'tls' })
 const starttls = (host: string, port: number): Server => ({ host, port, tls: 'starttls' });
 const activate = tr`Prima va acceso l’accesso IMAP nelle impostazioni della casella, sul sito.`;
 
+/** Poste refuses the website's password in mail programs. */
+const postePec = tr`Serve la “password per client”, non quella del sito: si crea nella dashboard della PEC, in “Password per accesso da client”. Dopo 90 giorni va rifatta.`;
+
 /** Yahoo's addresses around the world, the same for mail and calendar. Not yahoo.co.jp: it's another company, with its own servers. */
 export const YAHOO = [
   'yahoo.com',
@@ -243,6 +246,24 @@ export const PROVIDERS: Provider[] = [
     imap: tls('imap.mailbox.org', 993),
     smtp: tls('smtp.mailbox.org', 465),
     appendSent: true,
+  },
+  {
+    id: 'postecert',
+    name: 'Poste PEC (postecert.it)',
+    domains: ['postecert.it', 'ecp.postecert.it', 'postemail.postecert.it', 'pcert.postecert.it'],
+    imap: tls('mail.postecert.it', 993),
+    smtp: tls('mail.postecert.it', 465),
+    appendSent: true,
+    note: postePec,
+  },
+  {
+    id: 'postecertifica',
+    name: 'Poste PEC (postecertifica.it)',
+    domains: ['postecertifica.it'],
+    imap: tls('mail.postecertifica.it', 993),
+    smtp: tls('mail.postecertifica.it', 465),
+    appendSent: true,
+    note: postePec,
   },
   {
     id: 'posteo',

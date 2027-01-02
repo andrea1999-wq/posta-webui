@@ -33,6 +33,8 @@ describe('nuova casella', () => {
       ['anna@yahoo.it', 'yahoo'],
       ['anna@yahoo.com.br', 'yahoo'],
       ['anna@yahoo.co.in', 'yahoo'],
+      ['anna@postecert.it', 'postecert'],
+      ['anna@postecertifica.it', 'postecertifica'],
     ])
       expect(providerOf(e!)?.id).toBe(id);
     for (const e of ['anna@gmail.com.example.org', 'anna@notgmail.com', 'anna@yahoo.co.jp', 'anna', 'anna@', ''])
@@ -50,6 +52,16 @@ describe('nuova casella', () => {
       // Either one signs in (on the site, with the password or both ways) or we say why not.
       expect(!!(f.imap || f.oauth), f.id).toBe(!f.closed);
       if (f.link) expect(f.link).toMatch(/^https:\/\//);
+    }
+    // Poste's two certified mail domains have a server each, and both want a password made on purpose.
+    for (const d of ['postecert.it', 'postecertifica.it']) {
+      const f = providerOf(`anna@${d}`)!;
+      expect([f.imap, f.smtp]).toEqual([
+        { host: `mail.${d}`, port: 993, tls: 'tls' },
+        { host: `mail.${d}`, port: 465, tls: 'tls' },
+      ]);
+      expect(f.note).toContain('password per client');
+      expect(providerOfServer(`mail.${d}`)).toBe(f);
     }
     expect(PROVIDERS.find((f) => f.id === 'gmail')!.appendSent).toBe(false);
     expect(PROVIDERS.filter((f) => f.oauth).map((f) => [f.id, f.oauth])).toEqual([

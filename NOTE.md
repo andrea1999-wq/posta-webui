@@ -1,13 +1,15 @@
-# Dates the wrong way round are pointed out
+# Certified mail from Poste Italiane among the services
 
-- **Search**: with `after:` later than `before:` no message can match, and the list only said that nothing was found. Now it says that the dates are the wrong way round, with a button to swap them.
+- **Poste PEC**: when adding a mailbox, `@postecert.it` and `@postecertifica.it` are recognised and their servers are already filled in. They are in the list of services too, with their logo.
+- **The right password**: the form says that the website's password isn't accepted, where to create the “password per client” and that it lasts 90 days.
 
 No function was removed.
 
 ---
 
-# Le date invertite si vedono
+# La PEC di Poste Italiane fra i servizi
 
-- **Ricerca**: con `dopo:` più avanti di `prima:` nessun messaggio può andare bene, e l'elenco diceva soltanto che non c'era niente. Ora dice che le date sono invertite, con un tasto per scambiarle.
+- **PEC di Poste**: aggiungendo una casella, `@postecert.it` e `@postecertifica.it` vengono riconosciute e i server sono già scritti. Ci sono anche nell'elenco dei servizi, con il loro logo.
+- **La password giusta**: il modulo dice che quella del sito non va bene, dove si crea la “password per client” e che dura 90 giorni.
 
 Nessuna funzione è stata tolta.

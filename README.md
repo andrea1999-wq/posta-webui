@@ -94,7 +94,7 @@ Open <http://localhost:8090> and register with the code it printed.
 - Encrypted push notifications with sender, subject and the first words; they can also say only that something arrived.
 - **Continue with Google** and **Continue with Microsoft**: you sign in on their site, with no app passwords. The apps open it in a private window, so the account doesn't stay in the browser; the site gives you the link for one.
 - Adding a mailbox is easy: the address is enough. Common providers are built in (Gmail, Outlook, Microsoft 365, iCloud, Yahoo,
-  Libero, Aruba, GMX…), for other domains the servers are found automatically; you can also type them in.
+  Libero, Aruba, Poste PEC, GMX…), for other domains the servers are found automatically; you can also type them in.
 - **Calendars**: Google with the same button, CalDAV (iCloud, Infomaniak, Nextcloud, GMX…), both to read and edit; iCal addresses
   (Outlook and others) read-only. Reminders arrive as notifications; you can invite people, drag events to move or lengthen them, search them, join an online meeting, open a place on the map,
   and turn a message into an appointment: Posta suggests title, day and time from its text.
@@ -546,7 +546,7 @@ scritto dall'ultimo. Per usarla davvero c'è la [guida completa](#installazione)
 - Notifiche push cifrate con mittente, oggetto e prime parole; a scelta dicono soltanto che è arrivato qualcosa.
 - **Continua con Google** e **Continua con Microsoft**: si entra dal loro sito, senza password per le app. Le app lo aprono in una finestra privata, così l'account non resta nel browser; il sito ti dà il link per aprirla.
 - Aggiungere una casella è facile: basta l'indirizzo. I servizi più usati sono già pronti (Gmail, Outlook, Microsoft 365,
-  iCloud, Yahoo, Libero, Aruba, GMX…), per gli altri domini trova da sola i server; si possono anche scrivere a mano.
+  iCloud, Yahoo, Libero, Aruba, PEC di Poste, GMX…), per gli altri domini trova da sola i server; si possono anche scrivere a mano.
 - **Calendari**: Google con lo stesso pulsante e CalDAV (iCloud, Infomaniak, Nextcloud, GMX…), da leggere e modificare; indirizzi
   iCal (Outlook e altri) in sola lettura. I promemoria arrivano come avvisi; si invitano persone, si trascinano gli eventi per spostarli o allungarli, si cercano, si entra in una riunione online, si apre un luogo sulla mappa,
   e da un messaggio si crea un appuntamento: Posta propone titolo, giorno e ora dal testo.
